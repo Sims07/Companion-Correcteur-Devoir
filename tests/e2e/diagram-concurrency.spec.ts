@@ -15,8 +15,8 @@ test('le benchmark conserve une exécution en navigation et permet un nouvel ess
       configuration:{...configuration,endpoint:location.origin+'/api/v1/chat',analysisModel:'vision',apiCompatible:true},
     }]));
   }, defaultAiModelConfiguration);
-  await page.goto('/');
-  await page.getByRole('button',{name:'Évaluer les modèles'}).click();
+  await page.goto('/#/evaluation/dashboard');
+  await expect(page.getByRole('navigation',{name:'Espaces de l’évaluation'})).toBeVisible();
   const nav = page.getByRole('navigation',{name:'Espaces de l’évaluation'});
   const tests = nav.getByRole('button',{name:'Tests',exact:true});
   await tests.click();
