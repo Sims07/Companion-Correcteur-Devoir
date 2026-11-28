@@ -405,3 +405,71 @@ export function buildScientificDiagramFixtureReport(
     cases,
   };
 }
+
+/** Merge a targeted retry into the saved campaign while keeping one row per
+ * profile/method/drawing/repetition. Replaced failures remain in resumeHistory. */
+export function mergeScientificDiagramFixtureReports(
+  previous: ReturnType<typeof buildScientificDiagramFixtureReport>,
+  latest: ReturnType<typeof buildScientificDiagramFixtureReport>,
+  slots: readonly { caseId: string; repetition: number; method: string; previousStatus: string }[],
+  resumedFrom: string,
+) {
+  const replacedAt = new Date().toISOString();
+  const appliedSlots = slots.filter(slot => latest.cases.find(item => item.caseId === slot.caseId)?.experiments
+    .some(run => run.repetition === slot.repetition && run.method === slot.method));
+  const replacementKeys = new Set(appliedSlots.map(slot => JSON.stringify([slot.caseId, slot.repetition, slot.method])));
+  const cases = previous.cases.map(prior => {
+    const fresh = latest.cases.find(item => item.caseId === prior.caseId);
+    const oldRows = prior.experiments.filter(run => !replacementKeys.has(JSON.stringify([prior.caseId, run.repetition, run.method])));
+    const newRows = fresh?.experiments ?? [];
+    const experiments = [...oldRows, ...newRows];
+    const summaryGroups = new Map<string, typeof experiments>();
+    for (const run of experiments) {
+      const key = run.profileId + '\u0000' + run.method;
+      const group = summaryGroups.get(key) ?? [];
+      group.push(run);
+      summaryGroups.set(key, group);
+    }
+    const summaries = [...summaryGroups.values()].map(items => {
+      items.sort((a, b) => a.repetition - b.repetition);
+      const first = items[0]!;
+      const gold = prior.gold;
+      const keys = Object.keys(gold);
+      const decisions = keys.map(key => {
+        const choices = items.map(run => run.observations.find(item => item.key === key)?.choice ?? 'uncertain');
+        const reference = gold[key] ?? null;
+        const resolved = choices.filter(choice => choice !== 'uncertain');
+        return { key, reference, choices,
+          stable: previous.plannedRepetitions > 1 && items.length === previous.plannedRepetitions && choices.every(choice => choice === choices[0]),
+          stableAndResolved: previous.plannedRepetitions > 1 ? items.length === previous.plannedRepetitions && resolved.length === items.length && new Set(choices).size === 1 : null,
+          correctEveryTime: previous.plannedRepetitions > 1 ? reference !== null && items.length === previous.plannedRepetitions && choices.every(choice => choice === reference) : null };
+      });
+      const labelled = decisions.filter(item => item.reference !== null);
+      const correct = labelled.reduce((sum, item) => sum + item.choices.filter(choice => choice === item.reference).length, 0);
+      const resolved = decisions.reduce((sum, item) => sum + item.choices.filter(choice => choice !== 'uncertain').length, 0);
+      const complete = items.length === previous.plannedRepetitions && items.every(item => item.status === 'success');
+      const durationRuns = items.filter(item => typeof item.providerDurationMs === 'number');
+      return { profileId: first.profileId, profileName: first.profileName, model: first.model, method: first.method,
+        runsCompleted: items.length, plannedRepetitions: previous.plannedRepetitions,
+        successfulRuns: items.filter(item => item.status === 'success').length,
+        scoredRuns: items.filter(item => item.scoreStatus === 'scored').length,
+        unscoredRuns: items.filter(item => item.scoreStatus === 'teacher-review-required' || item.scoreStatus === 'invalid-or-incomplete-proposal').length,
+        failedRuns: items.filter(item => item.scoreStatus === 'execution-failed').length,
+        resolvedDecisions: resolved, totalDecisions: items.length * keys.length, complete,
+        meanDurationMs: durationRuns.length === items.length && items.length ? Math.round(durationRuns.reduce((sum, item) => sum + (item.providerDurationMs ?? 0), 0) / items.length) : null,
+        labelledTargets: labelled.length, totalTargets: keys.length,
+        accuracyPercent: labelled.length && resolved ? Math.round(1000 * correct / (labelled.length * items.length)) / 10 : null,
+        coveragePercent: items.length && keys.length ? Math.round(1000 * resolved / (items.length * keys.length)) / 10 : null,
+        stableResolvedTargets: complete && previous.plannedRepetitions > 1 ? decisions.filter(item => item.stableAndResolved).length : null,
+        correctEveryTime: complete && previous.plannedRepetitions > 1 && labelled.length ? decisions.filter(item => item.correctEveryTime).length : null,
+        decisions };
+    });
+    const diagnosticByKey = new Map<string, (typeof prior.diagnostic)[number]>();
+    for (const item of [...prior.diagnostic, ...(fresh?.diagnostic ?? [])]) diagnosticByKey.set(JSON.stringify([item.profileId, item.method, item.repetition]), item);
+    return { ...prior, summaries, experiments, diagnostic: [...diagnosticByKey.values()] };
+  });
+  const history = [...(previous as typeof previous & { resumeHistory?: Array<{ caseId: string; repetition: number; method: string; replacedStatus: string; replacedAt: string }> }).resumeHistory ?? [],
+    ...appliedSlots.map(slot => ({ caseId: slot.caseId, repetition: slot.repetition, method: slot.method, replacedStatus: slot.previousStatus, replacedAt }))];
+  return { ...previous, cases, pairedDiagnostics: latest.pairedDiagnostics.length ? latest.pairedDiagnostics : previous.pairedDiagnostics,
+    resumedFrom, resumeHistory: history };
+}

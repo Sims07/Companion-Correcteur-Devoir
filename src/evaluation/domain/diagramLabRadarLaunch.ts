@@ -8,6 +8,7 @@ import type { DiagramMethodSelection } from './scientificDiagramProtocol.ts';
 import { buildDiagramLabRadar, diagnoseGraphRadarMeasurement, diagnoseUnmeasuredRadarAxis, radarAxesFor, observationRadarProtocol, type RadarAxisId, type RadarCandidate, type RadarModelConfiguration, type RadarRankedCandidate, type RadarGrouping } from './diagramLabRadar.ts';
 import type { DiagramLabArchiveEntry } from './diagramLabHistory.ts';
 import type { ScienceMethod } from './radarTimeline.ts';
+import type { RadarResumeSlot } from './radarCampaignResume.ts';
 
 export type RadarTestProtocol = 'reference' | 'arrows' | 'semantic' | 'graph';
 
@@ -38,6 +39,8 @@ export interface RadarTestStep {
   promptMode: 'standard' | 'guided';
   graphVariant: BlindGraphPromptVariant;
   zoom: boolean;
+  /** Exact slots to recover in a previously checkpointed fixture campaign. */
+  resume?: { reportId: string; createdAt: string; profileId: string; slots: RadarResumeSlot[] };
 }
 export interface RadarMissingTestRequest {
   trial?: import('./radarTimeline.ts').RadarTrial;

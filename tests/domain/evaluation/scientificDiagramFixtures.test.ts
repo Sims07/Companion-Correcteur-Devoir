@@ -6,7 +6,8 @@ import { getRubricSubcriteria, validateRubric } from '../../../src/correction/do
 import {
   SCIENTIFIC_DIAGRAM_FIXTURE_RUBRIC, SCIENTIFIC_DIAGRAM_FIXTURES,
   SCIENTIFIC_DIAGRAM_BASE_CASE_IDS, SCIENTIFIC_DIAGRAM_POINTER_CASE_IDS, SCIENTIFIC_DIAGRAM_CLASSROOM_CASE_IDS, SCIENTIFIC_DIAGRAM_LABEL_POINTER_TARGET,
-  buildScientificDiagramFixtureReport,
+  buildScientificDiagramFixtureReport, type ScientificDiagramFixtureRun, type ScientificDiagramFixtureId,
+  mergeScientificDiagramFixtureReports,
 } from '../../../src/evaluation/domain/scientificDiagramFixtures.ts';
 
 function record(status: 'success' | 'failed' = 'success'): ModelEvaluationRecord {
@@ -138,6 +139,28 @@ describe('jeu de dessins scientifiques A/B/C et contrôle des traits de rappel D
     expect(report.cases[3]?.summaries).toEqual([]);
     expect(report.cases[4]?.summaries).toEqual([]);
     expect(report.cases[1]?.experiments[0]?.status).toBe('failed');
+  });
+  it('replaces a failed repetition with its resumed result without duplicating successful passages', () => {
+    const initialRuns: ScientificDiagramFixtureRun[] = [
+      ...['A','B','C'].flatMap(caseId => [1,2,3]
+        .filter(repetition => caseId !== 'B' || repetition !== 1).map(repetition => ({
+        caseId: caseId as ScientificDiagramFixtureId, repetition,
+        record: record(caseId === 'A' && repetition === 1 ? 'failed' : 'success'),
+      }))),
+    ];
+    const previous = buildScientificDiagramFixtureReport(initialRuns, 3, '2026-11-28T10:00:00Z');
+    const retry = buildScientificDiagramFixtureReport([
+      { caseId: 'A', repetition: 1, record: record('success') },
+    ], 3, '2026-11-28T10:00:00Z');
+    const merged = mergeScientificDiagramFixtureReports(previous, retry,
+      [
+        { caseId: 'A', repetition: 1, method: 'direct-image-systemone', previousStatus: 'failed' },
+        { caseId: 'B', repetition: 1, method: 'direct-image-systemone', previousStatus: 'missing' },
+      ], previous.format + ':' + previous.createdAt);
+    expect(merged.cases.find(item => item.caseId === 'A')?.experiments).toHaveLength(3);
+    expect(merged.cases.find(item => item.caseId === 'A')?.summaries[0]).toMatchObject({ runsCompleted: 3, successfulRuns: 3, complete: true });
+    expect(merged.cases.find(item => item.caseId === 'B')?.experiments.map(run => run.repetition)).toEqual([2, 3]);
+    expect(merged.resumeHistory).toEqual([expect.objectContaining({ caseId: 'A', repetition: 1, method: 'direct-image-systemone', replacedStatus: 'failed' })]);
   });
   it('isole uniquement la cible des traits de rappel entre le témoin D et le piège E', () => {
     const control = SCIENTIFIC_DIAGRAM_FIXTURES.find((fixture) => fixture.id === 'D')!;

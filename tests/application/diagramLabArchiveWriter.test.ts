@@ -51,6 +51,21 @@ describe('scientific diagram archive writer', () => {
     expect([...stored.values()][0]?.state).toBe('finished');
   });
 
+  it('persists a running snapshot when an archived campaign is being resumed', async () => {
+    const stored = new Map<string, DiagramLabArchiveEntry>();
+    const writer = createDiagramLabArchiveWriter({
+      save: async (entry) => { stored.set(entry.id, entry); },
+      list: async () => [...stored.values()],
+    });
+    const original = fixture('2026-11-11T13:04:00.000Z', ['A', 'B', 'C']);
+    await writer.save(original, 'finished');
+    const resumed = { ...fixture(original.createdAt, ['A']), resumedFrom: original.createdAt } as unknown as DiagramLabReport;
+    await writer.save(resumed, 'running');
+    expect(stored).toHaveLength(1);
+    expect([...stored.values()][0]?.state).toBe('running');
+    expect([...stored.values()][0]?.report).toMatchObject({ resumedFrom: original.createdAt });
+  });
+
   it('surfaces a storage failure instead of announcing a completed campaign', async () => {
     const writer = createDiagramLabArchiveWriter({
       save: async () => { throw new Error('IndexedDB inaccessible'); },

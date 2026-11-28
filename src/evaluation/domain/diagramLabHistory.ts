@@ -3,11 +3,18 @@ import type { buildScientificDiagramFixtureReport } from './scientificDiagramFix
 import type { buildScientificDiagramSensitivityReport } from './scientificDiagramSensitivity.ts';
 import type { buildBlindVisualObservationReport } from './scientificDiagramBlindGraph.ts';
 
-export type DiagramLabReport =
+export type DiagramLabReport = (
   | ReturnType<typeof buildScientificDiagramProtocolReport>
   | ReturnType<typeof buildScientificDiagramFixtureReport>
   | ReturnType<typeof buildScientificDiagramSensitivityReport>
-  | ReturnType<typeof buildBlindVisualObservationReport>;
+  | ReturnType<typeof buildBlindVisualObservationReport>
+) & {
+  /** One-way fingerprints of execution settings; raw endpoints and API keys are not stored. */
+  resumeFingerprints?: Record<string, string>;
+  resumeScope?: { protocol: Exclude<DiagramLabProtocol, 'personal'>; methodSelection: string; caseIds: string[]; plannedRepetitions: number };
+  resumedFrom?: string;
+  resumeHistory?: Array<{ caseId: string; repetition: number; method: string; replacedStatus: string; replacedAt: string }>;
+};
 
 export type DiagramLabProtocol = 'reference' | 'arrows' | 'classroom' | 'semantic' | 'graph' | 'personal';
 
