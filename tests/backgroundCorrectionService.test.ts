@@ -1513,7 +1513,7 @@ describe('diagram assignments share the resumable correction queue', () => {
     const service = createBackgroundCorrectionService(f.repository, f.workspace);
     await service.processPending({
       endpoint: 'http://localhost:11434', analysisModel: 'qwen-vision', correctionMethod: 'generative',
-      criterionByCriterion: true, criterionConcurrency: 4,
+      criterionByCriterion: true, criterionConcurrency: 4, diagramGranularity: 'criterion',
     }, 'assignment-1');
     expect(prepareDiagramContext).not.toHaveBeenCalled();
     expect(peak).toBe(rubric.criteria.length);
@@ -1522,6 +1522,51 @@ describe('diagram assignments share the resumable correction queue', () => {
     const stored = f.jobs.get('copy-1')!;
     expect(stored).toMatchObject({ status: 'ready', completedPages: 2, completedCriteria: rubric.criteria.length });
     expect(stored.proposal!.criteria.map(c => c.criterionId)).toEqual(rubric.criteria.map(c => c.id));
+  });
+
+  it('uses eight workers on the real queue, saves siblings and retries only the failed leaf', async () => {
+    const { f, rubric, first } = diagramFixture();
+    const target = rubric.criteria[0]!.subcriteria![0]!;
+    const seen: string[] = [];
+    let fail = true, active = 0, peak = 0;
+    const settings: OllamaSettings = {
+      endpoint: 'http://localhost:11434', analysisModel: 'qwen-vision', correctionMethod: 'generative',
+      criterionByCriterion: true, criterionConcurrency: 8,
+    };
+    const generate: GradingProvider['generate'] = async request => {
+      expect(request.images).toEqual(first.images);
+      expect(request.diagramConversation?.responseId).toBeUndefined();
+      const sent = JSON.parse(request.rubric) as typeof rubric;
+      const criterion = sent.criteria[0]!;
+      expect(criterion.subcriteria).toHaveLength(1);
+      const sub = criterion.subcriteria![0]!;
+      seen.push(criterion.title + ':' + sub.id);
+      active++; peak = Math.max(peak, active);
+      await new Promise(resolve => setTimeout(resolve, 1)); active--;
+      if (fail && criterion.title === rubric.criteria[0]!.title && sub.id === target.id) throw new Error('Invalid permanent response');
+      const response = JSON.parse(diagramResponse(sent));
+      response.criteria[0].points = sub.maxPoints;
+      response.criteria[0].subcriteria[0].points = sub.maxPoints;
+      response.finalScore = sub.maxPoints;
+      return JSON.stringify(response);
+    };
+    f.createProvider.mockImplementation(() => ({ id: 'parallel-leaves', generate }));
+    const service = createBackgroundCorrectionService(f.repository, f.workspace);
+    await service.processPending(settings, 'assignment-1');
+    expect(peak).toBe(8);
+    expect(seen).toHaveLength(rubric.criteria.reduce((n, c) => n + c.subcriteria!.length, 0));
+    const partial = f.jobs.get('copy-1')!;
+    expect(partial).toMatchObject({ status: 'needs-review', proposal: { scoreIncomplete: true }, completedCriteria: rubric.criteria.length - 1 });
+    expect(partial.proposal!.criteria[0]!.subcriteria!.find(sub => sub.subcriterionId === target.id)?.assessmentStatus).toBe('not-evaluated');
+    expect((await service.listJobSummaries('assignment-1'))[0].score).toBeNull();
+    fail = false; seen.length = 0;
+    const reopened = createBackgroundCorrectionService(f.repository, f.workspace);
+    await reopened.retryDiagramCriterion('copy-1', rubric.criteria[0]!.id, settings);
+    expect(seen).toEqual([rubric.criteria[0]!.title + ':' + target.id]);
+    const complete = f.jobs.get('copy-1')!;
+    expect(complete).toMatchObject({ status: 'ready', completedCriteria: rubric.criteria.length });
+    expect(complete.proposal!.criteria.map(c => c.criterionId)).toEqual(rubric.criteria.map(c => c.id));
+    expect(complete.proposal!.finalScore).toBeCloseTo(rubric.criteria.reduce((n, c) => n + c.maxPoints, 0));
   });
 
   it('continues after invalid points and retries only the missing criterion after reopening the queue', async () => {

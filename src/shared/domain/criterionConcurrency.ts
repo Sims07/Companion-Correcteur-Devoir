@@ -25,3 +25,11 @@ export async function runCriterionWorkers(count: number, level: CriterionWorkerL
   if (failed) throw cause;
   for (const result of settled) if (result.status === 'rejected') throw result.reason;
 }
+
+export type DiagramGranularity = 'auto' | 'criterion' | 'subcriterion';
+
+/** Keep the historical grouping when it can fill the workers. Explicit
+ * subcriterion mode is available even for sequential quality comparisons. */
+export function resolveDiagramGranularity(mode: DiagramGranularity | undefined, level: CriterionWorkerLevel, parentCount: number): 'criterion' | 'subcriterion' {
+  return mode === 'criterion' || mode === 'subcriterion' ? mode : level > parentCount && level > 1 ? 'subcriterion' : 'criterion';
+}

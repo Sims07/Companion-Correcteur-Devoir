@@ -14,7 +14,8 @@ export function diagramSubcriterionPlan(rubric: Rubric): DiagramTask[] {
   return rubric.criteria.flatMap((parent, parentIndex) => {
     const subs = getRubricSubcriteria(parent);
     if (subs.length <= 1 || parent.maxPoints <= 0 || parent.correctionContract) {
-      return [{ parentIndex, criterion: { ...parent, id: 'task-' + parentIndex } }];
+      return [{ parentIndex, criterion: { ...parent, id: 'task-' + parentIndex,
+        ...(subs.length ? { subcriteria: subs, expectedElements: undefined } : {}) } }];
     }
     return subs.map((sub, index) => ({
       parentIndex, subcriterionId: sub.id,
@@ -42,7 +43,10 @@ export function assembleDiagramParent(parent: RubricCriterion, tasks: DiagramTas
       points: 0, evidence: 'Sous-critère non évalué : une nouvelle analyse est nécessaire.',
       assessmentStatus: 'not-evaluated', evidenceStatus: 'needs-review',
       questionForTeacher: 'Évaluer : ' + sub.title };
-    return { ...decision, ...(result?.assessmentStatus === 'not-evaluated'
+    return { ...decision,
+      diagramAssessment: { rationale: result!.rationale, confidence: result!.confidence,
+        questionForTeacher: result!.questionForTeacher, annotationSuggestion: result!.annotationSuggestion, pageNumber: result!.pageNumber },
+      ...(result?.assessmentStatus === 'not-evaluated'
       ? { assessmentStatus: 'not-evaluated' as const } : {}) };
   });
   const incomplete = subcriteria.some(sub => sub.assessmentStatus === 'not-evaluated');
@@ -51,6 +55,7 @@ export function assembleDiagramParent(parent: RubricCriterion, tasks: DiagramTas
   const pages = [...new Set(available.map(item => item.pageNumber))];
   return {
     criterionId: parent.id,
+    independentSubcriteria: true,
     points: sumGradeScores(subcriteria.map(sub => sub.points)),
     subcriteria,
     evidence: subcriteria.map(sub => sub.title + ' : ' + sub.evidence).join('\n'),
@@ -75,7 +80,7 @@ export function assembleDiagramProposal(rubric: Rubric, tasks: DiagramTask[],
     summary: 'Proposition visuelle à vérifier.', criteria,
     questionsForTeacher: [...new Set([...questions, ...criteria.flatMap(item => item.questionForTeacher ? [item.questionForTeacher] : [])])],
     finalScore: sumGradeScores(criteria.flatMap(item => item.assessmentStatus !== 'not-evaluated' ? [item.points]
-      : (item.subcriteria ?? []).filter(sub => sub.assessmentStatus !== 'not-evaluated').map(sub => sub.points))),
+      : item.independentSubcriteria ? (item.subcriteria ?? []).filter(sub => sub.assessmentStatus !== 'not-evaluated').map(sub => sub.points) : [])),
     ...(incomplete ? { scoreIncomplete: true } : {}),
   };
 }

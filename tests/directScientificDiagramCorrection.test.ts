@@ -106,7 +106,7 @@ it.each([2, 4, 8] as const)('sends independent images for parallel level %i and 
   };
   const createProvider = vi.fn(() => ({ id: 'test', generate, prepareDiagramContext }));
   const output = await correctScientificDiagramDirect({ checkReady: async () => {}, createProvider }, {
-    ...request(), configuration: { ...configuration, criterionByCriterion: true, criterionConcurrency: level },
+    ...request(), configuration: { ...configuration, criterionByCriterion: true, criterionConcurrency: level, diagramGranularity: 'criterion' },
   });
   expect(prepareDiagramContext).not.toHaveBeenCalled();
   expect(peak).toBe(Math.min(level, rubric.criteria.length));
@@ -135,4 +135,23 @@ it('preserves the cumulative conversation in sequential criterion correction', a
   expect(prepareDiagramContext).not.toHaveBeenCalled();
   expect(new Set(contexts).size).toBe(1);
   expect(incoming).toEqual(rubric.criteria.map((_criterion, i) => i ? 'response-' + i : undefined));
+});
+
+it('uses automatic subcriterion granularity at x8 when there are only four parents', async () => {
+  let calls = 0, active = 0, peak = 0;
+  const generate: GradingProvider['generate'] = async request => {
+    const part = JSON.parse(request.rubric) as typeof rubric;
+    const c = part.criteria[0]!;
+    expect(c.subcriteria).toHaveLength(1);
+    calls++; peak = Math.max(peak, ++active);
+    await new Promise(resolve => setTimeout(resolve, 1)); active--;
+    return JSON.stringify({ criteria: [{ criterionId: c.id, points: c.maxPoints, confidence: 'high', evidence: 'Visible',
+      subcriteria: c.subcriteria!.map(s => ({ subcriterionId: s.id, points: s.maxPoints, evidence: 'Visible' })) }] });
+  };
+  const result = await correctScientificDiagramDirect({ checkReady: async () => {}, createProvider: () => ({ id: 'test', generate }) }, {
+    ...request(), configuration: { ...configuration, criterionByCriterion: true, criterionConcurrency: 8 },
+  });
+  expect(peak).toBe(8);
+  expect(calls).toBe(rubric.criteria.reduce((n, c) => n + (c.subcriteria?.length ?? 1), 0));
+  expect(result.criteria.map(c => c.criterionId)).toEqual(rubric.criteria.map(c => c.id));
 });

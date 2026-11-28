@@ -109,4 +109,17 @@ test('le benchmark conserve une exécution en navigation et permet un nouvel ess
   expect(requests.slice(before)).toHaveLength(48);
   expect(requests.slice(before).every(request => request.hasImage && !request.previous && !request.preparation)).toBe(true);
   expect(await page.evaluate(() => Object.entries(localStorage).filter(([key]) => key.startsWith('companion:diagram-concurrency:')))).toEqual(storedCalibration);
+
+  // The real leaf-worker mode must submit all 19 decisions per fixture
+  // using independent image-bearing requests, with a measured peak of 8.
+  const beforeLeaves = requests.length;
+  await panel.getByLabel('Granularité du benchmark').selectOption('subcriterion');
+  await panel.getByLabel('Niveau à tester').selectOption('8');
+  await panel.getByRole('button',{name:'Lancer le test ciblé'}).click();
+  await expect(panel.getByRole('status')).toContainText('Aucun réglage automatique modifié.', {timeout:60_000});
+  await expect(panel.getByRole('row')).toHaveCount(4);
+  await expect(panel.getByRole('cell',{name:'8 / 8',exact:true})).toHaveCount(3);
+  expect(requests.slice(beforeLeaves)).toHaveLength(57);
+  expect(requests.slice(beforeLeaves).every(request => request.hasImage && !request.previous && !request.preparation)).toBe(true);
+  expect(await page.evaluate(() => Object.entries(localStorage).filter(([key]) => key.startsWith('companion:diagram-concurrency:')))).toEqual(storedCalibration);
 });

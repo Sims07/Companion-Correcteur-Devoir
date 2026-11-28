@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { runCriterionWorkers } from '../src/shared/domain/criterionConcurrency.ts';
+import { resolveDiagramGranularity, runCriterionWorkers } from '../src/shared/domain/criterionConcurrency.ts';
 
 it('bounds active work and visits each criterion once', async () => {
   let active = 0, peak = 0;
@@ -20,4 +20,11 @@ it('stops dispatch on cancellation', async () => {
     visited.push(index); controller.abort();
   })).rejects.toMatchObject({ name: 'AbortError' });
   expect(visited).toEqual([0]);
+});
+
+it('auto fills spare workers but allows explicit grouping overrides', () => {
+  expect(resolveDiagramGranularity(undefined, 8, 4)).toBe('subcriterion');
+  expect(resolveDiagramGranularity('auto', 4, 4)).toBe('criterion');
+  expect(resolveDiagramGranularity('criterion', 8, 4)).toBe('criterion');
+  expect(resolveDiagramGranularity('subcriterion', 1, 4)).toBe('subcriterion');
 });

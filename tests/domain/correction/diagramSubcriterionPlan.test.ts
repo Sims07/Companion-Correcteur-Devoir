@@ -31,3 +31,9 @@ describe('diagram subcriterion plan', () => {
     ] }] });
   });
 });
+
+it('keeps the original legacy subcriterion ID for a one-leaf parent', () => {
+  const original: Rubric = { title: 'Legacy', criteria: [{ id: 'legacy', title: 'Dessin', description: '', maxPoints: 1, expectedElements: [{ label: 'Attendu', points: 1 }] }] };
+  const task = diagramSubcriterionPlan(original)[0]!;
+  expect(task.criterion.subcriteria?.[0]?.id).toBe('legacy-subcriterion-1');
+});

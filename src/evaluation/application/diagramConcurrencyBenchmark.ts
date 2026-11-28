@@ -61,8 +61,9 @@ export function concurrencyBenchmarkRubric(groups: DiagramBenchmarkGroups) {
 
 export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtureCase, images: ImageInput[],
   level: CriterionWorkerLevel, createProvider: () => GradingProvider, signal: AbortSignal, progress: (completed: number) => void, groups: DiagramBenchmarkGroups = 4,
-  diagnostic?: { variant: DiagnosticVariant; repetition: number }) {
-  const rubric = concurrencyBenchmarkRubric(groups);
+  diagnostic?: { variant: DiagnosticVariant; repetition: number }, subcriterionMode = false) {
+  const rubric = concurrencyBenchmarkRubric(subcriterionMode ? 4 : groups);
+  const activeTasks = new Set<string>();
   const errors: string[] = [];
   const tokens: number[] = [];
   const calls: { promptTokens?: number; generatedTokens?: number; elapsedMs: number; doneReason?: string; imageCount?: number; promptId?: string; promptVersion?: number; contextTokens?: number; generationTokenLimit?: number; requestCount?: number }[] = [];
@@ -71,12 +72,22 @@ export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtur
   const started = performance.now();
   try {
     proposal = await gradeDiagramImages(createProvider(), {
-      images, rubric, question: SCIENTIFIC_DIAGRAM_FIXTURE_CONTEXT, signal, execution: { level, createProvider, contextMode: diagnostic?.variant.contextMode },
+      images, rubric, question: SCIENTIFIC_DIAGRAM_FIXTURE_CONTEXT, signal, execution: { level, createProvider, contextMode: diagnostic?.variant.contextMode, granularity: subcriterionMode ? 'subcriterion' : 'criterion' },
       onCriterion: (_index, _title, result) => {
+        if (subcriterionMode) return;
         if (result) { active--; progress(++completed); }
         else peak = Math.max(peak, ++active);
       },
+      onSubcriterion: event => { if (subcriterionMode) { completed = event.completed; progress(completed); } },
+      onCriterionAttempt: event => {
+        if (!subcriterionMode) return;
+        const key = JSON.stringify([event.criterionId, event.subcriterionId]);
+        if (event.status === 'started') { activeTasks.add(key); peak = Math.max(peak, activeTasks.size); }
+        if (event.status === 'completed' || event.status === 'failed') activeTasks.delete(key);
+        if (event.status === 'failed') errors.push(rubric.criteria[event.index]!.title + ' · ' + (event.subcriterionId ?? '') + ' · ' + (event.cause ?? 'Échec'));
+      },
       onCriterionFailure: (index, cause) => {
+        if (subcriterionMode) return;
         errors.push(rubric.criteria[index]!.title + ' · ' + String(cause));
         active--; progress(++completed);
       },
@@ -101,7 +112,7 @@ export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtur
   for (const criterion of proposal?.criteria ?? []) {
     for (const sub of criterion.subcriteria ?? []) {
       const key = diagramTargetKey(criterion.criterionId.split('/group-')[0], sub.subcriterionId);
-      if (key in deviations && criterion.assessmentStatus !== 'not-evaluated' && sub.assessmentStatus !== 'not-evaluated') {
+      if (key in deviations && (criterion.assessmentStatus !== 'not-evaluated' || criterion.independentSubcriteria) && sub.assessmentStatus !== 'not-evaluated') {
         deviations[key] = Math.abs(sub.points - fixture.referencePoints[key]!);
         observedPoints[key] = sub.points;
       }
@@ -110,7 +121,7 @@ export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtur
   const measured = Object.values(deviations).filter((n): n is number => n !== null);
   const generated = tokens.length >= completed && tokens.length && tokens.every(Number.isFinite)
     ? tokens.reduce((a, b) => a + b, 0) : null;
-  return { caseId: fixture.id, groups, level, peak, durationMs, errors, deviations, measured: measured.length,
+  return { caseId: fixture.id, groups: subcriterionMode ? 19 : groups, granularity: subcriterionMode ? 'subcriterion' as const : 'criterion' as const, level, peak, durationMs, errors, deviations, measured: measured.length,
     exact: measured.filter(n => n < 0.001).length,
     diagnostic: diagnostic ? { variant: diagnostic.variant.id, contextMode: diagnostic.variant.contextMode ?? 'cumulative',
       repetition: diagnostic.repetition, observedPoints, referencePoints: fixture.referencePoints, calls } : undefined,
