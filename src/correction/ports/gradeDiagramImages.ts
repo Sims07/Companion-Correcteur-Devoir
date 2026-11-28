@@ -5,7 +5,8 @@ import type { DiagnosticModelResult, GradingProvider, ImageInput } from './aiPro
 import { parseGradingProposal, type GradingProposal } from '../domain/grading.ts';
 import { sumGradeScores } from '../../shared/domain/scorePrecision.ts';
 import type { Rubric, RubricCriterion } from '../domain/rubric.ts';
-import { diagramRetryDelayMs, isRetryableDiagramFailure, MAX_DIAGRAM_CRITERION_ATTEMPTS } from '../domain/diagramRetryPolicy.ts';
+import { checkDiagramModelWithBackoff, diagramRetryDelayMs, isDiagramModelUnavailable, isRetryableDiagramFailure,
+  MAX_DIAGRAM_CRITERION_ATTEMPTS, waitForDiagramRetry } from '../domain/diagramRetryPolicy.ts';
 
 export interface DiagramImageGradingInput {
   execution?: { level: CriterionWorkerLevel; createProvider: () => GradingProvider;
@@ -48,6 +49,10 @@ export async function gradeDiagramImages(provider: GradingProvider,
   const shared = contextMode === 'shared';
   const rootId = shared && groups.length > 1 ? await provider.prepareDiagramContext?.(request.images, signal) : undefined;
   if (contextMode === 'shared' && !rootId) throw new Error('Le serveur ne fournit pas de contexte partagé pour cette variante.');
+  const probe = level > 1 && groups.length > 1 && !shared && provider.probeDiagramModel
+    ? () => provider.probeDiagramModel!(signal) : undefined;
+  let readiness = probe ? checkDiagramModelWithBackoff(probe, signal) : undefined;
+  await readiness;
   await runCriterionWorkers(groups.length, level, signal, async index => {
     const criteria = groups[index]!;
     signal?.throwIfAborted();
@@ -60,7 +65,15 @@ export async function gradeDiagramImages(provider: GradingProvider,
     for (let attempt = 1; attempt <= MAX_DIAGRAM_CRITERION_ATTEMPTS; attempt += 1) {
       const started = Date.now();
       await request.onCriterionAttempt?.({ index, criterionId: criteria[0]?.id ?? '', attempt, status: attempt === 1 ? 'started' : 'retrying' });
+      let readyForAttempt: Promise<void> | undefined;
+      let dispatched = false;
       try {
+        do {
+          readyForAttempt = readiness;
+          if (readyForAttempt) await readyForAttempt;
+        } while (readyForAttempt !== readiness);
+        signal?.throwIfAborted();
+        dispatched = true;
         const fast = attempt === 1 && shortcut ? await shortcut(criteria[0]!, signal, onActivity) : null;
         signal?.throwIfAborted();
         if (fast) {
@@ -88,16 +101,16 @@ export async function gradeDiagramImages(provider: GradingProvider,
         signal?.throwIfAborted();
         lastCause = cause;
         const durationMs = Date.now() - started;
-        const retry = attempt < MAX_DIAGRAM_CRITERION_ATTEMPTS && isRetryableDiagramFailure(cause);
+        const recovering = dispatched && probe && isDiagramModelUnavailable(cause);
+        if (recovering && readyForAttempt === readiness) {
+          readiness = checkDiagramModelWithBackoff(probe, signal, true);
+          // A failure on the last attempt can start recovery before any worker awaits it.
+          void readiness.catch(() => {});
+        }
+        const retry = dispatched && attempt < MAX_DIAGRAM_CRITERION_ATTEMPTS && isRetryableDiagramFailure(cause);
         await request.onCriterionAttempt?.({ index, criterionId: criteria[0]?.id ?? '', attempt, status: retry ? 'retrying' : 'failed', durationMs, cause: cause instanceof Error ? cause.message : String(cause) });
         if (!retry) break;
-        await new Promise<void>((resolve, reject) => {
-          const done = () => { signal?.removeEventListener('abort', abort); resolve(); };
-          const timeout = setTimeout(done, diagramRetryDelayMs(attempt + 1));
-          const abort = () => { clearTimeout(timeout); signal?.removeEventListener('abort', abort); reject(new DOMException('Traitement interrompu.', 'AbortError')); };
-          if (signal?.aborted) abort();
-          else signal?.addEventListener('abort', abort, { once: true });
-        });
+        if (!recovering) await waitForDiagramRetry(diagramRetryDelayMs(attempt + 1), signal);
       }
     }
     if (!proposal) {
@@ -108,7 +121,11 @@ export async function gradeDiagramImages(provider: GradingProvider,
     }
     proposals[index] = proposal;
     if (split) await request.onCriterion?.(index, title, proposal);
+  }).finally(async () => {
+    // Drain the shared probe even if the final running task used its last attempt.
+    await readiness?.catch(() => {});
   });
+  signal?.throwIfAborted();
   if (!split) return proposals[0]!;
   if (!proposals.length && split && groups.length) throw lastFailure;
   const assessedIds = new Set(proposals.flatMap(proposal => proposal.criteria.map(criterion => criterion.criterionId)));

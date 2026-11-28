@@ -43,6 +43,7 @@ test('le benchmark conserve une exécution en navigation et permet un nouvel ess
   await page.unroute('**/api/v1/chat');
   let calls = 0;
   let attempts = 0;
+  let readinessChecks = 0;
   let transientFailures = 1;
   const requests: Array<{ id: string; previous?: string; hasImage: boolean; preparation: boolean }> = [];
   await page.route('**/api/v1/chat', async route => {
@@ -54,6 +55,15 @@ test('le benchmark conserve une exécution en navigation et permet un nouvel ess
     const body = route.request().postDataJSON();
     const id = 'resp_' + ++calls;
     const prompt = body.input.find((item: { type: string }) => item.type === 'text').content;
+    if (body.store === false) {
+      readinessChecks++;
+      expect(body.max_output_tokens).toBe(1);
+      expect(body.input).toHaveLength(1);
+      expect(body.input[0].type).toBe('text');
+      return route.fulfill({ contentType: 'text/event-stream',
+        body: 'data: ' + JSON.stringify({ type: 'message.delta', content: 'OK' }) + '\n\n'
+          + 'data: ' + JSON.stringify({ type: 'chat.end', result: { stats: { total_output_tokens: 1 } } }) + '\n\n' });
+    }
     const preparation = prompt.startsWith('Conserve ces pages');
     requests.push({ id, previous: body.previous_response_id,
       hasImage: body.input.some((item: { type: string }) => item.type === 'image'), preparation });
@@ -78,7 +88,8 @@ test('le benchmark conserve une exécution en navigation et permet un nouvel ess
   await expect(panel.getByRole('status')).toContainText('Comparaison terminée.', {timeout:20_000});
   // Warm-up and A/B/C at level 1 keep four cumulative conversations.
   // A/B/C at level 2 start twelve independent image-bearing requests.
-  expect(attempts).toBe(29);
+  expect(readinessChecks).toBe(3);
+  expect(attempts).toBe(29 + readinessChecks);
   expect(requests).toHaveLength(28);
   expect(requests.every(request => !request.preparation)).toBe(true);
   for (let offset = 0; offset < 16; offset += 4) {
@@ -106,6 +117,7 @@ test('le benchmark conserve une exécution en navigation et permet un nouvel ess
   await expect(panel.getByRole('status')).toContainText('Aucun réglage automatique modifié.', {timeout:60_000});
   await expect(panel.getByRole('row')).toHaveCount(4);
   await expect(panel.getByRole('cell',{name:'16 / 16',exact:true})).toHaveCount(3);
+  expect(readinessChecks).toBe(6);
   expect(requests.slice(before)).toHaveLength(48);
   expect(requests.slice(before).every(request => request.hasImage && !request.previous && !request.preparation)).toBe(true);
   expect(await page.evaluate(() => Object.entries(localStorage).filter(([key]) => key.startsWith('companion:diagram-concurrency:')))).toEqual(storedCalibration);
@@ -119,6 +131,7 @@ test('le benchmark conserve une exécution en navigation et permet un nouvel ess
   await expect(panel.getByRole('status')).toContainText('Aucun réglage automatique modifié.', {timeout:60_000});
   await expect(panel.getByRole('row')).toHaveCount(4);
   await expect(panel.getByRole('cell',{name:'8 / 8',exact:true})).toHaveCount(3);
+  expect(readinessChecks).toBe(9);
   expect(requests.slice(beforeLeaves)).toHaveLength(57);
   expect(requests.slice(beforeLeaves).every(request => request.hasImage && !request.previous && !request.preparation)).toBe(true);
   expect(await page.evaluate(() => Object.entries(localStorage).filter(([key]) => key.startsWith('companion:diagram-concurrency:')))).toEqual(storedCalibration);
