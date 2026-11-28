@@ -1,5 +1,5 @@
 import { DesignSystemSelect } from '../../../shared/ui/components/DesignSystemSelect.tsx';
-import { chooseCriterionLevel, concurrencyProfileKey } from '../../../shared/domain/concurrencyCalibration.ts';
+import { chooseCriterionLevel, concurrencyBenchmarkProfileKey, concurrencyProfileKey } from '../../../shared/domain/concurrencyCalibration.ts';
 import { useEffect, useRef, useState } from 'react';
 import { criterionLevels, type CriterionWorkerLevel } from '../../../shared/domain/criterionConcurrency.ts';
 import type { AiModelProfile } from '../../../shared/domain/aiModelProfiles.ts';
@@ -55,7 +55,7 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
     setRunMetadata({ engine: engine.trim(), repetitions });
     const rows: DiagramConcurrencySample[] = [];
     try {
-      setProfileKey(concurrencyProfileKey(config, groups));
+      setProfileKey(concurrencyBenchmarkProfileKey(config, groups));
       const cases = [];
       for (const fixture of SCIENTIFIC_DIAGRAM_FIXTURES.filter(f => ['A', 'B', 'C'].includes(f.id))) {
         task.signal.throwIfAborted();
