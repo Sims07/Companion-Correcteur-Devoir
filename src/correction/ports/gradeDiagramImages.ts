@@ -1,3 +1,5 @@
+import { assembleDiagramParent, assembleDiagramProposal, diagramSubcriterionPlan } from '../domain/diagramSubcriterionPlan.ts';
+import type { CriterionProposal } from '../domain/grading.ts';
 import { runCriterionWorkers, type CriterionWorkerLevel } from '../../shared/domain/criterionConcurrency.ts';
 import type { DiagnosticModelResult, GradingProvider, ImageInput } from './aiProvider.ts';
 import { parseGradingProposal, type GradingProposal } from '../domain/grading.ts';
@@ -8,7 +10,7 @@ import { diagramRetryDelayMs, isRetryableDiagramFailure, MAX_DIAGRAM_CRITERION_A
 export interface DiagramImageGradingInput {
   execution?: { level: CriterionWorkerLevel; createProvider: () => GradingProvider;
     /** Explicit context protocol. Omitted preserves the existing correction protocol. */
-    contextMode?: 'shared' | 'independent' };
+    contextMode?: 'shared' | 'independent'; granularity?: 'criterion' | 'subcriterion' };
   images: ImageInput[];
   rubric: Rubric;
   question: string;
@@ -28,6 +30,9 @@ export async function gradeDiagramImages(provider: GradingProvider,
   split: boolean, onActivity?: () => void, allowSmartZoom = false, shortcut?: DiagramCriterionShortcut): Promise<GradingProposal> {
   const { rubric, signal } = request;
   split = split || Boolean(shortcut);
+  if (split && !shortcut && request.execution?.granularity === 'subcriterion') {
+    return gradeDiagramSubcriteria(provider, request, onActivity, allowSmartZoom);
+  }
   const groups = split ? rubric.criteria.map(criterion => [criterion]) : [rubric.criteria];
   const diagramConversation = {};
   const proposals: GradingProposal[] = [];
@@ -122,4 +127,62 @@ export async function gradeDiagramImages(provider: GradingProvider,
 /** Direct batch grading: every group starts with all original images and no shared response ID. */
 export function gradeDiagramImagesBatch(createProvider: () => GradingProvider, request: DiagramImageGradingInput, allowSmartZoom = false) {
   return gradeDiagramImages(createProvider(), { ...request, execution: { level: 4, contextMode: 'independent', createProvider } }, true, undefined, allowSmartZoom);
+}
+
+/** Reuse the existing retry, parsing and bounded worker engine. Internal task IDs
+ * never escape to teacher-facing criterion callbacks or the final proposal. */
+async function gradeDiagramSubcriteria(provider: GradingProvider, request: DiagramImageGradingInput,
+  onActivity: (() => void) | undefined, allowSmartZoom: boolean): Promise<GradingProposal> {
+  const tasks = diagramSubcriterionPlan(request.rubric);
+  const results = new Map<string, CriterionProposal>();
+  const questions: string[] = [];
+  const pending = request.rubric.criteria.map((_item, index) => tasks.filter(task => task.parentIndex === index).length);
+  const started = new Set<number>();
+  const failures = new Map<number, unknown>();
+  let lastFailure: unknown;
+  const finish = async (index: number, proposal?: GradingProposal, cause?: unknown) => {
+    const task = tasks[index]!;
+    if (proposal) {
+      const result = proposal.criteria[0];
+      if (result) results.set(task.criterion.id, result);
+      questions.push(...proposal.questionsForTeacher);
+    } else {
+      lastFailure = cause;
+      failures.set(task.parentIndex, cause);
+    }
+    pending[task.parentIndex] = pending[task.parentIndex]! - 1;
+    if (pending[task.parentIndex] !== 0) return;
+    const parent = request.rubric.criteria[task.parentIndex]!;
+    const result = assembleDiagramParent(parent, tasks.filter(item => item.parentIndex === task.parentIndex), results);
+    if (result) await request.onCriterion?.(task.parentIndex, parent.title, {
+      summary: 'Proposition visuelle à vérifier.', criteria: [result],
+      questionsForTeacher: result.questionForTeacher ? [result.questionForTeacher] : [],
+      finalScore: result.points, ...(result.assessmentStatus === 'not-evaluated' ? { scoreIncomplete: true } : {}),
+    });
+    if (failures.has(task.parentIndex)) await request.onCriterionFailure?.(task.parentIndex, failures.get(task.parentIndex));
+  };
+  try {
+    await gradeDiagramImages(provider, {
+      ...request, rubric: { ...request.rubric, criteria: tasks.map(task => task.criterion) },
+      execution: { ...request.execution!, granularity: 'criterion', contextMode: 'independent' },
+      onCriterion: async (index, _title, proposal) => {
+        if (proposal) return finish(index, proposal);
+        const task = tasks[index]!;
+        if (started.has(task.parentIndex)) return;
+        started.add(task.parentIndex);
+        await request.onCriterion?.(task.parentIndex, request.rubric.criteria[task.parentIndex]!.title);
+      },
+      onCriterionFailure: (index, cause) => finish(index, undefined, cause),
+      onCriterionAttempt: event => {
+        const task = tasks[event.index]!;
+        return request.onCriterionAttempt?.({ ...event, index: task.parentIndex,
+          criterionId: request.rubric.criteria[task.parentIndex]!.id });
+      },
+    }, true, onActivity, allowSmartZoom);
+  } catch (cause) {
+    request.signal?.throwIfAborted();
+    throw cause;
+  }
+  if (!results.size) throw lastFailure ?? new Error('Aucun sous-critère évalué.');
+  return assembleDiagramProposal(request.rubric, tasks, results, questions);
 }
