@@ -241,8 +241,8 @@ it.each([
     JSON.stringify({ done: true, done_reason: reason, eval_count: 130 }) + '\n',
   ));
   const diagnostic = vi.fn();
-  const provider = createOllamaProvider({ endpoint: 'http://localhost:11434', analysisModel: 'qwen:27b' }, fetchMock);
-  const result = provider.generate({ ...request, images: [], rubric: JSON.stringify(rubric) },
+  const provider = createOllamaProvider({ endpoint: 'http://localhost:11434', analysisModel: 'qwen:27b', correctionMethod: 'generative' }, fetchMock);
+  const result = provider.generate({ ...request, rubric: JSON.stringify(rubric) },
     undefined, undefined, undefined, diagnostic);
   if (accepted) {
     expect(JSON.parse(await result).finalScore).toBe(0.5);
@@ -251,7 +251,7 @@ it.each([
       raw: answer, localJsonRepair: 'missing-root-brace-and-markdown-suffix',
     }));
   } else {
-    await expect(result).rejects.toThrow(reason === 'length' ? /limite de génération/i : /preuve/i);
+    await expect(result).rejects.toThrow(reason === 'length' ? /limite de génération/i : /inexploitable après la seconde tentative/);
     expect(fetchMock).toHaveBeenCalledTimes(reason === 'length' ? 1 : 2);
   }
 });
