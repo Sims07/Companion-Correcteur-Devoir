@@ -20,7 +20,7 @@ test('opens the observability workspace and explores a trace without exposing co
       assignmentTitle: 'Biologie cellulaire',
       diagnosticRuns: [
         { model: 'qwen3.5:4b', kind: 'vision', stage: 'reading', purpose: 'scientific-diagram-analysis', elapsedMs: 48000, promptTokens: 80, generatedTokens: 120, requestPayload: JSON.stringify({ attempts: [{ messages: [{ role: 'system', content: 'SYSTEM PROMPT VISION ENVOYÉ' }, { role: 'user', content: 'USER PROMPT VISION ENVOYÉ' }] }] }), requestMetadata: { stream: true, think: false, imageCount: 1, keepAlive: 0, options: { contextTokens: 4096, generationTokenLimit: 2048 } }, raw: 'RÉPONSE VISION BRUTE' },
-        { model: 'gemma3:4b', kind: 'model', stage: 'analysis', elapsedMs: 92000, promptTokens: 220, generatedTokens: 180, requestPrompt: 'PROMPT ANALYSE ENVOYÉ', requestMetadata: { stream: true, think: false, format: 'json', imageCount: 0, keepAlive: 0, options: { contextTokens: 8192, generationTokenLimit: 2048 } }, raw: 'RÉPONSE ANALYSE BRUTE' },
+        { model: 'gemma3:4b', kind: 'model', stage: 'analysis', elapsedMs: 92000, promptTokens: 220, generatedTokens: 180, requestPrompt: 'PROMPT ANALYSE ENVOYÉ', requestMetadata: { stream: true, think: false, format: 'json', imageCount: 0, keepAlive: 0, options: { contextTokens: 8192, generationTokenLimit: 2048 } }, raw: 'RÉPONSE ANALYSE BRUTE', localJsonRepair: 'missing-root-brace-and-markdown-suffix' },
       ],
     }]));
   });
@@ -108,6 +108,7 @@ test('opens the observability workspace and explores a trace without exposing co
   await page.locator('.observability-call-details summary').nth(1).click();
   await expect(page.locator('.observability-call-details').nth(1)).toContainText('PROMPT ANALYSE ENVOYÉ');
   await expect(page.getByText('RÉPONSE ANALYSE BRUTE')).toBeVisible();
+  await expect(page.getByText('Réparation JSON locale · suffixe Markdown retiré et accolade racine refermée')).toBeVisible();
   await expect(page.locator('.observability-call-warning').first()).toContainText('Les octets des images ne sont pas affichés.');
   await expect(page.getByText('PRIVATE_EVALUATION_IMAGE')).toHaveCount(0);
 });
