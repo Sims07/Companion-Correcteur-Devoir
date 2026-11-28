@@ -21,7 +21,8 @@ export function createDiagramLabArchiveWriter(repository: DiagramLabArchiveRepos
     const entry = summarizeDiagramLabReport(report, state);
     entry.revision = import.meta.env.VITE_EVALUATION_REVISION;
     const task = pending.catch(() => undefined).then(async () => {
-      if (persisted.has(report) || (completed.has(entry.id) && entry.state === 'running')) return;
+      const isResumption = 'resumedFrom' in report && typeof report.resumedFrom === 'string';
+      if (persisted.has(report) || (completed.has(entry.id) && entry.state === 'running' && !isResumption)) return;
       const trial = trials.get(report.createdAt);
       if (trial) {
         entry.trial = trial;

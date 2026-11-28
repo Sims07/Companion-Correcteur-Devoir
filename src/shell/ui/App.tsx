@@ -115,7 +115,8 @@ import { isLogprobRadarMethod, type LogprobRadarTrace } from '../../evaluation/d
 import { canUseHybridVisualLogprobs } from '../../correction/ports/hybridDiagramShortcut.ts';
 import { correctScientificDiagramDirect, directDiagramAssignmentIssue } from '../../correction/application/directScientificDiagramCorrection.ts';
 import { SCIENTIFIC_DIAGRAM_PROTOCOL_ID, buildScientificDiagramProtocolReport, diagramMethodIssue, diagramMethodLabels, selectDiagramMethods, usesDirectDiagramVision, type DiagramMethod, type DiagramMethodSelection, type DiagramProtocolCount } from '../../evaluation/domain/scientificDiagramProtocol.ts';
-import { SCIENTIFIC_DIAGRAM_FIXTURE_CONTEXT, SCIENTIFIC_DIAGRAM_FIXTURE_RUBRIC, buildScientificDiagramFixtureReport, type ScientificDiagramFixtureId, type ScientificDiagramFixtureRun } from '../../evaluation/domain/scientificDiagramFixtures.ts';
+import { SCIENTIFIC_DIAGRAM_FIXTURE_CONTEXT, SCIENTIFIC_DIAGRAM_FIXTURE_RUBRIC, buildScientificDiagramFixtureReport, mergeScientificDiagramFixtureReports, type ScientificDiagramFixtureId, type ScientificDiagramFixtureRun } from '../../evaluation/domain/scientificDiagramFixtures.ts';
+import { identifyRadarResumeSlots, radarExecutionFingerprint, resumeFingerprintKey, radarProtocolCases, type RadarResumeSlot } from '../../evaluation/domain/radarCampaignResume.ts';
 import { DIAGRAM_SENSITIVITY_CASE_IDS, DIAGRAM_SENSITIVITY_CONTEXT, DIAGRAM_SENSITIVITY_RUBRIC, buildScientificDiagramSensitivityReport, type DiagramSensitivityCaseId, type DiagramSensitivityRun, type DiagramSensitivityPromptMode } from '../../evaluation/domain/scientificDiagramSensitivity.ts';
 import { buildBlindVisualObservationReport, compareBlindVisualGraph, explainBlindVisualGraph, blindGraphProfileIssue, blindGraphVisionModel, type DiagramGraphEvidence, type BlindGraphDiagnostic,
   type BlindVisualObservationRun, type BlindGraphPromptVariant } from '../../evaluation/domain/scientificDiagramBlindGraph.ts';
@@ -672,7 +673,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
   // Keep reports outside the conditionally mounted configuration workspace.
   // Switching to the network inspector must not discard a completed or partial benchmark.
   const [diagramProtocolReport, setDiagramProtocolReport] = useState<ReturnType<typeof buildScientificDiagramProtocolReport> | null>(null);
-  const [diagramFixtureReport, setDiagramFixtureReport] = useState<ReturnType<typeof buildScientificDiagramFixtureReport> | null>(null);
+  const [diagramFixtureReport, setDiagramFixtureReport] = useState<(ReturnType<typeof buildScientificDiagramFixtureReport> & Pick<DiagramLabReport, 'resumeFingerprints' | 'resumeScope' | 'resumedFrom' | 'resumeHistory'>) | null>(null);
   const [diagramSensitivityReport, setDiagramSensitivityReport] = useState<ReturnType<typeof buildScientificDiagramSensitivityReport> | null>(null);
   const [diagramBlindGraphReport, setDiagramBlindGraphReport] = useState<ReturnType<typeof buildBlindVisualObservationReport> | null>(null);
   const [dashboardEntries, setDashboardEntries] = useState<DiagramLabArchiveEntry[]>([]);
@@ -3063,9 +3064,14 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
     methodSelection: DiagramMethodSelection,
     onCompleted?: (runs: readonly { caseId: DiagramCaseInput['id']; repetition: number; record: ModelEvaluationRecord; clientDurationMs?: number; promptMode?: DiagramSensitivityPromptMode }[]) => void,
     retryInvalidOnce = false,
+    resumeSlots?: readonly RadarResumeSlot[],
+    resumeProfileId?: string,
   ): Promise<Array<{ caseId: DiagramCaseInput['id']; repetition: number; record: ModelEvaluationRecord; clientDurationMs?: number }>> {
     if (busy || pilotBusy) throw new Error('Une évaluation est déjà en cours.');
-    const profiles = selectPilotProfiles(aiModelProfiles, selectedEvaluationProfileIds);
+    const profiles = resumeProfileId
+      ? aiModelProfiles.filter(profile => profile.id === resumeProfileId)
+      : selectPilotProfiles(aiModelProfiles, selectedEvaluationProfileIds);
+    if (resumeProfileId && profiles.length !== 1) throw new Error('Le profil local de cette campagne n’est plus disponible.');
     if (!profiles.length) throw new Error('Sélectionnez une configuration dans l’évaluateur.');
     const issue = profiles.map((profile) => diagramMethodIssue(profile, methodSelection)).find(Boolean);
     if (issue) throw new Error(issue);
@@ -3103,6 +3109,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
             for (const testCase of cases) {
               for (let repetition = 1; repetition <= repetitions; repetition++) {
                 if (pilotStopRef.current || evaluationCancelledRef.current) break;
+                if (resumeSlots && !resumeSlots.some(slot => slot.caseId === testCase.id && slot.repetition === repetition && slot.method === method)) continue;
                 setDiagramProtocolProgress('Schéma ' + testCase.id + ' · ' + profile.name + ' · passage '
                   + repetition + '/' + repetitions + ' · ' + method);
                 const evaluationRequest = {
@@ -3203,21 +3210,75 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
   }
 
   async function runScientificDiagramFixtures(
-    request: { cases: Array<{ id: ScientificDiagramFixtureId; images: ImageInput[] }>; repetitions: DiagramProtocolCount; methodSelection: DiagramMethodSelection },
+    request: { cases: Array<{ id: ScientificDiagramFixtureId; images: ImageInput[] }>; repetitions: DiagramProtocolCount; methodSelection: DiagramMethodSelection; resume?: RadarMissingTestRequest['steps'][number]['resume'] },
   ) {
-    const createdAt = new Date().toISOString();
+    let createdAt = new Date().toISOString();
+    let sourceEntry: DiagramLabArchiveEntry | undefined;
+    let previousReport: (ReturnType<typeof buildScientificDiagramFixtureReport> & Pick<DiagramLabReport, 'resumeFingerprints' | 'resumeScope' | 'resumedFrom' | 'resumeHistory'>) | undefined;
+    const profile = request.resume ? aiModelProfiles.find(item => item.id === request.resume?.profileId) : undefined;
+    const protocol: 'reference' | 'arrows' | 'classroom' = request.cases.every(item => ['A', 'B', 'C'].includes(item.id)) ? 'reference'
+      : request.cases.every(item => ['D', 'E'].includes(item.id)) ? 'arrows' : 'classroom';
+    const caseIds = request.cases.map(item => item.id).sort();
+    const canonicalCaseIds = radarProtocolCases[protocol].filter(id => ['A', 'B', 'C', 'D', 'E', 'R1', 'R2', 'R3'].includes(id)).sort();
+    const resumableScope = JSON.stringify(caseIds) === JSON.stringify(canonicalCaseIds);
+    if (request.resume) {
+      sourceEntry = (await diagramArchive.list()).find(entry => entry.id === request.resume!.reportId);
+      if (!sourceEntry || sourceEntry.report.format !== 'companion-scientific-diagram-fixture-report' || !profile) {
+        throw new Error('La campagne à reprendre ou sa configuration locale n’est plus disponible.');
+      }
+      previousReport = sourceEntry.report as NonNullable<typeof previousReport>;
+      const scope = previousReport.resumeScope;
+      if (!scope || scope.protocol !== protocol || scope.methodSelection !== request.methodSelection ||
+        scope.plannedRepetitions !== previousReport.plannedRepetitions ||
+        JSON.stringify([...scope.caseIds].sort()) !== JSON.stringify([...radarProtocolCases[scope.protocol]].filter(id => ['A','B','C','D','E','R1','R2','R3'].includes(id)).sort()) ||
+        request.repetitions !== previousReport.plannedRepetitions) {
+        throw new Error('La campagne ne contient pas les métadonnées nécessaires pour vérifier la reprise.');
+      }
+      const expected = identifyRadarResumeSlots(previousReport, profile.id, '', protocol);
+      const requestedKey = (slots: readonly RadarResumeSlot[]) => JSON.stringify(slots.map(({caseId,repetition,method}) => [caseId,repetition,method]).sort());
+      if (requestedKey(expected) !== requestedKey(request.resume.slots)) {
+        throw new Error('Les passages manquants ont changé depuis l’ouverture de la campagne. Actualisez son historique.');
+      }
+      if (caseIds.some(id => !request.resume!.slots.some(slot => slot.caseId === id))) {
+        throw new Error('La reprise contient un dessin sans passage manquant.');
+      }
+      const fingerprint = await radarExecutionFingerprint({ configuration: profile.configuration, protocol,
+        method: scope.methodSelection, plannedRepetitions: previousReport.plannedRepetitions,
+        caseIds: scope.caseIds, rubric: previousReport.rubric, protocolId: previousReport.protocolId });
+      if (!fingerprint || previousReport.resumeFingerprints?.[resumeFingerprintKey(profile.id, scope.methodSelection)] !== fingerprint) {
+        throw new Error('La configuration, le barème, la méthode ou le protocole a changé. Démarrez une nouvelle campagne pour éviter de mélanger les résultats.');
+      }
+      createdAt = previousReport.createdAt;
+    }
     diagramArchiveWriter.register(createdAt, radarTrial.current);
     activeDiagramReportRef.current = 'fixture';
     setDiagramFixtureReport(null);
-    const build = (runs: readonly { caseId: DiagramCaseInput['id']; repetition: number; record: ModelEvaluationRecord; clientDurationMs?: number }[]) =>
-      buildScientificDiagramFixtureReport(
+    const profiles = selectPilotProfiles(aiModelProfiles, selectedEvaluationProfileIds);
+    const resumeFingerprints: Record<string, string> = {};
+    if (!request.resume && resumableScope) for (const selected of profiles) {
+      const fingerprint = await radarExecutionFingerprint({ configuration: selected.configuration, protocol,
+        method: request.methodSelection, plannedRepetitions: request.repetitions, caseIds,
+        rubric: SCIENTIFIC_DIAGRAM_FIXTURE_RUBRIC,
+        protocolId: 'scientific-diagram-generated-a-b-c-plus-label-pointers-classroom-raster-v9' });
+      if (fingerprint) resumeFingerprints[resumeFingerprintKey(selected.id, request.methodSelection)] = fingerprint;
+    }
+    const build = (runs: readonly { caseId: DiagramCaseInput['id']; repetition: number; record: ModelEvaluationRecord; clientDurationMs?: number }[]) => {
+      const fresh = buildScientificDiagramFixtureReport(
         runs.filter((run): run is ScientificDiagramFixtureRun => run.caseId !== 'manual'),
         request.repetitions, createdAt,
       );
+      if (previousReport && request.resume) return mergeScientificDiagramFixtureReports(previousReport, fresh,
+        request.resume.slots, request.resume.reportId);
+      return { ...fresh, resumeFingerprints,
+        ...(resumableScope ? { resumeScope: { protocol, methodSelection: request.methodSelection,
+          caseIds, plannedRepetitions: request.repetitions } } : {}) };
+    };
     const runs = await executeScientificDiagramCases(
       SCIENTIFIC_DIAGRAM_FIXTURE_RUBRIC, SCIENTIFIC_DIAGRAM_FIXTURE_CONTEXT,
       request.cases, request.repetitions, request.methodSelection,
       (completed) => setDiagramFixtureReport(build(completed)), true,
+      request.resume?.slots,
+      request.resume?.profileId,
     );
     const report = build(runs);
     setDiagramFixtureReport(report);

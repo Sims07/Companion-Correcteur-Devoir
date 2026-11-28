@@ -7,6 +7,7 @@ import { BlindGraphRunDetails } from './BlindGraphRunDetails.tsx';
 import { buildDiagramLabComparison } from '../../domain/diagramLabComparison.ts';
 import { compareCampaignRubrics } from '../../domain/diagramRubricComparison.ts';
 import type { RadarMissingTestRequest } from '../../domain/diagramLabRadarLaunch.ts';
+import { identifyRadarResumeSlots, radarExecutionFingerprint, resumeFingerprintKey } from '../../domain/radarCampaignResume.ts';
 import { OBSERVATION_RADAR_AXES, buildDiagramLabRadar, type RadarAxisId, type RadarModelConfiguration } from '../../domain/diagramLabRadar.ts';
 import { describeDiagramCampaign } from '../../domain/diagramCampaignVerdict.ts';
 import { summarizeDiagramLabReadiness } from '../../domain/diagramLabReadiness.ts';
@@ -226,6 +227,8 @@ export function ScientificDiagramLabHistory({ initialReportId, revision, archive
   const [reload, setReload] = useState(0);
   const fileInput = useRef<HTMLInputElement>(null);
   const [importNotice, setImportNotice] = useState('');
+  const [resumeNotice, setResumeNotice] = useState('');
+  const [resumeBusy, setResumeBusy] = useState(false);
   const [importBusy, setImportBusy] = useState(false);
   async function importReport(file?: File) {
     if (!file) return;
@@ -245,6 +248,63 @@ export function ScientificDiagramLabHistory({ initialReportId, revision, archive
       setImportNotice('Import impossible : ' + (cause instanceof Error ? cause.message : String(cause)));
     } finally {
       setImportBusy(false);
+    }
+  }
+  async function resumeSelectedCampaign(entry: DiagramLabArchiveEntry) {
+    if (busy || resumeBusy || entry.report.format !== 'companion-scientific-diagram-fixture-report' || entry.protocol === 'personal') return;
+    setResumeBusy(true);
+    setResumeNotice('Vérification de la configuration enregistrée…');
+    try {
+      const scope = entry.report.resumeScope;
+      if (!scope || scope.protocol !== entry.protocol) {
+        throw new Error('Cette campagne ne contient pas les paramètres locaux nécessaires à une reprise sûre.');
+      }
+      if (scope.protocol !== 'reference') throw new Error('La reprise automatique est disponible pour la campagne de dessins A/B/C.');
+      const candidateIds = [...new Set(entry.report.cases.flatMap(item => item.experiments)
+        .map(run => run.profileId).filter(Boolean))];
+      let profile: typeof profiles[number] | undefined;
+      let matchingCompletedProfile: typeof profiles[number] | undefined;
+      for (const profileId of candidateIds) {
+        const candidate = profiles.find(item => item.id === profileId);
+        if (!candidate) continue;
+        const current = await radarExecutionFingerprint({ configuration: candidate.configuration,
+          protocol: scope.protocol, method: scope.methodSelection, plannedRepetitions: entry.plannedRepetitions,
+          caseIds: scope.caseIds, rubric: entry.report.rubric, protocolId: entry.report.protocolId });
+        if (current && current === entry.report.resumeFingerprints?.[resumeFingerprintKey(candidate.id, scope.methodSelection)]) {
+          if (identifyRadarResumeSlots(entry.report, candidate.id, '', entry.protocol).length) {
+            profile = candidate;
+            break;
+          }
+          matchingCompletedProfile ??= candidate;
+        }
+      }
+      profile ??= matchingCompletedProfile;
+      if (!profile) throw new Error('Aucun profil ne correspond encore au modèle et aux paramètres de cette campagne. Démarrez une nouvelle campagne pour éviter de mélanger les résultats.');
+      const profileId = profile.id;
+      const slots = identifyRadarResumeSlots(entry.report, profileId, '', entry.protocol);
+      if (!slots.length) throw new Error('Aucun passage ne reste à reprendre : la campagne est complète ou a atteint la limite de deux reprises par passage.');
+      const profileRuns = entry.report.cases.flatMap(item => item.experiments).filter(run => run.profileId === profileId);
+      const successes = profileRuns.filter(run => run.status === 'success' && run.scoreStatus !== 'invalid-or-incomplete-proposal').length;
+      const failures = profileRuns.filter(run => run.status !== 'success' || run.scoreStatus === 'invalid-or-incomplete-proposal').length;
+      const missing = slots.filter(slot => slot.previousStatus === 'missing').length;
+      const history = entry.report.resumeHistory ?? [];
+      const maxRetriesLeft = Math.min(...slots.map(slot => 2 - history.filter(item =>
+        item.caseId === slot.caseId && item.repetition === slot.repetition && item.method === slot.method).length));
+      const progressSummary = successes + ' réussites conservées · ' + failures + ' passages échoués · ' + missing +
+        ' manquants · ' + slots.length + ' à reprendre · jusqu’à ' + maxRetriesLeft + ' nouvelle(s) tentative(s) restante(s) par passage.';
+      setResumeNotice(progressSummary);
+      const resumeProtocol = entry.protocol === 'arrows' ? 'arrows' : 'reference';
+      onRunMissing({ trial: entry.trial, axis: entry.protocol === 'arrows' ? 'arrows' : 'graphics',
+        profileId: profile.id, profileName: profile.name,
+        steps: [{ protocol: resumeProtocol, repetitions: entry.plannedRepetitions as 1 | 3 | 5,
+          method: scope.methodSelection as RadarMissingTestRequest['steps'][number]['method'],
+          promptMode: 'standard', graphVariant: 'baseline', zoom: false,
+          resume: { reportId: entry.id, createdAt: entry.createdAt, profileId: profile.id, slots } }] });
+      setResumeNotice('Reprise lancée. ' + progressSummary + ' Les résultats se sauvegardent au fil du traitement.');
+    } catch (cause) {
+      setResumeNotice(cause instanceof Error ? cause.message : 'Impossible de reprendre cette campagne.');
+    } finally {
+      setResumeBusy(false);
     }
   }
   useEffect(() => {
@@ -346,6 +406,13 @@ export function ScientificDiagramLabHistory({ initialReportId, revision, archive
               <p>{formatDate(selected.createdAt)} · {selected.localOnly ? 'Exécution locale' : 'Fournisseur distant sélectionné'} · {selected.state === 'running' ? 'En cours' : 'Dernier état sauvegardé'}</p></div>
             <Button variant="secondary" onClick={() => downloadScientificDiagramJson(selected.report, 'companion-laboratoire-' + selected.createdAt.slice(0, 10) + '.json')}>Exporter JSON</Button>
           </div>
+          {selected.report.format === 'companion-scientific-diagram-fixture-report' && selected.protocol === 'reference' &&
+            <div className="diagram-lab-history-resume">
+              <Button variant="secondary" disabled={busy || resumeBusy} onClick={() => void resumeSelectedCampaign(selected)}>
+                {resumeBusy ? 'Vérification…' : 'Reprendre les passages manquants'}
+              </Button>
+              {resumeNotice && <p role="status">{resumeNotice}</p>}
+            </div>}
           {campaignResult && <section id="diagram-campaign-result-summary" tabIndex={-1}
             className="diagram-campaign-result-summary" aria-label="Bilan du test sélectionné">
             <p className="eyebrow">BILAN DE CETTE CAMPAGNE</p>

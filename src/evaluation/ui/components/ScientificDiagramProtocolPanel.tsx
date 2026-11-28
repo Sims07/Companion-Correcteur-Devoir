@@ -131,6 +131,7 @@ export interface ScientificDiagramProtocolPanelProps {
     cases: Array<{ id: ScientificDiagramFixtureId; images: ImageInput[] }>;
     repetitions: DiagramProtocolCount;
     methodSelection: DiagramMethodSelection;
+    resume?: RadarTestStep['resume'];
   }) => Promise<FixtureReport>;
   onRunSensitivity: (request: {
     cases: Array<{ id: DiagramSensitivityCaseId; images: ImageInput[]; promptMode: DiagramSensitivityPromptMode; context: string }>;
@@ -295,7 +296,7 @@ export function ScientificDiagramProtocolPanel({
   }
 
   async function runPreparedFixtures(ids: readonly ScientificDiagramFixtureId[],
-    override?: Pick<RadarTestStep, 'method' | 'repetitions'>): Promise<boolean> {
+    override?: Pick<RadarTestStep, 'method' | 'repetitions' | 'resume'>): Promise<boolean> {
     if (!override && !canRunFixtures) return false;
     setFixtureLoading(true);
     onClearFixtureReport();
@@ -312,7 +313,7 @@ export function ScientificDiagramProtocolPanel({
       }
       setFixtureMessage('');
       const result = await onRunFixtures({ cases, repetitions: override?.repetitions ?? fixtureCount,
-        methodSelection: override?.method ?? methodSelection });
+        methodSelection: override?.method ?? methodSelection, ...(override?.resume ? { resume: override.resume } : {}) });
       const completed = result.cases.reduce((sum, item) => sum + item.experiments.length, 0);
       setFixtureMessage(completed + ' passage(s) terminés. Comparez les notes et les verdicts, puis exportez le rapport.');
       return ids.every((id) => {
@@ -375,10 +376,11 @@ export function ScientificDiagramProtocolPanel({
           ' · Batterie ' + description.batteryIndex + '/' + description.batteryTotal +
           ' : ' + description.batteryLabel + ' · Moteur utilisé : ' + description.engineLabel +
           ' · ' + profile.name + '.');
+        const resumeIds = step.resume ? [...new Set(step.resume.slots.map(slot => slot.caseId as ScientificDiagramFixtureId))] : null;
         const ok = step.protocol === 'reference'
-          ? await runPreparedFixtures(SCIENTIFIC_DIAGRAM_BASE_CASE_IDS, step)
+          ? await runPreparedFixtures(resumeIds ?? SCIENTIFIC_DIAGRAM_BASE_CASE_IDS, step)
           : step.protocol === 'arrows'
-            ? await runPreparedFixtures(SCIENTIFIC_DIAGRAM_POINTER_CASE_IDS, step)
+            ? await runPreparedFixtures(resumeIds ?? SCIENTIFIC_DIAGRAM_POINTER_CASE_IDS, step)
             : step.protocol === 'semantic'
               ? await runSensitivity(step)
               : await runBlindObservation(step.zoom, step);
