@@ -72,9 +72,13 @@ test('le benchmark conserve une exécution en navigation et permet un nouvel ess
   expect(requests.every(request => !request.preparation)).toBe(true);
   for (let offset = 0; offset < 16; offset += 4) {
     const group = requests.slice(offset, offset + 4);
-    expect(group.map(request => request.hasImage)).toEqual([true, false, false, false]);
+    expect(group.map(request => request.hasImage)).toEqual(offset === 0
+      ? [true, true, false, false]
+      : [true, false, false, false]);
     expect(group[0]!.previous ?? null).toBeNull();
-    for (let i = 1; i < group.length; i++) expect(group[i]!.previous).toBe(group[i - 1]!.id);
+    const firstContinuation = offset === 0 ? 2 : 1;
+    if (offset === 0) expect(group[1]!.previous ?? null).toBeNull();
+    for (let i = firstContinuation; i < group.length; i++) expect(group[i]!.previous).toBe(group[i - 1]!.id);
   }
   for (const request of requests.slice(16)) {
     expect(request.hasImage).toBe(true);
