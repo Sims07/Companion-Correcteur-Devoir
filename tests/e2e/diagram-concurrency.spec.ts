@@ -9,12 +9,13 @@ test('le benchmark conserve une exécution en navigation et permet un nouvel ess
   const image = Buffer.from('UklGRjoAAABXRUJQVlA4IC4AAACQAwCdASpAAEAAPm02mEkkIyKhIggAgA2JaQAAEDdTUAV4hbkAAP77IYAAAAAA', 'base64');
   await page.route(/scientific-mitosis-(?:10|5|0)(?:-[^/?.]+)?\.webp(?:\?.*)?$/, route =>
     route.fulfill({ contentType: 'image/webp', body: image }));
+  await page.addInitScript(configuration => {
+    localStorage.setItem('companion-correcteur:ollama-profiles:v1', JSON.stringify([{
+      id:'parallel-test', name:'Vision test', mode:'single', updatedAt:new Date().toISOString(),
+      configuration:{...configuration,endpoint:location.origin+'/api/v1/chat',analysisModel:'vision',apiCompatible:true},
+    }]));
+  }, defaultAiModelConfiguration);
   await page.goto('/');
-  await page.evaluate(configuration => localStorage.setItem('companion-correcteur:ollama-profiles:v1', JSON.stringify([{
-    id:'parallel-test', name:'Vision test', mode:'single', updatedAt:new Date().toISOString(),
-    configuration:{...configuration,endpoint:location.origin+'/api/v1/chat',analysisModel:'vision',apiCompatible:true},
-  }])), defaultAiModelConfiguration);
-  await page.reload();
   await page.getByRole('button',{name:'Évaluer les modèles'}).click();
   const nav = page.getByRole('navigation',{name:'Espaces de l’évaluation'});
   const tests = nav.getByRole('button',{name:'Tests',exact:true});
