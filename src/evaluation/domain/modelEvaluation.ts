@@ -11,6 +11,8 @@ export interface ModelEvaluationConfiguration {
   contextLength?: number;
   smartZoom?: boolean;
   smartZoomBudget?: number;
+  smartZoomCopyBudget?: number;
+  smartZoomRejections?: number;
   apiKey?: string;
   visionModel: string;
   analysisModel: string;

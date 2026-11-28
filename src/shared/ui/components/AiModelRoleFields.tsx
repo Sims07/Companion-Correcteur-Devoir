@@ -1,4 +1,3 @@
-import { DEFAULT_ZOOM_BUDGET } from '../../domain/smartZoomBudget.ts';
 import './AiModelRoleFields.css';
 import { useState } from 'react';
 import type { AiModelOption, AnalysisReasoningEffort } from '../../domain/aiModelProfiles.ts';
@@ -22,6 +21,10 @@ interface Props {
   responses?: boolean;
   smartZoom?: boolean;
   onSmartZoom?: (enabled: boolean) => void;
+  smartZoomCopyBudget?: number;
+  onSmartZoomCopyBudget?: (value: number) => void;
+  smartZoomRejections?: number;
+  onSmartZoomRejections?: (value: number) => void;
   smartZoomBudget?: number;
   onSmartZoomBudget?: (budget: number) => void;
   contextLength?: number;
@@ -130,10 +133,22 @@ export function AiModelRoleFields(props: Props) {
       </label>}
       {apiCompatible && (props.nativeChat || props.responses) && !decision && props.smartZoom && <div className="evaluation-config-field">
         <label className="field-label" htmlFor={prefix + '-zoom-budget'}>Zooms maximum par critère</label>
-        <DesignSystemSelect id={prefix + '-zoom-budget'} value={String(props.smartZoomBudget ?? DEFAULT_ZOOM_BUDGET)} disabled={disabled}
+        <DesignSystemSelect id={prefix + '-zoom-budget'} value={String(props.smartZoomBudget ?? 2)} disabled={disabled}
           onChange={event => props.onSmartZoomBudget?.(Number(event.target.value))}>
-          {Array.from({ length: 10 }, (_, i) => i + 1).map(n => <option key={n} value={n}>{n}{n === DEFAULT_ZOOM_BUDGET ? ' (recommandé)' : ''}</option>)}
+          {Array.from({ length: 10 }, (_, i) => i + 1).map(n => <option key={n} value={n}>{n}{n === 2 ? ' (par défaut en parallèle)' : ''}</option>)}
         </DesignSystemSelect>
+        <label htmlFor={prefix + '-smartZoomCopyBudget'}>Zooms maximum par copie</label>
+        <input id={prefix + '-smartZoomCopyBudget'} type="number" min={1} max={100} disabled={disabled}
+          value={props.smartZoomCopyBudget ?? 12} onChange={event => {
+            const n = event.currentTarget.valueAsNumber;
+            if (Number.isInteger(n) && n >= 1 && n <= 100) props.onSmartZoomCopyBudget?.(n);
+          }} />
+        <label htmlFor={prefix + '-smartZoomRejections'}>Rejets maximum par sous-critère</label>
+        <input id={prefix + '-smartZoomRejections'} type="number" min={1} max={10} disabled={disabled}
+          value={props.smartZoomRejections ?? 2} onChange={event => {
+            const n = event.currentTarget.valueAsNumber;
+            if (Number.isInteger(n) && n >= 1 && n <= 10) props.onSmartZoomRejections?.(n);
+          }} />
         <p className="hint">Les recadrages invalides ou répétés disposent d’un budget distinct. Un dernier tour sans outil permet au modèle de conclure.</p>
       </div>}
       <details className="ai-model-advanced"><summary>Réglages avancés de génération</summary>
