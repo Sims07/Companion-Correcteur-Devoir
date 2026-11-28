@@ -16,6 +16,11 @@ test('le benchmark conserve une exécution en navigation et permet un nouvel ess
     }]));
   }, defaultAiModelConfiguration);
   await page.goto('/#/evaluation/dashboard');
+  console.log('DIAGRAM CONCURRENCY STARTUP', JSON.stringify({
+    url: page.url(), title: await page.title(),
+    body: (await page.locator('body').innerText()).slice(0, 1500),
+  }));
+  await page.screenshot({ path: 'test-results/diagram-concurrency-debug.png', fullPage: true });
   await expect(page.getByRole('navigation',{name:'Espaces de l’évaluation'})).toBeVisible();
   const nav = page.getByRole('navigation',{name:'Espaces de l’évaluation'});
   const tests = nav.getByRole('button',{name:'Tests',exact:true});
