@@ -1,3 +1,4 @@
+import { inspectionVerdict, redundantInspection, requestedInspection, type AdaptiveInspection } from '../../domain/adaptiveDiagramZoom.ts';
 import { DEFAULT_ZOOM_BUDGET, parseZoomBudget } from '../../domain/smartZoomBudget.ts';
 import { responsesEndpoint } from '../../domain/lmStudioTransport.ts';
 import { ResponsesOutput, responsesAtLimit, responsesMessage, responsesReasoning, type ResponsesOutputItem, type ResponsesPayload } from '../../domain/responsesOutput.ts';
@@ -19,7 +20,7 @@ export interface ZoomDiagramTurn {
   format?: unknown;
 }
 export interface ZoomTrace { criterion: string; region: ZoomRegion; cropWidth: number; cropHeight: number; status: 'inspected' | 'rejected'; }
-export interface ZoomConversation { responseId?: string; zoomHistory?: ZoomTrace[]; zoomAttempts?: Record<string, number>; zoomRejections?: Record<string, number> }
+export interface ZoomConversation { adaptive?: AdaptiveInspection; responseId?: string; zoomHistory?: ZoomTrace[]; zoomAttempts?: Record<string, number>; zoomRejections?: Record<string, number> }
 
 const MAX_REJECTIONS = 3;
 const CONCLUDE = 'Termine maintenant à partir des observations disponibles, sans appeler d’outil. Produis la réponse finale demandée et signale les incertitudes sans inventer de preuve.';
@@ -90,18 +91,22 @@ export async function sendLmStudioZoomDiagramTurn(
   const criterion = turn.criterionLabel ?? 'Barème complet';
   conversation.zoomAttempts ??= {};
   const attempts = conversation.zoomAttempts;
-  const budget = parseZoomBudget(turn.zoomBudget) ?? DEFAULT_ZOOM_BUDGET;
+  const adaptive = enableZoom ? conversation.adaptive : undefined;
+  let initial = Boolean(adaptive);
+  let before: ReturnType<typeof inspectionVerdict>;
+  const rejectionLimit = adaptive ? adaptive.rejectionLimit ?? 2 : MAX_REJECTIONS;
+  const budget = parseZoomBudget(turn.zoomBudget) ?? (adaptive ? 2 : DEFAULT_ZOOM_BUDGET);
   conversation.zoomRejections ??= {};
   const rejections = conversation.zoomRejections;
-  let rejected = rejections[criterion] ?? 0;
+  let rejected = adaptive?.rejected ?? rejections[criterion] ?? 0;
   let concluding = false;
   let recovered = false;
-  const reject = () => { rejected++; rejections[criterion] = rejected; };
+  const reject = () => { rejected++; if (adaptive) adaptive.rejected = rejected; rejections[criterion] = rejected; };
   const firstImage = conversation.responseId
     ? [] : (turn.messages[0]?.images ?? []).map(image_url => ({ type: 'input_image', image_url }));
   const prompt = (turn.messages[0]?.content ?? '') +
     (turn.format ? '\nRéponds avec un JSON conforme à ce schéma :\n' + JSON.stringify(turn.format) : '') +
-    (enableZoom ? `\nTu peux appeler inspect_region jusqu’à ${budget} fois pour CE critère. Ajuste ou élargis le cadre si nécessaire, mais ne redemande pas exactement la même zone. ` +
+    (initial ? '\nÉvalue sur la vue globale. Une réponse certaine, même négative, est définitive. En cas de doute de barème, renseigne questionForTeacher. Seulement si un détail visuel empêche de conclure, ajoute au JSON de correction provisoire une propriété racine inspection avec kind="visual" et quatre textes : detail, reason (limite de la vue globale), zone, verify (vérification attendue). Indique la question à valider si le détail reste illisible.' : enableZoom ? `\nTu peux appeler inspect_region jusqu’à ${budget} fois pour CE critère. Ajuste ou élargis le cadre si nécessaire, mais ne redemande pas exactement la même zone. ` +
     'N’appelle pas cet outil lorsque tu peux déjà conclure. N’invente aucune connexion entre légende et structure. ' +
     'Si l’identification d’une structure biologique est incertaine, cadre la structure et les repères voisins utiles pour la distinguer, même sans légende. ' +
     'Si le zoom reste ambigu, indique que l’identification est incertaine. ' +
@@ -110,7 +115,7 @@ export async function sendLmStudioZoomDiagramTurn(
     'Après un zoom, interprète la nouvelle image dans le contexte de la page entière.' : '');
   let input: unknown[] = [{ role: 'user', content: [...firstImage, { type: 'input_text', text: prompt }] }];
   let previousId = conversation.responseId;
-  let inspections = attempts[criterion] ?? 0;
+  let inspections = adaptive?.used ?? attempts[criterion] ?? 0;
   // Number of prepared crops included in the next request, not the whole history.
   let pendingCrops = 0;
   let totalInput = 0;
@@ -118,15 +123,15 @@ export async function sendLmStudioZoomDiagramTurn(
   let total = 0;
   let text = '';
 
-  for (let turnIndex = 0; turnIndex < budget + MAX_REJECTIONS + 2; turnIndex++) {
+  for (let turnIndex = 0; turnIndex < budget + rejectionLimit + 4; turnIndex++) {
     signal?.throwIfAborted();
-    const toolsAllowed = enableZoom && !concluding && inspections < budget && rejected < MAX_REJECTIONS;
-    if (enableZoom && !toolsAllowed && !concluding) {
+    const toolsAllowed = enableZoom && !initial && !concluding && inspections < budget && rejected < rejectionLimit && (!adaptive || adaptive.copy.used < adaptive.copy.limit);
+    if (enableZoom && !initial && !toolsAllowed && !concluding) {
       concluding = true;
       input.push({ role: 'user', content: [{ type: 'input_text', text: CONCLUDE }] });
     }
     const zoomDiagnostics: SmartZoomRequestDiagnostics | undefined = enableZoom ? {
-      used: inspections, budget, rejected, rejectionBudget: MAX_REJECTIONS,
+      used: inspections, budget, rejected, rejectionBudget: rejectionLimit,
       phase: recovered ? 'recovery' : toolsAllowed ? 'exploration' : inspections >= budget ? 'budget' : 'rejections',
     } : undefined;
     const body = {
@@ -185,6 +190,12 @@ export async function sendLmStudioZoomDiagramTurn(
     }
     if (calls.length === 0 || incomplete) {
       text = responsesMessage(payload);
+      if (initial && !incomplete && requestedInspection(text)) {
+        before = inspectionVerdict(text);
+        initial = false;
+        input = [{ role: 'user', content: [{ type: 'input_text', text: 'Inspecte uniquement la zone indiquée avec inspect_region. Si le doute persiste, pose la question à l’enseignant. Renvoie le JSON de correction final.' }] }];
+        continue;
+      }
       const reasoning = responsesReasoning(payload) || payload.streamedReasoning;
       const atLimit = responsesAtLimit(payload, text, turn.options.num_predict);
       if (enableZoom && turn.store !== false && !atLimit && !text.trim() && !recovered && previousId?.startsWith('resp_')) {
@@ -195,6 +206,12 @@ export async function sendLmStudioZoomDiagramTurn(
       }
       // Never promote reasoning or truncated JSON to a final answer.
       if (turn.store !== false && text.trim() && !atLimit) conversation.responseId = previousId;
+      const after = before && inspectionVerdict(text);
+      if (before && after && !atLimit) preview({ inspectionComparison: {
+        subcriterionId: adaptive?.id, reason: 'visual', before: { points: before.points, confidence: before.confidence },
+        after: { points: after.points, confidence: after.confidence }, pointsChanged: before.points !== after.points,
+        evidenceChanged: before.evidence !== after.evidence, confidenceChanged: before.confidence !== after.confidence,
+      } });
       const last = { message: { content: text, ...(reasoning ? { thinking: reasoning } : {}) },
         done: true, done_reason: atLimit ? 'length' : text.trim() ? 'stop' : 'no_verdict',
         provider_status: payload.status, reported_output_tokens: payload.usage?.output_tokens,
@@ -209,21 +226,35 @@ export async function sendLmStudioZoomDiagramTurn(
     for (const call of calls) {
       const cropStartedAt = performance.now();
       if (!call.call_id) throw new Error('Appel de zoom sans identifiant.');
-      if (!toolsAllowed || call.name !== 'inspect_region' || inspections >= budget || rejected >= MAX_REJECTIONS) {
+      if (!toolsAllowed || call.name !== 'inspect_region' || inspections >= budget || rejected >= rejectionLimit || (adaptive && adaptive.copy.used >= adaptive.copy.limit)) {
         next.push({ type: 'function_call_output', call_id: call.call_id,
           output: 'Outil non autorisé ou budget d’inspection atteint. ' + CONCLUDE });
-        if (toolsAllowed && call.name !== 'inspect_region' && rejected < MAX_REJECTIONS) reject();
-        if (enableZoom && call.name === 'inspect_region') preview({ smartZoom: { criterion, status: 'rejected' } });
+        if (toolsAllowed && call.name !== 'inspect_region' && rejected < rejectionLimit) reject();
+        if (enableZoom && call.name === 'inspect_region') preview({ smartZoom: { criterion, subcriterionId: adaptive?.id,
+          globalUsed: adaptive?.copy.used, used: inspections, rejectionReason: 'Budget atteint ou outil indisponible.', status: 'rejected' } });
         continue;
       }
+      let requestedRegion: ZoomRegion | undefined;
       try {
         const args = JSON.parse(call.arguments ?? '') as unknown;
         const region = validateZoomRegion(args, originalImages.length);
+        requestedRegion = region;
         if (conversation.zoomHistory?.some(trace => trace.criterion === criterion && trace.status === 'inspected' &&
           trace.region.page === region.page && (['x', 'y', 'width', 'height'] as const).every(key => Math.abs(trace.region[key] - region[key]) < 0.005))) {
           throw new Error('Zone déjà inspectée : ajuste ou élargis le cadre');
         }
-        const evidence = await cropOriginalDiagram(originalImages[region.page - 1], region, signal);
+        if (adaptive?.inspected.some(previous => redundantInspection(previous, region))) throw new Error('Zone déjà inspectée ou très similaire.');
+        // Reserve synchronously before decoding the original in another event-loop turn.
+        if (adaptive) adaptive.copy.used++;
+        let evidence: ZoomEvidence;
+        try {
+          evidence = await cropOriginalDiagram(originalImages[region.page - 1], region, signal);
+          if (adaptive && Math.max(evidence.sourceWidth, evidence.sourceHeight) <= 1300) throw new Error('La vue globale contient déjà tous les pixels disponibles.');
+        } catch (error) {
+          if (adaptive) adaptive.copy.used--;
+          throw error;
+        }
+        if (adaptive) { adaptive.used++; adaptive.inspected.push(region); }
         signal?.throwIfAborted();
         inspections++;
         pendingCrops++;
@@ -240,7 +271,7 @@ export async function sendLmStudioZoomDiagramTurn(
         conversation.zoomHistory ??= [];
         conversation.zoomHistory.push({ criterion, region, cropWidth: evidence.cropWidth,
           cropHeight: evidence.cropHeight, status: 'inspected' });
-        preview({ smartZoom: { criterion, region, cropWidth: evidence.cropWidth,
+        preview({ smartZoom: { criterion, subcriterionId: adaptive?.id, globalUsed: adaptive?.copy.used, used: inspections, region, cropWidth: evidence.cropWidth,
           cropHeight: evidence.cropHeight, status: 'inspected', cropMs: Math.round(performance.now() - cropStartedAt) } });
       } catch (error) {
         if (signal?.aborted) throw new DOMException('Zoom interrompu.', 'AbortError');
@@ -248,7 +279,7 @@ export async function sendLmStudioZoomDiagramTurn(
         next.push({ type: 'function_call_output', call_id: call.call_id,
           output: 'Recadrage impossible : ' + (error instanceof Error ? error.message : 'zone incorrecte') +
             '. Choisis une autre zone si le budget le permet, sinon signale le doute.' });
-        preview({ smartZoom: { criterion, status: 'rejected', cropMs: Math.round(performance.now() - cropStartedAt) } });
+        preview({ smartZoom: { criterion, subcriterionId: adaptive?.id, region: requestedRegion, used: inspections, globalUsed: adaptive?.copy.used, rejectionReason: error instanceof SyntaxError ? 'Arguments JSON invalides.' : error instanceof Error ? error.message : 'Zone incorrecte', status: 'rejected', cropMs: Math.round(performance.now() - cropStartedAt) } });
       }
     }
     if (!toolsAllowed) {

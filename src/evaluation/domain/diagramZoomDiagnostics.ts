@@ -29,6 +29,9 @@ export function exportedZoomDiagnostics(payload: string | undefined, rubric?: Ru
     return [{
       status: zoom.status,
       criterionId: criterionId(zoom.criterion),
+      ...(typeof zoom.subcriterionId === 'string' && rubric?.criteria.some(c => c.id === zoom.subcriterionId || c.subcriteria?.some(s => s.id === zoom.subcriterionId)) ? { subcriterionId: zoom.subcriterionId } : {}),
+      ...(typeof zoom.rejectionReason === 'string' && ['Arguments JSON invalides.', 'Budget atteint ou outil indisponible.', 'Zone déjà inspectée : ajuste ou élargis le cadre', 'Zone déjà inspectée ou très similaire.', 'La vue globale contient déjà tous les pixels disponibles.', 'Région de zoom invalide.', 'Page de zoom inconnue.', 'Coordonnées de zoom invalides.', 'Zone de zoom hors limites (minimum 4 %, maximum 80 % par axe).'].includes(zoom.rejectionReason) ? { rejectionReason: zoom.rejectionReason } : {}),
+      ...(zoom.globalUsed !== undefined ? { globalUsed: measured(zoom.globalUsed, 100), used: measured(zoom.used, 10) } : {}),
       region: validRegion ? { page, x, y, width, height } : null,
       cropWidth: measured(zoom.cropWidth, 1600),
       cropHeight: measured(zoom.cropHeight, 1600),
@@ -51,7 +54,22 @@ export function exportedZoomDiagnostics(payload: string | undefined, rubric?: Ru
       Array.isArray(value.tools) && value.tools.includes('inspect_region');
   });
   if (!offered && events.length === 0 && rounds.length === 0) return undefined;
+  const comparisons = attempts.flatMap((attempt: unknown) => {
+    const item = object(object(attempt)?.inspectionComparison);
+    if (item?.reason !== 'visual') return [];
+    const verdict = (value: unknown) => {
+      const v = object(value);
+      if (!v || !number(v.points)) return undefined;
+      return { points: v.points, confidence: ['low', 'medium', 'high'].includes(String(v.confidence)) ? String(v.confidence) : null };
+    };
+    const before = verdict(item.before), after = verdict(item.after);
+    if (!before || !after) return [];
+    return [{ reason: 'visual', subcriterionId: rubric?.criteria.flatMap(c => [c.id, ...(c.subcriteria ?? []).map(s => s.id)]).find(id => id === item.subcriterionId) ?? null,
+      before, after, pointsChanged: before.points !== after.points, confidenceChanged: before.confidence !== after.confidence,
+      evidenceChanged: item.evidenceChanged === true }];
+  });
   return {
+    ...(comparisons.length ? { comparisons } : {}),
     offered,
     observedRequests: events.length,
     cropsPrepared: events.filter(event => event.status === 'inspected').length,

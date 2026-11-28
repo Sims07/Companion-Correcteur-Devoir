@@ -9,6 +9,8 @@ import { checkDiagramModelWithBackoff, diagramRetryDelayMs, isDiagramModelUnavai
   MAX_DIAGRAM_CRITERION_ATTEMPTS, waitForDiagramRetry } from '../domain/diagramRetryPolicy.ts';
 
 export interface DiagramImageGradingInput {
+  smartZoomCopyBudget?: number;
+  smartZoomRejections?: number;
   execution?: { level: CriterionWorkerLevel; createProvider: () => GradingProvider;
     /** Explicit context protocol. Omitted preserves the existing correction protocol. */
     contextMode?: 'shared' | 'independent'; granularity?: 'criterion' | 'subcriterion' };
@@ -39,6 +41,7 @@ export async function gradeDiagramImages(provider: GradingProvider,
   }
   const groups = split ? rubric.criteria.map(criterion => [criterion]) : [rubric.criteria];
   const diagramConversation = {};
+  const copyBudget = { used: 0, limit: request.smartZoomCopyBudget ?? 12 };
   const proposals: GradingProposal[] = [];
   let lastFailure: unknown;
   const level = split ? request.execution?.level ?? 1 : 1;
@@ -61,6 +64,10 @@ export async function gradeDiagramImages(provider: GradingProvider,
     if (split) await request.onCriterion?.(index, title);
     signal?.throwIfAborted();
     let proposal: GradingProposal | undefined;
+    const adaptive = allowSmartZoom && isolated && !shared && split ? {
+      copy: copyBudget, id: criteria[0]?.subcriteria?.length === 1 ? criteria[0].subcriteria[0]!.id : criteria[0]!.id,
+      rejectionLimit: request.smartZoomRejections, used: 0, rejected: 0, inspected: [],
+    } : undefined;
     let lastCause: unknown;
     for (let attempt = 1; attempt <= MAX_DIAGRAM_CRITERION_ATTEMPTS; attempt += 1) {
       const started = Date.now();
@@ -87,7 +94,7 @@ export async function gradeDiagramImages(provider: GradingProvider,
             images: request.images,
             directGenerativeVision: true,
             retryDiagramGenerationLimit: true,
-            ...(split || allowSmartZoom ? { diagramConversation: attempt > 1 ? {} : isolated ? (rootId ? { responseId: rootId } : {}) : diagramConversation } : {}),
+            ...(split || allowSmartZoom ? { diagramConversation: adaptive ? { adaptive } : attempt > 1 ? {} : isolated ? (rootId ? { responseId: rootId } : {}) : diagramConversation } : {}),
             ...(split ? { diagramCriterionLabel: (index + 1) + '/' + groups.length + ' · ' + title } : {}),
             ...(split ? { diagramCriterionAttempt: attempt } : {}),
           }, onActivity, undefined, undefined, request.onDiagnosticResult, undefined, undefined, undefined, signal);

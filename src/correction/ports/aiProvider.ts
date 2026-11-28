@@ -34,7 +34,7 @@ export interface GradingRequest {
   directGenerativeVision?: boolean;
   /** A teacher correction may repeat a capped generation once with more output space. */
   retryDiagramGenerationLimit?: boolean;
-  diagramConversation?: { responseId?: string };
+  diagramConversation?: { responseId?: string; adaptive?: import("../../shared/domain/adaptiveDiagramZoom.ts").AdaptiveInspection };
   diagramCriterionLabel?: string;
   /** Attempt ordinal for a criterion-local retry; included in local network diagnostics. */
   diagramCriterionAttempt?: number;
