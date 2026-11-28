@@ -130,7 +130,7 @@ describe('shared simple AI model controls', () => {
     const checkbox = node.querySelector<HTMLInputElement>('#evaluation-smart-zoom')!;
     expect(checkbox.checked).toBe(true);
     const budget = node.querySelector<HTMLSelectElement>('#evaluation-zoom-budget')!;
-    expect(budget.value).toBe('6');
+    expect(budget.value).toBe('2');
     expect(Array.from(budget.options).map(option => Number(option.value))).toEqual([1, 2, 3, 4, 5, 6, 7, 8, 9, 10]);
     act(() => { budget.value = '8'; budget.dispatchEvent(new Event('change', { bubbles: true })); });
     expect(onSmartZoomBudget).toHaveBeenCalledWith(8);

@@ -230,12 +230,15 @@ export async function sendLmStudioZoomDiagramTurn(
         next.push({ type: 'function_call_output', call_id: call.call_id,
           output: 'Outil non autorisé ou budget d’inspection atteint. ' + CONCLUDE });
         if (toolsAllowed && call.name !== 'inspect_region' && rejected < rejectionLimit) reject();
-        if (enableZoom && call.name === 'inspect_region') preview({ smartZoom: { criterion, status: 'rejected' } });
+        if (enableZoom && call.name === 'inspect_region') preview({ smartZoom: { criterion, subcriterionId: adaptive?.id,
+          globalUsed: adaptive?.copy.used, used: inspections, rejectionReason: 'Budget atteint ou outil indisponible.', status: 'rejected' } });
         continue;
       }
+      let requestedRegion: ZoomRegion | undefined;
       try {
         const args = JSON.parse(call.arguments ?? '') as unknown;
         const region = validateZoomRegion(args, originalImages.length);
+        requestedRegion = region;
         if (conversation.zoomHistory?.some(trace => trace.criterion === criterion && trace.status === 'inspected' &&
           trace.region.page === region.page && (['x', 'y', 'width', 'height'] as const).every(key => Math.abs(trace.region[key] - region[key]) < 0.005))) {
           throw new Error('Zone déjà inspectée : ajuste ou élargis le cadre');
@@ -276,7 +279,7 @@ export async function sendLmStudioZoomDiagramTurn(
         next.push({ type: 'function_call_output', call_id: call.call_id,
           output: 'Recadrage impossible : ' + (error instanceof Error ? error.message : 'zone incorrecte') +
             '. Choisis une autre zone si le budget le permet, sinon signale le doute.' });
-        preview({ smartZoom: { criterion, subcriterionId: adaptive?.id, rejectionReason: error instanceof Error ? error.message : 'Zone incorrecte', status: 'rejected', cropMs: Math.round(performance.now() - cropStartedAt) } });
+        preview({ smartZoom: { criterion, subcriterionId: adaptive?.id, region: requestedRegion, used: inspections, globalUsed: adaptive?.copy.used, rejectionReason: error instanceof SyntaxError ? 'Arguments JSON invalides.' : error instanceof Error ? error.message : 'Zone incorrecte', status: 'rejected', cropMs: Math.round(performance.now() - cropStartedAt) } });
       }
     }
     if (!toolsAllowed) {

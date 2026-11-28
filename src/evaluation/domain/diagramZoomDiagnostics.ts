@@ -30,7 +30,7 @@ export function exportedZoomDiagnostics(payload: string | undefined, rubric?: Ru
       status: zoom.status,
       criterionId: criterionId(zoom.criterion),
       ...(typeof zoom.subcriterionId === 'string' && rubric?.criteria.some(c => c.id === zoom.subcriterionId || c.subcriteria?.some(s => s.id === zoom.subcriterionId)) ? { subcriterionId: zoom.subcriterionId } : {}),
-      ...(typeof zoom.rejectionReason === 'string' && ['Zone déjà inspectée ou très similaire.', 'La vue globale contient déjà tous les pixels disponibles.', 'Région de zoom invalide.', 'Page de zoom inconnue.', 'Coordonnées de zoom invalides.', 'Zone de zoom hors limites (minimum 4 %, maximum 80 % par axe).'].includes(zoom.rejectionReason) ? { rejectionReason: zoom.rejectionReason } : {}),
+      ...(typeof zoom.rejectionReason === 'string' && ['Arguments JSON invalides.', 'Budget atteint ou outil indisponible.', 'Zone déjà inspectée : ajuste ou élargis le cadre', 'Zone déjà inspectée ou très similaire.', 'La vue globale contient déjà tous les pixels disponibles.', 'Région de zoom invalide.', 'Page de zoom inconnue.', 'Coordonnées de zoom invalides.', 'Zone de zoom hors limites (minimum 4 %, maximum 80 % par axe).'].includes(zoom.rejectionReason) ? { rejectionReason: zoom.rejectionReason } : {}),
       ...(zoom.globalUsed !== undefined ? { globalUsed: measured(zoom.globalUsed, 100), used: measured(zoom.used, 10) } : {}),
       region: validRegion ? { page, x, y, width, height } : null,
       cropWidth: measured(zoom.cropWidth, 1600),
