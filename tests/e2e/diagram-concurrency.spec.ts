@@ -2,7 +2,13 @@ import { expect, test } from '@playwright/test';
 import { defaultAiModelConfiguration } from '../../src/shared/domain/aiModelProfiles.ts';
 
 test('le benchmark conserve une exécution en navigation et permet un nouvel essai', async ({page}) => {
-  test.setTimeout(60_000);
+  test.setTimeout(120_000);
+  // This is a transport/queue test, not a visual recognition benchmark.
+  // Keep actual image decoding and image-bearing HTTP calls but use a small
+  // valid WebP so 16 simultaneous copies cannot exhaust the CI browser.
+  const image = Buffer.from('UklGRjoAAABXRUJQVlA4IC4AAACQAwCdASpAAEAAPm02mEkkIyKhIggAgA2JaQAAEDdTUAV4hbkAAP77IYAAAAAA', 'base64');
+  await page.route(/scientific-mitosis-(?:10|5|0)(?:-[^/?.]+)?\.webp(?:\?.*)?$/, route =>
+    route.fulfill({ contentType: 'image/webp', body: image }));
   await page.goto('/');
   await page.evaluate(configuration => localStorage.setItem('companion-correcteur:ollama-profiles:v1', JSON.stringify([{
     id:'parallel-test', name:'Vision test', mode:'single', updatedAt:new Date().toISOString(),
@@ -92,7 +98,7 @@ test('le benchmark conserve une exécution en navigation et permet un nouvel ess
   await panel.getByLabel('Campagne').selectOption('targeted');
   await panel.getByLabel('Niveau à tester').selectOption('16');
   await panel.getByRole('button',{name:'Lancer le test ciblé'}).click();
-  await expect(panel.getByRole('status')).toContainText('Aucun réglage automatique modifié.', {timeout:20_000});
+  await expect(panel.getByRole('status')).toContainText('Aucun réglage automatique modifié.', {timeout:60_000});
   await expect(panel.getByRole('row')).toHaveCount(4);
   await expect(panel.getByRole('cell',{name:'16 / 16',exact:true})).toHaveCount(3);
   expect(requests.slice(before)).toHaveLength(48);
