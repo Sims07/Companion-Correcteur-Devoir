@@ -1,13 +1,13 @@
 import { DesignSystemSelect } from '../../../shared/ui/components/DesignSystemSelect.tsx';
 import { chooseCriterionLevel, concurrencyProfileKey } from '../../../shared/domain/concurrencyCalibration.ts';
 import { useEffect, useRef, useState } from 'react';
-import { criterionLevels, type CriterionLevel } from '../../../shared/domain/criterionConcurrency.ts';
+import { criterionLevels, type CriterionWorkerLevel } from '../../../shared/domain/criterionConcurrency.ts';
 import type { AiModelProfile } from '../../../shared/domain/aiModelProfiles.ts';
 import { downloadJson } from '../../../shared/ui/downloadJson.ts';
 import type { GradingProvider, OllamaSettings } from '../../../correction/api/index.ts';
 import type { ImageInput } from '../../../shared/domain/imageInput.ts';
 import { SCIENTIFIC_DIAGRAM_FIXTURES } from '../../domain/scientificDiagramFixtures.ts';
-import { measureDiagramConcurrency, orderedDiagnosticVariants, diagnosticVariants, type DiagramConcurrencySample } from '../../application/diagramConcurrencyBenchmark.ts';
+import { measureDiagramConcurrency, orderedDiagnosticVariants, diagnosticVariants, diagramBenchmarkLevels, diagramBenchmarkPlan, type DiagramConcurrencySample } from '../../application/diagramConcurrencyBenchmark.ts';
 import { prepareBundledDiagramFile } from './ScientificDiagramProtocolPanel.tsx';
 
 interface Props {
@@ -22,7 +22,9 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
   const [repetitions, setRepetitions] = useState(3);
   const [engine, setEngine] = useState('');
   const [runMetadata, setRunMetadata] = useState({ engine: '', repetitions: 3 });
-  const [limit, setLimit] = useState<CriterionLevel>(4);
+  const [limit, setLimit] = useState<CriterionWorkerLevel>(4);
+  const [targeted, setTargeted] = useState(false);
+  const plan = diagramBenchmarkPlan(limit, targeted);
   const [status, setStatus] = useState('');
   const [started, setStarted] = useState<number | null>(null);
   const [seconds, setSeconds] = useState(0);
@@ -45,7 +47,7 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
     const task = new AbortController();
     controller.current = task;
     const config = profile.configuration;
-    const groups = !diagnosticMode && limit === 8 ? 8 : 4;
+    const groups = diagnosticMode ? 4 : plan.groups;
     const settings = { ...config, criterionConcurrency: undefined, thinking: config.analysisThinking, thinkingLevel: config.analysisThinking ? config.analysisReasoningEffort : undefined,
       diagnosticStrategy: 'single' as const, criterionByCriterion: true };
     setRunning(true); setStarted(Date.now()); setSeconds(0); setStatus('Préparation des images de référence…');
@@ -59,9 +61,11 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
         task.signal.throwIfAborted();
         cases.push({ fixture, images: await prepare([await prepareBundledDiagramFile(fixture.id)]) });
       }
-      setStatus('Préchauffage du modèle…');
-      const warmup = await measureDiagramConcurrency(cases[0]!.fixture, cases[0]!.images, 1, () => provider(settings), task.signal, () => {}, groups);
-      if (warmup.errors.length) throw new Error(warmup.errors.join(' · '));
+      if (diagnosticMode || plan.warmup) {
+        setStatus('Préchauffage du modèle…');
+        const warmup = await measureDiagramConcurrency(cases[0]!.fixture, cases[0]!.images, 1, () => provider(settings), task.signal, () => {}, groups);
+        if (warmup.errors.length) throw new Error(warmup.errors.join(' · '));
+      }
       if (diagnosticMode) {
         for (let repetition = 1; repetition <= repetitions; repetition++) {
           for (const [caseIndex, { fixture, images }] of cases.entries()) {
@@ -78,7 +82,7 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
         setStatus('Diagnostic terminé. Aucun réglage automatique modifié.');
         return;
       }
-      for (const level of criterionLevels.filter(value => value <= limit)) {
+      for (const level of plan.levels) {
         for (const { fixture, images } of cases) {
           const progress = (n: number) => setStatus('Cas ' + fixture.id + ' · concurrence ' + level + ' · ' + n + '/' + groups + ' groupes terminés');
           progress(0);
@@ -87,7 +91,15 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
           rows.push(row); setSamples([...rows]);
         }
       }
-      const recommendation = chooseCriterionLevel(rows);
+      if (!plan.calibrate) {
+        setStatus('Comparaison terminée. Aucun réglage automatique modifié.');
+        return;
+      }
+      const calibrationRows = rows.flatMap(row => {
+        const level = criterionLevels.find(value => value === row.level);
+        return level === undefined ? [] : [{ ...row, level }];
+      });
+      const recommendation = chooseCriterionLevel(calibrationRows);
       try {
         localStorage.setItem(concurrencyProfileKey(config, groups), String(recommendation));
         setStatus('Comparaison terminée. Mode automatique pour ce profil · ' + recommendation + ' critère(s) simultané(s).');
@@ -99,14 +111,15 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
   if (!visible) return null;
   return <section className="panel" aria-label="Parallélisme des schémas">
     <h3>Comparer la concurrence sur les schémas</h3>
-    <p>Cas A, B et C · 19 sous-critères par copie. {!diagnosticMode && limit === 8 ? 'Les 19 sous-critères sont répartis en huit groupes identiques à tous les niveaux, y compris en séquentiel.' : 'Chaque niveau traite les quatre critères du barème de référence.'}</p>
+    <p>Cas A, B et C · 19 sous-critères par copie. {!diagnosticMode && plan.groups > 4 ? 'Les 19 sous-critères sont répartis en ' + plan.groups + ' groupes identiques à tous les niveaux de cette campagne.' : 'Chaque niveau traite les quatre critères du barème de référence.'}</p>
     <label>Profil génératif <DesignSystemSelect value={profile?.id ?? ''} disabled={started !== null} onChange={e => select(e.target.value)}>
       {eligible.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</DesignSystemSelect></label>
-    <label>Campagne <DesignSystemSelect value={diagnosticMode ? 'diagnostic' : 'calibration'} disabled={started !== null} onChange={e => { setDiagnosticMode(e.target.value === 'diagnostic'); setSamples([]); setStatus(''); }}>
+    <label>Campagne <DesignSystemSelect value={diagnosticMode ? 'diagnostic' : targeted ? 'targeted' : 'calibration'} disabled={started !== null} onChange={e => { setDiagnosticMode(e.target.value === 'diagnostic'); setTargeted(e.target.value === 'targeted'); setSamples([]); setStatus(''); }}>
       <option value="calibration">Comparer les niveaux (calibration)</option>
+      <option value="targeted">Tester un seul niveau</option>
       <option value="diagnostic">Diagnostic qualité du parallélisme</option>
     </DesignSystemSelect></label>
-    {!diagnosticMode && <p>Le niveau 1 conserve la conversation séquentielle ; les niveaux parallèles renvoient les images à chaque groupe, sans contexte partagé. Les anciennes calibrations ne sont pas réutilisées.</p>}
+    {!diagnosticMode && <p>Le niveau 1 conserve la conversation séquentielle ; les niveaux parallèles renvoient les images à chaque groupe, sans contexte partagé. Les anciennes calibrations ne sont pas réutilisées. {targeted ? 'Test direct sans préchauffage ni calibration automatique.' : !plan.calibrate ? 'Campagne expérimentale à 16 groupes, sans calibration automatique.' : ''}</p>}
     {diagnosticMode ? <>
       <p>Diagnostic uniquement : mêmes images, barème et profil. Aucun changement du niveau automatique. Ordre des variantes alterné.</p>
       <p>{diagnosticVariants.map(v => v.id + ' : ' + v.label).join(' · ')}</p>
@@ -114,9 +127,9 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
         <option value={1}>1 (exploratoire)</option><option value={3}>3</option><option value={5}>5</option>
       </DesignSystemSelect></label>
       <label>Moteur d’exécution (déclaration manuelle) <input value={engine} disabled={started !== null} onChange={e => setEngine(e.target.value)} placeholder="Ex. oMLX, version…" /></label>
-    </> : <label>Concurrence maximale <DesignSystemSelect value={limit} disabled={started !== null} onChange={e => setLimit(Number(e.target.value) as CriterionLevel)}>
-      {[2, 4, 8].map(n => <option key={n}>{n}</option>)}</DesignSystemSelect></label>}
-    <button className="primary-button" disabled={!profile || busy || started !== null} onClick={() => void run()}>{diagnosticMode ? 'Lancer le diagnostic qualité' : 'Comparer les niveaux de concurrence'}</button>
+    </> : <label>{targeted ? 'Niveau à tester' : 'Concurrence maximale'} <DesignSystemSelect value={limit} disabled={started !== null} onChange={e => setLimit(Number(e.target.value) as CriterionWorkerLevel)}>
+      {diagramBenchmarkLevels.map(n => <option key={n}>{n}</option>)}</DesignSystemSelect></label>}
+    <button className="primary-button" disabled={!profile || busy || started !== null} onClick={() => void run()}>{diagnosticMode ? 'Lancer le diagnostic qualité' : targeted ? 'Lancer le test ciblé' : 'Comparer les niveaux de concurrence'}</button>
     {started !== null && <button onClick={() => controller.current?.abort()}>Arrêter la comparaison</button>}
     <p role="status">{status} {started !== null && seconds + ' s'}</p>
     {!!samples.length && <><h4>{model}</h4><table><thead><tr>{[...(diagnosticMode ? ['Variante / répétition'] : []), 'Cas', 'Plafond / pic client', 'Durée', 'Tokens/s cumulés', 'Décisions exactes / 19', 'Erreurs'].map(h => <th key={h}>{h}</th>)}</tr></thead>

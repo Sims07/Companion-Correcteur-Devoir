@@ -86,4 +86,16 @@ test('le benchmark conserve une exécution en navigation et permet un nouvel ess
   }
   await expect(panel.getByRole('row')).toHaveCount(7);
   await expect(panel.getByRole('button',{name:'Exporter la comparaison JSON'})).toBeEnabled();
+
+  const storedCalibration = await page.evaluate(() => Object.entries(localStorage).filter(([key]) => key.startsWith('companion:diagram-concurrency:')));
+  const before = requests.length;
+  await panel.getByLabel('Campagne').selectOption('targeted');
+  await panel.getByLabel('Niveau à tester').selectOption('16');
+  await panel.getByRole('button',{name:'Lancer le test ciblé'}).click();
+  await expect(panel.getByRole('status')).toContainText('Aucun réglage automatique modifié.', {timeout:20_000});
+  await expect(panel.getByRole('row')).toHaveCount(4);
+  await expect(panel.getByRole('cell',{name:'16 / 16',exact:true})).toHaveCount(3);
+  expect(requests.slice(before)).toHaveLength(48);
+  expect(requests.slice(before).every(request => request.hasImage && !request.previous && !request.preparation)).toBe(true);
+  expect(await page.evaluate(() => Object.entries(localStorage).filter(([key]) => key.startsWith('companion:diagram-concurrency:')))).toEqual(storedCalibration);
 });

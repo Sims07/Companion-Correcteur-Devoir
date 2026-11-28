@@ -1,10 +1,10 @@
 import { expect, it } from 'vitest';
-import { measureDiagramConcurrency } from '../src/evaluation/application/diagramConcurrencyBenchmark.ts';
+import { measureDiagramConcurrency, concurrencyBenchmarkRubric, diagramBenchmarkPlan } from '../src/evaluation/application/diagramConcurrencyBenchmark.ts';
 import { SCIENTIFIC_DIAGRAM_FIXTURES } from '../src/evaluation/domain/scientificDiagramFixtures.ts';
 import { diagramTargetKey } from '../src/evaluation/domain/scientificDiagramProtocol.ts';
 import type { GradingProvider, Rubric } from '../src/correction/api/index.ts';
 
-it.each([4,8] as const)('mesure les 19 décisions de référence avec %i groupes indépendants', async groups => {
+it.each([[4,4],[8,8],[12,16],[16,16]] as const)('mesure les 19 décisions avec %i workers et %i groupes', async (level, groups) => {
   const fixture = SCIENTIFIC_DIAGRAM_FIXTURES[0];
   const generate: GradingProvider['generate'] = async (request, _chunk, _stage, _transcription, diagnostic) => {
     const criterion = (JSON.parse(request.rubric) as Rubric).criteria[0];
@@ -15,11 +15,30 @@ it.each([4,8] as const)('mesure les 19 décisions de référence avec %i groupes
     return JSON.stringify({criteria:[{ criterionId:criterion.id, points:Math.round(subcriteria.reduce((a,s) => a+s.points,0)*100)/100,
       evidence:'Observé', confidence:'high', subcriteria }]});
   };
-  const result = await measureDiagramConcurrency(fixture, [], groups, () => ({id:'test', generate}),
+  const result = await measureDiagramConcurrency(fixture, [], level, () => ({id:'test', generate}),
     new AbortController().signal, () => {}, groups);
   expect(result.errors).toEqual([]);
-  expect(result.peak).toBe(groups);
+  expect(result.peak).toBe(level);
   expect(result.exact).toBe(19);
   expect(result.measured).toBe(19);
   expect(result.tokensPerSecond).toBeGreaterThan(0);
+});
+
+it('conserve chaque décision et son poids dans 16 groupes distincts', () => {
+  const original = concurrencyBenchmarkRubric(4);
+  const split = concurrencyBenchmarkRubric(16);
+  const targets = (rubric: typeof original) => rubric.criteria.flatMap(c =>
+    (c.subcriteria ?? []).map(s => [diagramTargetKey(c.id.split('/group-')[0]!, s.id), s.maxPoints])).sort();
+  expect(split.criteria).toHaveLength(16);
+  expect(new Set(split.criteria.map(c => c.id)).size).toBe(16);
+  expect(split.criteria.every(c => c.subcriteria!.length > 0)).toBe(true);
+  expect(targets(split)).toEqual(targets(original));
+  expect(split.criteria.reduce((sum,c) => sum+c.maxPoints,0)).toBeCloseTo(original.criteria.reduce((sum,c) => sum+c.maxPoints,0));
+});
+
+it('permet un test ciblé 12 ou 16 sans niveaux inférieurs ni calibration', () => {
+  expect(diagramBenchmarkPlan(12,true)).toEqual({groups:16,levels:[12],warmup:false,calibrate:false});
+  expect(diagramBenchmarkPlan(16,true)).toEqual({groups:16,levels:[16],warmup:false,calibrate:false});
+  expect(diagramBenchmarkPlan(8,false)).toEqual({groups:8,levels:[1,2,4,8],warmup:true,calibrate:true});
+  expect(diagramBenchmarkPlan(16,false)).toEqual({groups:16,levels:[1,2,4,8,12,16],warmup:true,calibrate:false});
 });

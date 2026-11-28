@@ -23,6 +23,7 @@ it('isolates model, zoom and thinking settings and excludes credentials', () => 
 
 it('uses a distinct calibration for eight groups', () => {
   expect(concurrencyProfileKey(config,8)).not.toBe(concurrencyProfileKey(config,4));
+  expect(concurrencyProfileKey(config,16)).not.toBe(concurrencyProfileKey(config,8));
   expect(chooseCriterionLevel([...series(1,100), ...series(8,40).map(s => ({...s, peak:8}))])).toBe(8);
 });
 

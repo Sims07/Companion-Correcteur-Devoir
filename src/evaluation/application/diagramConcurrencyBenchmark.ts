@@ -1,6 +1,6 @@
 import { sumGradeScores } from '../../shared/domain/scorePrecision.ts';
 import { gradeDiagramImages, getRubricSubcriteria, type GradingProvider, type GradingProposal } from '../../correction/api/index.ts';
-import type { CriterionLevel } from '../../shared/domain/criterionConcurrency.ts';
+import { criterionLevels, type CriterionWorkerLevel } from '../../shared/domain/criterionConcurrency.ts';
 import type { ImageInput } from '../../shared/domain/imageInput.ts';
 import { diagramTargetKey } from '../domain/scientificDiagramProtocol.ts';
 import { SCIENTIFIC_DIAGRAM_FIXTURE_CONTEXT, SCIENTIFIC_DIAGRAM_FIXTURE_RUBRIC, type ScientificDiagramFixtureCase } from '../domain/scientificDiagramFixtures.ts';
@@ -20,21 +20,47 @@ export function orderedDiagnosticVariants(repetition: number, caseIndex: number)
   return [...diagnosticVariants.slice(offset), ...diagnosticVariants.slice(0, offset)];
 }
 
-export function concurrencyBenchmarkRubric(groups: 4 | 8) {
+export const diagramBenchmarkLevels = [...criterionLevels, 12, 16] as const;
+export type DiagramBenchmarkGroups = 4 | 8 | 16;
+
+export function diagramBenchmarkPlan(limit: CriterionWorkerLevel, targeted: boolean) {
+  const groups: DiagramBenchmarkGroups = limit >= 12 ? 16 : limit === 8 ? 8 : 4;
+  return { groups, levels: targeted ? [limit] : diagramBenchmarkLevels.filter(level => level <= limit),
+    warmup: !targeted, calibrate: !targeted && groups !== 16 };
+}
+
+export function concurrencyBenchmarkRubric(groups: DiagramBenchmarkGroups) {
   const original = SCIENTIFIC_DIAGRAM_FIXTURE_RUBRIC;
   if (groups === 4) return original;
-  return { ...original, criteria: original.criteria.flatMap(criterion => {
+  const partitions = original.criteria.map(criterion => {
     const targets = getRubricSubcriteria(criterion);
     const middle = Math.ceil(targets.length / 2);
-    return [targets.slice(0, middle), targets.slice(middle)].map((subcriteria, i) => ({
+    return [targets.slice(0, middle), targets.slice(middle)].filter(part => part.length > 0);
+  });
+  // Keep the original 8-group layout; split the largest remaining partitions
+  // until 16 groups exist. Both 12 and 16 workers use this same rubric.
+  let count = partitions.reduce((sum, parts) => sum + parts.length, 0);
+  while (count < groups) {
+    let bestCriterion = -1, bestPart = -1, size = 1;
+    partitions.forEach((parts, c) => parts.forEach((part, p) => {
+      if (part.length > size) { bestCriterion = c; bestPart = p; size = part.length; }
+    }));
+    if (bestCriterion < 0) throw new Error('Nombre de groupes supérieur aux décisions disponibles.');
+    const parts = partitions[bestCriterion]!;
+    const part = parts[bestPart]!;
+    const middle = Math.ceil(part.length / 2);
+    parts.splice(bestPart, 1, part.slice(0, middle), part.slice(middle));
+    count++;
+  }
+  return { ...original, criteria: original.criteria.flatMap((criterion, c) =>
+    partitions[c]!.map((subcriteria, i) => ({
       ...criterion, id: criterion.id + '/group-' + (i + 1), subcriteria,
       maxPoints: sumGradeScores(subcriteria.map(sub => sub.maxPoints)),
-    }));
-  }) };
+    }))) };
 }
 
 export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtureCase, images: ImageInput[],
-  level: CriterionLevel, createProvider: () => GradingProvider, signal: AbortSignal, progress: (completed: number) => void, groups: 4 | 8 = 4,
+  level: CriterionWorkerLevel, createProvider: () => GradingProvider, signal: AbortSignal, progress: (completed: number) => void, groups: DiagramBenchmarkGroups = 4,
   diagnostic?: { variant: DiagnosticVariant; repetition: number }) {
   const rubric = concurrencyBenchmarkRubric(groups);
   const errors: string[] = [];
