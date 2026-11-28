@@ -407,7 +407,34 @@ export function createOllamaProvider(
   // A saved OFF always wins over a previously chosen effort level.
   const gradingOutputTokens = settings.apiCompatible ? settings.gradingOutputTokens : undefined;
   const analysisThink = settings.thinking ? (settings.thinkingLevel ?? true) : false;
+  const diagramTransport = aiTransport(settings.apiCompatible === true, settings.endpoint);
+  const nativeDiagramTransport = diagramTransport === 'lmstudio-responses' || diagramTransport === 'lmstudio-chat';
   return {
+    ...(nativeDiagramTransport ? {
+      async probeDiagramModel(signal?: AbortSignal) {
+        const endpoint = normalizedEndpoint(settings.endpoint);
+        const model = settings.analysisModel?.trim() || settings.model?.trim() || '';
+        if (!model) throw new Error('Choisissez un modèle d’analyse.');
+        const deadline = AbortSignal.timeout(30_000);
+        const probeSignal = signal ? AbortSignal.any([signal, deadline]) : deadline;
+        const turn = { model, store: false, think: false, options: { num_predict: 1 },
+          omitReasoningParameter: settings.omitReasoningParameter, contextLength: settings.contextLength,
+          messages: [{ content: MODEL_READINESS_PROBE_PROMPT }] };
+        const init = annotateNetworkRequest({ method: 'POST', signal: probeSignal }, 'Vérifier la disponibilité du modèle de correction', model);
+        try {
+          const response = diagramTransport === 'lmstudio-responses' || settings.smartZoom
+            ? await sendLmStudioZoomDiagramTurn(endpoint, settings.apiKey ?? '', {}, turn, [], init, fetchImpl, () => {}, undefined, false)
+            : await sendLmStudioDiagramTurn(endpoint, settings.apiKey ?? '', {}, turn, init, fetchImpl, () => {});
+          if (!response.ok) throw new Error('Vérification du modèle de correction · HTTP ' + response.status);
+          await readOllamaStream(response);
+          probeSignal.throwIfAborted();
+        } catch (cause) {
+          signal?.throwIfAborted();
+          if (deadline.aborted) throw new Error('Délai de vérification du modèle de correction dépassé.');
+          throw cause;
+        }
+      },
+    } : {}),
     id: settings.apiCompatible ? 'openai-compatible' : 'ollama',
     async prepareDiagramContext(images, signal) {
       const endpoint = normalizedEndpoint(settings.endpoint);
@@ -771,9 +798,11 @@ export function createOllamaProvider(
               throw readinessCause;
             }
           }
+          const modelUnavailable = directGenerativeVision && nativeDiagramTransport && [404, 500, 503].includes(response.status)
+            && /\bmodel does not exist\b/i.test(await response.text().catch(() => ''));
           const serverError = response.status === 400 && settings.apiCompatible && isLmStudioChat(endpoint)
             ? explainLmStudioContextLoadError(await response.clone().text().catch(() => '')) : null;
-          const error = new Error(serverError ?? `${providerName} a répondu avec le statut HTTP ${response.status} pour le modèle « ${model} ».`);
+          const error = new Error(serverError ?? `${providerName} a répondu avec le statut HTTP ${response.status} pour le modèle « ${model} ».${modelUnavailable ? ' Model does not exist.' : ''}`);
           publishFailedCall(error);
           throw error;
         }
