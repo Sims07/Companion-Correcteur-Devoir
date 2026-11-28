@@ -42,6 +42,7 @@ export function analysisSamplingSettings(value: {
 }
 
 export interface AiModelConfiguration {
+  diagramGranularity?: import('./criterionConcurrency.ts').DiagramGranularity;
   criterionConcurrency?: import('./criterionConcurrency.ts').CriterionLevel | 'auto';
   endpoint: string;
   apiCompatible: boolean;
@@ -127,6 +128,7 @@ export function parseAiModelConfiguration(raw: string | null): AiModelConfigurat
       omitReasoningParameter: candidate.omitReasoningParameter === true,
       ...(parseModelContextLength(candidate.contextLength) !== undefined ? { contextLength: parseModelContextLength(candidate.contextLength) } : {}),
       ...(candidate.criterionConcurrency === 'auto' || candidate.criterionConcurrency === 2 || candidate.criterionConcurrency === 4 || candidate.criterionConcurrency === 8 ? { criterionConcurrency: candidate.criterionConcurrency } : {}),
+      ...(candidate.diagramGranularity === 'auto' || candidate.diagramGranularity === 'criterion' || candidate.diagramGranularity === 'subcriterion' ? { diagramGranularity: candidate.diagramGranularity } : {}),
       criterionByCriterion: candidate.criterionByCriterion !== false,
       ...(candidate.hybridVisualLogprobs === true ? { hybridVisualLogprobs: true } : {}),
       ...(typeof candidate.smartZoom === 'boolean' ? { smartZoom: candidate.smartZoom } : {}),
@@ -162,6 +164,7 @@ export function parseAiModelProfiles(raw: string | null): AiModelProfile[] {
         delete rest.analysisTopP;
         delete rest.analysisTopK;
         delete rest.smartZoomBudget;
+        if (rest.diagramGranularity !== 'auto' && rest.diagramGranularity !== 'criterion' && rest.diagramGranularity !== 'subcriterion') delete rest.diagramGranularity;
         const configuration: AiModelConfiguration = { ...defaultAiModelConfiguration, ...rest, ...analysisSamplingSettings(legacyConfiguration), gradingOutputTokens: parseGradingOutputTokens(legacyConfiguration.gradingOutputTokens), analysisReasoningEffort: parseAnalysisReasoningEffort(legacyConfiguration.analysisReasoningEffort), correctionMethod: parseCorrectionMethod(legacyConfiguration.correctionMethod) };
         const zoomBudget = parseZoomBudget(legacyConfiguration.smartZoomBudget);
         if (zoomBudget !== undefined) configuration.smartZoomBudget = zoomBudget;

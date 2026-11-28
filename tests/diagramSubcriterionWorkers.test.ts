@@ -39,3 +39,30 @@ it('runs 20 isolated subcriteria with peak eight and restores the four original 
   expect(result.criteria.every(c => c.subcriteria?.length === 5)).toBe(true);
   expect(onCriterion.mock.calls.filter(call => call[2])).toHaveLength(4);
 });
+
+it('persists partial snapshots and resumes only the unresolved subcriterion', async () => {
+  const small = { ...rubric, criteria: [{ ...rubric.criteria[0]!, maxPoints: 1, subcriteria: rubric.criteria[0]!.subcriteria!.slice(0, 2) }] };
+  const seen: string[] = [];
+  let fail = true;
+  const generate: GradingProvider['generate'] = async request => {
+    const c = (JSON.parse(request.rubric) as Rubric).criteria[0]!;
+    const sub = c.subcriteria![0]!;
+    seen.push(sub.id);
+    if (fail && sub.id === 's1') throw new Error('Invalid permanent response');
+    return JSON.stringify({ criteria: [{ criterionId: c.id, points: .5, confidence: 'high', evidence: 'Visible',
+      subcriteria: [{ subcriterionId: sub.id, points: .5, evidence: 'Visible' }] }] });
+  };
+  const createProvider = () => ({ id: 'test', generate });
+  const onSubcriterion = vi.fn();
+  const input = { rubric: small, images, question: 'Mitose', onSubcriterion,
+    execution: { level: 2 as const, granularity: 'subcriterion' as const, createProvider } };
+  const partial = await gradeDiagramImages(createProvider(), input, true);
+  expect(partial).toMatchObject({ scoreIncomplete: true, finalScore: .5 });
+  expect(onSubcriterion).toHaveBeenCalledTimes(2);
+  expect(partial.criteria[0]?.subcriteria?.[1]?.assessmentStatus).toBe('not-evaluated');
+  fail = false; seen.length = 0;
+  const complete = await gradeDiagramImages(createProvider(), { ...input, previousCriteria: partial.criteria }, true);
+  expect(seen).toEqual(['s1']);
+  expect(complete.finalScore).toBe(1);
+  expect(complete.scoreIncomplete).toBeUndefined();
+});

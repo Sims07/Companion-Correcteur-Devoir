@@ -1,3 +1,4 @@
+import { resolveDiagramGranularity } from '../../shared/domain/criterionConcurrency.ts';
 import { resolveCriterionLevel } from '../../shared/domain/concurrencyCalibration.ts';
 import { placeAnnotationsAfterRotation, restoreCopyAnnotations } from '../domain/copyAnnotationFeature.ts';
 import { parseGradingProposal, toReviewedCriteria } from '../domain/grading.ts';
@@ -95,7 +96,8 @@ function createProposal(rubric: Rubric, criteria: BackgroundCorrectionJob['parti
     summary: 'Correction préparée en arrière-plan : vérifiez les propositions avant de les valider.',
     criteria: ordered,
     questionsForTeacher: ordered.flatMap((criterion) => criterion.questionForTeacher ? [criterion.questionForTeacher] : []),
-    finalScore: sumGradeScores(ordered.filter((criterion) => criterion.assessmentStatus !== 'not-evaluated').map((criterion) => criterion.points)),
+    finalScore: sumGradeScores(ordered.flatMap(criterion => criterion.assessmentStatus !== 'not-evaluated' ? [criterion.points]
+      : (criterion.subcriteria ?? []).filter(sub => sub.assessmentStatus !== 'not-evaluated').map(sub => sub.points))),
     scoreIncomplete: ordered.length !== rubric.criteria.length || ordered.some((criterion) => criterion.assessmentStatus === 'not-evaluated'),
   };
 }
@@ -350,9 +352,12 @@ export function createBackgroundCorrectionService(
               ...jobSettings, analysisModel: model, apiCompatible: !!jobSettings.apiCompatible,
               analysisThinking: !!current.thinking, analysisReasoningEffort: jobSettings.thinkingLevel,
             }, current.rubric.criteria.length);
+            const granularity = resolveDiagramGranularity(jobSettings.diagramGranularity, level, current.rubric.criteria.length);
             const assessment = requested.criteria.length > 0
               ? await withModelInactivityTimeout(requestAbortController, markActivity => gradeDiagramImages(createProvider(), {
-                execution: { level, createProvider },
+                execution: { level, granularity, createProvider },
+                previousCriteria: previous,
+                onSubcriterion: event => { markActivity(); return updateProgress(null, event.proposal ? [event.proposal] : []); },
                 question: current.question, images: current.images, rubric: requested, signal,
                 onCriterion: (index, _title, result) => {
                   markActivity();

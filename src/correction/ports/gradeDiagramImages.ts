@@ -16,6 +16,9 @@ export interface DiagramImageGradingInput {
   question: string;
   signal?: AbortSignal;
   onCriterion?: (index: number, title: string, proposal?: GradingProposal) => void | Promise<void>;
+  /** A snapshot after each leaf, in original parent coordinates. */
+  previousCriteria?: readonly CriterionProposal[];
+  onSubcriterion?: (event: { completed: number; total: number; parentIndex: number; title: string; proposal?: CriterionProposal }) => void | Promise<void>;
   onCriterionFailure?: (index: number, cause: unknown) => void | Promise<void>;
   onDiagnosticResult?: (result: DiagnosticModelResult) => void;
   onCriterionAttempt?: (event: { index: number; criterionId: string; attempt: number; status: 'started' | 'retrying' | 'completed' | 'failed'; durationMs?: number; cause?: string }) => void | Promise<void>;
@@ -136,12 +139,28 @@ async function gradeDiagramSubcriteria(provider: GradingProvider, request: Diagr
   const tasks = diagramSubcriterionPlan(request.rubric);
   const results = new Map<string, CriterionProposal>();
   const questions: string[] = [];
-  const pending = request.rubric.criteria.map((_item, index) => tasks.filter(task => task.parentIndex === index).length);
+  // A resumed parent may contain valid leaves and explicit unresolved placeholders.
+  // Only reuse validated individual results for this same rubric snapshot.
+  const remaining = tasks.filter(task => {
+    if (!task.subcriterionId) return true;
+    const parent = request.rubric.criteria[task.parentIndex]!;
+    const previous = request.previousCriteria?.find(item => item.criterionId === parent.id);
+    const sub = previous?.subcriteria?.find(item => item.subcriterionId === task.subcriterionId);
+    if (!sub || sub.assessmentStatus === 'not-evaluated' || sub.maxPoints !== task.criterion.maxPoints ||
+      !Number.isFinite(sub.points) || sub.points < 0 || sub.points > sub.maxPoints || !sub.evidence.trim()) return true;
+    results.set(task.criterion.id, { criterionId: task.criterion.id, points: sub.points,
+      rationale: '', evidence: sub.evidence, confidence: previous!.confidence,
+      subcriteria: [sub], ...(sub.questionForTeacher ? { questionForTeacher: sub.questionForTeacher } : {}) });
+    return false;
+  });
+  let completed = tasks.length - remaining.length;
+  if (!remaining.length) return assembleDiagramProposal(request.rubric, tasks, results, questions);
+  const pending = request.rubric.criteria.map((_item, index) => remaining.filter(task => task.parentIndex === index).length);
   const started = new Set<number>();
   const failures = new Map<number, unknown>();
   let lastFailure: unknown;
   const finish = async (index: number, proposal?: GradingProposal, cause?: unknown) => {
-    const task = tasks[index]!;
+    const task = remaining[index]!;
     if (proposal) {
       const result = proposal.criteria[0];
       if (result) results.set(task.criterion.id, result);
@@ -151,9 +170,12 @@ async function gradeDiagramSubcriteria(provider: GradingProvider, request: Diagr
       failures.set(task.parentIndex, cause);
     }
     pending[task.parentIndex] = pending[task.parentIndex]! - 1;
-    if (pending[task.parentIndex] !== 0) return;
     const parent = request.rubric.criteria[task.parentIndex]!;
     const result = assembleDiagramParent(parent, tasks.filter(item => item.parentIndex === task.parentIndex), results);
+    const parentFinished = pending[task.parentIndex] === 0;
+    await request.onSubcriterion?.({ completed: ++completed, total: tasks.length, parentIndex: task.parentIndex,
+      title: parent.title + (task.subcriterionId ? ' · ' + (task.criterion.subcriteria?.[0]?.title ?? '') : ''), proposal: result });
+    if (!parentFinished) return;
     if (result) await request.onCriterion?.(task.parentIndex, parent.title, {
       summary: 'Proposition visuelle à vérifier.', criteria: [result],
       questionsForTeacher: result.questionForTeacher ? [result.questionForTeacher] : [],
@@ -163,25 +185,25 @@ async function gradeDiagramSubcriteria(provider: GradingProvider, request: Diagr
   };
   try {
     await gradeDiagramImages(provider, {
-      ...request, rubric: { ...request.rubric, criteria: tasks.map(task => task.criterion) },
+      ...request, rubric: { ...request.rubric, criteria: remaining.map(task => task.criterion) },
       execution: { ...request.execution!, granularity: 'criterion', contextMode: 'independent' },
       onCriterion: async (index, _title, proposal) => {
         if (proposal) return finish(index, proposal);
-        const task = tasks[index]!;
+        const task = remaining[index]!;
         if (started.has(task.parentIndex)) return;
         started.add(task.parentIndex);
         await request.onCriterion?.(task.parentIndex, request.rubric.criteria[task.parentIndex]!.title);
       },
       onCriterionFailure: (index, cause) => finish(index, undefined, cause),
       onCriterionAttempt: event => {
-        const task = tasks[event.index]!;
+        const task = remaining[event.index]!;
         return request.onCriterionAttempt?.({ ...event, index: task.parentIndex,
           criterionId: request.rubric.criteria[task.parentIndex]!.id });
       },
     }, true, onActivity, allowSmartZoom);
   } catch (cause) {
     request.signal?.throwIfAborted();
-    throw cause;
+    if (!results.size || completed !== tasks.length || cause !== lastFailure) throw cause;
   }
   if (!results.size) throw lastFailure ?? new Error('Aucun sous-critère évalué.');
   return assembleDiagramProposal(request.rubric, tasks, results, questions);
