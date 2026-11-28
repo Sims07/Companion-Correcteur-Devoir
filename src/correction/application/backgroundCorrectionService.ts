@@ -97,7 +97,7 @@ function createProposal(rubric: Rubric, criteria: BackgroundCorrectionJob['parti
     criteria: ordered,
     questionsForTeacher: ordered.flatMap((criterion) => criterion.questionForTeacher ? [criterion.questionForTeacher] : []),
     finalScore: sumGradeScores(ordered.flatMap(criterion => criterion.assessmentStatus !== 'not-evaluated' ? [criterion.points]
-      : (criterion.subcriteria ?? []).filter(sub => sub.assessmentStatus !== 'not-evaluated').map(sub => sub.points))),
+      : criterion.independentSubcriteria ? (criterion.subcriteria ?? []).filter(sub => sub.assessmentStatus !== 'not-evaluated').map(sub => sub.points) : [])),
     scoreIncomplete: ordered.length !== rubric.criteria.length || ordered.some((criterion) => criterion.assessmentStatus === 'not-evaluated'),
   };
 }

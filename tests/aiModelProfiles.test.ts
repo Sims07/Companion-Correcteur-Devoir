@@ -146,3 +146,8 @@ describe('AI model configuration defaults', () => {
   });
 
 });
+
+it('restores explicit diagram granularity and rejects unknown values', () => {
+  expect(parseAiModelConfiguration(JSON.stringify({ diagramGranularity: 'subcriterion' })).diagramGranularity).toBe('subcriterion');
+  expect(parseAiModelConfiguration(JSON.stringify({ diagramGranularity: 'unknown' })).diagramGranularity).toBeUndefined();
+});

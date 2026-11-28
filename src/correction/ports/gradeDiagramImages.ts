@@ -21,7 +21,7 @@ export interface DiagramImageGradingInput {
   onSubcriterion?: (event: { completed: number; total: number; parentIndex: number; title: string; proposal?: CriterionProposal }) => void | Promise<void>;
   onCriterionFailure?: (index: number, cause: unknown) => void | Promise<void>;
   onDiagnosticResult?: (result: DiagnosticModelResult) => void;
-  onCriterionAttempt?: (event: { index: number; criterionId: string; attempt: number; status: 'started' | 'retrying' | 'completed' | 'failed'; durationMs?: number; cause?: string }) => void | Promise<void>;
+  onCriterionAttempt?: (event: { index: number; criterionId: string; subcriterionId?: string; attempt: number; status: 'started' | 'retrying' | 'completed' | 'failed'; durationMs?: number; cause?: string }) => void | Promise<void>;
 }
 
 /** An experimental shortcut may supply a provisional teacher-review proposal for one criterion.
@@ -146,11 +146,13 @@ async function gradeDiagramSubcriteria(provider: GradingProvider, request: Diagr
     const parent = request.rubric.criteria[task.parentIndex]!;
     const previous = request.previousCriteria?.find(item => item.criterionId === parent.id);
     const sub = previous?.subcriteria?.find(item => item.subcriterionId === task.subcriterionId);
-    if (!sub || sub.assessmentStatus === 'not-evaluated' || sub.maxPoints !== task.criterion.maxPoints ||
+    if (!previous?.independentSubcriteria || !sub || sub.assessmentStatus === 'not-evaluated' || sub.maxPoints !== task.criterion.maxPoints ||
       !Number.isFinite(sub.points) || sub.points < 0 || sub.points > sub.maxPoints || !sub.evidence.trim()) return true;
     results.set(task.criterion.id, { criterionId: task.criterion.id, points: sub.points,
-      rationale: '', evidence: sub.evidence, confidence: previous!.confidence,
-      subcriteria: [sub], ...(sub.questionForTeacher ? { questionForTeacher: sub.questionForTeacher } : {}) });
+      rationale: sub.diagramAssessment?.rationale ?? '', evidence: sub.evidence,
+      confidence: sub.diagramAssessment?.confidence ?? previous.confidence,
+      ...sub.diagramAssessment, subcriteria: [sub],
+      ...(sub.questionForTeacher ? { questionForTeacher: sub.questionForTeacher } : {}) });
     return false;
   });
   let completed = tasks.length - remaining.length;
@@ -198,7 +200,7 @@ async function gradeDiagramSubcriteria(provider: GradingProvider, request: Diagr
       onCriterionAttempt: event => {
         const task = remaining[event.index]!;
         return request.onCriterionAttempt?.({ ...event, index: task.parentIndex,
-          criterionId: request.rubric.criteria[task.parentIndex]!.id });
+          criterionId: request.rubric.criteria[task.parentIndex]!.id, subcriterionId: task.subcriterionId });
       },
     }, true, onActivity, allowSmartZoom);
   } catch (cause) {

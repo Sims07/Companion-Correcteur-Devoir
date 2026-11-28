@@ -19,10 +19,14 @@ export interface SubcriterionProposal {
   questionForTeacher?: string;
   /** Distinguishes a teacher resolution from an automated evidence lookup. */
   verificationSource?: 'teacher';
+  /** Local metadata from an independent diagram request, never accepted from model JSON. */
+  diagramAssessment?: Pick<CriterionProposal, 'rationale' | 'confidence' | 'questionForTeacher' | 'annotationSuggestion' | 'pageNumber'>;
 }
 
 export interface CriterionProposal {
   criterionId: string;
+  /** Local reconstruction from independently assessed leaves. */
+  independentSubcriteria?: true;
   points: number;
   rationale: string;
   evidence: string;
