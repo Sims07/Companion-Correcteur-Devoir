@@ -10,18 +10,15 @@ test('le benchmark conserve une exécution en navigation et permet un nouvel ess
   await page.route(/scientific-mitosis-(?:10|5|0)(?:-[^/?.]+)?\.webp(?:\?.*)?$/, route =>
     route.fulfill({ contentType: 'image/webp', body: image }));
   await page.addInitScript(configuration => {
+    if (location.origin === 'null') return;
     localStorage.setItem('companion-correcteur:ollama-profiles:v1', JSON.stringify([{
       id:'parallel-test', name:'Vision test', mode:'single', updatedAt:new Date().toISOString(),
       configuration:{...configuration,endpoint:location.origin+'/api/v1/chat',analysisModel:'vision',apiCompatible:true},
     }]));
   }, defaultAiModelConfiguration);
-  await page.goto('/#/evaluation/dashboard');
-  console.log('DIAGRAM CONCURRENCY STARTUP', JSON.stringify({
-    url: page.url(), title: await page.title(),
-    body: (await page.locator('body').innerText()).slice(0, 1500),
-  }));
-  await page.screenshot({ path: 'test-results/diagram-concurrency-debug.png', fullPage: true });
-  await expect(page.getByRole('navigation',{name:'Espaces de l’évaluation'})).toBeVisible();
+  await page.goto('/');
+  await expect(page.getByRole('button',{name:'Évaluer les modèles'})).toBeVisible({timeout:30_000});
+  await page.getByRole('button',{name:'Évaluer les modèles'}).click();
   const nav = page.getByRole('navigation',{name:'Espaces de l’évaluation'});
   const tests = nav.getByRole('button',{name:'Tests',exact:true});
   await tests.click();
