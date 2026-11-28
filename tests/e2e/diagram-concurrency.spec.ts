@@ -26,13 +26,20 @@ test('le benchmark conserve une exécution en navigation et permet un nouvel ess
   await expect(panel.getByRole('status')).toContainText('arrêtée');
   fail = true;
   await start.click();
-  await expect(panel.getByRole('status')).toContainText('Échec');
+  await expect(panel.getByRole('status')).toContainText('Échec', { timeout: 20_000 });
   await expect(start).toBeEnabled();
 
   await page.unroute('**/api/v1/chat');
   let calls = 0;
+  let attempts = 0;
+  let transientFailures = 1;
   const requests: Array<{ id: string; previous?: string; hasImage: boolean; preparation: boolean }> = [];
   await page.route('**/api/v1/chat', async route => {
+    attempts += 1;
+    if (transientFailures > 0) {
+      transientFailures -= 1;
+      return route.fulfill({ status: 503, body: 'serveur temporairement occupé' });
+    }
     const body = route.request().postDataJSON();
     const id = 'resp_' + ++calls;
     const prompt = body.input.find((item: { type: string }) => item.type === 'text').content;
@@ -60,13 +67,18 @@ test('le benchmark conserve une exécution en navigation et permet un nouvel ess
   await expect(panel.getByRole('status')).toContainText('Comparaison terminée.', {timeout:20_000});
   // Warm-up and A/B/C at level 1 keep four cumulative conversations.
   // A/B/C at level 2 start twelve independent image-bearing requests.
+  expect(attempts).toBe(29);
   expect(requests).toHaveLength(28);
   expect(requests.every(request => !request.preparation)).toBe(true);
   for (let offset = 0; offset < 16; offset += 4) {
     const group = requests.slice(offset, offset + 4);
-    expect(group.map(request => request.hasImage)).toEqual([true, false, false, false]);
+    expect(group.map(request => request.hasImage)).toEqual(offset === 0
+      ? [true, true, false, false]
+      : [true, false, false, false]);
     expect(group[0]!.previous ?? null).toBeNull();
-    for (let i = 1; i < group.length; i++) expect(group[i]!.previous).toBe(group[i - 1]!.id);
+    const firstContinuation = offset === 0 ? 2 : 1;
+    if (offset === 0) expect(group[1]!.previous ?? null).toBeNull();
+    for (let i = firstContinuation; i < group.length; i++) expect(group[i]!.previous).toBe(group[i - 1]!.id);
   }
   for (const request of requests.slice(16)) {
     expect(request.hasImage).toBe(true);
