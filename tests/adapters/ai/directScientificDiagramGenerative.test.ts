@@ -255,3 +255,24 @@ it.each([
     expect(fetchMock).toHaveBeenCalledTimes(reason === 'length' ? 1 : 2);
   }
 });
+
+
+it('répare une accolade racine manquante via LM Studio Responses avant la validation du sous-critère', async () => {
+  const rubric = { title: 'Schéma', criteria: [{ id: 'task-2-0', title: 'Légendes', maxPoints: 0.5,
+    subcriteria: [{ id: 'legends-horizontal', title: 'Horizontalité', maxPoints: 0.5 }] }] };
+  // Synthetic fixture with the same nesting and missing delimiter as the incident.
+  const answer = JSON.stringify({ criteria: { 'task-2-0': { evidence: 'Libellés visibles', confidence: 'high', questionForTeacher: '',
+    subcriteria: { 'legends-horizontal': { points: 0.5, evidence: 'Écriture horizontale' } } } } }).slice(0, -1);
+  const fetchMock = vi.fn(async (_url: RequestInfo | URL, _init?: RequestInit) => new Response(JSON.stringify({
+    id: 'resp_test', status: 'completed', output: [{ type: 'message', content: [{ type: 'output_text', text: answer }] }],
+    usage: { input_tokens: 2161, output_tokens: 132, total_tokens: 2293, output_tokens_details: { reasoning_tokens: 0 } },
+  }), { headers: { 'Content-Type': 'application/json' } }));
+  const diagnostic = vi.fn();
+  const provider = createOllamaProvider({ endpoint: 'http://localhost:1234/v1/responses', apiCompatible: true,
+    analysisModel: 'qwen/qwen3.8-27b@4bit', correctionMethod: 'generative', gradingOutputTokens: 2048 }, fetchMock);
+  const raw = await provider.generate({ ...request, rubric: JSON.stringify(rubric) }, undefined, undefined, undefined, diagnostic);
+  expect(JSON.parse(raw)).toMatchObject({ finalScore: 0.5 });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(String(fetchMock.mock.calls[0]?.[0])).toContain('/v1/responses');
+  expect(diagnostic).toHaveBeenCalledWith(expect.objectContaining({ raw: answer, localJsonRepair: 'missing-root-brace' }));
+});

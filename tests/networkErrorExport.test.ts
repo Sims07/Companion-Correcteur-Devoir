@@ -40,3 +40,19 @@ describe('network error export', () => {
     expect(report.historyMayBeIncomplete).toBe(false);
   });
 });
+
+
+it('exports only the retained answer of failures after an independent opt-in and flags partial previews', () => {
+  const invalid = record({ state: 'success', status: 200, responseBody: 'PRIVATE_HTTP_BODY', messageBody: '{"private_answer":', messageCharacters: 40, responsesDiagnostics: { outcome: 'json-invalid' } });
+  const repairable = record({ state: 'success', status: 200, responsesDiagnostics: { outcome: 'json-repairable' } });
+  expect(isExportableNetworkError(repairable)).toBe(false);
+  const safe = buildNetworkErrorExport([invalid, repairable], '', false, true);
+  expect(safe.errors).toHaveLength(1);
+  expect(safe.errors[0]).not.toHaveProperty('modelAnswer');
+  expect(JSON.stringify(safe)).not.toContain('private_answer');
+  const detailed = buildNetworkErrorExport([invalid], '', false, false, true);
+  expect(detailed).toMatchObject({ modelAnswersIncluded: true, detailedMessagesIncluded: false });
+  expect(detailed.errors[0]).toMatchObject({ modelAnswer: '{"private_answer":', modelAnswerMayBeTruncated: true });
+  expect(JSON.stringify(detailed)).not.toMatch(/PRIVATE_HTTP_BODY|PRIVATE_COPY|SECRET/);
+  expect(buildNetworkErrorExport([record()], '', false, false, true).errors[0]).toMatchObject({ modelAnswer: null });
+});

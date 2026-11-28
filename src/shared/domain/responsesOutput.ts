@@ -43,7 +43,7 @@ export function responsesReasoning(payload: ResponsesPayload): string {
     .map(part => part.text ?? '').join('');
 }
 
-export type ResponsesOutcome = 'json-valid' | 'json-invalid' | 'answer' | 'no-verdict' | 'length' |
+export type ResponsesOutcome = 'json-valid' | 'json-repairable' | 'json-invalid' | 'answer' | 'no-verdict' | 'length' |
   'interrupted' | 'zoom' | 'tool' | 'failed' | 'incomplete' | 'inconsistent';
 
 export interface ResponsesDiagnostics {
@@ -74,6 +74,16 @@ export function responsesOutcome(payload: ResponsesPayload, text: string, expect
     parseModelJson(text);
     return 'json-valid';
   } catch {
+    // A syntactic repair candidate is not a validated grade. Only consider
+    // explicitly completed generations with a known remaining output budget.
+    if (payload.status === 'completed' && isTokenCount(budget) && budget > 0 &&
+      isTokenCount(payload.usage?.output_tokens) && payload.usage.output_tokens < budget) {
+      try {
+        let repaired = false;
+        parseModelJson(text, () => { repaired = true; });
+        if (repaired) return 'json-repairable';
+      } catch { /* Keep malformed or ambiguous outputs classified as invalid. */ }
+    }
     return 'json-invalid';
   }
 }

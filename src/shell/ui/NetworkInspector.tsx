@@ -12,6 +12,7 @@ type Filter = 'all' | 'pending' | 'error' | 'success';
 
 const responsesOutcomeLabel: Record<ResponsesOutcome, string> = {
   'json-valid': 'JSON final valide',
+  'json-repairable': 'JSON brut réparable localement (note non validée par l’inspecteur)',
   'json-invalid': 'JSON final invalide',
   answer: 'Texte final reçu',
   'no-verdict': 'Aucun verdict produit',
@@ -78,6 +79,7 @@ export function NetworkInspector({ initialFilter = 'all', hasRunningCorrections 
   const [tab, setTab] = useState<'headers' | 'request' | 'response' | 'message' | 'thinking'>('headers');
   const [storageStatus, setStorageStatus] = useState(getNetworkInspectorStatus);
   const [includeDetailedMessages, setIncludeDetailedMessages] = useState(false);
+  const [includeModelAnswers, setIncludeModelAnswers] = useState(false);
   const [clock, setClock] = useState(() => Date.now());
 
   const hasPendingRequests = records.some((record) => record.state === 'pending');
@@ -102,7 +104,7 @@ export function NetworkInspector({ initialFilter = 'all', hasRunningCorrections 
   const errors = records.filter(isExportableNetworkError).length;
   function exportErrors() {
     const now = new Date();
-    const report = buildNetworkErrorExport(loadNetworkHistory(), now.toISOString(), Boolean(getNetworkInspectorStatus().storageWarning), includeDetailedMessages);
+    const report = buildNetworkErrorExport(loadNetworkHistory(), now.toISOString(), Boolean(getNetworkInspectorStatus().storageWarning), includeDetailedMessages, includeModelAnswers);
     const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }));
     const link = document.createElement('a');
     link.href = url;
@@ -150,7 +152,8 @@ export function NetworkInspector({ initialFilter = 'all', hasRunningCorrections 
     <div className="network-inspector-summary"><span><b>{records.length}</b> requêtes</span><span className={pending > 0 ? 'network-pending-badge' : ''}><b>{pending}</b> requête(s) en cours</span><span><b>{errors}</b> erreurs</span><span><b>{(storageStatus.storageBytes / 1024).toFixed(1)} Ko</b> occupés dans le stockage local</span></div>
     <div className="network-export-options">
       <label><input type="checkbox" checked={includeDetailedMessages} onChange={event => setIncludeDetailedMessages(event.target.checked)} /> Inclure les messages d’erreur serveur non reconnus</label>
-      <p>Export JSON de toutes les erreurs conservées, y compris les échecs de génération malgré un HTTP 200. Sans copies, prompts, réponses générées, en-têtes ni adresses de serveur. Par défaut, les messages non reconnus sont masqués ; si vous les incluez, vérifiez le fichier avant partage car un serveur peut y insérer des données sensibles.</p>
+      <label><input type="checkbox" checked={includeModelAnswers} onChange={event => setIncludeModelAnswers(event.target.checked)} /> Inclure les réponses du modèle en erreur (données potentiellement sensibles)</label>
+      <p>Export JSON des erreurs conservées, même après un HTTP 200. Par défaut, ni réponses générées ni messages serveur non reconnus. Les options détaillées peuvent contenir des données de copies : vérifiez le fichier avant partage. Les prompts, images, en-têtes et adresses de serveur ne sont pas exportés. Les réponses incluses sont limitées à l’aperçu conservé localement.</p>
     </div>
     {storageStatus.storageWarning && <p className="network-error" role="alert">{storageStatus.storageWarning}</p>}
     <div className="network-inspector-layout">
@@ -159,7 +162,7 @@ export function NetworkInspector({ initialFilter = 'all', hasRunningCorrections 
         <div className="network-request-table" role="list" aria-label="Requêtes HTTP">
           <div className="network-request-columns" aria-hidden="true"><span>Heure</span><span>Méthode</span><span>URL</span><span>Intention</span><span>HTTP</span><span>Durée modèle / réseau</span></div>
           {filtered.map((record) => <button type="button" role="listitem" key={record.id} className={selected?.id === record.id ? 'network-request-row selected' : 'network-request-row'} onClick={() => setSelectedId(record.id)}>
-            <span className="network-request-time" title={new Date(record.startedAt).toLocaleString("fr-FR")}>{formatTime(record.startedAt)}</span><span className="network-method">{record.method}</span><span className="network-url" title={record.url}>{record.url}</span><span className="network-intent" title={record.context ? `${record.intent} · ${record.context}` : record.intent}><strong>{record.intent}</strong>{record.context && <small>{record.context}</small>}</span><span className={`network-state ${isExportableNetworkError(record) ? 'error' : record.state}`} title={record.state === 'success' && isExportableNetworkError(record) ? 'Échec de génération malgré une réponse HTTP réussie' : undefined}>{record.state === 'pending' ? '…' : record.status ?? 'ERR'}</span><span className="network-duration" title={modelDurationLabel(record)}>{formatDuration(visibleDuration(record))}{isOllamaInferenceRequest(record.url) && record.state !== 'pending' && <small>{record.providerTimings ? 'Ollama' : 'Non mesuré'}</small>}{tokenRateLabel(record) && <small className="network-token-rate" title={modelTokenRate(record)?.source === 'native' ? 'Vitesse native de génération Ollama' : 'Débit bout-en-bout, temps réseau inclus'}>{tokenRateLabel(record)}</small>}{waitingForServer(record) && <small className="network-waiting-hint">En attente du serveur (modèle en cours de chargement ?)</small>}</span>
+            <span className="network-request-time" title={new Date(record.startedAt).toLocaleString("fr-FR")}>{formatTime(record.startedAt)}</span><span className="network-method">{record.method}</span><span className="network-url" title={record.url}>{record.url}</span><span className="network-intent" title={record.context ? `${record.intent} · ${record.context}` : record.intent}><strong>{record.intent}</strong>{record.context && <small>{record.context}</small>}{record.responsesDiagnostics?.outcome === 'json-repairable' && <small>JSON brut réparable · validation métier distincte</small>}</span><span className={`network-state ${isExportableNetworkError(record) ? 'error' : record.state}`} title={record.state === 'success' && isExportableNetworkError(record) ? 'Échec de génération malgré une réponse HTTP réussie' : undefined}>{record.state === 'pending' ? '…' : record.status ?? 'ERR'}</span><span className="network-duration" title={modelDurationLabel(record)}>{formatDuration(visibleDuration(record))}{isOllamaInferenceRequest(record.url) && record.state !== 'pending' && <small>{record.providerTimings ? 'Ollama' : 'Non mesuré'}</small>}{tokenRateLabel(record) && <small className="network-token-rate" title={modelTokenRate(record)?.source === 'native' ? 'Vitesse native de génération Ollama' : 'Débit bout-en-bout, temps réseau inclus'}>{tokenRateLabel(record)}</small>}{waitingForServer(record) && <small className="network-waiting-hint">En attente du serveur (modèle en cours de chargement ?)</small>}</span>
           </button>)}
           {!filtered.length && <p className="network-empty">Aucune requête. Les prochains appels HTTP apparaîtront ici.</p>}
         </div>

@@ -15,6 +15,7 @@ export interface ErrorExportRequest {
   generationBudget?: number;
   tokenUsage?: { promptTokens?: number; completionTokens?: number; reasoningTokens?: number };
   messageCharacters?: number;
+  messageBody?: string;
   finishReason?: string;
 }
 
@@ -47,8 +48,8 @@ export function isExportableNetworkError(record: ErrorExportRequest): boolean {
   return record.state === 'error' || (record.state !== 'pending' && failureOutcomes.includes(record.responsesDiagnostics?.outcome ?? ''));
 }
 
-/** Export only selected metadata, never copy raw payloads, responses, headers, context or URLs. */
-export function buildNetworkErrorExport(records: readonly ErrorExportRequest[], generatedAt: string, storageWarning: boolean, includeDetailedMessages = false) {
+/** Default export is metadata only. A separate explicit opt-in includes the retained answer preview, never raw HTTP payloads. */
+export function buildNetworkErrorExport(records: readonly ErrorExportRequest[], generatedAt: string, storageWarning: boolean, includeDetailedMessages = false, includeModelAnswers = false) {
   return {
     format: 'companion-network-errors',
     version: 1,
@@ -56,6 +57,7 @@ export function buildNetworkErrorExport(records: readonly ErrorExportRequest[], 
     historyMayBeIncomplete: storageWarning || records.length >= 100,
     retainedRequests: records.length,
     detailedMessagesIncluded: includeDetailedMessages,
+    modelAnswersIncluded: includeModelAnswers,
     errors: records.filter(isExportableNetworkError).map(record => {
       const request = jsonObject(record.requestBody);
       const response = jsonObject(record.responseBody);
@@ -89,6 +91,12 @@ export function buildNetworkErrorExport(records: readonly ErrorExportRequest[], 
         generatedTokens: count(record.tokenUsage?.completionTokens),
         reasoningTokens: count(record.tokenUsage?.reasoningTokens),
         messageCharacters: count(record.messageCharacters),
+        ...(includeModelAnswers ? {
+          modelAnswer: typeof record.messageBody === 'string' ? record.messageBody.slice(0, 20_000) : null,
+          modelAnswerMayBeTruncated: typeof record.messageBody === 'string' &&
+            (!isTokenCount(record.messageCharacters) || record.messageCharacters > Math.min(record.messageBody.length, 20_000) ||
+              record.messageBody.includes('… message tronqué dans l’inspecteur')),
+        } : {}),
       };
     }),
   };
