@@ -80,6 +80,7 @@ export interface DiagnosticModelResult {
   tokensPerSecond?: number;
   /** Ollama's explicit termination reason (for example `stop` or `length`). */
   doneReason?: string;
+  localJsonRepair?: import('../../shared/domain/modelJson.ts').ModelJsonRepair;
   /** True when Ollama emitted a separate message.thinking stream; its content is never exposed as the grading answer. */
   thinkingPresent?: boolean;
   /** Context window requested for this Ollama call. */

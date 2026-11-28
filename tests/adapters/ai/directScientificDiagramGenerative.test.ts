@@ -226,3 +226,32 @@ describe('vision + analyse générative directe (laboratoire scientifique)', () 
     expect(fetchMock).not.toHaveBeenCalled();
   });
 });
+
+it.each([
+  ['stop', 'Flèche visible', true],
+  ['stop', '', false],
+  ['length', 'Flèche visible', false],
+])('valide la réparation locale après %s avec preuve %j', async (reason, evidence, accepted) => {
+  const rubric = { title: 'Schéma', criteria: [{ id: 'leaf', title: 'Correspondance', maxPoints: 0.5 }] };
+  const answer = JSON.stringify({ criteria: {
+    leaf: { points: 0.5, evidence, confidence: 'high', questionForTeacher: '' },
+  } }).slice(0, -1) + '**';
+  const fetchMock = vi.fn(async () => new Response(
+    JSON.stringify({ message: { content: answer } }) + '\n' +
+    JSON.stringify({ done: true, done_reason: reason, eval_count: 130 }) + '\n',
+  ));
+  const diagnostic = vi.fn();
+  const provider = createOllamaProvider({ endpoint: 'http://localhost:11434', analysisModel: 'qwen:27b' }, fetchMock);
+  const result = provider.generate({ ...request, images: [], rubric: JSON.stringify(rubric) },
+    undefined, undefined, undefined, diagnostic);
+  if (accepted) {
+    expect(JSON.parse(await result).finalScore).toBe(0.5);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(diagnostic).toHaveBeenCalledWith(expect.objectContaining({
+      raw: answer, localJsonRepair: 'missing-root-brace-and-markdown-suffix',
+    }));
+  } else {
+    await expect(result).rejects.toThrow(reason === 'length' ? /limite de génération/i : /preuve/i);
+    expect(fetchMock).toHaveBeenCalledTimes(reason === 'length' ? 1 : 2);
+  }
+});
