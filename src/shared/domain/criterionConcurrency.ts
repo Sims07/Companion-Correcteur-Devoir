@@ -1,8 +1,10 @@
 export const criterionLevels = [1, 2, 4, 8] as const;
 export type CriterionLevel = typeof criterionLevels[number];
+/** Extended worker limits are experimental; production profile levels remain unchanged. */
+export type CriterionWorkerLevel = CriterionLevel | 12 | 16;
 
 /** Drain active workers before returning, including when persistence or a request fails. */
-export async function runCriterionWorkers(count: number, level: CriterionLevel, signal: AbortSignal | undefined,
+export async function runCriterionWorkers(count: number, level: CriterionWorkerLevel, signal: AbortSignal | undefined,
   visit: (index: number) => Promise<void>) {
   let next = 0;
   let failed = false;

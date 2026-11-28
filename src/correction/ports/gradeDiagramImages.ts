@@ -1,4 +1,4 @@
-import { runCriterionWorkers, type CriterionLevel } from '../../shared/domain/criterionConcurrency.ts';
+import { runCriterionWorkers, type CriterionWorkerLevel } from '../../shared/domain/criterionConcurrency.ts';
 import type { DiagnosticModelResult, GradingProvider, ImageInput } from './aiProvider.ts';
 import { parseGradingProposal, type GradingProposal } from '../domain/grading.ts';
 import { sumGradeScores } from '../../shared/domain/scorePrecision.ts';
@@ -6,7 +6,7 @@ import type { Rubric, RubricCriterion } from '../domain/rubric.ts';
 import { diagramRetryDelayMs, isRetryableDiagramFailure, MAX_DIAGRAM_CRITERION_ATTEMPTS } from '../domain/diagramRetryPolicy.ts';
 
 export interface DiagramImageGradingInput {
-  execution?: { level: CriterionLevel; createProvider: () => GradingProvider;
+  execution?: { level: CriterionWorkerLevel; createProvider: () => GradingProvider;
     /** Explicit context protocol. Omitted preserves the existing correction protocol. */
     contextMode?: 'shared' | 'independent' };
   images: ImageInput[];

@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { chooseCriterionLevel, concurrencyProfileKey, resolveCriterionLevel, type CalibrationSample } from '../src/shared/domain/concurrencyCalibration.ts';
+import { chooseCriterionLevel, concurrencyBenchmarkProfileKey, concurrencyProfileKey, resolveCriterionLevel, type CalibrationSample } from '../src/shared/domain/concurrencyCalibration.ts';
 import { defaultAiModelConfiguration as config } from '../src/shared/domain/aiModelProfiles.ts';
 const series = (level: 1 | 2 | 4 | 8, durationMs: number): CalibrationSample[] => ['A','B','C'].map(caseId =>
   ({ caseId, level, durationMs, peak: Math.min(4,level), errors: [], deviations: Object.fromEntries(Array.from({length:19}, (_,i) => [i,0])) }));
@@ -23,6 +23,8 @@ it('isolates model, zoom and thinking settings and excludes credentials', () => 
 
 it('uses a distinct calibration for eight groups', () => {
   expect(concurrencyProfileKey(config,8)).not.toBe(concurrencyProfileKey(config,4));
+  expect(concurrencyBenchmarkProfileKey(config,16)).not.toBe(concurrencyProfileKey(config,8));
+  expect(concurrencyProfileKey(config,16)).toBe(concurrencyProfileKey(config,8));
   expect(chooseCriterionLevel([...series(1,100), ...series(8,40).map(s => ({...s, peak:8}))])).toBe(8);
 });
 
