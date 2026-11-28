@@ -16,7 +16,16 @@ test('le benchmark conserve une exécution en navigation et permet un nouvel ess
       configuration:{...configuration,endpoint:location.origin+'/api/v1/chat',analysisModel:'vision',apiCompatible:true},
     }]));
   }, defaultAiModelConfiguration);
-  await page.goto('/');
+  page.on('pageerror', error => console.error('DIAGRAM PAGEERROR', error.stack || error.message));
+  page.on('console', message => { if (message.type() === 'error') console.error('DIAGRAM CONSOLE', message.text()); });
+  const response = await page.goto('/');
+  console.log('DIAGRAM STARTUP', JSON.stringify({
+    url: page.url(), status: response?.status(), title: await page.title(),
+    body: (await page.locator('body').innerText()).slice(0, 1500),
+    html: (await page.locator('body').innerHTML()).slice(0, 1500),
+    scripts: await page.locator('script').evaluateAll(items => items.map(item => (item as HTMLScriptElement).src)),
+  }));
+  await page.screenshot({ path: 'test-results/diagram-concurrency-debug.png', fullPage: true });
   await expect(page.getByRole('button',{name:'Évaluer les modèles'})).toBeVisible({timeout:30_000});
   await page.getByRole('button',{name:'Évaluer les modèles'}).click();
   const nav = page.getByRole('navigation',{name:'Espaces de l’évaluation'});
