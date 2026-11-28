@@ -23,6 +23,7 @@ export type ObservabilitySpan = {
   raw?: string;
   error?: string;
   doneReason?: string;
+  localJsonRepair?: import('../../shared/domain/modelJson.ts').ModelJsonRepair;
   thinkingPresent?: boolean;
 };
 

@@ -26,7 +26,7 @@ import { SCIENTIFIC_DIAGRAM_MAIN_TITLE_RULE } from '../../domain/scientificDiagr
 import { resolveCloseDiagnosticCriteria } from '../../domain/diagnosticResolution.ts';
 import { MAX_DIAGRAM_CRITERION_ATTEMPTS } from '../../domain/diagramRetryPolicy.ts';
 import { parseArbitrationDecisions } from '../../domain/arbitrationDecision.ts';
-import { parseModelJson } from '../../../shared/domain/modelJson.ts';
+import { parseModelJson, type ModelJsonRepair } from '../../../shared/domain/modelJson.ts';
 import { isLmStudioChat } from '../../../shared/domain/openAiCompletionStream.ts';
 import { explainLmStudioContextLoadError } from '../../../shared/domain/lmStudioContextLoadError.ts';
 import { compatibleEndpoint, sendLmStudioDiagramTurn } from '../../../shared/adapters/ai/lmStudioDiagramChat.ts';
@@ -822,6 +822,17 @@ export function createOllamaProvider(
           if (tracking && typeof result.loadMs === 'number' && result.loadMs > 0) {
             onProgress?.({ type: 'model-load', role: tracking.kind === 'vision' ? 'reading' : 'analysis', durationMs: result.loadMs });
           }
+          let gradingContent = result.content;
+          let localJsonRepair: ModelJsonRepair | undefined;
+          const hasOutputBudget = result.generatedTokens === undefined ||
+            result.generatedTokens < (tracking?.generationTokenLimit ?? 2048);
+          if (tracking?.promptId === 'diagram.direct-grading' && !repetitionError && hasOutputBudget &&
+            (result.doneReason === 'stop' || (chat && !usesResponses && result.doneReason === undefined))) {
+            try {
+              const parsed = parseModelJson(result.content, repair => { localJsonRepair = repair; });
+              if (localJsonRepair) gradingContent = JSON.stringify(parsed);
+            } catch { /* Keep the original response for the existing validation and retry path. */ }
+          }
           if (tracking && diagnosticTracking) {
             const metrics: Omit<DiagnosticModelResult, 'raw'> = {
               kind: tracking.kind,
@@ -862,6 +873,7 @@ export function createOllamaProvider(
               ...(result.tokensPerSecond !== undefined ? { tokensPerSecond: result.tokensPerSecond } : {}),
               ...(result.doneReason ? { doneReason: result.doneReason } : {}),
               thinkingPresent: result.thinkingPresent,
+              ...(localJsonRepair ? { localJsonRepair } : {}),
               contextTokens: tracking.contextTokenLimit ?? (tracking.kind === 'vision' ? 4096 : 8192),
               generationTokenLimit: tracking.generationTokenLimit ?? 2048,
             };
@@ -891,7 +903,7 @@ export function createOllamaProvider(
           if (emptyResponseError) throw new Error(emptyResponseError);
           requestedModels.add(model);
           finishRequest();
-          return result.content;
+          return gradingContent;
         } catch (cause) {
           finishRequest();
           if (timedOut) {

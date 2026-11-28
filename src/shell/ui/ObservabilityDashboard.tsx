@@ -94,6 +94,13 @@ function TraceDetails({ trace, expanded }: { trace: ObservabilityTrace; expanded
             </div>
             <div className="observability-call-section"><strong>Réponse brute du modèle</strong>
               {span.doneReason && <p className="observability-call-reason">Fin de génération : <b>{span.doneReason}</b>{span.thinkingPresent ? ' · raisonnement interne détecté' : ''}</p>}
+              {span.localJsonRepair && <p className="observability-call-reason">
+                Réparation JSON locale · {({
+                  'markdown-suffix': 'suffixe Markdown retiré',
+                  'missing-root-brace': 'accolade racine refermée',
+                  'missing-root-brace-and-markdown-suffix': 'suffixe Markdown retiré et accolade racine refermée',
+                })[span.localJsonRepair]}
+              </p>}
               <pre>{span.raw ?? 'Réponse non conservée pour cette ancienne trace.'}</pre>
             </div>
             <p className="observability-call-warning">Ces contenus peuvent inclure la consigne, le barème et la transcription de la copie. Les octets des images ne sont pas affichés.</p>
