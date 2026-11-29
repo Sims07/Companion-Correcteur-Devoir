@@ -361,12 +361,12 @@ describe('LM Studio on-demand smart zoom (Responses API)', () => {
 describe('adaptive inspections', () => {
   const message = (text: string) => [{ type: 'message', content: [{ type: 'output_text', text }] }];
   const inspection = { kind: 'visual', detail: 'libellé', reason: 'illisible', zone: 'coin droit', verify: 'nom' };
-  const run = (copy: { used: number; limit: number }, answer: object, seen: any[]) => {
+  const run = (copy: { used: number; limit: number }, answer: string, seen: any[]) => {
     const conversation: ZoomConversation = { adaptive: { copy, id: 'leaf', leaf: { inspected: [], used: 0, rejected: 0 } } };
     return sendLmStudioZoomDiagramTurn(endpoint, '', conversation, turn, originals, {}, async (_url, init) => {
       const body = JSON.parse(String(init?.body));
       seen.push(body);
-      const output = seen.length === 1 ? message(JSON.stringify(answer)) : body.tools ? [toolCall('inspect')] : message('{"criteria":{}}');
+      const output = seen.length === 1 ? message(answer) : body.tools ? [toolCall('inspect')] : message('{"criteria":{}}');
       return completion('resp_' + seen.length, output);
     }, () => {});
   };
@@ -374,16 +374,16 @@ describe('adaptive inspections', () => {
   it.each([{ points: 0 }, { inspection: { ...inspection, kind: 'rubric' }, questionForTeacher: 'Quel barème ?' }])(
     'returns a certain or non-visual result after one tool-free turn', async answer => {
       const calls: any[] = [];
-      const response = await run({ used: 0, limit: 2 }, answer, calls);
+      const response = await run({ used: 0, limit: 2 }, JSON.stringify(answer), calls);
       expect(JSON.parse((await response.json()).message.content)).toEqual(answer);
       expect(calls).toHaveLength(1);
       expect(calls[0].tools).toBeUndefined();
     });
 
-  it('shares one reservation across simultaneous visual requests', async () => {
+  it('repairs simultaneous visual requests and shares one reservation', async () => {
     const copy = { used: 0, limit: 1 };
     const batches: any[][] = [[], [], []];
-    await Promise.all(batches.map(calls => run(copy, { inspection }, calls)));
+    await Promise.all(batches.map(calls => run(copy, JSON.stringify({ inspection }).slice(0, -1), calls)));
     expect(copy.used).toBe(1);
     expect(batches.flat().filter(call => JSON.stringify(call.input).includes('Q1JPUA=='))).toHaveLength(1);
     expect(batches.every(calls => !calls[0].tools && !calls.at(-1).tools)).toBe(true);

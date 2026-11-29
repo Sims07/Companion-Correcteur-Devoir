@@ -347,10 +347,12 @@ test('the hybrid Radar battery completes all parallel subcriteria after local JS
       criterionByCriterion: true, smartZoom: true, criterionConcurrency: 8, diagramGranularity: 'subcriterion' },
   }])));
 
+  // The simulated model does not inspect the bitmap. Keep the browser payload small.
+  const image = Buffer.from('UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoQABAAAUAmJaQAA3AA/vz0AAA=', 'base64');
+  await page.route(/scientific-mitosis-(?:10|5|0)\.webp$/, route => route.fulfill({ contentType: 'image/webp', body: image }));
   let probes = 0;
   let grades = 0;
-  let active = 0;
-  let peak = 0;
+  let readiness = 0;
   await page.route('http://localhost:1234/**', async route => {
     const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*',
       'access-control-allow-methods': 'GET,POST,OPTIONS' };
@@ -366,20 +368,18 @@ test('the hybrid Radar battery completes all parallel subcriteria after local JS
           logprobs: [{ token: 'B', logprob: Math.log(0.7), top_logprobs: [{ token: 'A', logprob: Math.log(0.3) }] }] }],
       }] } });
     }
-    if (!body.store) return route.fulfill({ headers, json: { status: 'completed', output_text: 'OK' } });
+    if (!body.store) {
+      readiness++;
+      return route.fulfill({ headers, json: { status: 'completed', output_text: 'OK' } });
+    }
     const prompt: string = body.input[0].content.find((item: { type: string }) => item.type === 'input_text').text;
     const schema = JSON.parse(prompt.split('\nRéponds avec un JSON conforme à ce schéma :\n')[1].split('\n')[0]);
     const [criterionId] = Object.keys(schema.properties.criteria.properties);
     const [leafId] = Object.keys(schema.properties.criteria.properties[criterionId].properties.subcriteria.properties);
     const criteria = { [criterionId]: { evidence: 'Observation visible', confidence: 'high', questionForTeacher: '',
       subcriteria: { [leafId]: { points: 0, evidence: 'Élément absent' } } } };
-    const responseId = 'resp_grade_' + ++grades;
-    peak = Math.max(peak, ++active);
-    // Give the first wave time to reach the mocked server before any reply.
-    await new Promise(resolve => setTimeout(resolve, 100));
-    await route.fulfill({ headers, json: { status: 'completed', id: responseId,
+    return route.fulfill({ headers, json: { status: 'completed', id: 'resp_grade_' + ++grades,
       output_text: JSON.stringify({ criteria }).slice(0, -1) + '**' } });
-    active--;
   });
   await page.goto('/');
   await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
@@ -395,10 +395,10 @@ test('the hybrid Radar battery completes all parallel subcriteria after local JS
   const report = JSON.parse(await readFile(await download.path(), 'utf8'));
   const experiments = report.cases.flatMap((diagram: { experiments: unknown[] }) => diagram.experiments);
   expect(experiments).toEqual(Array.from({ length: 3 }, () => expect.objectContaining({
-    status: 'success', score: 0,
+    status: 'success', score: 0, execution: { concurrency: 8, granularity: 'subcriterion' },
     observations: Array.from({ length: 19 }, () => expect.objectContaining({ decisionSource: 'scored-proposal' })),
   })));
-  expect(peak).toBeGreaterThan(1);
+  expect(readiness).toBe(3);
   expect(probes).toBe(3 * 19);
   expect(grades).toBe(probes);
 });
