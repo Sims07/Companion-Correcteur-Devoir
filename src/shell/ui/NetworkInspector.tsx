@@ -174,7 +174,7 @@ export function NetworkInspector({ initialFilter = 'all', hasRunningCorrections 
              {completionSelected && !responses && selected.state === 'success' && !selectedMessage.trim() && <p className="network-waiting-hint" role="status">La requête HTTP s’est terminée sans texte de réponse finale exploitable. Aucune note ne doit être déduite de ce résultat.</p>}
              {selected.smartZoom && <div className="network-token-metrics" aria-label="Budget du zoom intelligent">
                <p>Zooms réalisés <strong>{selected.smartZoom.used}/{selected.smartZoom.budget}</strong> · Rejets <strong>{selected.smartZoom.rejected}/{selected.smartZoom.rejectionBudget}</strong></p>
-               <p>{({ exploration: 'Exploration visuelle autorisée', budget: 'Conclusion sans outil : budget de zoom atteint', rejections: 'Conclusion sans outil : trop de recadrages rejetés', recovery: 'Dernière tentative de conclusion sans outil' } as const)[selected.smartZoom.phase]}</p>
+               <p>{({ initial: 'Vue globale · analyse sans outil', exploration: 'Exploration visuelle autorisée', budget: 'Conclusion sans outil : budget de zoom atteint', rejections: 'Conclusion sans outil : trop de recadrages rejetés', recovery: 'Dernière tentative de conclusion sans outil' } as const)[selected.smartZoom.phase]}</p>
              </div>}
              {responsesSelected && <div className="network-token-metrics" aria-label="Génération Responses">
                <p>Budget de génération <strong>{selected.generationBudget ?? 'Non renseigné'}</strong></p>

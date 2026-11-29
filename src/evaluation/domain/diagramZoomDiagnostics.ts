@@ -47,7 +47,8 @@ export function exportedZoomDiagnostics(payload: string | undefined, rubric?: Ru
     return [{ criterionId: criterionId(round.criterion), turn, cropCount, responseMs,
       ...(round.cachedTokens !== undefined ? { cachedTokens: measured(round.cachedTokens, 1000000) } : {}),
       ...(round.attachedImages !== undefined ? { attachedImages: measured(round.attachedImages, 100),
-        previousResponseReferenced: round.previousResponseReferenced === true } : {}),
+        previousResponseReferenced: round.previousResponseReferenced === true,
+        toolSchemaCharacters: measured(round.toolSchemaCharacters, 1000000) } : {}),
       inputTokens: measured(round.inputTokens, 1000000), outputTokens: measured(round.outputTokens, 1000000) }];
   });
   // Older traces without the tool offered are unmeasured, not zero zooms.

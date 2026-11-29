@@ -133,7 +133,8 @@ export async function sendLmStudioZoomDiagramTurn(
     }
     const zoomDiagnostics: SmartZoomRequestDiagnostics | undefined = enableZoom ? {
       used: inspections, budget, rejected, rejectionBudget: rejectionLimit,
-      phase: recovered ? 'recovery' : toolsAllowed ? 'exploration' : inspections >= budget ? 'budget' : 'rejections',
+      phase: recovered ? 'recovery' : initial ? 'initial' : toolsAllowed ? 'exploration'
+        : inspections >= budget || (adaptive && adaptive.copy.used >= adaptive.copy.limit) ? 'budget' : 'rejections',
     } : undefined;
     const body = {
       model: turn.model, stream: turn.stream ?? true, store: turn.store ?? true,
@@ -176,6 +177,7 @@ export async function sendLmStudioZoomDiagramTurn(
       cachedTokens: payload.usage?.input_tokens_details?.cached_tokens,
       attachedImages: pendingCrops + (turnIndex === 0 ? firstImage.length : 0),
       previousResponseReferenced: Boolean(body.previous_response_id),
+      toolSchemaCharacters: toolsAllowed ? JSON.stringify(TOOL).length : 0,
       inputTokens: payload.usage?.input_tokens, outputTokens: payload.usage?.output_tokens,
     } });
     pendingCrops = 0;
