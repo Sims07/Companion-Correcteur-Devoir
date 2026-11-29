@@ -253,7 +253,7 @@ export function NetworkInspector({ initialFilter = 'all', hasRunningCorrections 
           {tab === 'headers' && <><Detail title="General" value={{ url: selected.url, method: selected.method, status: selected.status ? `${selected.status} ${selected.statusText}` : 'En attente' }} /><Detail title="Request headers" value={selected.requestHeaders} /><Detail title="Response headers" value={selected.responseHeaders} /></>}
           {tab === 'normalized' && <Detail title="Réponse JSON normalisée" value={selected.normalizedBody} />}
           {tab === 'request' && <Detail title="Request payload" value={selected.requestBody} />}
-          {tab === 'response' && <Detail title="Response body" value={selected.responseBody} raw />}
+          {tab === 'response' && <Detail title="Response body" value={selected.responseBody} raw={Boolean(selected.grading)} />}
           {tab === 'message' && (selectedMessage.trim()
             ? <Detail title="Message reçu du modèle" value={selectedMessage} />
             : <p className="network-empty" role="status">{!ollamaSelected && !completionSelected
