@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createOllamaProvider } from '../../../src/correction/adapters/ai/ollamaProvider.ts';
+import { titleHorizontalResponse } from '../../fixtures/directDiagramResponse.ts';
 
 const grade = JSON.stringify({ summary: 'Schéma examiné', criteria: [], questionsForTeacher: [], finalScore: 0 });
 const request = {
@@ -254,4 +255,70 @@ it.each([
     await expect(result).rejects.toThrow(reason === 'length' ? /limite de génération/i : /inexploitable après la seconde tentative/);
     expect(fetchMock).toHaveBeenCalledTimes(reason === 'length' ? 1 : 2);
   }
+});
+
+const titleRubric = JSON.stringify({ title: 'Mitose', criteria: [{
+  id: 'task-1-3', title: 'Titre', maxPoints: 0.33,
+  subcriteria: [{ id: 'title-horizontal', title: 'Titre horizontal', maxPoints: 0.33 }],
+}] });
+
+it.each([
+  ['notation initiale', [titleHorizontalResponse], 'diagram.direct-grading'],
+  ['réparation complète', [titleHorizontalResponse.replace('"title-horizontal"', '"autre-id"'), titleHorizontalResponse], 'diagram.direct-repair'],
+  ['réparation ciblée', [titleHorizontalResponse.replace('"points": 0.33', '"points": 1'),
+    '{"points":0.33,"evidence":"Le texte du titre principal s’étend horizontalement sous l’ensemble des schémas.",}**'], 'diagram.direct-repair'],
+] as const)('normalise une réponse Responses pendant la %s', async (_case, answers, promptId) => {
+  let turn = 0;
+  const fetchMock = vi.fn(async () => Response.json({
+    id: 'resp_' + turn, status: 'completed', output_text: answers[turn++], usage: { output_tokens: 130 },
+  }));
+  const diagnostic = vi.fn();
+  const provider = createOllamaProvider({ endpoint: 'http://localhost:1234/v1/responses', apiCompatible: true,
+    analysisModel: 'qwen3.8-27b', correctionMethod: 'generative' }, fetchMock);
+  const output = await provider.generate({ ...request, rubric: titleRubric }, undefined, undefined, undefined, diagnostic);
+  expect(JSON.parse(output)).toMatchObject({ finalScore: 0.33, criteria: [{
+    criterionId: 'task-1-3', subcriteria: [{ subcriterionId: 'title-horizontal', points: 0.33,
+      evidence: expect.stringContaining('horizontalement sous') }],
+  }] });
+  expect(fetchMock).toHaveBeenCalledTimes(answers.length);
+  expect(diagnostic).toHaveBeenLastCalledWith(expect.objectContaining({
+    promptId, raw: answers.at(-1), localJsonRepair: expect.any(String),
+  }));
+});
+
+it.each(['incomplete', 'cancelled', 'interrupted SSE'] as const)('rejette une réponse Responses %s même si les notes figurent dans le texte', async status => {
+  const answer = titleHorizontalResponse + '}';
+  const fetchMock = vi.fn(async () => status === 'interrupted SSE'
+    ? new Response('data: ' + JSON.stringify({ type: 'response.output_text.delta', delta: answer }) + '\n\n',
+      { headers: { 'Content-Type': 'text/event-stream' } })
+    : Response.json({ id: 'resp_partial', status, output_text: answer, incomplete_details: { reason: 'max_output_tokens' } }));
+  const provider = createOllamaProvider({ endpoint: 'http://localhost:1234/v1/responses', apiCompatible: true,
+    analysisModel: 'qwen3.8-27b', correctionMethod: 'generative' }, fetchMock);
+  await expect(provider.generate({ ...request, rubric: titleRubric })).rejects.toThrow(/interrompu|non terminée|limite de génération/i);
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+});
+
+it('utilise la même réparation locale lors de la réparation de la correction générative classique', async () => {
+  const answers = ['{"criteria":', grade.slice(0, -1)];
+  let turn = 0;
+  const fetchMock = vi.fn(async () => new Response(
+    JSON.stringify({ message: { content: answers[turn++] }, done: true, done_reason: 'stop' }) + '\n',
+  ));
+  const diagnostic = vi.fn();
+  const provider = createOllamaProvider({ endpoint: 'http://localhost:11434', model: 'qwen:27b', correctionMethod: 'generative' }, fetchMock);
+  const output = await provider.generate({ ...request, directGenerativeVision: false }, undefined, undefined, undefined, diagnostic);
+  expect(output).toBe(grade);
+  expect(fetchMock).toHaveBeenCalledTimes(2);
+  expect(diagnostic).toHaveBeenLastCalledWith(expect.objectContaining({
+    promptId: 'grading.full-repair', localJsonRepair: 'missing-root-brace',
+  }));
+});
+
+it('rejette même un JSON complet quand les deux générations classiques atteignent leur limite', async () => {
+  const fetchMock = vi.fn(async () => new Response(
+    JSON.stringify({ message: { content: grade }, done: true, done_reason: 'length' }) + '\n',
+  ));
+  const provider = createOllamaProvider({ endpoint: 'http://localhost:11434', model: 'qwen:27b', correctionMethod: 'generative' }, fetchMock);
+  await expect(provider.generate({ ...request, directGenerativeVision: false })).rejects.toThrow(/limite de génération/i);
+  expect(fetchMock).toHaveBeenCalledTimes(2);
 });

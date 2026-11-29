@@ -97,6 +97,7 @@ function TraceDetails({ trace, expanded }: { trace: ObservabilityTrace; expanded
               {span.localJsonRepair && <p className="observability-call-reason">
                 Réparation JSON locale · {({
                   'markdown-suffix': 'suffixe Markdown retiré',
+                  'structural-syntax': 'ponctuation JSON corrigée',
                   'missing-root-brace': 'accolade racine refermée',
                   'missing-root-brace-and-markdown-suffix': 'suffixe Markdown retiré et accolade racine refermée',
                 })[span.localJsonRepair]}

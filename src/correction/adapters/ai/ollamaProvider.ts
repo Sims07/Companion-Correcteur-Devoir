@@ -26,7 +26,7 @@ import { SCIENTIFIC_DIAGRAM_MAIN_TITLE_RULE } from '../../domain/scientificDiagr
 import { resolveCloseDiagnosticCriteria } from '../../domain/diagnosticResolution.ts';
 import { MAX_DIAGRAM_CRITERION_ATTEMPTS } from '../../domain/diagramRetryPolicy.ts';
 import { parseArbitrationDecisions } from '../../domain/arbitrationDecision.ts';
-import { parseModelJson, type ModelJsonRepair } from '../../../shared/domain/modelJson.ts';
+import { normalizeModelJson, parseModelJson, type ModelJsonRepair } from '../../../shared/domain/modelJson.ts';
 import { isLmStudioChat } from '../../../shared/domain/openAiCompletionStream.ts';
 import { explainLmStudioContextLoadError } from '../../../shared/domain/lmStudioContextLoadError.ts';
 import { compatibleEndpoint, sendLmStudioDiagramTurn } from '../../../shared/adapters/ai/lmStudioDiagramChat.ts';
@@ -45,6 +45,7 @@ interface OllamaChatResponse {
   error?: string;
   done?: boolean;
   done_reason?: string;
+  provider_status?: string;
   tokens_per_second?: number;
   prompt_eval_count?: number;
   eval_count?: number;
@@ -67,6 +68,8 @@ interface OllamaStreamResult {
   loadMs?: number;
   tokensPerSecond?: number;
   doneReason?: string;
+  completed: boolean;
+  providerStatus?: string;
   thinkingPresent: boolean;
   suspiciousStop: boolean;
 }
@@ -164,6 +167,8 @@ export async function readOllamaStream(response: Response, onChunk?: (chunk: str
     content,
     thinkingPresent,
     suspiciousStop,
+    completed: finalEvent?.done === true,
+    ...(finalEvent?.provider_status ? { providerStatus: finalEvent.provider_status } : {}),
     ...(finalEvent?.done_reason ? { doneReason: finalEvent.done_reason } : {}),
     ...(promptTokens !== undefined ? { promptTokens } : {}),
     ...(generatedTokens !== undefined ? { generatedTokens } : {}),
@@ -824,6 +829,7 @@ export function createOllamaProvider(
               ? hasTranscriptionDrift(partialContent)
               : tracking?.stage === 'analysis' && hasRepetitiveAnswerTail(partialContent);
           });
+          signal?.throwIfAborted();
           if (result.suspiciousStop) tracking?.onSuspiciousStop?.();
           // The network inspector keeps a clone of the HTTP response. Cancel
           // the request itself as well, otherwise that clone can keep the model
@@ -853,13 +859,21 @@ export function createOllamaProvider(
           }
           let gradingContent = result.content;
           let localJsonRepair: ModelJsonRepair | undefined;
-          const hasOutputBudget = result.generatedTokens === undefined ||
-            result.generatedTokens < (tracking?.generationTokenLimit ?? 2048);
-          if (tracking?.promptId === 'diagram.direct-grading' && !repetitionError && hasOutputBudget &&
-            (result.doneReason === 'stop' || (chat && !usesResponses && result.doneReason === undefined))) {
+          const gradingJson = Boolean(json && analysisSampling);
+          const unexpectedFinish = result.doneReason
+            ? !['stop', 'length', 'no_verdict'].includes(result.doneReason)
+            : !result.completed;
+          const interruptionError = gradingJson && unexpectedFinish
+            ? 'Génération interrompue avant la réponse finale' + (result.doneReason ? ' (' + result.doneReason + ')' : '') + '.'
+            : null;
+          // Responses reports usage across the entire zoom conversation.
+          // Completion of the final turn, rather than cumulative usage, gates repair.
+          const completedGeneration = usesResponses ? result.providerStatus === 'completed' && result.doneReason === 'stop'
+            : result.doneReason === 'stop' || (chat && result.completed && result.doneReason === undefined &&
+              (result.generatedTokens ?? 0) < (tracking?.generationTokenLimit ?? 2048));
+          if (gradingJson && !repetitionError && completedGeneration) {
             try {
-              const parsed = parseModelJson(result.content, repair => { localJsonRepair = repair; });
-              if (localJsonRepair) gradingContent = JSON.stringify(parsed);
+              gradingContent = normalizeModelJson(result.content, repair => { localJsonRepair = repair; });
             } catch { /* Keep the original response for the existing validation and retry path. */ }
           }
           if (tracking && diagnosticTracking) {
@@ -909,7 +923,7 @@ export function createOllamaProvider(
             lastDiagnosticMetrics = metrics;
             completedRequestMetrics = metrics;
             if (!tracking.deferResult) {
-              const error = repetitionError ?? emptyResponseError;
+              const error = repetitionError ?? interruptionError ?? emptyResponseError;
               onDiagnosticResult?.({ ...metrics, raw: metrics.promptId === 'vision.copy-transcription' ? '' : result.content,
                 ...(error ? { error } : {}) });
               diagnosticResultEmitted = true;
@@ -918,6 +932,7 @@ export function createOllamaProvider(
           if (result.doneReason) tracking?.onDoneReason?.(result.doneReason);
           // Never parse, retry or award points from a looping partial JSON answer.
           if (repetitionError) throw new Error(repetitionError);
+          if (interruptionError) throw new Error(interruptionError);
           if (result.doneReason === 'length' && !tracking?.allowTruncated) {
             throw new Error(`Analyse incomplète : ${providerName} a atteint la limite de génération (done_reason=length, num_predict=${tracking?.generationTokenLimit ?? 2048}). La réponse partielle n’est pas exploitable comme correction. Réduisez la longueur des données ou relancez avec un budget adapté.`);
           }
@@ -1357,13 +1372,20 @@ export function createOllamaProvider(
             parseGradingProposal(raw, { title: 'Barème courant', criteria: rubricCriteriaForSchema });
           }
         };
-        const raw = await sendStream(model, prompt, images, streamChunk, gradingSchema, analysisThink, { ...tracking, promptId: 'grading.full', allowTruncated: true });
-        try { validateObject(raw); return raw; }
+        let doneReason: string | undefined;
+        const trackCompletion = { ...tracking, allowTruncated: true, onDoneReason: (reason: string) => { doneReason = reason; } };
+        const validateCompletedObject = (raw: string) => {
+          if (doneReason === 'length') throw new Error('Limite de génération atteinte avant la fin de la correction.');
+          validateObject(raw);
+        };
+        const raw = await sendStream(model, prompt, images, streamChunk, gradingSchema, analysisThink, { ...trackCompletion, promptId: 'grading.full' });
+        try { validateCompletedObject(raw); return raw; }
         catch (cause) {
           const reason = cause instanceof Error ? cause.message : 'JSON invalide';
           const repairPrompt = buildGradingRepairPrompt(prompt, raw, reason);
-          const repaired = await sendStream(model, repairPrompt, images, streamChunk, gradingSchema, analysisThink, { ...tracking, promptId: 'grading.full-repair', allowTruncated: true, intent: 'Réparer la réponse de correction' });
-          try { validateObject(repaired); return repaired; }
+          doneReason = undefined;
+          const repaired = await sendStream(model, repairPrompt, images, streamChunk, gradingSchema, analysisThink, { ...trackCompletion, promptId: 'grading.full-repair', intent: 'Réparer la réponse de correction' });
+          try { validateCompletedObject(repaired); return repaired; }
           catch (secondCause) {
             throw new Error('Réponse tronquée ou JSON invalide après une tentative de réparation : ' + (secondCause instanceof Error ? secondCause.message : 'format inexploitable'));
           }
@@ -1404,14 +1426,24 @@ export function createOllamaProvider(
           } } },
         };
         const arbitrationPrompt = buildArbitrationPrompt(disputedRubric, transcription ?? '', selectCriteria(firstProposal), selectCriteria(secondProposal));
-        let raw = await sendStream(arbitratorModel, arbitrationPrompt, undefined, onChunk, arbitrationSchema, analysisThink, { kind: 'arbitrator', stage: 'arbitration', promptId: 'grading.arbitration', deferResult: true, allowTruncated: true, intent: 'Arbitrer les désaccords entre modèles', context: `Modèle ${arbitratorModel} · ${resolution.disputedCriterionIds.length} critère(s) litigieux · ${request.images?.map((image) => image.fileName).filter(Boolean).join(', ') || 'copie'}` });
+        let doneReason: string | undefined;
+        const tracking = { kind: 'arbitrator', stage: 'arbitration', deferResult: true, allowTruncated: true,
+          onDoneReason: (reason: string) => { doneReason = reason; } } as const;
+        const validateArbitration = (raw: string) => {
+          if (doneReason === 'length') throw new Error('Limite de génération atteinte avant la fin de l’arbitrage.');
+          return parseArbitrationDecisions(raw, resolution.disputedCriterionIds, firstProposal.criteria, secondProposal.criteria);
+        };
+        let raw = await sendStream(arbitratorModel, arbitrationPrompt, undefined, onChunk, arbitrationSchema, analysisThink, { ...tracking,
+          promptId: 'grading.arbitration', intent: 'Arbitrer les désaccords entre modèles', context: 'Modèle ' + arbitratorModel + ' · ' + resolution.disputedCriterionIds.length + ' critère(s) litigieux' });
         let decisions;
-        try { decisions = parseArbitrationDecisions(raw, resolution.disputedCriterionIds, firstProposal.criteria, secondProposal.criteria); }
+        try { decisions = validateArbitration(raw); }
         catch (cause) {
           const reason = cause instanceof Error ? cause.message : 'réponse invalide';
           const repairPrompt = buildArbitrationRepairPrompt(arbitrationPrompt, raw, reason);
-          raw = await sendStream(arbitratorModel, repairPrompt, undefined, onChunk, arbitrationSchema, analysisThink, { kind: 'arbitrator', stage: 'arbitration', promptId: 'grading.arbitration-repair', deferResult: true, allowTruncated: true, intent: 'Réparer la réponse d’arbitrage', context: 'Réparation JSON' });
-          decisions = parseArbitrationDecisions(raw, resolution.disputedCriterionIds, firstProposal.criteria, secondProposal.criteria);
+          doneReason = undefined;
+          raw = await sendStream(arbitratorModel, repairPrompt, undefined, onChunk, arbitrationSchema, analysisThink, { ...tracking,
+            promptId: 'grading.arbitration-repair', intent: 'Réparer la réponse d’arbitrage', context: 'Réparation JSON' });
+          decisions = validateArbitration(raw);
         }
         const judgedCriteria = resolution.disputedCriterionIds.map((criterionId) => {
           const decision = decisions.find((item) => item.criterionId === criterionId)!;

@@ -21,9 +21,9 @@ const turn = { model: 'gemma-26b', think: false, omitReasoningParameter: true,
 const region = { page: 1, x: 0.25, y: 0.2, width: 0.3, height: 0.4 };
 const toolCall = (id: string, args = region) =>
   ({ type: 'function_call', name: 'inspect_region', call_id: id, arguments: JSON.stringify(args) });
-const completion = (id: string, output: unknown[]) =>
+const completion = (id: string, output: unknown[], outputTokens = 10) =>
   new Response('data: ' + JSON.stringify({ type: 'response.completed', response: {
-    id, output, usage: { input_tokens: 20, output_tokens: 10, total_tokens: 30 },
+    id, output, usage: { input_tokens: 20, output_tokens: outputTokens, total_tokens: 20 + outputTokens },
   } }) + '\n\n', { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
 
 describe('LM Studio on-demand smart zoom (Responses API)', () => {
@@ -308,20 +308,24 @@ describe('LM Studio on-demand smart zoom (Responses API)', () => {
     expect(grade.criteria[0]).toMatchObject({ points: 1 });
   });
 
-  it('propagates zoom metadata through the real grading provider to the export boundary', async () => {
+  it('propagates zoom metadata through the real grading provider and repairs the final answer even when cumulative tokens exceed the turn budget', async () => {
     const rubric = { ...SCIENTIFIC_DIAGRAM_REFERENCE_RUBRIC,
       criteria: SCIENTIFIC_DIAGRAM_REFERENCE_RUBRIC.criteria.slice(0, 1).map(c => ({ ...c, subcriteria: [], maxPoints: 1 })) };
     const id = rubric.criteria[0]!.id;
     const answer = JSON.stringify({ criteria: { [id]: { points: 1, evidence: 'Structure visible', confidence: 'high', questionForTeacher: null } } });
     let calls = 0;
     const fetchMock: typeof fetch = async () => ++calls === 1
-      ? completion('resp_zoom', [toolCall('zoom_1')])
-      : completion('resp_grade', [{ type: 'message', content: [{ type: 'output_text', text: answer }] }]);
+      ? completion('resp_zoom', [toolCall('zoom_1')], 50)
+      : completion('resp_grade', [{ type: 'message', content: [{ type: 'output_text', text: answer.slice(0, -1) }] }], 2040);
     const provider = createOllamaProvider({ endpoint, apiCompatible: true, correctionMethod: 'generative',
       analysisModel: 'gemma-26b', smartZoom: true }, fetchMock);
     const onDiagnosticResult = vi.fn();
-    await gradeDiagramImages(provider, { rubric, question: 'Observer le dessin', images: originals, onDiagnosticResult }, true);
-    expect(onDiagnosticResult).toHaveBeenCalled();
+    const grade = await gradeDiagramImages(provider, { rubric, question: 'Observer le dessin', images: originals, onDiagnosticResult }, true);
+    expect(grade.finalScore).toBe(1);
+    expect(calls).toBe(2);
+    expect(onDiagnosticResult).toHaveBeenCalledWith(expect.objectContaining({
+      localJsonRepair: 'missing-root-brace', generatedTokens: 2090,
+    }));
     const payload = onDiagnosticResult.mock.calls[0]![0].requestPayload;
     const diagnostics = exportedZoomDiagnostics(payload, rubric);
     expect(diagnostics).toMatchObject({ offered: true, observedRequests: 1, cropsPrepared: 1, cropsInReadableResponses: 1,
