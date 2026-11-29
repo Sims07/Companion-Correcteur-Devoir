@@ -31,6 +31,8 @@ test('le Radar et le Laboratoire proposent la méthode hybride sans logprobs et 
   await installProfile(page);
   let active = 0, peak = 0, decisions = 0, generations = 0;
   const bodies: Record<string, unknown>[] = [];
+  let releaseFirstWave: () => void = () => {};
+  const firstWave = new Promise<void>(resolve => { releaseFirstWave = resolve; });
   await page.route('http://localhost:1234/**', async route => {
     const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*',
       'access-control-allow-methods': 'GET,POST,OPTIONS' };
@@ -46,7 +48,8 @@ test('le Radar et le Laboratoire proposent la méthode hybride sans logprobs et 
       decisions++;
       bodies.push(body);
       peak = Math.max(peak, ++active);
-      await new Promise(resolve => setTimeout(resolve, 100));
+      if (decisions === 8) releaseFirstWave();
+      await firstWave;
       active--;
     } else if (body.max_output_tokens !== 1) {
       generations++;
