@@ -99,8 +99,8 @@ export function diagnoseModelJson(raw: string, completed: boolean): {
 } {
   let position: number | undefined;
   try {
-    const value: unknown = JSON.parse(raw);
-    if (value !== null && typeof value === 'object') return { syntax: 'valid', normalized: raw };
+    JSON.parse(raw);
+    return { syntax: 'valid', normalized: raw };
   } catch (error) {
     const offset = error instanceof SyntaxError ? /\bposition (\d+)\b/.exec(error.message) : null;
     if (offset) position = Number(offset[1]);

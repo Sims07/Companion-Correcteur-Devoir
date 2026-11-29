@@ -37,5 +37,7 @@ it('classifies recoverable syntax only after confirmation of generation completi
   expect(responsesOutcome({ status: 'completed' }, '{"criteria":[1,]}', true)).toBe('json-repairable');
   expect(responsesOutcome({ status: 'completed' }, '{"criteria":[1}', true)).toBe('json-invalid');
   expect(responsesOutcome({}, malformed, true)).toBe('json-invalid');
+  // Scalars have valid JSON syntax. The grading validator rejects incompatible values.
+  expect(responsesOutcome({ status: 'completed' }, 'null', true)).toBe('json-valid');
   expect(responsesOutcome({ status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' } }, malformed, true)).toBe('length');
 });
