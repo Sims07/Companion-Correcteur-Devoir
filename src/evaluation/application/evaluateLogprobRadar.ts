@@ -1,5 +1,5 @@
 import type { ImageInput } from '../../shared/domain/imageInput.ts';
-import { getRubricSubcriteria, gradeDiagramImages, createHybridDiagramShortcut, type Rubric, type GradingProposal, type GradingProvider, type OllamaSettings, type DiagramImageGradingInput } from '../../correction/api/index.ts';
+import { diagramSubcriterionPlan, getRubricSubcriteria, gradeDiagramImages, createHybridDiagramShortcut, type Rubric, type GradingProposal, type GradingProvider, type OllamaSettings, type DiagramImageGradingInput } from '../../correction/api/index.ts';
 import { canUseHybridVisualLogprobs } from '../../shared/domain/hybridVisualLogprobs.ts';
 import type { VisualLogprobProbe } from '../../shared/ports/visualLogprobProbe.ts';
 import type { LogprobRadarMethod, LogprobRadarTrace } from '../domain/logprobRadar.ts';
@@ -27,10 +27,18 @@ export async function evaluateLogprobRadar(method: LogprobRadarMethod, settings:
     return undefined;
   }
   const shortcut = createHybridDiagramShortcut({ ...settings, hybridVisualLogprobs: true }, input.images, input.question, tracked)!;
+  const fastTargets: string[] | undefined = input.execution?.granularity === 'subcriterion' ? [] : undefined;
+  if (fastTargets) {
+    trace.fastTargets = fastTargets;
+    trace.totalCriteria = diagramSubcriterionPlan(input.rubric).length;
+  }
   const proposal = await gradeDiagramImages(provider, input, true, undefined, method === 'direct-image-hybrid-zoom',
-    async (criterion, activeSignal, onActivity) => {
-      const result = await shortcut(criterion, activeSignal, onActivity);
-      if (result) trace.fastCriteria.push(criterion.id);
+    async (criterion, activeSignal, onActivity, sourceCriterionId = criterion.id) => {
+      const result = await shortcut(criterion, activeSignal, onActivity, sourceCriterionId);
+      if (result) {
+        trace.fastCriteria.push(criterion.id);
+        fastTargets?.push(...getRubricSubcriteria(criterion).map(sub => sourceCriterionId + '::' + sub.id));
+      }
       return result;
     });
   if (trace.unavailable || trace.probes === 0) throw new Error('Méthode hybride non mesurable : logprobs indisponibles.');

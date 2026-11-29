@@ -687,7 +687,7 @@ export function ScientificDiagramProtocolPanel({
                       : experiment.scoreStatus === 'teacher-review-required' ? 'Arbitrage nécessaire'
                       : 'Réponse non notée';
                   }).join(' · ')}
-                  {experiments.filter(experiment => experiment.logprobRouting).map(experiment => <small key={'routing-' + experiment.repetition} className="diagram-protocol-diagnostic">{experiment.logprobRouting!.probes} sonde(s) logprobs{experiment.method !== 'direct-image-logprobs' && !experiment.logprobRouting!.unavailable && ' · ' + experiment.logprobRouting!.fastCriteria + '/' + experiment.logprobRouting!.totalCriteria + ' critères rapides'}</small>)}
+                  {experiments.filter(experiment => experiment.logprobRouting).map(experiment => <small key={'routing-' + experiment.repetition} className="diagram-protocol-diagnostic">{experiment.logprobRouting!.probes} sonde(s) logprobs{experiment.method !== 'direct-image-logprobs' && !experiment.logprobRouting!.unavailable && ' · ' + experiment.logprobRouting!.fastCriteria + '/' + experiment.logprobRouting!.totalCriteria + ' unités proposées sans génération'}{experiment.execution && ' · ' + experiment.execution.concurrency + ' requête(s) simultanée(s) maximum · ' + (experiment.execution.granularity === 'subcriterion' ? 'par sous-critère' : 'par critère principal')}</small>)}
                   {experiments.some((experiment) => experiment.status !== 'success' && experiment.diagnostics.analysisCalls > 0)
                     && <small className="diagram-protocol-diagnostic">
                       {experiments.filter((experiment) => experiment.status !== 'success' && experiment.diagnostics.analysisCalls > 0)

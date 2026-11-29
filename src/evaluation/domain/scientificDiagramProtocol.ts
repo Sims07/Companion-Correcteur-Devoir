@@ -159,13 +159,14 @@ export function diagramObservations(result: ModelEvaluationResultSnapshot, rubri
     const proposal = result.proposal?.criteria.find((item) => item.criterionId === criterion.id);
     const assessment = proposal?.subcriteria?.find((item) => item.subcriterionId === sub.id);
     const validAssessment = result.status === 'success' && proposal
-      && proposal.assessmentStatus !== 'not-evaluated' && assessment
+      && (proposal.independentSubcriteria || proposal.assessmentStatus !== 'not-evaluated') && assessment
       && assessment.assessmentStatus !== 'not-evaluated' && Number.isFinite(assessment.points)
       && assessment.points >= 0 && assessment.points <= sub.maxPoints;
     let choice: VisualChoice = 'uncertain';
     let decisionSource: 'native-image' | 'native-text' | 'scored-proposal' | 'logprobs' | 'none' = 'none';
     const logprob = result.logprobRadar?.decisions[key];
-    const measuredLogprob = logprob && (result.logprobRadar?.fastCriteria.includes(criterion.id) || !result.proposal);
+    const measuredLogprob = logprob && (!result.proposal || (result.logprobRadar?.fastTargets
+      ? result.logprobRadar.fastTargets.includes(key) : result.logprobRadar?.fastCriteria.includes(criterion.id)));
     if (result.status === 'success') {
       if (measuredLogprob) {
         choice = logprob.verdict === 'present' || logprob.verdict === 'absent' || logprob.verdict === 'partial' ? logprob.verdict : 'uncertain';
@@ -195,9 +196,9 @@ export function diagramObservations(result: ModelEvaluationResultSnapshot, rubri
       maxPoints: sub.maxPoints,
       awardedPoints: validAssessment && assessment ? assessment.points : null,
       evidenceState,
-      modelConfidence: validAssessment ? proposal?.confidence ?? null : null,
-      teacherReviewRequested: Boolean(proposal?.questionForTeacher || assessment?.questionForTeacher
-        || proposal?.assessmentStatus === 'not-evaluated' || assessment?.assessmentStatus === 'not-evaluated'),
+      modelConfidence: validAssessment ? assessment?.diagramAssessment?.confidence ?? proposal?.confidence ?? null : null,
+      teacherReviewRequested: Boolean(assessment?.questionForTeacher || assessment?.diagramAssessment?.questionForTeacher || assessment?.assessmentStatus === 'not-evaluated'
+        || (!proposal?.independentSubcriteria && (proposal?.questionForTeacher || proposal?.assessmentStatus === 'not-evaluated'))),
       ...(safeExcerpt ? { syntheticEvidenceExcerpt: safeExcerpt } : {}),
     };
   }));
@@ -332,24 +333,25 @@ export function buildScientificDiagramProtocolReport(
   const totalTargets = rubric.criteria.reduce((sum, criterion) => sum + getRubricSubcriteria(criterion).length, 0);
   const experiments = runs.flatMap(({ repetition, record, clientDurationMs }) => record.results.map((result) => {
     const diagnostics = diagramAnalysisDiagnostics(result, rubric);
+    const configuration = record.configurations.find(entry => entry.id === result.profileId);
     return {
     repetition, profileId: result.profileId, profileName: result.profileName,
-    model: record.configurations.find((entry) => entry.id === result.profileId)?.analysisModel ?? '',
+    model: configuration?.analysisModel ?? '',
     method: record.inspectionStrategy ?? (record.diagramBatch ? 'direct-image-batch' as const : undefined) ?? record.logprobRadarMethod ?? (record.graphFirst ? (record.graphVersion === 'v2' ? 'graph-first-v2' as const : 'graph-first-v1' as const) : result.directVisualDecision ? 'direct-image-systemone' as const
-      : record.configurations.find((entry) => entry.id === result.profileId)?.directGenerativeVision
-        ? (record.configurations.find((entry) => entry.id === result.profileId)?.thinking
+      : configuration?.directGenerativeVision
+        ? (configuration?.thinking
           ? 'direct-image-generative-thinking' as const : 'direct-image-generative' as const)
         : 'vision-then-analysis' as const),
+    ...(configuration?.parallelLevel !== undefined && configuration.diagramGranularity ? {
+      execution: { concurrency: configuration.parallelLevel, granularity: configuration.diagramGranularity },
+    } : {}),
     ...(result.logprobRadar ? { logprobRouting: { probes: result.logprobRadar.probes, fastCriteria: result.logprobRadar.fastCriteria.length, totalCriteria: result.logprobRadar.totalCriteria, unavailable: result.logprobRadar.unavailable } } : {}),
     // The V2 graph may contain literal text copied from an arbitrary student's
     // uploaded drawing. Export it only for the bundled synthetic fixtures.
     ...(result.graphEvidence && (result.graphEvidence.version !== 'graph-first-v2' || observationOptions.syntheticFixtureEvidence)
       ? { graphEvidence: result.graphEvidence } : {}),
-    thinkingRequested: record.configurations.find((entry) => entry.id === result.profileId)?.thinking ?? null,
-    thinkingSetting: (() => {
-      const configuration = record.configurations.find((entry) => entry.id === result.profileId);
-      return configuration?.thinkingLevel ?? configuration?.thinking ?? null;
-    })(),
+    thinkingRequested: configuration?.thinking ?? null,
+    thinkingSetting: configuration?.thinkingLevel ?? configuration?.thinking ?? null,
     // Only observable separate Ollama thinking chunks count as evidence that
     // the provider actually emitted reasoning; do not export the text itself.
     thinkingObserved: (() => {

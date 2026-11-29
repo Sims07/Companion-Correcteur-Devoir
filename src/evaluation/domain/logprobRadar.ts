@@ -6,9 +6,11 @@ export function isLogprobRadarMethod(method: unknown): method is LogprobRadarMet
 
 export interface LogprobRadarTrace {
   decisions: Record<string, LogprobDecision>;
-  /** Only fully shortcut-scored criteria, never intermediate probes. */
+  /** One entry per task resolved by the shortcut. */
   fastCriteria: string[];
   totalCriteria: number;
+  /** Original rubric targets resolved independently, available for subcriterion runs. */
+  fastTargets?: string[];
   probes: number;
   unavailable: boolean;
 }

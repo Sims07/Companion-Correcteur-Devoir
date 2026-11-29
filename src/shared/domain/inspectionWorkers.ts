@@ -19,7 +19,7 @@ export async function runInspectionWorkers(count: number, primary: CriterionWork
       }));
       await Promise.race([work, suspended]);
     });
-    await runCriterionWorkers(queue.length, secondary, signal, async index => {
+    await runCriterionWorkers(queue.length, primary < secondary ? primary : secondary, signal, async index => {
       const entry = queue[index]!;
       entry.resume();
       await entry.work;
