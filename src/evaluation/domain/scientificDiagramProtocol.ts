@@ -163,7 +163,8 @@ export function diagramObservations(result: ModelEvaluationResultSnapshot, rubri
     const observed = native.get(key);
     const proposal = result.proposal?.criteria.find((item) => item.criterionId === criterion.id);
     const assessment = proposal?.subcriteria?.find((item) => item.subcriterionId === sub.id);
-    const validAssessment = result.status === 'success' && proposal
+    const observesPartialHybrid = !!result.decisionHybrid && result.proposal?.scoreIncomplete === true;
+    const validAssessment = (result.status === 'success' || observesPartialHybrid) && proposal
       && (proposal.independentSubcriteria || proposal.assessmentStatus !== 'not-evaluated') && assessment
       && assessment.assessmentStatus !== 'not-evaluated' && Number.isFinite(assessment.points)
       && assessment.points >= 0 && assessment.points <= sub.maxPoints;
@@ -172,7 +173,7 @@ export function diagramObservations(result: ModelEvaluationResultSnapshot, rubri
     const logprob = result.logprobRadar?.decisions[key];
     const measuredLogprob = logprob && (!result.proposal || (result.logprobRadar?.fastTargets
       ? result.logprobRadar.fastTargets.includes(key) : result.logprobRadar?.fastCriteria.includes(criterion.id)));
-    if (result.status === 'success') {
+    if (result.status === 'success' || observesPartialHybrid) {
       if (measuredLogprob) {
         choice = logprob.verdict === 'present' || logprob.verdict === 'absent' || logprob.verdict === 'partial' ? logprob.verdict : 'uncertain';
         decisionSource = 'logprobs';

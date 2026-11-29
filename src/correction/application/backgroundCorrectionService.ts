@@ -3,7 +3,7 @@ import { resolveCriterionLevel } from '../../shared/domain/concurrencyCalibratio
 import { placeAnnotationsAfterRotation, restoreCopyAnnotations } from '../domain/copyAnnotationFeature.ts';
 import { parseGradingProposal, toReviewedCriteria } from '../domain/grading.ts';
 import { createDecisionDiagramShortcut } from '../ports/decisionDiagramShortcut.ts';
-import { createHybridDiagramShortcut } from '../ports/hybridDiagramShortcut.ts';
+import { canUseHybridVisualLogprobs, createHybridDiagramShortcut } from '../ports/hybridDiagramShortcut.ts';
 import { gradeDiagramImages } from '../ports/gradeDiagramImages.ts';
 import { directDiagramAssignmentIssue } from '../domain/directDiagramAssignment.ts';
 import { sumGradeScores } from '../../shared/domain/scorePrecision.ts';
@@ -312,14 +312,17 @@ export function createBackgroundCorrectionService(
             });
             if (issue) throw new Error(issue);
             const model = jobSettings.analysisModel ?? current.analysisModel;
+            if (jobSettings.hybridVisualChoice && !canUseHybridVisualLogprobs({ ...jobSettings, analysisModel: model, correctionMethod: method })) {
+              throw new Error('La correction hybride sans logprobs nécessite un profil génératif compatible Responses local.');
+            }
             const shortcut = jobSettings.hybridVisualChoice && !current.retryDiagramCriterionId
               ? createDecisionDiagramShortcut({ ...jobSettings, analysisModel: model, correctionMethod: method },
                 current.images, current.question, workspace.probeVisualChoice?.bind(workspace))
               : createHybridDiagramShortcut({
-              ...jobSettings, analysisModel: model, correctionMethod: method,
-              // A teacher explicitly retrying a criterion requests a full analysis.
-              hybridVisualLogprobs: !current.retryDiagramCriterionId && jobSettings.hybridVisualLogprobs === true,
-            }, current.images, current.question, workspace.probeVisualLogprobs?.bind(workspace));
+                ...jobSettings, analysisModel: model, correctionMethod: method,
+                // A teacher explicitly retrying a criterion requests a full analysis.
+                hybridVisualLogprobs: !current.retryDiagramCriterionId && jobSettings.hybridVisualLogprobs === true,
+              }, current.images, current.question, workspace.probeVisualLogprobs?.bind(workspace));
             await withModelInactivityTimeout(requestAbortController, () =>
               workspace.checkReady({ ...jobSettings, model }));
             if (requestAbortController.signal.aborted) throw new DOMException('Traitement interrompu.', 'AbortError');

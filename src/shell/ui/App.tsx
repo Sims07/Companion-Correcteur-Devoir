@@ -2418,6 +2418,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
         let analysisStartedAt: number | null = null;
         const previousDecisionRun = options?.diagram?.previousDecisionRun;
         const measuredRuns: DiagnosticModelResult[] = [...(previousDecisionRun?.diagnosticRuns ?? [])];
+        const completedDecisionCriteria = new Map(previousDecisionRun?.proposal?.criteria.map(criterion => [criterion.criterionId, criterion]));
         let streamedOutput = '';
         const providerSettings = {
           endpoint: configuration.endpoint,
@@ -2507,8 +2508,10 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
                 const times = trace.generativeMs ??= {};
                 times[key] = (times[key] ?? 0) + Math.max(0, durationMs - (attempt === 1 && !previousDecisionRun?.decisionHybrid?.decisions[key] ? initial?.durationMs ?? 0 : 0));
               },
-              onSubcriterion: ({ completed, total, title }) => {
-                if (!abortController.signal.aborted) setEvaluationCriterion(completed + '/' + total + ' terminés · ' + title);
+              onSubcriterion: ({ completed, total, title, proposal }) => {
+                if (abortController.signal.aborted) return;
+                if (proposal) completedDecisionCriteria.set(proposal.criterionId, proposal);
+                setEvaluationCriterion(completed + '/' + total + ' terminés · ' + title);
               },
               onDiagnosticResult: result => { if (!abortController.signal.aborted) measuredRuns.push(result); },
             }, true, undefined, true, shortcut), abortController.signal);
@@ -2592,7 +2595,19 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
         } catch (cause) {
           const failedAt = Date.now();
           if ((runStage === 'vision' || diagramMethod === 'graph-first-v1' || diagramMethod === 'graph-first-v2') && analysisStartedAt === null) readingMs = Math.max(0, failedAt - startedAt);
-          const analysisMs = analysisStartedAt === null ? 0 : Math.max(0, failedAt - analysisStartedAt);
+          const analysisMs = (previousDecisionRun?.analysisMs ?? 0) + (analysisStartedAt === null ? 0 : Math.max(0, failedAt - analysisStartedAt));
+          const partialCriteria = runRubric.criteria.flatMap(criterion => {
+            const result = completedDecisionCriteria.get(criterion.id);
+            return result ? [result] : [];
+          });
+          const partialProposal: GradingProposal | null = partialCriteria.length ? {
+            summary: 'Correction interrompue. Les résultats acquis restent disponibles.',
+            criteria: partialCriteria,
+            questionsForTeacher: partialCriteria.flatMap(criterion => criterion.questionForTeacher ? [criterion.questionForTeacher] : []),
+            finalScore: sumGradeScores(partialCriteria.flatMap(criterion => criterion.assessmentStatus !== 'not-evaluated'
+              ? [criterion.points] : (criterion.subcriteria ?? []).filter(sub => sub.assessmentStatus !== 'not-evaluated').map(sub => sub.points))),
+            scoreIncomplete: true,
+          } : null;
           const readingTokens = sumReportedTokensForStage(measuredRuns, 'reading');
           const analysisTokens = sumReportedTokensForStage(measuredRuns, 'analysis');
           const readingTokensPerSecond = calculateReportedTokensPerSecondForStage(measuredRuns, 'reading');
@@ -2604,7 +2619,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
             transcription: extractedTranscription,
             raw: streamedOutput || measuredRuns[measuredRuns.length - 1]?.raw || '',
             score: null,
-            proposal: null,
+            proposal: partialProposal,
             readingMs,
             analysisMs,
             readingTokens,
