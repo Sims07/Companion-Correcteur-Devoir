@@ -1,3 +1,5 @@
+import { subscribeGradingDiagnostics, type GradingCallDiagnostic, type GradingTargetDiagnostic } from '../../ports/gradingDiagnostics.ts';
+import { clearGradingHistory, findGradingTarget, recordGradingCall, recordGradingTarget } from './gradingHistory.ts';
 import { isTokenCount, type ResponsesDiagnostics } from '../../domain/responsesOutput.ts';
 import { getNetworkRequestMetadata, type SmartZoomRequestDiagnostics } from '../../ports/networkRequestMetadata.ts';
 import { isOllamaInferenceRequest, readOllamaNativeTimings, type OllamaNativeTimings } from '../../domain/ollamaTimings.ts';
@@ -22,6 +24,9 @@ export type NetworkRequestRecord = {
   responsesDiagnostics?: ResponsesDiagnostics;
   generationBudget?: number;
   smartZoom?: SmartZoomRequestDiagnostics;
+  gradingLink?: { targetId: string; callId: string };
+  grading?: { target: GradingTargetDiagnostic; call?: GradingCallDiagnostic };
+  normalizedBody?: string;
   state: NetworkRequestState;
   status: number | null;
   statusText: string;
@@ -126,7 +131,7 @@ function initialize(): void {
 }
 
 function persistedRecords(records: NetworkRequestRecord[]): NetworkRequestRecord[] {
-  return records.slice(0, MAX_RECORDS).map((record) => ({
+  return records.slice(0, MAX_RECORDS).map(({ normalizedBody: _preview, ...record }) => ({
     ...record,
     requestBody: truncate(record.requestBody, PERSISTED_BODY_LENGTH),
     responseBody: truncate(record.responseBody, PERSISTED_BODY_LENGTH),
@@ -180,7 +185,12 @@ function publish(persistNow = true): void {
 
 export function loadNetworkHistory(): NetworkRequestRecord[] {
   initialize();
-  return [...liveRecords];
+  return liveRecords.map(record => {
+    const link = record.gradingLink;
+    const target = link && findGradingTarget(link.targetId);
+    const call = target?.calls.find(item => item.id === link?.callId && item.networkId === record.id);
+    return target ? { ...record, grading: { target, call } } : record;
+  });
 }
 
 export function getNetworkInspectorStatus(): { storageWarning: string | null; storageBytes: number } {
@@ -189,6 +199,7 @@ export function getNetworkInspectorStatus(): { storageWarning: string | null; st
 }
 
 export function clearNetworkHistory(): void {
+  clearGradingHistory();
   liveRecords = [];
   initialized = true;
   storageWarning = null;
@@ -211,6 +222,20 @@ export function isAppVersionManifestRequest(url: string, origin: string, basePat
 export function installNetworkInspector(): () => void {
   initialize();
   const originalFetch = window.fetch.bind(window);
+  const unsubscribe = subscribeGradingDiagnostics(event => {
+    if (event.type === 'call') {
+      recordGradingCall(event.call);
+      if (event.normalized && event.call.networkId) {
+        liveRecords = liveRecords.map(record => record.id === event.call.networkId
+          ? { ...record, normalizedBody: truncate(event.normalized!) } : record);
+      }
+    } else {
+      const previous = findGradingTarget(event.target.targetId);
+      if (!previous && event.target.kind === 'copy') return;
+      recordGradingTarget({ target: event.target, result: event.result, attempts: event.attempts, calls: previous?.calls ?? [] });
+    }
+    publish(false);
+  });
   const observedFetch: typeof window.fetch = async (input, init) => {
     const request = input instanceof Request ? input : null;
     const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
@@ -223,8 +248,16 @@ export function installNetworkInspector(): () => void {
     const id = crypto.randomUUID();
     const startedAt = new Date().toISOString();
     const metadata = getNetworkRequestMetadata(init);
+    const call = metadata?.gradingCall;
+    if (call) {
+      // Multiple zoom HTTP requests may belong to one grading call. Only its last
+      // HTTP response supplies the final answer and gets its validation verdict.
+      call.networkId = id;
+      recordGradingCall({ ...call });
+    }
     const record: NetworkRequestRecord = {
       id, method, url: sanitizeUrl(url), intent: metadata?.intent ?? 'Intention non renseignée', context: metadata?.context ?? '', startedAt, durationMs: null, state: 'pending', status: null, statusText: '',
+      ...(call ? { gradingLink: { targetId: call.target.targetId, callId: call.id } } : {}),
       ...(metadata?.smartZoom ? { smartZoom: metadata.smartZoom } : {}),
       requestHeaders: sanitizeHeaders(headers), responseHeaders: {},
       requestBody: sanitizeRequestBody(init?.body), responseBody: '', error: null,
@@ -333,7 +366,7 @@ export function installNetworkInspector(): () => void {
     }
   };
   window.fetch = observedFetch;
-  return () => { if (window.fetch === observedFetch) window.fetch = originalFetch; };
+  return () => { unsubscribe(); if (window.fetch === observedFetch) window.fetch = originalFetch; };
 }
 
 export const networkInspectorEvent = EVENT_NAME;

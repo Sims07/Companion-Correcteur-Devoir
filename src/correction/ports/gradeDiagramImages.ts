@@ -1,3 +1,4 @@
+import { gradingTarget, publishGradingDiagnostic, type GradingResult, type GradingTarget } from '../../shared/ports/gradingDiagnostics.ts';
 import { runInspectionWorkers } from '../../shared/domain/inspectionWorkers.ts';
 import { assembleDiagramParent, assembleDiagramProposal, diagramSubcriterionPlan } from '../domain/diagramSubcriterionPlan.ts';
 import type { CriterionProposal } from '../domain/grading.ts';
@@ -10,6 +11,9 @@ import { checkDiagramModelWithBackoff, diagramRetryDelayMs, isDiagramModelUnavai
   MAX_DIAGRAM_CRITERION_ATTEMPTS, waitForDiagramRetry } from '../domain/diagramRetryPolicy.ts';
 
 export interface DiagramImageGradingInput {
+  diagnosticCorrectionId?: string;
+  diagnosticTargetKind?: GradingTarget['kind'];
+  diagnosticPositions?: { indices: number[]; total: number };
   inspectionCheckpoint?: import('../../shared/domain/adaptiveDiagramZoom.ts').InspectionCheckpoint;
   inspectionKey?: (index: number) => string;
   historicalZoom?: boolean;
@@ -40,9 +44,10 @@ export async function gradeDiagramImages(provider: GradingProvider,
   request: DiagramImageGradingInput,
   split: boolean, onActivity?: () => void, allowSmartZoom = false, shortcut?: DiagramCriterionShortcut): Promise<GradingProposal> {
   const { rubric, signal } = request;
+  const correctionId = request.diagnosticCorrectionId ?? crypto.randomUUID();
   split = split || Boolean(shortcut);
   if (split && request.execution?.granularity === 'subcriterion') {
-    return gradeDiagramSubcriteria(provider, request, onActivity, allowSmartZoom, shortcut);
+    return gradeDiagramSubcriteria(provider, { ...request, diagnosticCorrectionId: correctionId }, onActivity, allowSmartZoom, shortcut);
   }
   const groups = split ? rubric.criteria.map(criterion => [criterion]) : [rubric.criteria];
   const diagramConversation = {};
@@ -76,57 +81,69 @@ export async function gradeDiagramImages(provider: GradingProvider,
       rejectionLimit: request.smartZoomRejections,
       leaf: checkpoint.leaves[request.inspectionKey?.(index) ?? JSON.stringify([criteria[0]!.id, null])] ??= { used: 0, rejected: 0, inspected: [] },
     } : undefined;
+    const target = gradingTarget(correctionId, request.diagnosticTargetKind ?? (split ? 'criterion' : 'copy'),
+      split ? (request.diagnosticPositions?.indices[index] ?? index + 1) : undefined,
+      split ? (request.diagnosticPositions?.total ?? groups.length) : undefined);
     let lastCause: unknown;
-    for (let attempt = 1; attempt <= MAX_DIAGRAM_CRITERION_ATTEMPTS; attempt += 1) {
-      const started = Date.now();
-      await request.onCriterionAttempt?.({ index, criterionId: criteria[0]?.id ?? '', attempt, status: attempt === 1 ? 'started' : 'retrying' });
-      let readyForAttempt: Promise<void> | undefined;
-      let dispatched = false;
-      try {
-        do {
-          readyForAttempt = readiness;
-          if (readyForAttempt) await readyForAttempt;
-        } while (readyForAttempt !== readiness);
-        signal?.throwIfAborted();
-        dispatched = true;
-        const fast = attempt === 1 && shortcut ? await shortcut(criteria[0]!, signal, onActivity) : null;
-        signal?.throwIfAborted();
-        if (fast) {
-          proposal = fast;
-        } else {
-          // A retry starts a fresh provider conversation and resends the original image.
-          const isolatedProvider = isolated ? request.execution!.createProvider() : provider;
-          const raw = await isolatedProvider.generate({
-            question: request.question.trim() || 'Évalue uniquement les caractéristiques observables du dessin selon le barème fourni.',
-            rubric: JSON.stringify(part),
-            images: request.images,
-            directGenerativeVision: true,
-            retryDiagramGenerationLimit: true,
-            ...(split || allowSmartZoom ? { diagramConversation: adaptive ? { adaptive } : attempt > 1 ? {} : isolated ? (rootId ? { responseId: rootId } : {}) : diagramConversation } : {}),
-            ...(split ? { diagramCriterionLabel: (index + 1) + '/' + groups.length + ' · ' + title } : {}),
-            ...(split ? { diagramCriterionAttempt: attempt } : {}),
-          }, onActivity, undefined, undefined, request.onDiagnosticResult, undefined, undefined, undefined, signal);
+    let attempts = 0;
+    let result: GradingResult = 'failed';
+    try {
+      for (let attempt = 1; attempt <= MAX_DIAGRAM_CRITERION_ATTEMPTS; attempt += 1) {
+        const started = Date.now();
+        await request.onCriterionAttempt?.({ index, criterionId: criteria[0]?.id ?? '', attempt, status: attempt === 1 ? 'started' : 'retrying' });
+        let readyForAttempt: Promise<void> | undefined;
+        let dispatched = false;
+        try {
+          do {
+            readyForAttempt = readiness;
+            if (readyForAttempt) await readyForAttempt;
+          } while (readyForAttempt !== readiness);
           signal?.throwIfAborted();
-          proposal = parseGradingProposal(raw, part);
+          dispatched = true;
+          attempts = attempt;
+          const fast = attempt === 1 && shortcut ? await shortcut(criteria[0]!, signal, onActivity) : null;
+          signal?.throwIfAborted();
+          if (fast) {
+            proposal = fast;
+          } else {
+            // A retry starts a fresh provider conversation and resends the original image.
+            const isolatedProvider = isolated ? request.execution!.createProvider() : provider;
+            const raw = await isolatedProvider.generate({
+              question: request.question.trim() || 'Évalue uniquement les caractéristiques observables du dessin selon le barème fourni.',
+              rubric: JSON.stringify(part),
+              images: request.images,
+              directGenerativeVision: true,
+              gradingTarget: target,
+              retryDiagramGenerationLimit: true,
+              ...(split || allowSmartZoom ? { diagramConversation: adaptive ? { adaptive } : attempt > 1 ? {} : isolated ? (rootId ? { responseId: rootId } : {}) : diagramConversation } : {}),
+              ...(split ? { diagramCriterionLabel: (index + 1) + '/' + groups.length + ' · ' + title } : {}),
+              diagramCriterionAttempt: attempt,
+            }, onActivity, undefined, undefined, request.onDiagnosticResult, undefined, undefined, undefined, signal);
+            signal?.throwIfAborted();
+            proposal = parseGradingProposal(raw, part);
+          }
+          result = proposal.scoreIncomplete ? 'review' : 'validated';
+          const durationMs = Date.now() - started;
+          await request.onCriterionAttempt?.({ index, criterionId: criteria[0]?.id ?? '', attempt, status: 'completed', durationMs });
+          break;
+        } catch (cause) {
+          signal?.throwIfAborted();
+          lastCause = cause;
+          const durationMs = Date.now() - started;
+          const recovering = dispatched && probe && isDiagramModelUnavailable(cause);
+          if (recovering && readyForAttempt === readiness) {
+            readiness = checkDiagramModelWithBackoff(probe, signal, true);
+            // A failure on the last attempt can start recovery before any worker awaits it.
+            void readiness.catch(() => {});
+          }
+          const retry = dispatched && attempt < MAX_DIAGRAM_CRITERION_ATTEMPTS && isRetryableDiagramFailure(cause);
+          await request.onCriterionAttempt?.({ index, criterionId: criteria[0]?.id ?? '', attempt, status: retry ? 'retrying' : 'failed', durationMs, cause: cause instanceof Error ? cause.message : String(cause) });
+          if (!retry) break;
+          if (!recovering) await waitForDiagramRetry(diagramRetryDelayMs(attempt + 1), signal);
         }
-        const durationMs = Date.now() - started;
-        await request.onCriterionAttempt?.({ index, criterionId: criteria[0]?.id ?? '', attempt, status: 'completed', durationMs });
-        break;
-      } catch (cause) {
-        signal?.throwIfAborted();
-        lastCause = cause;
-        const durationMs = Date.now() - started;
-        const recovering = dispatched && probe && isDiagramModelUnavailable(cause);
-        if (recovering && readyForAttempt === readiness) {
-          readiness = checkDiagramModelWithBackoff(probe, signal, true);
-          // A failure on the last attempt can start recovery before any worker awaits it.
-          void readiness.catch(() => {});
-        }
-        const retry = dispatched && attempt < MAX_DIAGRAM_CRITERION_ATTEMPTS && isRetryableDiagramFailure(cause);
-        await request.onCriterionAttempt?.({ index, criterionId: criteria[0]?.id ?? '', attempt, status: retry ? 'retrying' : 'failed', durationMs, cause: cause instanceof Error ? cause.message : String(cause) });
-        if (!retry) break;
-        if (!recovering) await waitForDiagramRetry(diagramRetryDelayMs(attempt + 1), signal);
       }
+    } finally {
+      publishGradingDiagnostic({ type: 'result', target, result: signal?.aborted ? 'cancelled' : result, attempts });
     }
     if (!proposal) {
       if (!split || !request.onCriterionFailure) throw lastCause;
@@ -228,6 +245,8 @@ async function gradeDiagramSubcriteria(provider: GradingProvider, request: Diagr
     await gradeDiagramImages(provider, {
       ...request, rubric: { ...request.rubric, criteria: remaining.map(task => task.criterion) },
       execution: { ...request.execution!, granularity: 'criterion', contextMode: 'independent' },
+      diagnosticTargetKind: 'subcriterion',
+      diagnosticPositions: { indices: remaining.map(task => tasks.indexOf(task) + 1), total: tasks.length },
       inspectionKey: index => {
         const task = remaining[index]!;
         return JSON.stringify([request.rubric.criteria[task.parentIndex]!.id, task.subcriterionId ?? null]);

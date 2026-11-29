@@ -1,3 +1,4 @@
+import type { GradingCallDiagnostic, GradingTargetDiagnostic } from '../../shared/ports/gradingDiagnostics.ts';
 import { isTokenCount, type ResponsesDiagnostics } from '../../shared/domain/responsesOutput.ts';
 
 export interface ErrorExportRequest {
@@ -16,6 +17,7 @@ export interface ErrorExportRequest {
   tokenUsage?: { promptTokens?: number; completionTokens?: number; reasoningTokens?: number };
   messageCharacters?: number;
   finishReason?: string;
+  grading?: { target: GradingTargetDiagnostic; call?: GradingCallDiagnostic };
 }
 
 const failureOutcomes = ['json-invalid', 'no-verdict', 'length', 'interrupted', 'failed', 'incomplete', 'inconsistent'];
@@ -40,56 +42,111 @@ function jsonObject(body: string): Record<string, unknown> | null {
     return value && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
   } catch { return null; }
 }
-function safeModel(value: unknown) {
-  return typeof value === 'string' && /^[A-Za-z0-9][A-Za-z0-9._:@+/-]{0,119}$/.test(value) && !value.includes('//') ? value : null;
+const unresolved = (record: ErrorExportRequest) => record.state === 'error'
+  || failureOutcomes.includes(record.responsesDiagnostics?.outcome ?? '')
+  || record.grading?.call?.syntax === 'invalid' || record.grading?.call?.validation === 'invalid';
+
+export function isRecoveredNetworkAnomaly(record: ErrorExportRequest): boolean {
+  const grading = record.grading;
+  return grading?.target.result === 'validated' &&
+    Boolean(unresolved(record) || grading.call?.repair || (grading.call && grading.call.purpose !== 'grading'));
 }
+
 export function isExportableNetworkError(record: ErrorExportRequest): boolean {
-  return record.state === 'error' || (record.state !== 'pending' && failureOutcomes.includes(record.responsesDiagnostics?.outcome ?? ''));
+  if (record.state === 'pending') return false;
+  const grading = record.grading;
+  if (!grading) return unresolved(record);
+  return grading.target.result === 'failed' && Boolean(unresolved(record)
+    || (grading.call && grading.target.calls.at(-1)?.id === grading.call.id));
+}
+
+const anonymousId = (value: unknown) => typeof value === 'string'
+  && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value) ? value : null;
+const elapsed = (value: unknown) => typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : null;
+const repairTypes = ['envelope', 'markdown-suffix', 'missing-root-brace', 'missing-root-brace-and-markdown-suffix', 'structural-syntax'];
+const targetStates = ['pending', 'validated', 'review', 'failed', 'cancelled'];
+
+function exportCall(call: GradingCallDiagnostic) {
+  return {
+    attempt: count(call.attempt),
+    purpose: allowed(call.purpose, ['grading', 'repair', 'retry']),
+    originalSyntax: allowed(call.syntax, ['valid', 'repairable', 'invalid']),
+    syntaxAnomaly: allowed(call.repair, repairTypes) ?? (call.syntax === 'invalid' ? 'unrecognized-json' : null),
+    errorPosition: count(call.position),
+    localRepair: allowed(call.repair, repairTypes),
+    localRepairSucceeded: call.syntax === 'repairable' ? Boolean(allowed(call.repair, repairTypes)) : call.syntax === 'invalid' ? false : null,
+    businessValidation: allowed(call.validation, ['pending', 'valid', 'invalid', 'not-run']),
+    providerStatus: allowed(call.providerStatus, ['completed', 'failed', 'cancelled', 'incomplete', 'in_progress']),
+    finishReason: allowed(call.finishReason, ['stop', 'length', 'tool_calls', 'content_filter', 'error', 'no_verdict']),
+    normalizationMs: elapsed(call.normalizationMs),
+    durationMs: elapsed(call.durationMs),
+    promptTokens: count(call.promptTokens),
+    generatedTokens: count(call.generatedTokens),
+  };
+}
+
+function exportTarget(item: GradingTargetDiagnostic) {
+  return {
+    correctionId: anonymousId(item.target.correctionId), targetId: anonymousId(item.target.targetId),
+    kind: allowed(item.target.kind, ['copy', 'criterion', 'subcriterion']),
+    index: count(item.target.index), total: count(item.target.total),
+    attempts: count(item.attempts), finalStatus: allowed(item.result, targetStates),
+  };
 }
 
 /** Export only selected metadata, never copy raw payloads, responses, headers, context or URLs. */
-export function buildNetworkErrorExport(records: readonly ErrorExportRequest[], generatedAt: string, storageWarning: boolean, includeDetailedMessages = false) {
+export function buildNetworkErrorExport(records: readonly ErrorExportRequest[], generatedAt: string, storageWarning: boolean, includeDetailedMessages = false, gradingHistory: readonly GradingTargetDiagnostic[] = []) {
+  const modelAliases = new Map<string, number>();
+  const exportRequest = (record: ErrorExportRequest) => {
+    const request = jsonObject(record.requestBody);
+    const response = jsonObject(record.responseBody);
+    const rawError = response?.error;
+    const error = rawError && typeof rawError === 'object' ? rawError as Record<string, unknown> : null;
+    const rawMessage = typeof error?.message === 'string' ? error.message : typeof rawError === 'string' ? rawError : record.error;
+    const endpoint = (() => {
+      try { return allowed(new URL(record.url).pathname, endpoints); } catch { return null; }
+    })();
+    // Only a known, fixed prefix and numerical group position; no assignment or student names.
+    const group = /^Évaluer les attendus du schéma · (\d{1,2})\/(\d{1,2})(?: · |$)/.exec(record.intent);
+    const model = typeof request?.model === 'string' ? request.model : null;
+    if (model && !modelAliases.has(model)) modelAliases.set(model, modelAliases.size + 1);
+    return {
+      startedAt: Number.isFinite(Date.parse(record.startedAt)) ? new Date(record.startedAt).toISOString() : null,
+      method: allowed(record.method, ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD']),
+      endpoint,
+      model: model ? 'modèle-' + modelAliases.get(model) : null,
+      criterionGroup: group ? { index: Number(group[1]), total: Number(group[2]) } : null,
+      state: record.state === 'error' ? 'error' : 'success',
+      grading: record.grading ? { ...exportTarget(record.grading.target),
+        call: record.grading.call ? exportCall(record.grading.call) : null } : null,
+      httpStatus: Number.isInteger(record.status) && record.status! >= 100 && record.status! <= 599 ? record.status : null,
+      durationMs: typeof record.durationMs === 'number' && Number.isFinite(record.durationMs) && record.durationMs >= 0 ? record.durationMs : null,
+      errorMessage: allowed(rawMessage, safeMessages) ?? (rawMessage && includeDetailedMessages ? rawMessage.slice(0, 2000) : null),
+      errorMessageMasked: Boolean(rawMessage && !allowed(rawMessage, safeMessages) && !includeDetailedMessages),
+      errorType: allowed(error?.type, safeErrorTypes),
+      errorCode: allowed(error?.code, safeErrorCodes),
+      outcome: allowed(record.responsesDiagnostics?.outcome, [...failureOutcomes, 'json-valid', 'json-repairable']),
+      providerStatus: allowed(record.responsesDiagnostics?.providerStatus, ['completed', 'failed', 'cancelled', 'incomplete', 'in_progress']),
+      incompleteReason: allowed(record.responsesDiagnostics?.incompleteReason, ['max_output_tokens', 'content_filter']),
+      finishReason: allowed(record.finishReason, ['stop', 'length', 'tool_calls', 'content_filter', 'error']),
+      generationBudget: count(record.generationBudget),
+      promptTokens: count(record.tokenUsage?.promptTokens),
+      generatedTokens: count(record.tokenUsage?.completionTokens),
+      reasoningTokens: count(record.tokenUsage?.reasoningTokens),
+      messageCharacters: count(record.messageCharacters),
+    };
+  };
   return {
     format: 'companion-network-errors',
-    version: 1,
+    version: 2,
     generatedAt,
-    historyMayBeIncomplete: storageWarning || records.length >= 100,
+    historyMayBeIncomplete: storageWarning || records.length >= 100 || gradingHistory.length >= 250,
     retainedRequests: records.length,
     detailedMessagesIncluded: includeDetailedMessages,
-    errors: records.filter(isExportableNetworkError).map(record => {
-      const request = jsonObject(record.requestBody);
-      const response = jsonObject(record.responseBody);
-      const rawError = response?.error;
-      const error = rawError && typeof rawError === 'object' ? rawError as Record<string, unknown> : null;
-      const rawMessage = typeof error?.message === 'string' ? error.message : typeof rawError === 'string' ? rawError : record.error;
-      const endpoint = (() => {
-        try { return allowed(new URL(record.url).pathname, endpoints); } catch { return null; }
-      })();
-      // Only a known, fixed prefix and numerical group position; no assignment or student names.
-      const group = /^Évaluer les attendus du schéma · (\d{1,2})\/(\d{1,2})(?: · |$)/.exec(record.intent);
-      return {
-        startedAt: Number.isFinite(Date.parse(record.startedAt)) ? new Date(record.startedAt).toISOString() : null,
-        method: allowed(record.method, ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'HEAD']),
-        endpoint,
-        model: safeModel(request?.model),
-        criterionGroup: group ? { index: Number(group[1]), total: Number(group[2]) } : null,
-        state: record.state === 'error' ? 'error' : 'success',
-        httpStatus: Number.isInteger(record.status) && record.status! >= 100 && record.status! <= 599 ? record.status : null,
-        durationMs: typeof record.durationMs === 'number' && Number.isFinite(record.durationMs) && record.durationMs >= 0 ? record.durationMs : null,
-        errorMessage: allowed(rawMessage, safeMessages) ?? (rawMessage && includeDetailedMessages ? rawMessage.slice(0, 2000) : null),
-        errorMessageMasked: Boolean(rawMessage && !allowed(rawMessage, safeMessages) && !includeDetailedMessages),
-        errorType: allowed(error?.type, safeErrorTypes),
-        errorCode: allowed(error?.code, safeErrorCodes),
-        outcome: allowed(record.responsesDiagnostics?.outcome, failureOutcomes),
-        providerStatus: allowed(record.responsesDiagnostics?.providerStatus, ['completed', 'failed', 'cancelled', 'incomplete', 'in_progress']),
-        incompleteReason: allowed(record.responsesDiagnostics?.incompleteReason, ['max_output_tokens', 'content_filter']),
-        finishReason: allowed(record.finishReason, ['stop', 'length', 'tool_calls', 'content_filter', 'error']),
-        generationBudget: count(record.generationBudget),
-        promptTokens: count(record.tokenUsage?.promptTokens),
-        generatedTokens: count(record.tokenUsage?.completionTokens),
-        reasoningTokens: count(record.tokenUsage?.reasoningTokens),
-        messageCharacters: count(record.messageCharacters),
-      };
-    }),
+    errors: records.filter(isExportableNetworkError).map(exportRequest),
+    recovered: records.filter(isRecoveredNetworkAnomaly).map(exportRequest),
+    corrections: gradingHistory.filter(target => target.result === 'failed' || target.calls.some(call => call.repair
+      || call.syntax === 'invalid' || call.validation === 'invalid' || call.purpose !== 'grading') || target.attempts > 1)
+      .map(target => ({ ...exportTarget(target), calls: target.calls.map(exportCall) })),
   };
 }

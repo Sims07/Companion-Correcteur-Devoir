@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { loadNetworkHistory, networkInspectorEvent } from '../../shared/adapters/network/networkInspector.ts';
 import type { ObservabilityTrace } from '../domain/observability.ts';
+import { isExportableNetworkError } from '../domain/networkErrorExport.ts';
 import { buildSupportDiagnosticReport } from '../domain/supportDiagnosticReport.ts';
 import { Button } from '../../shared/ui/design-system/components/Button.tsx';
 import '../../shared/ui/developerTools.css';
@@ -14,11 +15,11 @@ type Props = {
 };
 
 export function DeveloperToolsNavigation({ activeTool, traces, onNavigate }: Props) {
-  const [networkErrors, setNetworkErrors] = useState(() => loadNetworkHistory().filter((record) => record.state === 'error').length);
+  const [networkErrors, setNetworkErrors] = useState(() => loadNetworkHistory().filter(isExportableNetworkError).length);
   const [copyStatus, setCopyStatus] = useState('');
 
   useEffect(() => {
-    const refresh = () => setNetworkErrors(loadNetworkHistory().filter((record) => record.state === 'error').length);
+    const refresh = () => setNetworkErrors(loadNetworkHistory().filter(isExportableNetworkError).length);
     window.addEventListener(networkInspectorEvent, refresh);
     refresh();
     return () => window.removeEventListener(networkInspectorEvent, refresh);

@@ -1,3 +1,5 @@
+import type { GradingCallDiagnostic } from './gradingDiagnostics.ts';
+
 export interface SmartZoomRequestDiagnostics {
   used: number;
   budget: number;
@@ -10,11 +12,12 @@ export interface NetworkRequestMetadata {
   context?: string;
   responsesExpectsJson?: boolean;
   smartZoom?: SmartZoomRequestDiagnostics;
+  gradingCall?: GradingCallDiagnostic;
 }
 const requestMetadata = new WeakMap<RequestInit, NetworkRequestMetadata>();
 /** Attaches local-only observability metadata without adding HTTP headers or changing the payload. */
-export function annotateNetworkRequest<T extends RequestInit>(init: T, intent: string, context?: string): T {
-  requestMetadata.set(init, { intent: intent.trim() || 'Intention non renseignée', ...(context?.trim() ? { context: context.trim() } : {}) });
+export function annotateNetworkRequest<T extends RequestInit>(init: T, intent: string, context?: string, gradingCall?: GradingCallDiagnostic): T {
+  requestMetadata.set(init, { intent: intent.trim() || 'Intention non renseignée', ...(context?.trim() ? { context: context.trim() } : {}), ...(gradingCall ? { gradingCall } : {}) });
   return init;
 }
 export function getNetworkRequestMetadata(init?: RequestInit | null): NetworkRequestMetadata | undefined {

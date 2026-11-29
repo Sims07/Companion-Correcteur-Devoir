@@ -89,3 +89,29 @@ export function normalizeModelJson(raw: string, onRepair?: (repair: ModelJsonRep
 export function parseModelJson(raw: string, onRepair?: (repair: ModelJsonRepair) => void): unknown {
   return readModelJson(raw, onRepair).value;
 }
+
+export type ModelJsonSyntax = 'valid' | 'repairable' | 'invalid';
+export type ModelJsonDiagnosticRepair = ModelJsonRepair | 'envelope';
+
+/** Inspect the original syntax and use exactly the normalization used by correction. */
+export function diagnoseModelJson(raw: string, completed: boolean): {
+  syntax: ModelJsonSyntax; normalized?: string; repair?: ModelJsonDiagnosticRepair; position?: number;
+} {
+  let position: number | undefined;
+  try {
+    JSON.parse(raw);
+    return { syntax: 'valid', normalized: raw };
+  } catch (error) {
+    const offset = error instanceof SyntaxError ? /\bposition (\d+)\b/.exec(error.message) : null;
+    if (offset) position = Number(offset[1]);
+  }
+  try {
+    const diagnostic: { repair: ModelJsonDiagnosticRepair } = { repair: 'envelope' };
+    const normalized = normalizeModelJson(raw, completed ? type => { diagnostic.repair = type; } : undefined);
+    const { repair } = diagnostic;
+    if (position === undefined && repair === 'missing-root-brace') position = raw.trimEnd().length;
+    return { syntax: 'repairable', normalized, repair, ...(position !== undefined ? { position } : {}) };
+  } catch {
+    return { syntax: 'invalid', ...(position !== undefined ? { position } : {}) };
+  }
+}
