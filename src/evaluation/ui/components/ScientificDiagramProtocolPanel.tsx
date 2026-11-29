@@ -1,3 +1,4 @@
+import { DiagramDecisionHybridDetails } from './DiagramDecisionHybridDetails.tsx';
 import { VisualLogprobPilotPanel } from './VisualLogprobPilotPanel.tsx';
 import { ControlledVisualTrial } from './ControlledVisualTrial.tsx';
 import { LocalArrowExperiment } from './LocalArrowExperiment.tsx';
@@ -550,6 +551,7 @@ export function ScientificDiagramProtocolPanel({
         <option value="direct-image-systemone">Image → décisionnel System One — sans OCR</option>
               <option value="direct-image-logprobs">Image → logprobs seuls · expérimental</option>
               <option value="direct-image-hybrid">Image → hybride logprobs + génératif · expérimental</option>
+              <option value="direct-image-decision-hybrid-zoom">Image → hybride décisionnel + génératif + zoom</option>
               <option value="direct-image-hybrid-zoom">Image → hybride logprobs + génératif + zoom · expérimental</option>
       </DesignSystemSelect>
       <details className="diagram-lab-explanation"><summary>Compatibilité et limites des méthodes</summary><p className="pilot-evaluation-hint">Les méthodes sont choisies dans ce laboratoire uniquement. Le choix habituel « Comparer toutes les méthodes » n’active jamais Think. L’option OFF / ON fonctionne avec tout modèle génératif Vision sur Ollama local qui prend en charge Think : le serveur est interrogé sur les capacités du modèle avant l’essai. Les niveaux nommés sont respectés quand Ollama en indique un. 4 096 tokens maximum par appel Think et 1 passage par défaut. Pensez à « Arrêter » si l’essai est trop long. Le rapport distingue Thinking demandé et trace réellement émise, sans enregistrer le raisonnement. Les modèles génératifs multimodaux reçoivent directement les images. Les modèles décisionnels compatibles image utilisent System One direct. Vision puis analyse est conservée uniquement dans les anciens rapports, pas dans les nouveaux tests.</p></details>
@@ -687,6 +689,8 @@ export function ScientificDiagramProtocolPanel({
                       : experiment.scoreStatus === 'teacher-review-required' ? 'Arbitrage nécessaire'
                       : 'Réponse non notée';
                   }).join(' · ')}
+                  {experiments.map(experiment => experiment.decisionHybrid && <DiagramDecisionHybridDetails key={'decision-' + experiment.repetition}
+                    metrics={experiment.decisionHybrid} repetition={experiment.repetition} />)}
                   {experiments.filter(experiment => experiment.logprobRouting).map(experiment => <small key={'routing-' + experiment.repetition} className="diagram-protocol-diagnostic">{experiment.logprobRouting!.probes} sonde(s) logprobs{experiment.method !== 'direct-image-logprobs' && !experiment.logprobRouting!.unavailable && ' · ' + experiment.logprobRouting!.fastCriteria + '/' + experiment.logprobRouting!.totalCriteria + ' unités proposées sans génération'}{experiment.execution && ' · ' + experiment.execution.concurrency + ' requête(s) simultanée(s) maximum · ' + (experiment.execution.granularity === 'subcriterion' ? 'par sous-critère' : 'par critère principal')}</small>)}
                   {experiments.some((experiment) => experiment.status !== 'success' && experiment.diagnostics.analysisCalls > 0)
                     && <small className="diagram-protocol-diagnostic">

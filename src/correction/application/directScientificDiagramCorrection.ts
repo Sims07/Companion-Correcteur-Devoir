@@ -1,5 +1,6 @@
 import { resolveDiagramGranularity } from '../../shared/domain/criterionConcurrency.ts';
 import { resolveCriterionLevel } from '../../shared/domain/concurrencyCalibration.ts';
+import { createDecisionDiagramShortcut } from '../ports/decisionDiagramShortcut.ts';
 import { createHybridDiagramShortcut } from '../ports/hybridDiagramShortcut.ts';
 import type { AiModelConfiguration } from '../../shared/domain/aiModelProfiles.ts';
 import type { GradingProposal } from '../domain/grading.ts';
@@ -13,7 +14,7 @@ export interface DirectScientificDiagramRequest extends DiagramImageGradingInput
 }
 
 export async function correctScientificDiagramDirect(
-  gateway: Pick<CorrectionWorkspaceService, 'checkReady' | 'createProvider' | 'probeVisualLogprobs'>,
+  gateway: Pick<CorrectionWorkspaceService, 'checkReady' | 'createProvider' | 'probeVisualLogprobs' | 'probeVisualChoice'>,
   request: DirectScientificDiagramRequest,
 ): Promise<GradingProposal> {
   const { images, rubric, configuration, signal } = request;
@@ -42,7 +43,8 @@ export async function correctScientificDiagramDirect(
     analysisTopK: configuration.analysisTopK,
     thinking: configuration.analysisThinking,
     ...(configuration.apiCompatible && configuration.analysisThinking ? { thinkingLevel: configuration.analysisReasoningEffort } : {}),
-    criterionByCriterion: configuration.criterionByCriterion || configuration.hybridVisualLogprobs === true,
+    criterionByCriterion: configuration.criterionByCriterion || configuration.hybridVisualLogprobs === true || configuration.hybridVisualChoice === true,
+    hybridVisualChoice: configuration.hybridVisualChoice,
     hybridVisualLogprobs: configuration.hybridVisualLogprobs,
     omitReasoningParameter: configuration.omitReasoningParameter,
     contextLength: configuration.contextLength,
@@ -51,12 +53,14 @@ export async function correctScientificDiagramDirect(
     correctionMethod: 'generative' as const,
     diagnosticStrategy: 'single' as const,
   };
-  const shortcut = createHybridDiagramShortcut(settings, images, request.question, gateway.probeVisualLogprobs?.bind(gateway));
+  const shortcut = configuration.hybridVisualChoice
+    ? createDecisionDiagramShortcut(settings, images, request.question, gateway.probeVisualChoice?.bind(gateway))
+    : createHybridDiagramShortcut(settings, images, request.question, gateway.probeVisualLogprobs?.bind(gateway));
   await gateway.checkReady({ ...settings, model: configuration.analysisModel }, ...(signal ? [signal] : []));
   if (signal?.aborted) throw new DOMException('Traitement interrompu.', 'AbortError');
 
   const createProvider = () => gateway.createProvider(settings);
   const level = resolveCriterionLevel(configuration, rubric.criteria.length);
-  const granularity = resolveDiagramGranularity(configuration.diagramGranularity, level, rubric.criteria.length);
+  const granularity = configuration.hybridVisualChoice ? 'subcriterion' : resolveDiagramGranularity(configuration.diagramGranularity, level, rubric.criteria.length);
   return gradeDiagramImages(createProvider(), { ...request, inspectionConcurrency: configuration.inspectionConcurrency, smartZoomCopyBudget: configuration.smartZoomCopyBudget, smartZoomRejections: configuration.smartZoomRejections, execution: { level, granularity, createProvider } }, settings.criterionByCriterion, undefined, configuration.smartZoom === true, shortcut);
 }

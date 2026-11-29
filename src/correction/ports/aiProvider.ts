@@ -134,6 +134,7 @@ export interface OllamaSettings {
   smartZoomRejections?: number;
   inspectionConcurrency?: 1 | 2 | 4 | 8;
   hybridVisualLogprobs?: boolean;
+  hybridVisualChoice?: boolean;
   /** Native LM Studio Chat context. Absent lets the server decide. */
   contextLength?: number;
   /** Optional bearer token, never included in diagnostic metadata. */

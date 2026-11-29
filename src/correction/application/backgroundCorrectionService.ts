@@ -2,7 +2,8 @@ import { resolveDiagramGranularity } from '../../shared/domain/criterionConcurre
 import { resolveCriterionLevel } from '../../shared/domain/concurrencyCalibration.ts';
 import { placeAnnotationsAfterRotation, restoreCopyAnnotations } from '../domain/copyAnnotationFeature.ts';
 import { parseGradingProposal, toReviewedCriteria } from '../domain/grading.ts';
-import { createHybridDiagramShortcut } from '../ports/hybridDiagramShortcut.ts';
+import { createDecisionDiagramShortcut } from '../ports/decisionDiagramShortcut.ts';
+import { canUseHybridVisualLogprobs, createHybridDiagramShortcut } from '../ports/hybridDiagramShortcut.ts';
 import { gradeDiagramImages } from '../ports/gradeDiagramImages.ts';
 import { directDiagramAssignmentIssue } from '../domain/directDiagramAssignment.ts';
 import { sumGradeScores } from '../../shared/domain/scorePrecision.ts';
@@ -297,7 +298,7 @@ export function createBackgroundCorrectionService(
             // A scientific diagram assignment uses the same one-pass vision
             // engine as the laboratory, never OCR or double analysis.
             const split = Boolean(current.retryDiagramCriterionId) || jobSettings.criterionByCriterion === true
-              || current.partialCriteria.length > 0 || jobSettings.hybridVisualLogprobs === true;
+              || current.partialCriteria.length > 0 || jobSettings.hybridVisualLogprobs === true || jobSettings.hybridVisualChoice === true;
             current = { ...current, phase: 'grading', criterionByCriterion: split,
               activeCriterionId: null, updatedAt: new Date().toISOString() };
             await persist(current);
@@ -311,11 +312,17 @@ export function createBackgroundCorrectionService(
             });
             if (issue) throw new Error(issue);
             const model = jobSettings.analysisModel ?? current.analysisModel;
-            const shortcut = createHybridDiagramShortcut({
-              ...jobSettings, analysisModel: model, correctionMethod: method,
-              // A teacher explicitly retrying a criterion requests a full analysis.
-              hybridVisualLogprobs: !current.retryDiagramCriterionId && jobSettings.hybridVisualLogprobs === true,
-            }, current.images, current.question, workspace.probeVisualLogprobs?.bind(workspace));
+            if (jobSettings.hybridVisualChoice && !canUseHybridVisualLogprobs({ ...jobSettings, analysisModel: model, correctionMethod: method })) {
+              throw new Error('La correction hybride sans logprobs nécessite un profil génératif compatible Responses local.');
+            }
+            const shortcut = jobSettings.hybridVisualChoice && !current.retryDiagramCriterionId
+              ? createDecisionDiagramShortcut({ ...jobSettings, analysisModel: model, correctionMethod: method },
+                current.images, current.question, workspace.probeVisualChoice?.bind(workspace))
+              : createHybridDiagramShortcut({
+                ...jobSettings, analysisModel: model, correctionMethod: method,
+                // A teacher explicitly retrying a criterion requests a full analysis.
+                hybridVisualLogprobs: !current.retryDiagramCriterionId && jobSettings.hybridVisualLogprobs === true,
+              }, current.images, current.question, workspace.probeVisualLogprobs?.bind(workspace));
             await withModelInactivityTimeout(requestAbortController, () =>
               workspace.checkReady({ ...jobSettings, model }));
             if (requestAbortController.signal.aborted) throw new DOMException('Traitement interrompu.', 'AbortError');
@@ -352,7 +359,7 @@ export function createBackgroundCorrectionService(
               ...jobSettings, analysisModel: model, apiCompatible: !!jobSettings.apiCompatible,
               analysisThinking: !!current.thinking, analysisReasoningEffort: jobSettings.thinkingLevel,
             }, current.rubric.criteria.length);
-            const granularity = resolveDiagramGranularity(jobSettings.diagramGranularity, level, current.rubric.criteria.length);
+            const granularity = jobSettings.hybridVisualChoice ? 'subcriterion' : resolveDiagramGranularity(jobSettings.diagramGranularity, level, current.rubric.criteria.length);
             if (jobSettings.smartZoom && !current.inspectionCheckpoint) {
               current = { ...current, inspectionCheckpoint: { copy: { used: 0, limit: jobSettings.smartZoomCopyBudget ?? 12 }, leaves: {} } };
             }

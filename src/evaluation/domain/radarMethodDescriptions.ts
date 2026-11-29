@@ -144,6 +144,13 @@ export const SCIENCE_METHOD_DESCRIPTIONS: Record<ScienceMethod, RadarMethodDescr
     limitations: 'API Responses locale compatible requise. Probabilités non calibrées ; image répétée à chaque sonde.',
     radarScope: 'A/B/C, D/E et S0–S5 sur le moteur choisi. Le graphe indépendant reste une extraction baseline. Zoom demandé au génératif uniquement.',
   },
+  'direct-image-decision-hybrid-zoom': {
+    principle: 'Une lettre A/B/C/D par sous-critère, suivie d’une analyse générative pour confirmer les autres décisions que A.',
+    steps: ['Envoyer l’image et l’attendu à un modèle génératif multimodal.', 'Attribuer les points d’un A et approfondir les autres réponses.', 'Zoomer sur demande et mesurer les faux positifs A.'],
+    interest: 'Mesure les analyses génératives évitées et leur effet sur la note.',
+    limitations: 'Route Responses locale compatible requise. La confiance probabiliste est indisponible.',
+    radarScope: 'Batteries de correction scientifique, avec zoom adaptatif au stade génératif.',
+  },
   'direct-image-systemone': {
     principle: 'Envoyer directement les pixels au modèle décisionnel visuel System One avec le barème, sans OCR ni génératif intermédiaire.',
     steps: [

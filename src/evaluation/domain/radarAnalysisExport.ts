@@ -28,7 +28,7 @@ export function buildRadarAnalysisExport(entries: readonly DiagramLabArchiveEntr
       candidates: science.map(candidate => ({
         ...candidate, observedScore: observedRadarScore(candidate, weights),
       })),
-      campaigns,
+      campaigns: campaigns.map(({ decisionCheckpoints: _localCheckpoints, ...entry }) => entry),
     },
     biology: {
       axes: BIOLOGY_RADAR_AXES,

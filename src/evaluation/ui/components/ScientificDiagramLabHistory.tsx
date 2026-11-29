@@ -1,3 +1,4 @@
+import { DiagramDecisionHybridDetails } from './DiagramDecisionHybridDetails.tsx';
 import { PairedReaderPanel } from './PairedReaderPanel.tsx';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { DiagramLabArchiveRepository } from '../../ports/diagramLabArchiveRepository.ts';
@@ -130,6 +131,8 @@ export function ReportDetails({ entry }: { entry: DiagramLabArchiveEntry }) {
             : <ZoomableImage src={fixturePreviews[item.caseId]} alt={'Schéma de référence ' + item.caseId} />}
           <h4>{item.label} · note attendue {item.referenceScore}/10</h4>
         </div>
+        {item.experiments.map(run => run.decisionHybrid && <DiagramDecisionHybridDetails key={run.profileId + run.method + run.repetition}
+          metrics={run.decisionHybrid} repetition={run.repetition} />)}
         {item.experiments.some((run) => run.diagnostics?.invalidPoints?.length) && <div className="diagram-protocol-diagnostic">
           <strong>Notes rejetées par le barème</strong>
           <ul>{item.experiments.flatMap((run, index) => (run.diagnostics?.invalidPoints ?? [])

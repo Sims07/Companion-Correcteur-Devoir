@@ -26,6 +26,7 @@ export const DEFAULT_DIAGRAM_METHOD_STATUSES: Record<ScienceMethod, RadarMethodS
   'direct-image-systemone': 'evaluating',
   'direct-image-logprobs': 'evaluating',
   'direct-image-hybrid': 'evaluating',
+  'direct-image-decision-hybrid-zoom': 'evaluating',
   'direct-image-hybrid-zoom': 'evaluating',
   'direct-v1': 'evaluating',
   'graph-first-v2': 'evaluating',

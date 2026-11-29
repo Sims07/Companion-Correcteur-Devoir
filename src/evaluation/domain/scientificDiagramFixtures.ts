@@ -275,7 +275,18 @@ export function buildScientificDiagramFixtureReport(
       caseRuns, SCIENTIFIC_DIAGRAM_FIXTURE_RUBRIC, fixture.gold,
       plannedRepetitions, createdAt, 1, { syntheticFixtureEvidence: true },
     );
-    const diagnostic = benchmark.experiments.map((experiment) => {
+    const experiments = benchmark.experiments.map(experiment => {
+      if (!experiment.decisionHybrid) return experiment;
+      const wronglyAwardedPoints = experiment.decisionHybrid.paths.reduce((sum, path) => {
+        const reference = fixture.referencePoints[path.key];
+        return path.fast && reference !== undefined ? sum + Math.max(0, (path.awardedPoints ?? 0) - reference) : sum;
+      }, 0);
+      return { ...experiment, decisionHybrid: { ...experiment.decisionHybrid,
+        wronglyAwardedPoints: Math.round(wronglyAwardedPoints * 100) / 100,
+        scoreDelta: experiment.score === null ? null : Math.round((experiment.score - fixture.referenceScore) * 100) / 100,
+      } };
+    });
+    const diagnostic = experiments.map((experiment) => {
       const mismatches = experiment.observations.filter((observation) =>
         observation.choice !== 'uncertain' && fixture.gold[observation.key] !== undefined
         && observation.choice !== fixture.gold[observation.key]);
@@ -319,7 +330,7 @@ export function buildScientificDiagramFixtureReport(
       ...(fixture.referenceReview ? { referenceReview: structuredClone(fixture.referenceReview) } : {}),
       ...(fixture.classroomScenario ? { classroomScenario: structuredClone(fixture.classroomScenario) } : {}),
       summaries: benchmark.summaries,
-      experiments: benchmark.experiments,
+      experiments,
       diagnostic,
     };
   });

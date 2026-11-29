@@ -1,3 +1,4 @@
+import { decisionHybridDiagramMethod } from '../../../correction/api/index.ts';
 import { hybridVisualLogprobIssue } from '../../../shared/domain/hybridVisualLogprobs.ts';
 import { isLogprobRadarMethod } from '../../domain/logprobRadar.ts';
 import { canTryVisualDecision } from '../../../shared/domain/decisionModelCapabilities.ts';
@@ -207,8 +208,8 @@ export function EvaluationRadarHome({
   const scienceLaunchIssue = busy ? 'Une évaluation est déjà en cours.'
     : !activeScienceMethod ? 'Aucune méthode scientifique active.'
     : !profiles.some(p => p.id === selected) ? 'Le profil IA de ce radar n’est plus enregistré.'
-    : !canLaunchScience(fullPlan) ? (profile && isLogprobRadarMethod(activeScienceMethod)
-      ? hybridVisualLogprobIssue(profile.configuration, activeScienceMethod === 'direct-image-hybrid-zoom')
+    : !canLaunchScience(fullPlan) ? (profile && (isLogprobRadarMethod(activeScienceMethod) || activeScienceMethod === decisionHybridDiagramMethod)
+      ? hybridVisualLogprobIssue(profile.configuration, activeScienceMethod === 'direct-image-hybrid-zoom' || activeScienceMethod === decisionHybridDiagramMethod)
         ?? 'Aucun parcours compatible avec ce profil IA.'
       : 'Aucun parcours compatible avec ce profil IA.') : undefined;
   function launchChosen(domain: RadarDomain) {

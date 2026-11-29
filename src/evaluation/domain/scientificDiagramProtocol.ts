@@ -1,3 +1,4 @@
+import { decisionHybridDiagramLabel, decisionHybridDiagramMethod } from '../../correction/api/index.ts';
 import { inspectionStrategies, isInspectionStrategy, supportsInspectionStrategy, type InspectionStrategy } from './inspectionStrategies.ts';
 import { exportedZoomDiagnostics } from './diagramZoomDiagnostics.ts';
 import { canUseHybridVisualLogprobs, hybridVisualLogprobIssue } from '../../shared/domain/hybridVisualLogprobs.ts';
@@ -18,7 +19,7 @@ export type DiagramTeacherDecision = 'present' | 'absent' | 'partial';
 export type DiagramGold = Record<string, DiagramTeacherDecision>;
 export type DiagramProtocolRun = { repetition: number; record: ModelEvaluationRecord; /** Monotonic, client-observed full evaluation time. */ clientDurationMs?: number };
 export type DiagramProtocolCount = 1 | 3 | 5;
-export type DiagramMethod = InspectionStrategy | 'graph-first-v1' | 'graph-first-v2' | 'vision-then-analysis' | 'direct-image-generative' | 'direct-image-batch' | 'direct-image-generative-thinking' | 'direct-image-systemone' | LogprobRadarMethod;
+export type DiagramMethod = InspectionStrategy | 'graph-first-v1' | 'graph-first-v2' | 'vision-then-analysis' | 'direct-image-generative' | 'direct-image-batch' | 'direct-image-generative-thinking' | 'direct-image-systemone' | LogprobRadarMethod | typeof decisionHybridDiagramMethod;
 export type DiagramMethodSelection = DiagramMethod | 'compare' | 'compare-thinking';
 
 export const diagramMethodLabels: Record<DiagramMethod, string> = {
@@ -32,6 +33,7 @@ export const diagramMethodLabels: Record<DiagramMethod, string> = {
   'direct-image-systemone': 'System One image directe',
   'direct-image-logprobs': 'Image → logprobs seuls',
   'direct-image-hybrid': 'Image → hybride logprobs + génératif',
+  [decisionHybridDiagramMethod]: decisionHybridDiagramLabel,
   'direct-image-hybrid-zoom': 'Image → hybride logprobs + génératif + zoom',
 };
 
@@ -46,7 +48,7 @@ export function availableDiagramMethods(profile: AiModelProfile): DiagramMethod[
   // its identifier to read historical reports, but never schedule new runs.
   if (config.correctionMethod === 'generative') methods.push('direct-image-generative');
   if (canUseHybridVisualLogprobs(config)) methods.push('direct-image-logprobs', 'direct-image-hybrid');
-  if (canUseHybridVisualLogprobs(config, true)) methods.push('direct-image-hybrid-zoom');
+  if (canUseHybridVisualLogprobs(config, true)) methods.push('direct-image-hybrid-zoom', decisionHybridDiagramMethod);
   if (supportsLocalSystemOne(config) && (config.correctionMethod === 'decision' || config.correctionMethod === 'visual-decision')
       && canTryVisualDecision(config)) methods.push('direct-image-systemone');
   return methods;
@@ -68,7 +70,9 @@ export function selectDiagramMethods(profile: AiModelProfile, selection: Diagram
   if (selection === 'graph-first-v1' || selection === 'graph-first-v2') return methods.includes('direct-image-generative') ? [selection] : [];
   if (isInspectionStrategy(selection)) return methods.includes('direct-image-generative') && supportsInspectionStrategy(selection, profile.configuration) ? [selection] : [];
   if (selection === 'direct-image-batch') return methods.includes('direct-image-generative') ? [selection] : [];
-  if (selection === 'compare') return methods.filter(method => !isLogprobRadarMethod(method));
+  if (selection === 'compare') return methods.includes(decisionHybridDiagramMethod)
+    ? [...methods.filter(method => !isLogprobRadarMethod(method)), 'parallel-adaptive-zoom']
+    : methods.filter(method => !isLogprobRadarMethod(method));
   if (selection === 'compare-thinking') return methods.includes('direct-image-generative') && supportsDiagramThinking(profile)
     ? ['direct-image-generative', 'direct-image-generative-thinking'] : [];
   if (selection === 'direct-image-generative-thinking') return supportsDiagramThinking(profile)
@@ -92,6 +96,7 @@ export function diagramMethodIssue(profile: AiModelProfile, selection: DiagramMe
       ? 'TEV1 ne prend pas en charge les images via System One. Pour un schéma scientifique, choisissez un modèle visuel compatible.'
       : 'Ce modèle ne peut pas recevoir directement le schéma via System One : ' + profile.name;
   }
+  if (selection === decisionHybridDiagramMethod) return (hybridVisualLogprobIssue(profile.configuration, true) ?? 'Décision visuelle Responses indisponible.') + ' · ' + profile.name;
   if (isLogprobRadarMethod(selection)) return (hybridVisualLogprobIssue(profile.configuration, selection === 'direct-image-hybrid-zoom') ?? 'Logprobs indisponibles pour ce profil.') + ' · ' + profile.name;
   if (selection === 'compare-thinking' || selection === 'direct-image-generative-thinking') {
     return 'Le test Think nécessite un modèle d’analyse génératif sur Ollama local (pas une API distante). Les capacités Think sont vérifiées auprès d’Ollama au lancement : ' + profile.name;
@@ -158,16 +163,17 @@ export function diagramObservations(result: ModelEvaluationResultSnapshot, rubri
     const observed = native.get(key);
     const proposal = result.proposal?.criteria.find((item) => item.criterionId === criterion.id);
     const assessment = proposal?.subcriteria?.find((item) => item.subcriterionId === sub.id);
-    const validAssessment = result.status === 'success' && proposal
+    const observesPartialHybrid = !!result.decisionHybrid && result.proposal?.scoreIncomplete === true;
+    const validAssessment = (result.status === 'success' || observesPartialHybrid) && proposal
       && (proposal.independentSubcriteria || proposal.assessmentStatus !== 'not-evaluated') && assessment
       && assessment.assessmentStatus !== 'not-evaluated' && Number.isFinite(assessment.points)
       && assessment.points >= 0 && assessment.points <= sub.maxPoints;
     let choice: VisualChoice = 'uncertain';
-    let decisionSource: 'native-image' | 'native-text' | 'scored-proposal' | 'logprobs' | 'none' = 'none';
+    let decisionSource: 'native-image' | 'native-text' | 'scored-proposal' | 'logprobs' | 'visual-choice' | 'none' = 'none';
     const logprob = result.logprobRadar?.decisions[key];
     const measuredLogprob = logprob && (!result.proposal || (result.logprobRadar?.fastTargets
       ? result.logprobRadar.fastTargets.includes(key) : result.logprobRadar?.fastCriteria.includes(criterion.id)));
-    if (result.status === 'success') {
+    if (result.status === 'success' || observesPartialHybrid) {
       if (measuredLogprob) {
         choice = logprob.verdict === 'present' || logprob.verdict === 'absent' || logprob.verdict === 'partial' ? logprob.verdict : 'uncertain';
         decisionSource = 'logprobs';
@@ -179,7 +185,7 @@ export function diagramObservations(result: ModelEvaluationResultSnapshot, rubri
       } else if (validAssessment && assessment) {
         choice = assessment.points === 0 ? 'absent'
           : Math.abs(assessment.points - sub.maxPoints) < 0.0001 ? 'present' : 'partial';
-        decisionSource = 'scored-proposal';
+        decisionSource = assessment.decisionSource === 'visual-choice' ? 'visual-choice' : 'scored-proposal';
       }
     }
     // Never infer an awarded point value from a System One decision: native
@@ -196,7 +202,7 @@ export function diagramObservations(result: ModelEvaluationResultSnapshot, rubri
       maxPoints: sub.maxPoints,
       awardedPoints: validAssessment && assessment ? assessment.points : null,
       evidenceState,
-      modelConfidence: validAssessment ? assessment?.diagramAssessment?.confidence ?? proposal?.confidence ?? null : null,
+      modelConfidence: validAssessment && decisionSource !== 'visual-choice' ? assessment?.diagramAssessment?.confidence ?? proposal?.confidence ?? null : null,
       teacherReviewRequested: Boolean(assessment?.questionForTeacher || assessment?.diagramAssessment?.questionForTeacher || assessment?.assessmentStatus === 'not-evaluated'
         || (!proposal?.independentSubcriteria && (proposal?.questionForTeacher || proposal?.assessmentStatus === 'not-evaluated'))),
       ...(safeExcerpt ? { syntheticEvidenceExcerpt: safeExcerpt } : {}),
@@ -323,6 +329,77 @@ function inspectionMetrics(result: ModelEvaluationResultSnapshot, rubric: Rubric
   };
 }
 
+const letterForChoice = { present: 'A', absent: 'B', partial: 'C', uncertain: 'D' } as const;
+
+export function summarizeDiagramDecisions(result: ModelEvaluationResultSnapshot, rubric: Rubric, gold: DiagramGold,
+  diagnostics = diagramAnalysisDiagnostics(result, rubric)) {
+  const run = result.decisionHybrid!;
+  const observations = diagramObservations(result, rubric);
+  const confusion = { A: { A: 0, B: 0, C: 0, D: 0 }, B: { A: 0, B: 0, C: 0, D: 0 },
+    C: { A: 0, B: 0, C: 0, D: 0 }, D: { A: 0, B: 0, C: 0, D: 0 } };
+  const counts = { A: 0, B: 0, C: 0, D: 0 };
+  const paths = observations.map(observation => {
+    const initial = Object.hasOwn(run.decisions, observation.key) ? run.decisions[observation.key] : undefined;
+    const reference = gold[observation.key];
+    if (initial?.letter) {
+      counts[initial.letter]++;
+      if (reference) confusion[letterForChoice[reference]][initial.letter]++;
+    }
+    return {
+      key: observation.key, title: observation.title,
+      initial: initial?.letter ?? null,
+      probed: initial !== undefined,
+      decisionMs: initial?.durationMs ?? null,
+      generativeMs: run.generativeMs?.[observation.key] ?? null,
+      fast: initial?.fast ?? false,
+      probability: null,
+      final: observation.awardedPoints === null ? null : letterForChoice[observation.choice],
+      awardedPoints: observation.awardedPoints, maxPoints: observation.maxPoints,
+      reference: reference ? letterForChoice[reference] : null,
+      inputTokens: initial?.inputTokens ?? null,
+      outputTokens: initial?.outputTokens ?? null,
+      cachedTokens: initial?.cachedTokens ?? null,
+      teacherReviewRequested: observation.teacherReviewRequested,
+    };
+  });
+  const fast = paths.filter(path => path.fast);
+  const comparableA = fast.filter(path => path.reference !== null);
+  const falseA = comparableA.filter(path => path.reference !== 'A');
+  const initialCompared = paths.filter(path => path.initial && path.reference);
+  const finalCompared = paths.filter(path => path.final && path.reference);
+  const generativeCompared = finalCompared.filter(path => !path.fast);
+  const rate = (count: number, total: number) => total ? count / total : null;
+  const accuracy = (items: typeof paths, phase: 'initial' | 'final') =>
+    rate(items.filter(path => path[phase] === path.reference).length, items.length);
+  const decisionTimes = paths.flatMap(path => path.decisionMs === null ? [] : [path.decisionMs]).sort((a, b) => a - b);
+  const middle = Math.floor(decisionTimes.length / 2);
+  const count = decisionTimes.length;
+  const performance = inspectionMetrics(result, rubric, gold, 'parallel-adaptive-zoom', result.analysisMs, diagnostics);
+  const total = (values: (number | null | undefined)[]) => values.length && values.every((value): value is number => value != null)
+    ? values.reduce((sum, value) => sum + value, 0) : null;
+  const probed = paths.filter(path => path.probed);
+  return {
+    paths, confusion, counts,
+    initialAccuracy: accuracy(initialCompared, 'initial'),
+    finalAccuracy: accuracy(finalCompared, 'final'),
+    generativeAccuracy: accuracy(generativeCompared, 'final'),
+    falseA: falseA.length, referenceACount: comparableA.length, falseARate: rate(falseA.length, comparableA.length),
+    coverage: rate(paths.filter(path => path.final !== null).length, paths.length),
+    teacherReviewCount: paths.filter(path => path.teacherReviewRequested).length,
+    wallMs: result.analysisMs,
+    meanDecisionMs: count ? decisionTimes.reduce((sum, value) => sum + value, 0) / count : null,
+    medianDecisionMs: count ? (decisionTimes[middle]! + decisionTimes[Math.floor((count - 1) / 2)]!) / 2 : null,
+    fastCount: fast.length, avoidedGenerativeRequests: fast.length,
+    generativeFallbacks: probed.length - fast.length,
+    peakActiveWorkers: run.peakConcurrency,
+    requestCount: probed.length + performance.requestCount,
+    decisionTokens: { input: total(probed.map(path => path.inputTokens)),
+      output: total(probed.map(path => path.outputTokens)), cached: total(probed.map(path => path.cachedTokens)) },
+    generativeTokens: { input: performance.inputTokens, output: performance.outputTokens, cached: performance.cachedInputTokens },
+    zoom: { requested: performance.requested, prepared: performance.prepared, rejected: performance.rejected },
+  };
+}
+
 /** A report only contains authored rubric, decisions and timings. No images,
  * copied responses, API endpoints, credentials, prompts or raw model messages. */
 export function buildScientificDiagramProtocolReport(
@@ -337,14 +414,15 @@ export function buildScientificDiagramProtocolReport(
     return {
     repetition, profileId: result.profileId, profileName: result.profileName,
     model: configuration?.analysisModel ?? '',
-    method: record.inspectionStrategy ?? (record.diagramBatch ? 'direct-image-batch' as const : undefined) ?? record.logprobRadarMethod ?? (record.graphFirst ? (record.graphVersion === 'v2' ? 'graph-first-v2' as const : 'graph-first-v1' as const) : result.directVisualDecision ? 'direct-image-systemone' as const
+    method: (record.inspectionStrategy ?? (record.diagramBatch ? 'direct-image-batch' as const : undefined) ?? record.logprobRadarMethod ?? record.decisionHybridMethod ?? (record.graphFirst ? (record.graphVersion === 'v2' ? 'graph-first-v2' as const : 'graph-first-v1' as const) : result.directVisualDecision ? 'direct-image-systemone' as const
       : configuration?.directGenerativeVision
         ? (configuration?.thinking
           ? 'direct-image-generative-thinking' as const : 'direct-image-generative' as const)
-        : 'vision-then-analysis' as const),
+        : 'vision-then-analysis' as const)) as DiagramMethod,
     ...(configuration?.parallelLevel !== undefined && configuration.diagramGranularity ? {
       execution: { concurrency: configuration.parallelLevel, granularity: configuration.diagramGranularity },
     } : {}),
+    ...(result.decisionHybrid ? { decisionHybrid: summarizeDiagramDecisions(result, rubric, gold, diagnostics) } : {}),
     ...(result.logprobRadar ? { logprobRouting: { probes: result.logprobRadar.probes, fastCriteria: result.logprobRadar.fastCriteria.length, totalCriteria: result.logprobRadar.totalCriteria, unavailable: result.logprobRadar.unavailable } } : {}),
     // The V2 graph may contain literal text copied from an arbitrary student's
     // uploaded drawing. Export it only for the bundled synthetic fixtures.
@@ -371,7 +449,7 @@ export function buildScientificDiagramProtocolReport(
     // Chat Completions replies have no native timing fields. Never relabel this
     // as a provider-native measurement.
     clientDurationMs: Number.isFinite(clientDurationMs) && clientDurationMs! >= 0 ? clientDurationMs! : null,
-    providerDurationMs: record.graphFirst || record.logprobRadarMethod || record.diagramBatch || record.inspectionStrategy ? null : sumReportedProviderDurationForRuns(result.diagnosticRuns ?? []),
+    providerDurationMs: record.graphFirst || record.logprobRadarMethod || record.decisionHybridMethod || record.diagramBatch || record.inspectionStrategy ? null : sumReportedProviderDurationForRuns(result.diagnosticRuns ?? []),
     readingMs: result.readingMs, analysisMs: result.analysisMs,
     tokens: result.tokens, score: result.score,
     ...(result.diagnosticRuns?.length ? { prompts: evaluationPromptReferences(result.diagnosticRuns) } : {}),
@@ -379,6 +457,7 @@ export function buildScientificDiagramProtocolReport(
     ...(record.inspectionStrategy ? { inspectionMetrics: inspectionMetrics(result, rubric, gold, record.inspectionStrategy, clientDurationMs ?? result.elapsedMs, diagnostics) } : {}),
     scoreStatus: result.status !== 'success' ? 'execution-failed' as const
       : result.score !== null ? 'scored' as const
+      : result.proposal?.scoreIncomplete && result.decisionHybrid ? 'invalid-or-incomplete-proposal' as const
       : result.proposal || result.logprobRadar ? 'teacher-review-required' as const : 'invalid-or-incomplete-proposal' as const,
     observations: diagramObservations(result, rubric, observationOptions),
   }; }));

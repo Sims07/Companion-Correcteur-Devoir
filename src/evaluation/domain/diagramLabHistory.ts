@@ -27,7 +27,14 @@ export const diagramLabProtocolLabels: Record<DiagramLabProtocol, string> = {
   personal: 'Ancien essai libre',
 };
 
+export type DiagramDecisionCheckpoint = Pick<import('./modelEvaluation.ts').ModelEvaluationResultSnapshot,
+  'proposal' | 'decisionHybrid' | 'analysisMs' | 'diagnosticRuns'> & {
+  inspectionCheckpoint?: import('../../shared/domain/adaptiveDiagramZoom.ts').InspectionCheckpoint;
+};
+
 export interface DiagramLabArchiveEntry {
+  /** IndexedDB only. The scientific report and Radar export omit these proposals. */
+  decisionCheckpoints?: Record<string, DiagramDecisionCheckpoint>;
   trial?: import('./radarTimeline.ts').RadarTrial;
   timeline?: import('./radarTimeline.ts').TimelinePoint[];
   revision?: string | null;
