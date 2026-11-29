@@ -13,7 +13,7 @@ test('method laboratory displays a full-width illustrated panel for every strate
   const lab = page.getByRole('region', { name: 'Laboratoire des méthodes' });
   const tabs = lab.getByRole('tablist', { name: 'Méthodes expliquées' }).getByRole('tab');
   const panel = lab.getByRole('tabpanel');
-  await expect(tabs).toHaveCount(17);
+  await expect(tabs).toHaveCount(18);
   await expect(panel).toHaveAttribute('data-selected-method', 'image-direct-v1');
   await expect(panel.getByRole('img', { name: /Schéma scientifique et barème fournis directement/ })).toBeVisible();
   await expect(panel.getByRole('heading', { name: 'Principe scientifique' })).toBeVisible();
@@ -47,6 +47,7 @@ test('method laboratory displays a full-width illustrated panel for every strate
     ['direct-image-logprobs', 'logprob-grading'],
     ['direct-image-hybrid', 'hybrid-grading'],
     ['direct-image-hybrid-zoom', 'hybrid-zoom-grading'],
+    ['direct-image-decision-hybrid-zoom', 'decision-hybrid-grading'],
   ]) {
     await lab.locator('[data-method-id="' + method + '"]').click();
     await expect(panel).toHaveAttribute('data-selected-method', method);
@@ -55,7 +56,7 @@ test('method laboratory displays a full-width illustrated panel for every strate
   }
 
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(panel.locator('[data-illustration="hybrid-zoom-grading"]')).toBeVisible();
+  await expect(panel.locator('[data-illustration="decision-hybrid-grading"]')).toBeVisible();
   await expect(panel).toBeVisible();
   const mobileLayout = await page.evaluate(() => ({
     viewport: document.documentElement.clientWidth,
