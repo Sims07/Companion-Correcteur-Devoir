@@ -126,8 +126,12 @@ export interface OllamaSettings {
   /** Instruct models can reject even reasoning_effort: none. */
   omitReasoningParameter?: boolean;
   /** Enable the on-demand original-image zoom tool for native LM Studio diagram correction. */
+  traceResponses?: boolean;
   smartZoom?: boolean;
   smartZoomBudget?: number;
+  smartZoomCopyBudget?: number;
+  smartZoomRejections?: number;
+  inspectionConcurrency?: 1 | 2 | 4 | 8;
   hybridVisualLogprobs?: boolean;
   /** Native LM Studio Chat context. Absent lets the server decide. */
   contextLength?: number;

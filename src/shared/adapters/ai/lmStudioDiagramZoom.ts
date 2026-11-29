@@ -11,6 +11,7 @@ export interface ZoomDiagramTurn {
   model: string;
   store?: boolean;
   stream?: boolean;
+  traceResponses?: boolean;
   criterionLabel?: string;
   zoomBudget?: number;
   messages: { content: string; images?: string[] }[];
@@ -98,10 +99,10 @@ export async function sendLmStudioZoomDiagramTurn(
   const budget = parseZoomBudget(turn.zoomBudget) ?? (adaptive ? 2 : DEFAULT_ZOOM_BUDGET);
   conversation.zoomRejections ??= {};
   const rejections = conversation.zoomRejections;
-  let rejected = adaptive?.rejected ?? rejections[criterion] ?? 0;
+  let rejected = adaptive?.leaf.rejected ?? rejections[criterion] ?? 0;
   let concluding = false;
   let recovered = false;
-  const reject = () => { rejected++; if (adaptive) adaptive.rejected = rejected; rejections[criterion] = rejected; };
+  const reject = () => { rejected++; if (adaptive) adaptive.leaf.rejected = rejected; rejections[criterion] = rejected; };
   const firstImage = conversation.responseId
     ? [] : (turn.messages[0]?.images ?? []).map(image_url => ({ type: 'input_image', image_url }));
   const prompt = (turn.messages[0]?.content ?? '') +
@@ -115,7 +116,7 @@ export async function sendLmStudioZoomDiagramTurn(
     'Après un zoom, interprète la nouvelle image dans le contexte de la page entière.' : '');
   let input: unknown[] = [{ role: 'user', content: [...firstImage, { type: 'input_text', text: prompt }] }];
   let previousId = conversation.responseId;
-  let inspections = adaptive?.used ?? attempts[criterion] ?? 0;
+  let inspections = adaptive?.leaf.used ?? attempts[criterion] ?? 0;
   // Number of prepared crops included in the next request, not the whole history.
   let pendingCrops = 0;
   let totalInput = 0;
@@ -132,7 +133,8 @@ export async function sendLmStudioZoomDiagramTurn(
     }
     const zoomDiagnostics: SmartZoomRequestDiagnostics | undefined = enableZoom ? {
       used: inspections, budget, rejected, rejectionBudget: rejectionLimit,
-      phase: recovered ? 'recovery' : toolsAllowed ? 'exploration' : inspections >= budget ? 'budget' : 'rejections',
+      phase: recovered ? 'recovery' : initial ? 'initial' : toolsAllowed ? 'exploration'
+        : inspections >= budget || (adaptive && adaptive.copy.used >= adaptive.copy.limit) ? 'budget' : 'rejections',
     } : undefined;
     const body = {
       model: turn.model, stream: turn.stream ?? true, store: turn.store ?? true,
@@ -169,9 +171,13 @@ export async function sendLmStudioZoomDiagramTurn(
     }
     // Record only completed, readable provider responses. A prepared crop
     // is not evidence that the model received or interpreted its pixels.
-    if (enableZoom) preview({ smartZoomRound: {
+    if (enableZoom || turn.traceResponses) preview({ smartZoomRound: {
       criterion, turn: turnIndex + 1, cropCount: pendingCrops,
       responseMs: Math.round(performance.now() - responseStartedAt),
+      cachedTokens: payload.usage?.input_tokens_details?.cached_tokens,
+      attachedImages: pendingCrops + (turnIndex === 0 ? firstImage.length : 0),
+      previousResponseReferenced: Boolean(body.previous_response_id),
+      toolSchemaCharacters: toolsAllowed ? JSON.stringify(TOOL).length : 0,
       inputTokens: payload.usage?.input_tokens, outputTokens: payload.usage?.output_tokens,
     } });
     pendingCrops = 0;
@@ -191,6 +197,8 @@ export async function sendLmStudioZoomDiagramTurn(
     if (calls.length === 0 || incomplete) {
       text = responsesMessage(payload);
       if (initial && !incomplete && requestedInspection(text)) {
+        await adaptive?.enterInspection?.();
+        signal?.throwIfAborted();
         before = inspectionVerdict(text);
         initial = false;
         input = [{ role: 'user', content: [{ type: 'input_text', text: 'Inspecte uniquement la zone indiquée avec inspect_region. Si le doute persiste, pose la question à l’enseignant. Renvoie le JSON de correction final.' }] }];
@@ -243,7 +251,7 @@ export async function sendLmStudioZoomDiagramTurn(
           trace.region.page === region.page && (['x', 'y', 'width', 'height'] as const).every(key => Math.abs(trace.region[key] - region[key]) < 0.005))) {
           throw new Error('Zone déjà inspectée : ajuste ou élargis le cadre');
         }
-        if (adaptive?.inspected.some(previous => redundantInspection(previous, region))) throw new Error('Zone déjà inspectée ou très similaire.');
+        if (adaptive?.leaf.inspected.some(previous => redundantInspection(previous, region))) throw new Error('Zone déjà inspectée ou très similaire.');
         // Reserve synchronously before decoding the original in another event-loop turn.
         if (adaptive) adaptive.copy.used++;
         let evidence: ZoomEvidence;
@@ -254,7 +262,7 @@ export async function sendLmStudioZoomDiagramTurn(
           if (adaptive) adaptive.copy.used--;
           throw error;
         }
-        if (adaptive) { adaptive.used++; adaptive.inspected.push(region); }
+        if (adaptive) { adaptive.leaf.used++; adaptive.leaf.inspected.push(region); }
         signal?.throwIfAborted();
         inspections++;
         pendingCrops++;

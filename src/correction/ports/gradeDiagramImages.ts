@@ -1,3 +1,4 @@
+import { runInspectionWorkers } from '../../shared/domain/inspectionWorkers.ts';
 import { assembleDiagramParent, assembleDiagramProposal, diagramSubcriterionPlan } from '../domain/diagramSubcriterionPlan.ts';
 import type { CriterionProposal } from '../domain/grading.ts';
 import { runCriterionWorkers, type CriterionWorkerLevel } from '../../shared/domain/criterionConcurrency.ts';
@@ -9,6 +10,10 @@ import { checkDiagramModelWithBackoff, diagramRetryDelayMs, isDiagramModelUnavai
   MAX_DIAGRAM_CRITERION_ATTEMPTS, waitForDiagramRetry } from '../domain/diagramRetryPolicy.ts';
 
 export interface DiagramImageGradingInput {
+  inspectionCheckpoint?: import('../../shared/domain/adaptiveDiagramZoom.ts').InspectionCheckpoint;
+  inspectionKey?: (index: number) => string;
+  historicalZoom?: boolean;
+  inspectionConcurrency?: 1 | 2 | 4 | 8;
   smartZoomCopyBudget?: number;
   smartZoomRejections?: number;
   execution?: { level: CriterionWorkerLevel; createProvider: () => GradingProvider;
@@ -41,7 +46,8 @@ export async function gradeDiagramImages(provider: GradingProvider,
   }
   const groups = split ? rubric.criteria.map(criterion => [criterion]) : [rubric.criteria];
   const diagramConversation = {};
-  const copyBudget = { used: 0, limit: request.smartZoomCopyBudget ?? 12 };
+  const checkpoint: NonNullable<DiagramImageGradingInput['inspectionCheckpoint']> = request.inspectionCheckpoint ??
+    { copy: { used: 0, limit: request.smartZoomCopyBudget ?? 12 }, leaves: {} };
   const proposals: GradingProposal[] = [];
   let lastFailure: unknown;
   const level = split ? request.execution?.level ?? 1 : 1;
@@ -56,7 +62,7 @@ export async function gradeDiagramImages(provider: GradingProvider,
     ? () => provider.probeDiagramModel!(signal) : undefined;
   let readiness = probe ? checkDiagramModelWithBackoff(probe, signal) : undefined;
   await readiness;
-  await runCriterionWorkers(groups.length, level, signal, async index => {
+  const visit = async (index: number, enterInspection?: () => Promise<void>) => {
     const criteria = groups[index]!;
     signal?.throwIfAborted();
     const part = { ...rubric, criteria };
@@ -64,9 +70,11 @@ export async function gradeDiagramImages(provider: GradingProvider,
     if (split) await request.onCriterion?.(index, title);
     signal?.throwIfAborted();
     let proposal: GradingProposal | undefined;
-    const adaptive = allowSmartZoom && isolated && !shared && split ? {
-      copy: copyBudget, id: criteria[0]?.subcriteria?.length === 1 ? criteria[0].subcriteria[0]!.id : criteria[0]!.id,
-      rejectionLimit: request.smartZoomRejections, used: 0, rejected: 0, inspected: [],
+    const adaptive = enterInspection ? {
+      enterInspection, copy: checkpoint.copy,
+      id: criteria[0]?.subcriteria?.length === 1 ? criteria[0].subcriteria[0]!.id : criteria[0]!.id,
+      rejectionLimit: request.smartZoomRejections,
+      leaf: checkpoint.leaves[request.inspectionKey?.(index) ?? JSON.stringify([criteria[0]!.id, null])] ??= { used: 0, rejected: 0, inspected: [] },
     } : undefined;
     let lastCause: unknown;
     for (let attempt = 1; attempt <= MAX_DIAGRAM_CRITERION_ATTEMPTS; attempt += 1) {
@@ -128,7 +136,11 @@ export async function gradeDiagramImages(provider: GradingProvider,
     }
     proposals[index] = proposal;
     if (split) await request.onCriterion?.(index, title, proposal);
-  }).finally(async () => {
+  };
+  const workers = allowSmartZoom && isolated && !shared && split && !request.historicalZoom
+    ? runInspectionWorkers(groups.length, level, request.inspectionConcurrency ?? 2, signal, visit)
+    : runCriterionWorkers(groups.length, level, signal, visit);
+  await workers.finally(async () => {
     // Drain the shared probe even if the final running task used its last attempt.
     await readiness?.catch(() => {});
   });
@@ -213,6 +225,10 @@ async function gradeDiagramSubcriteria(provider: GradingProvider, request: Diagr
     await gradeDiagramImages(provider, {
       ...request, rubric: { ...request.rubric, criteria: remaining.map(task => task.criterion) },
       execution: { ...request.execution!, granularity: 'criterion', contextMode: 'independent' },
+      inspectionKey: index => {
+        const task = remaining[index]!;
+        return JSON.stringify([request.rubric.criteria[task.parentIndex]!.id, task.subcriterionId ?? null]);
+      },
       onCriterion: async (index, _title, proposal) => {
         if (proposal) return finish(index, proposal);
         const task = remaining[index]!;

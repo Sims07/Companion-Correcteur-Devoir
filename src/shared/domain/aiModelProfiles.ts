@@ -79,6 +79,7 @@ export interface AiModelConfiguration {
   smartZoomBudget?: number;
   smartZoomCopyBudget?: number;
   smartZoomRejections?: number;
+  inspectionConcurrency?: 1 | 2 | 4 | 8;
   /** Opt-in experimental shortcut for direct scientific diagram grading only. */
   hybridVisualLogprobs?: boolean;
   /** Copy assessment policy, independent of the diagnostic comparison strategy. */
@@ -153,6 +154,7 @@ function isConfiguration(value: unknown): value is AiModelConfiguration {
 function adaptiveZoomLimits(value: Partial<AiModelConfiguration>) {
   const valid = (n: unknown, max: number) => typeof n === 'number' && Number.isInteger(n) && n > 0 && n <= max;
   return {
+    ...([1, 2, 4, 8].includes(value.inspectionConcurrency ?? 0) ? { inspectionConcurrency: value.inspectionConcurrency } : {}),
     ...(valid(value.smartZoomCopyBudget, 100) ? { smartZoomCopyBudget: value.smartZoomCopyBudget } : {}),
     ...(valid(value.smartZoomRejections, 10) ? { smartZoomRejections: value.smartZoomRejections } : {}),
   };
@@ -177,6 +179,7 @@ export function parseAiModelProfiles(raw: string | null): AiModelProfile[] {
         delete rest.smartZoomBudget;
         delete rest.smartZoomCopyBudget;
         delete rest.smartZoomRejections;
+        delete rest.inspectionConcurrency;
         Object.assign(rest, adaptiveZoomLimits(legacyConfiguration));
         if (rest.diagramGranularity !== 'auto' && rest.diagramGranularity !== 'criterion' && rest.diagramGranularity !== 'subcriterion') delete rest.diagramGranularity;
         const configuration: AiModelConfiguration = { ...defaultAiModelConfiguration, ...rest, ...analysisSamplingSettings(legacyConfiguration), gradingOutputTokens: parseGradingOutputTokens(legacyConfiguration.gradingOutputTokens), analysisReasoningEffort: parseAnalysisReasoningEffort(legacyConfiguration.analysisReasoningEffort), correctionMethod: parseCorrectionMethod(legacyConfiguration.correctionMethod) };

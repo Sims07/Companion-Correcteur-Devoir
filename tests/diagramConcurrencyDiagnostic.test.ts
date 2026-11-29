@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { gradeDiagramImagesBatch } from '../src/correction/ports/gradeDiagramImages.ts';
+import { gradeDiagramImages, gradeDiagramImagesBatch } from '../src/correction/ports/gradeDiagramImages.ts';
 import { SCIENTIFIC_DIAGRAM_FIXTURE_RUBRIC } from '../src/evaluation/domain/scientificDiagramFixtures.ts';
 import { diagnosticVariants, orderedDiagnosticVariants, measureDiagramConcurrency } from '../src/evaluation/application/diagramConcurrencyBenchmark.ts';
 import { SCIENTIFIC_DIAGRAM_FIXTURES } from '../src/evaluation/domain/scientificDiagramFixtures.ts';
@@ -101,4 +101,44 @@ it('calibrates the production parallel protocol with independent image requests,
   expect(gateway.prepareDiagramContext).not.toHaveBeenCalled();
   expect(gateway.calls.map(c => c.incoming)).toEqual(Array(4).fill(undefined));
   expect(gateway.calls.every(c => c.request.images === images)).toBe(true);
+});
+
+it('conserves the inspection budgets across retries and only resumes the unresolved leaf', async () => {
+  const rubric = SCIENTIFIC_DIAGRAM_FIXTURE_RUBRIC;
+  const first = rubric.criteria[0]!.subcriteria![0]!;
+  const checkpoint = { copy: { used: 0, limit: 12 }, leaves: {} };
+  const gateway = mockGateway();
+  let fail = true;
+  const attempts: number[] = [];
+  const createProvider = () => {
+    const provider = gateway.createProvider();
+    return { ...provider, generate: async (request: GradingRequest) => {
+      const state = request.diagramConversation!.adaptive!;
+      if (state.id === first.id) {
+        await state.enterInspection!();
+        attempts.push(state.leaf.used);
+        if (fail) {
+          if (!state.leaf.used) {
+            state.copy.used++;
+            state.leaf.used++;
+            throw new Error('JSON invalide');
+          }
+          throw new Error('inspection impossible');
+        }
+      }
+      return provider.generate(request);
+    } };
+  };
+  const input = { images, rubric, question: 'Observation', inspectionCheckpoint: checkpoint,
+    execution: { level: 8 as const, granularity: 'subcriterion' as const, createProvider } };
+  const partial = await gradeDiagramImages(createProvider(), input, true, undefined, true);
+  expect(partial.scoreIncomplete).toBe(true);
+  expect(attempts).toEqual([0, 1]);
+  expect(checkpoint.copy.used).toBe(1);
+  const finished = gateway.calls.length;
+  fail = false;
+  const complete = await gradeDiagramImages(createProvider(), { ...input, previousCriteria: partial.criteria }, true, undefined, true);
+  expect(complete.scoreIncomplete).toBeFalsy();
+  expect(gateway.calls.length - finished).toBe(1);
+  expect(attempts).toEqual([0, 1, 1]);
 });

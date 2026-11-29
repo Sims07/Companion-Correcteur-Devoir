@@ -1,13 +1,15 @@
 import type { ZoomRegion } from '../adapters/image/cropOriginalDiagram.ts';
 
 export interface CopyInspectionBudget { used: number; limit: number }
+export interface LeafInspections { used: number; rejected: number; inspected: ZoomRegion[] }
+export interface InspectionCheckpoint { copy: CopyInspectionBudget; leaves: Record<string, LeafInspections> }
+
 export interface AdaptiveInspection {
   copy: CopyInspectionBudget;
   id: string;
+  enterInspection?: () => Promise<void>;
   rejectionLimit?: number;
-  used: number;
-  rejected: number;
-  inspected: ZoomRegion[];
+  leaf: LeafInspections;
 }
 
 export function redundantInspection(a: ZoomRegion, b: ZoomRegion): boolean {

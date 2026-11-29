@@ -22,6 +22,7 @@ test('teacher enables local smart zoom and the configuration survives reload', a
   await expect(toggle).not.toBeChecked();
   await toggle.check();
   await panel.getByLabel('Zooms maximum par copie').fill('9');
+  await panel.getByLabel('Inspections simultanées').selectOption('4');
   await panel.getByLabel('Zooms maximum par critère').selectOption('8');
   await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? '{}').smartZoomBudget, key)).toBe(8);
   await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? '{}').smartZoom, key)).toBe(true);
@@ -29,6 +30,7 @@ test('teacher enables local smart zoom and the configuration survives reload', a
   await openActiveAssignment(page);
   await page.getByRole('button', { name: /Réglages IA|Configurer l’IA/ }).click();
   await expect(page.locator('#teacher-ai-settings-panel').getByLabel('Zooms maximum par copie')).toHaveValue('9');
+  await expect(page.locator('#teacher-ai-settings-panel').getByLabel('Inspections simultanées')).toHaveValue('4');
   await expect(page.locator('#teacher-ai-settings-panel').getByLabel('Zooms maximum par critère')).toHaveValue('8');
   await expect(page.locator('#teacher-ai-settings-panel')
     .getByRole('checkbox', { name: /Zoom intelligent sur demande/ })).toBeChecked();

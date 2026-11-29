@@ -3,7 +3,7 @@ export interface SmartZoomRequestDiagnostics {
   budget: number;
   rejected: number;
   rejectionBudget: number;
-  phase: 'exploration' | 'budget' | 'rejections' | 'recovery';
+  phase: 'initial' | 'exploration' | 'budget' | 'rejections' | 'recovery';
 }
 export interface NetworkRequestMetadata {
   intent: string;

@@ -3,6 +3,9 @@ import type { MethodGuideIllustration } from '../../domain/radarMethodGuideCatal
 /** Deliberately SVG rather than a raster screenshot: vector scenes stay sharp,
  * responsive and explain the actual observation protocol (not a model verdict). */
 const titles: Record<MethodGuideIllustration, string> = {
+  'parallel-no-zoom': 'Correction parallèle · Sans zoom',
+  'parallel-historical-zoom': 'Correction parallèle · Zoom historique',
+  'parallel-adaptive-zoom': 'Correction parallèle · Zoom adaptatif',
   'batch-grading': 'Quatre requêtes indépendantes contenant chacune les images et un groupe de critères',
   'direct-correction': 'Schéma scientifique et barème fournis directement au LLM multimodal, qui produit les critères, justifications et note',
   'small-tips': 'Pointe de flèche candidate repérée au bout du trait ADN vers ARN, puis vérification par Vision',
@@ -239,8 +242,11 @@ function Pilot() {
   </>;
 }
 
-type RouteKind = 'batch-grading' | 'logprob-grading' | 'hybrid-grading' | 'hybrid-zoom-grading' | 'relations-v2' | 'vision-analysis' | 'direct-grading' | 'thinking-grading' | 'systemone-grading';
+type RouteKind = 'parallel-no-zoom' | 'parallel-historical-zoom' | 'parallel-adaptive-zoom' | 'batch-grading' | 'logprob-grading' | 'hybrid-grading' | 'hybrid-zoom-grading' | 'relations-v2' | 'vision-analysis' | 'direct-grading' | 'thinking-grading' | 'systemone-grading';
 const routes: Record<RouteKind, { stages: string[]; note: string; badge: string }> = {
+  'parallel-no-zoom': { stages: ['Sous-critère', 'Vue globale', 'Décision'], note: 'Mesure sur copie de référence', badge: 'Sans zoom' },
+  'parallel-historical-zoom': { stages: ['Sous-critère', 'Outil disponible', 'Décision'], note: 'Mesure sur copie de référence', badge: 'Zoom historique' },
+  'parallel-adaptive-zoom': { stages: ['Sous-critère', 'Doute visuel', 'Décision'], note: 'Mesure sur copie de référence', badge: 'Zoom adaptatif' },
   'batch-grading': { stages: ['Image + critère', '4 appels en parallèle', 'Note assemblée'], note: 'Image renvoyée à chaque requête', badge: 'Batch ×4' },
   'logprob-grading': { stages: ['Image + barème', 'Logprobs A/B/C/D', 'Décisions'], note: 'Aucun point attribué automatiquement', badge: 'Logprobs' },
   'hybrid-grading': { stages: ['Image + barème', 'Logprobs / LLM', 'À confirmer'], note: 'Doute ou déduction : analyse générative', badge: 'Hybride' },
