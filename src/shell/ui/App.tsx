@@ -1,6 +1,6 @@
 import { isInspectionStrategy } from '../../evaluation/domain/inspectionStrategies.ts';
 import { resolveCriterionLevel } from '../../shared/domain/concurrencyCalibration.ts';
-import { criterionLevels, type CriterionLevel, type DiagramGranularity } from '../../shared/domain/criterionConcurrency.ts';
+import { criterionLevels, resolveDiagramGranularity, type CriterionLevel, type DiagramGranularity } from '../../shared/domain/criterionConcurrency.ts';
 import { DiagramConcurrencyPanel } from '../../evaluation/ui/components/DiagramConcurrencyPanel.tsx';
 import { canTryVisualDecision } from '../../shared/domain/decisionModelCapabilities.ts';
 import { supportsLocalSystemOne, aiTransport, endpointForTransport, type AiTransport } from '../../shared/domain/lmStudioTransport.ts';
@@ -2266,6 +2266,13 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
     const runSubjectTranscription = options ? null : subjectTranscription;
     const diagramMethod = options?.diagram?.method;
     const inspectionStrategy = isInspectionStrategy(diagramMethod) ? diagramMethod : undefined;
+    const hybridDiagram = diagramMethod === 'direct-image-hybrid' || diagramMethod === 'direct-image-hybrid-zoom';
+    const diagramExecution = (profile: AiModelProfile) => {
+      if (!inspectionStrategy && !hybridDiagram) return {};
+      const parallelLevel = resolveCriterionLevel(profile.configuration, runRubric.criteria.length);
+      return { parallelLevel, diagramGranularity: inspectionStrategy ? 'subcriterion' as const
+        : resolveDiagramGranularity(profile.configuration.diagramGranularity, parallelLevel, runRubric.criteria.length) };
+    };
     const evaluationEndpoint = (profile: AiModelProfile) => {
       const { endpoint, apiCompatible } = profile.configuration;
       const transport = aiTransport(apiCompatible, endpoint);
@@ -2333,11 +2340,11 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
         // Radar comparisons instead honor the saved profile (Off/Low/Medium/High).
         thinking: diagramMethod
           ? diagramMethod === 'direct-image-generative-thinking' ||
-            ((Boolean(inspectionStrategy) || options?.diagram?.respectProfileThinking === true) && profile.configuration.analysisThinking)
+            ((Boolean(inspectionStrategy) || hybridDiagram || options?.diagram?.respectProfileThinking === true) && profile.configuration.analysisThinking)
           : profile.configuration.analysisThinking,
         ...(diagramMethod === 'direct-image-generative-thinking' && typeof options?.diagram?.thinkSetting === 'string'
           ? { thinkingLevel: options.diagram.thinkSetting }
-          : (!diagramMethod || inspectionStrategy || options?.diagram?.respectProfileThinking === true) &&
+          : (!diagramMethod || inspectionStrategy || hybridDiagram || options?.diagram?.respectProfileThinking === true) &&
             profile.configuration.apiCompatible && profile.configuration.analysisThinking
             ? { thinkingLevel: profile.configuration.analysisReasoningEffort ?? 'medium' }
             : {}),
@@ -2348,7 +2355,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
         criterionByCriterion: profile.configuration.criterionByCriterion,
         smartZoom: profile.configuration.smartZoom,
         smartZoomBudget: profile.configuration.smartZoomBudget,
-        parallelLevel: inspectionStrategy ? resolveCriterionLevel(profile.configuration, runRubric.criteria.length) : undefined,
+        ...diagramExecution(profile),
         inspectionConcurrency: profile.configuration.inspectionConcurrency,
         smartZoomRejections: profile.configuration.smartZoomRejections,
         smartZoomCopyBudget: profile.configuration.smartZoomCopyBudget,
@@ -2476,7 +2483,18 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
             setAnalysisStage('grading');
             sequentialProposal = await awaitOrAbort(() => evaluateLogprobRadar(diagramMethod, providerSettings, provider, {
               question: gradingContext, images: runImages, rubric: runRubric, signal: abortController.signal,
-              onCriterion: (index, title) => setEvaluationCriterion((index + 1) + '/' + runRubric.criteria.length + ' · ' + title),
+              ...(hybridDiagram ? {
+                execution: { level: configuration.parallelLevel ?? 1, granularity: configuration.diagramGranularity,
+                  createProvider: () => service.createProvider(providerSettings) },
+                inspectionConcurrency: configuration.inspectionConcurrency, smartZoomCopyBudget: configuration.smartZoomCopyBudget,
+                smartZoomRejections: configuration.smartZoomRejections,
+              } : {}),
+              onCriterion: (index, title, proposal) => {
+                if (!proposal && !abortController.signal.aborted) setEvaluationCriterion((index + 1) + '/' + runRubric.criteria.length + ' · ' + title);
+              },
+              onSubcriterion: ({ completed, total, title }) => {
+                if (!abortController.signal.aborted) setEvaluationCriterion(completed + '/' + total + ' terminés · ' + title);
+              },
               onDiagnosticResult: result => { if (!abortController.signal.aborted) measuredRuns.push(result); },
             }, service.probeVisualLogprobs?.bind(service), trace), abortController.signal);
             raw = sequentialProposal ? JSON.stringify(sequentialProposal) : '';
@@ -2653,7 +2671,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
         criterionByCriterion: profile.configuration.criterionByCriterion,
         smartZoom: profile.configuration.smartZoom,
         smartZoomBudget: profile.configuration.smartZoomBudget,
-        parallelLevel: inspectionStrategy ? resolveCriterionLevel(profile.configuration, runRubric.criteria.length) : undefined,
+        ...diagramExecution(profile),
         inspectionConcurrency: profile.configuration.inspectionConcurrency,
         smartZoomRejections: profile.configuration.smartZoomRejections,
         smartZoomCopyBudget: profile.configuration.smartZoomCopyBudget,
@@ -5053,6 +5071,19 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
     activeAssignmentId, assignmentProfiles, isAnalyzing, showAiSettings, currentCopyId,
     proposal, isFinalized, currentBackgroundJobId, foregroundDraft.ready, images.length, archivedCorrections]);
 
+  const diagramExecutionFields = (prefix: 'ai' | 'evaluation') => <>
+        <label>Exécution des critères de schéma
+          <DesignSystemSelect id={prefix + '-diagram-concurrency'} value={criterionConcurrency} onChange={e => setCriterionConcurrency(e.target.value === 'auto' ? 'auto' : Number(e.target.value) as CriterionLevel)}>
+            <option value="auto">Automatique · mesures du laboratoire</option>
+            {criterionLevels.map(n => <option key={n} value={n}>{n === 1 ? 'Séquentiel · 1 requête' : 'Parallèle · ' + n + ' requêtes'}</option>)}</DesignSystemSelect><small className="hint">En parallèle, chaque unité reçoit toutes les images de la copie dans une conversation indépendante. Le niveau automatique utilise les mesures existantes du laboratoire.</small></label>
+        <label>Granularité des schémas
+          <DesignSystemSelect id={prefix + '-diagram-granularity'} value={diagramGranularity} onChange={e => setDiagramGranularity(e.target.value as DiagramGranularity)}>
+            <option value="auto">Automatique · remplir les requêtes disponibles</option>
+            <option value="criterion">Par critère principal</option>
+            <option value="subcriterion">Par sous-critère</option>
+          </DesignSystemSelect><small className="hint">Les sous-critères sont évalués séparément puis regroupés dans le barème original.</small></label>
+  </>;
+
   return (
     <main className={interfaceMode === 'teacher' ? `app-shell teacher-flow-shell${showAssignmentsHome ? ' teacher-assignments-home' : ''}` : interfaceMode === 'diagnostic' ? 'app-shell evaluation-workspace-shell ai-tools-view' : 'app-shell ai-tools-view'}>
       <header className="topbar">
@@ -5205,18 +5236,9 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
           <input id="ai-transcription-frequency-penalty" type="number" min="0" max="2" step="0.05" value={transcriptionFrequencyPenalty} onChange={(event) => { setTranscriptionFrequencyPenalty(Math.min(2, Math.max(0, Number(event.target.value) || 0))); setTranscription(null); }} />
           <p className="hint">Cette pénalité est différente de repeat_penalty. Pour une transcription fidèle, la valeur neutre 0 est recommandée ; n’augmentez-la que si vous avez validé son effet avec votre fournisseur.</p>
         </>}
-        <label className="analysis-thinking-option" htmlFor="ai-hybrid-logprobs"><input id="ai-hybrid-logprobs" type="checkbox" checked={hybridVisualLogprobs} disabled={busy || pilotBusy || (!hybridVisualLogprobs && !canUseHybridVisualLogprobs({ endpoint, apiCompatible, analysisModel, correctionMethod }))} onChange={event => setHybridVisualLogprobs(event.target.checked)} /><span><strong>Correction hybride par logprobs (expérimental)</strong><small>Schémas scientifiques uniquement · Responses local. Les critères entièrement satisfaits sont proposés pour confirmation du professeur ; les autres passent en analyse générative avec justification et zoom si activé. Désactivé par défaut.</small></span></label>
+        <label className="analysis-thinking-option" htmlFor="ai-hybrid-logprobs"><input id="ai-hybrid-logprobs" type="checkbox" checked={hybridVisualLogprobs} disabled={busy || pilotBusy || (!hybridVisualLogprobs && !canUseHybridVisualLogprobs({ endpoint, apiCompatible, analysisModel, correctionMethod }))} onChange={event => setHybridVisualLogprobs(event.target.checked)} /><span><strong>Correction hybride par logprobs (expérimental)</strong><small>Schémas scientifiques uniquement · Responses local. Un attendu déclaré présent avec une probabilité élevée est proposé pour confirmation du professeur. Les autres unités passent en analyse générative avec justification et zoom si activé. Désactivé par défaut.</small></span></label>
         <label className="analysis-thinking-option" htmlFor="ai-criterion-by-criterion"><input id="ai-criterion-by-criterion" type="checkbox" checked={criterionByCriterion} disabled={correctionMethod !== 'generative'} onChange={(event) => setCriterionByCriterion(event.target.checked)} /><span><strong>Analyser critère par critère</strong><small>Découpe le barème en unités de correction. Pour les schémas, choisissez la granularité ci-dessous. Désactivez pour envoyer tout le barème dans un seul appel.</small></span></label>
-        {criterionByCriterion && correctionMethod === 'generative' && <label>Exécution des critères de schéma
-          <DesignSystemSelect id="ai-diagram-concurrency" value={criterionConcurrency} onChange={e => setCriterionConcurrency(e.target.value === 'auto' ? 'auto' : Number(e.target.value) as CriterionLevel)}>
-            <option value="auto">Automatique · mesures du laboratoire</option>
-            {criterionLevels.map(n => <option key={n} value={n}>{n === 1 ? 'Séquentiel · 1 requête' : 'Parallèle · ' + n + ' requêtes'}</option>)}</DesignSystemSelect><small className="hint">En parallèle, chaque unité reçoit toutes les images de la copie dans une conversation indépendante. Le niveau automatique utilise les mesures existantes du laboratoire.</small></label>}
-        {criterionByCriterion && correctionMethod === 'generative' && <label>Granularité des schémas
-          <DesignSystemSelect id="ai-diagram-granularity" value={diagramGranularity} disabled={hybridVisualLogprobs} onChange={e => setDiagramGranularity(e.target.value as DiagramGranularity)}>
-            <option value="auto">Automatique · remplir les requêtes disponibles</option>
-            <option value="criterion">Par critère principal</option>
-            <option value="subcriterion">Par sous-critère</option>
-          </DesignSystemSelect><small className="hint">Les sous-critères sont évalués séparément puis regroupés dans le barème original. Le mode hybride conserve son analyse par critère.</small></label>}
+        {(criterionByCriterion || hybridVisualLogprobs) && correctionMethod === 'generative' && diagramExecutionFields('ai')}
         </details>
         <div className="settings-actions"><button type="button" className="primary-button" onClick={() => setShowAiSettings(false)}>Terminé, revenir au devoir</button></div>
       </section>}
@@ -6766,8 +6788,9 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
             {diagnosticStrategy !== 'single' && <div className="evaluation-config-field"><label className="field-label" htmlFor="evaluation-second-model">Second modèle d’analyse</label>{availableModels.length ? <DesignSystemSelect id="evaluation-second-model" value={secondAnalysisModel} onChange={(event) => setSecondAnalysisModel(event.target.value)}><option value="">Choisir un modèle</option>{availableModels.map((model) => <option key={model} value={model}>{model}</option>)}</DesignSystemSelect> : <input id="evaluation-second-model" value={secondAnalysisModel} onChange={(event) => setSecondAnalysisModel(event.target.value)} placeholder="Nom du second modèle" />}</div>}
             {diagnosticStrategy === 'arbitrate' && <div className="evaluation-config-field"><label className="field-label" htmlFor="evaluation-arbitrator-model">Modèle arbitre</label>{availableModels.length ? <DesignSystemSelect id="evaluation-arbitrator-model" value={arbitratorModel} onChange={(event) => setArbitratorModel(event.target.value)}><option value="">Choisir un arbitre</option>{availableModels.map((model) => <option key={model} value={model}>{model}</option>)}</DesignSystemSelect> : <input id="evaluation-arbitrator-model" value={arbitratorModel} onChange={(event) => setArbitratorModel(event.target.value)} placeholder="Nom du modèle arbitre" />}</div>}
           </div>
-          <label className="analysis-thinking-option" htmlFor="evaluation-hybrid-logprobs"><input id="evaluation-hybrid-logprobs" type="checkbox" checked={hybridVisualLogprobs} disabled={busy || pilotBusy || (!hybridVisualLogprobs && !canUseHybridVisualLogprobs({ endpoint, apiCompatible, analysisModel, correctionMethod }))} onChange={event => setHybridVisualLogprobs(event.target.checked)} /><span><strong>Correction hybride par logprobs (expérimental)</strong><small>Schémas scientifiques uniquement · Responses local. Les critères entièrement satisfaits sont proposés pour confirmation du professeur ; les autres passent en analyse générative avec justification et zoom si activé. Désactivé par défaut.</small></span></label>
-          <label className="analysis-thinking-option evaluation-thinking-option" htmlFor="evaluation-criterion-by-criterion"><input id="evaluation-criterion-by-criterion" type="checkbox" checked={criterionByCriterion} disabled={correctionMethod !== 'generative'} onChange={(event) => setCriterionByCriterion(event.target.checked)} /><span><strong>Analyser critère par critère</strong><small>Un appel par critère, séquentiellement. Désactivez pour comparer avec une requête globale.</small></span></label>
+          <label className="analysis-thinking-option" htmlFor="evaluation-hybrid-logprobs"><input id="evaluation-hybrid-logprobs" type="checkbox" checked={hybridVisualLogprobs} disabled={busy || pilotBusy || (!hybridVisualLogprobs && !canUseHybridVisualLogprobs({ endpoint, apiCompatible, analysisModel, correctionMethod }))} onChange={event => setHybridVisualLogprobs(event.target.checked)} /><span><strong>Correction hybride par logprobs (expérimental)</strong><small>Schémas scientifiques uniquement · Responses local. Un attendu déclaré présent avec une probabilité élevée est proposé pour confirmation du professeur. Les autres unités passent en analyse générative avec justification et zoom si activé. Désactivé par défaut.</small></span></label>
+          <label className="analysis-thinking-option evaluation-thinking-option" htmlFor="evaluation-criterion-by-criterion"><input id="evaluation-criterion-by-criterion" type="checkbox" checked={criterionByCriterion} disabled={correctionMethod !== 'generative'} onChange={(event) => setCriterionByCriterion(event.target.checked)} /><span><strong>Analyser critère par critère</strong><small>Activez le découpage du barème pour les corrections de schémas.</small></span></label>
+          {correctionMethod === 'generative' && diagramExecutionFields('evaluation')}
           </details>
           <div className="evaluation-config-actions"><Button variant="primary" disabled={busy || pilotBusy} onClick={saveAiModelProfile}>Enregistrer la configuration</Button></div>
           {aiModelProfileMessage && <StatusNotice tone={aiModelProfileTone}>{aiModelProfileMessage}</StatusNotice>}

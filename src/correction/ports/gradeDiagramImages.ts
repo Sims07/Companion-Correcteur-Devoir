@@ -34,15 +34,15 @@ export interface DiagramImageGradingInput {
 
 /** An experimental shortcut may supply a provisional teacher-review proposal for one criterion.
  * Null deliberately delegates to the unchanged generative engine. */
-export type DiagramCriterionShortcut = (criterion: RubricCriterion, signal?: AbortSignal, onActivity?: () => void) => Promise<GradingProposal | null>;
+export type DiagramCriterionShortcut = (criterion: RubricCriterion, signal?: AbortSignal, onActivity?: () => void, sourceCriterionId?: string) => Promise<GradingProposal | null>;
 
 export async function gradeDiagramImages(provider: GradingProvider,
   request: DiagramImageGradingInput,
   split: boolean, onActivity?: () => void, allowSmartZoom = false, shortcut?: DiagramCriterionShortcut): Promise<GradingProposal> {
   const { rubric, signal } = request;
   split = split || Boolean(shortcut);
-  if (split && !shortcut && request.execution?.granularity === 'subcriterion') {
-    return gradeDiagramSubcriteria(provider, request, onActivity, allowSmartZoom);
+  if (split && request.execution?.granularity === 'subcriterion') {
+    return gradeDiagramSubcriteria(provider, request, onActivity, allowSmartZoom, shortcut);
   }
   const groups = split ? rubric.criteria.map(criterion => [criterion]) : [rubric.criteria];
   const diagramConversation = {};
@@ -171,7 +171,7 @@ export function gradeDiagramImagesBatch(createProvider: () => GradingProvider, r
 /** Reuse the existing retry, parsing and bounded worker engine. Internal task IDs
  * never escape to teacher-facing criterion callbacks or the final proposal. */
 async function gradeDiagramSubcriteria(provider: GradingProvider, request: DiagramImageGradingInput,
-  onActivity: (() => void) | undefined, allowSmartZoom: boolean): Promise<GradingProposal> {
+  onActivity: (() => void) | undefined, allowSmartZoom: boolean, shortcut?: DiagramCriterionShortcut): Promise<GradingProposal> {
   const tasks = diagramSubcriterionPlan(request.rubric);
   const results = new Map<string, CriterionProposal>();
   const questions: string[] = [];
@@ -221,6 +221,9 @@ async function gradeDiagramSubcriteria(provider: GradingProvider, request: Diagr
     });
     if (failures.has(task.parentIndex)) await request.onCriterionFailure?.(task.parentIndex, failures.get(task.parentIndex));
   };
+  const originalIds = new Map(remaining.map(task => [task.criterion.id, request.rubric.criteria[task.parentIndex]!.id]));
+  const taskShortcut: DiagramCriterionShortcut | undefined = shortcut
+    && ((task, signal, activity) => shortcut(task, signal, activity, originalIds.get(task.id)));
   try {
     await gradeDiagramImages(provider, {
       ...request, rubric: { ...request.rubric, criteria: remaining.map(task => task.criterion) },
@@ -242,7 +245,7 @@ async function gradeDiagramSubcriteria(provider: GradingProvider, request: Diagr
         return request.onCriterionAttempt?.({ ...event, index: task.parentIndex,
           criterionId: request.rubric.criteria[task.parentIndex]!.id, subcriterionId: task.subcriterionId });
       },
-    }, true, onActivity, allowSmartZoom);
+    }, true, onActivity, allowSmartZoom, taskShortcut);
   } catch (cause) {
     request.signal?.throwIfAborted();
     if (!results.size || completed !== tasks.length || cause !== lastFailure) throw cause;

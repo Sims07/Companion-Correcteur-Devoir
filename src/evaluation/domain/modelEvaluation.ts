@@ -14,6 +14,7 @@ export interface ModelEvaluationConfiguration {
   smartZoomCopyBudget?: number;
   smartZoomRejections?: number;
   parallelLevel?: 1 | 2 | 4 | 8;
+  diagramGranularity?: 'criterion' | 'subcriterion';
   inspectionConcurrency?: 1 | 2 | 4 | 8;
   apiKey?: string;
   visionModel: string;

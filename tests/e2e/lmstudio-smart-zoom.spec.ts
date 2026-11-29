@@ -21,6 +21,10 @@ test('teacher enables local smart zoom and the configuration survives reload', a
   await expect(toggle).toBeVisible();
   await expect(toggle).not.toBeChecked();
   await toggle.check();
+  await panel.getByText('Options avancées de lecture et de correction', { exact: true }).click();
+  await panel.getByRole('checkbox', { name: /Correction hybride par logprobs/ }).check();
+  await panel.locator('#ai-diagram-concurrency').selectOption('8');
+  await panel.locator('#ai-diagram-granularity').selectOption('subcriterion');
   await panel.getByLabel('Zooms maximum par copie').fill('9');
   await panel.getByLabel('Inspections simultanées').selectOption('4');
   await panel.getByLabel('Zooms maximum par critère').selectOption('8');
@@ -29,6 +33,10 @@ test('teacher enables local smart zoom and the configuration survives reload', a
   await page.reload();
   await openActiveAssignment(page);
   await page.getByRole('button', { name: /Réglages IA|Configurer l’IA/ }).click();
+  await panel.getByText('Options avancées de lecture et de correction', { exact: true }).click();
+  await expect(panel.getByRole('checkbox', { name: /Correction hybride par logprobs/ })).toBeChecked();
+  await expect(panel.locator('#ai-diagram-concurrency')).toHaveValue('8');
+  await expect(panel.locator('#ai-diagram-granularity')).toHaveValue('subcriterion');
   await expect(page.locator('#teacher-ai-settings-panel').getByLabel('Zooms maximum par copie')).toHaveValue('9');
   await expect(page.locator('#teacher-ai-settings-panel').getByLabel('Inspections simultanées')).toHaveValue('4');
   await expect(page.locator('#teacher-ai-settings-panel').getByLabel('Zooms maximum par critère')).toHaveValue('8');
@@ -55,6 +63,13 @@ test('laboratory editor offers the same opt-in only on native LM Studio', async 
   await expect(dialog.getByLabel('URL de l’API IA')).toHaveValue('http://localhost:1234/v1/responses');
   await expect(toggle).toBeVisible();
   await toggle.check();
+  await dialog.getByText('Options avancées du test', { exact: true }).click();
+  await dialog.locator('#evaluation-diagram-concurrency').selectOption('8');
+  await dialog.locator('#evaluation-diagram-granularity').selectOption('subcriterion');
+  await expect.poll(() => page.evaluate(key => {
+    const cfg = JSON.parse(localStorage.getItem(key) ?? '{}');
+    return [cfg.criterionConcurrency, cfg.diagramGranularity];
+  }, key)).toEqual([8, 'subcriterion']);
   await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? '{}').smartZoom, key)).toBe(true);
 });
 

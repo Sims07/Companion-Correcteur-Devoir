@@ -48,7 +48,7 @@ export function createHybridDiagramShortcut(settings: OllamaSettings, images: Im
     omitReasoningParameter: settings.omitReasoningParameter,
   };
   let unavailable = false;
-  return async (criterion, signal, onActivity) => {
+  return async (criterion, signal, onActivity, sourceCriterionId = criterion.id) => {
     const activeSignal = signal ?? new AbortController().signal;
     activeSignal.throwIfAborted();
     // Negative/zero weights and unstructured global criteria are never
@@ -61,7 +61,7 @@ export function createHybridDiagramShortcut(settings: OllamaSettings, images: Im
       let decision: LogprobDecision;
       try {
         decision = await probe(config, images, {
-          key: criterion.id + '::' + sub.id,
+          key: sourceCriterionId + '::' + sub.id,
           criterionTitle: criterion.title,
           criterionDescription: [criterion.description, ...(criterion.scientificExpectations ?? [])].join('\n'),
           title: sub.title,
