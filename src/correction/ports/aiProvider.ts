@@ -5,6 +5,7 @@ import type { ImageInput } from '../../shared/domain/imageInput.ts';
 export type { ImageInput } from '../../shared/domain/imageInput.ts';
 
 export interface GradingRequest {
+  gradingTarget?: import('../../shared/ports/gradingDiagnostics.ts').GradingTarget;
   question: string;
   rubric: string;
   images?: ImageInput[];

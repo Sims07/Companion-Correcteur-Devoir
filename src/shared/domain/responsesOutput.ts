@@ -1,4 +1,4 @@
-import { parseModelJson } from './modelJson.ts';
+import { diagnoseModelJson } from './modelJson.ts';
 
 type TextPart = { type?: string; text?: string };
 type Message = { type: 'message'; content?: TextPart[] };
@@ -43,7 +43,7 @@ export function responsesReasoning(payload: ResponsesPayload): string {
     .map(part => part.text ?? '').join('');
 }
 
-export type ResponsesOutcome = 'json-valid' | 'json-invalid' | 'answer' | 'no-verdict' | 'length' |
+export type ResponsesOutcome = 'json-valid' | 'json-repairable' | 'json-invalid' | 'answer' | 'no-verdict' | 'length' |
   'interrupted' | 'zoom' | 'tool' | 'failed' | 'incomplete' | 'inconsistent';
 
 export interface ResponsesDiagnostics {
@@ -70,12 +70,8 @@ export function responsesOutcome(payload: ResponsesPayload, text: string, expect
   if (calls.length) return calls.some(item => item.name === 'inspect_region') ? 'zoom' : 'tool';
   if (!text.trim()) return 'no-verdict';
   if (!expectsJson) return 'answer';
-  try {
-    parseModelJson(text);
-    return 'json-valid';
-  } catch {
-    return 'json-invalid';
-  }
+  const { syntax } = diagnoseModelJson(text, payload.status === 'completed');
+  return syntax === 'invalid' ? 'json-invalid' : syntax === 'valid' ? 'json-valid' : 'json-repairable';
 }
 
 /** Reconcile only the answer channel. Tool calls always come from terminal output. */

@@ -401,4 +401,43 @@ test('the hybrid Radar battery completes all parallel subcriteria after local JS
   expect(readiness).toBe(3);
   expect(probes).toBe(3 * 19);
   expect(grades).toBe(probes);
+
+  await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: 'Suivi & diagnostic' }).click();
+  const navigation = page.getByRole('navigation', { name: 'Détails du suivi' });
+  await navigation.getByRole('button', { name: 'Suivi des corrections' }).click();
+  const diagnostics = page.getByRole('region', { name: 'Diagnostic JSON des corrections' });
+  await expect(diagnostics.getByText('JSON réparés localement').locator('..')).toHaveText('JSON réparés localement57');
+  await expect(diagnostics.getByText('Appels LLM évités identifiables').locator('..')).toHaveText('Appels LLM évités identifiables57');
+  await expect(diagnostics.getByText('Sous-critères finalement validés').locator('..')).toHaveText('Sous-critères finalement validés100 %');
+  await diagnostics.getByRole('button', { name: 'Échecs définitifs (0)' }).click();
+  await expect(diagnostics.getByText('Aucun résultat pour ce filtre.')).toBeVisible();
+
+  await navigation.getByRole('button', { name: 'Inspecteur réseau' }).click();
+  const inspector = page.getByRole('region', { name: 'Inspecteur réseau' });
+  await inspector.getByRole('button', { name: 'Erreurs', exact: true }).click();
+  await expect(inspector.getByRole('listitem')).toHaveCount(0);
+  await inspector.getByRole('button', { name: 'Récupérées', exact: true }).click();
+  const selected = inspector.getByRole('region', { name: 'Diagnostic de correction' });
+  await expect(selected).toContainText('JSON réparé localement');
+  await expect(inspector.getByRole('listitem').first().locator('.network-state')).not.toHaveClass(/\berror\b/);
+  await expect(selected).toContainText('Barème validé');
+  await expect(selected).toContainText('0 appel(s) de correction supplémentaire(s)');
+  await inspector.getByRole('button', { name: 'Message', exact: true }).click();
+  await expect(inspector.locator('pre')).toContainText('**');
+  await inspector.getByRole('button', { name: 'JSON normalisé' }).click();
+  const normalized = inspector.locator('pre');
+  await expect(normalized).toContainText('criteria');
+  await expect(normalized).not.toContainText('**');
+
+  const [diagnosticDownload] = await Promise.all([
+    page.waitForEvent('download'), inspector.getByRole('button', { name: 'Exporter les diagnostics' }).click(),
+  ]);
+  const payload = await readFile(await diagnosticDownload.path(), 'utf8');
+  const diagnosticReport = JSON.parse(payload);
+  expect(diagnosticReport).toMatchObject({ version: 2, errors: [] });
+  expect(diagnosticReport.corrections).toHaveLength(57);
+  expect(diagnosticReport.recovered.length).toBeGreaterThan(0);
+  expect(diagnosticReport.recovered[0].grading).toMatchObject({ kind: 'subcriterion', total: 19, attempts: 1,
+    finalStatus: 'validated', call: { originalSyntax: 'repairable', businessValidation: 'valid', localRepairSucceeded: true } });
+  expect(payload).not.toMatch(/Observation visible|Élément absent|image_url|api_key/);
 });

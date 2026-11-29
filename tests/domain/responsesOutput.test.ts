@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ResponsesOutput } from '../../src/shared/domain/responsesOutput.ts';
+import { ResponsesOutput, responsesOutcome } from '../../src/shared/domain/responsesOutput.ts';
 
 const message = (...texts: string[]) => ({
   type: 'message' as const, content: texts.map(text => ({ type: 'output_text', text })),
@@ -29,4 +29,13 @@ describe('Responses output reconciliation', () => {
     expect(output.streamedReasoning).toBe('{"points":0}');
     expect(output.reconcile({ status: 'incomplete', output: [] }).output_text).toBeUndefined();
   });
+});
+
+it('classifies recoverable syntax only after confirmation of generation completion', () => {
+  const malformed = '{"criteria":{"x":{"points":0}}';
+  expect(responsesOutcome({ status: 'completed' }, malformed, true)).toBe('json-repairable');
+  expect(responsesOutcome({ status: 'completed' }, '{"criteria":[1,]}', true)).toBe('json-repairable');
+  expect(responsesOutcome({ status: 'completed' }, '{"criteria":[1}', true)).toBe('json-invalid');
+  expect(responsesOutcome({}, malformed, true)).toBe('json-invalid');
+  expect(responsesOutcome({ status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' } }, malformed, true)).toBe('length');
 });

@@ -5,14 +5,39 @@ import { isOllamaInferenceRequest } from '../../shared/domain/ollamaTimings.ts';
 import { extractOllamaMessage, extractOllamaThinking } from '../../shared/domain/ollamaThinkingStream.ts';
 import { extractOpenAiCompletion, isLmStudioChat, isOpenAiCompletionRequest, isOpenAiResponsesRequest } from '../../shared/domain/openAiCompletionStream.ts';
 import type { ResponsesOutcome } from '../../shared/domain/responsesOutput.ts';
-import { buildNetworkErrorExport, isExportableNetworkError } from '../domain/networkErrorExport.ts';
+import { buildNetworkErrorExport, isExportableNetworkError, isRecoveredNetworkAnomaly } from '../domain/networkErrorExport.ts';
 import { modelTokenRate } from '../../shared/domain/modelTokenRate.ts';
 
-type Filter = 'all' | 'pending' | 'error' | 'success';
+import { loadGradingHistory } from '../../shared/adapters/network/gradingHistory.ts';
+import { hasGradingAnomaly } from '../domain/gradingObservability.ts';
+import type { GradingBusinessValidation, GradingResult } from '../../shared/ports/gradingDiagnostics.ts';
+import type { ModelJsonDiagnosticRepair } from '../../shared/domain/modelJson.ts';
+
+type Filter = 'all' | 'pending' | 'error' | 'success' | 'recovered';
+const filterLabels: Record<Filter, string> = { all: 'Toutes', pending: 'En cours', error: 'Erreurs', success: 'Terminées', recovered: 'Récupérées' };
+const gradingLabels: Record<GradingResult, string> = {
+  pending: 'En cours', validated: 'Validée', review: 'À vérifier par le professeur', failed: 'Échec définitif', cancelled: 'Interrompue',
+};
+const validationLabels: Record<GradingBusinessValidation, string> = {
+  pending: 'En attente', valid: 'Barème validé', invalid: 'Validation métier échouée', 'not-run': 'Validation métier non exécutée',
+};
+const repairLabels: Record<ModelJsonDiagnosticRepair, string> = {
+  envelope: 'Enveloppe ou suffixe retiré', 'markdown-suffix': 'Suffixe Markdown retiré',
+  'missing-root-brace': 'Accolade racine refermée',
+  'missing-root-brace-and-markdown-suffix': 'Suffixe Markdown retiré et accolade racine refermée',
+  'structural-syntax': 'Délimiteurs JSON corrigés',
+};
+
+function requestFilter(record: NetworkRequestRecord): Exclude<Filter, 'all'> {
+  if (record.state === 'pending' || record.grading?.target.result === 'pending') return 'pending';
+  if (isRecoveredNetworkAnomaly(record)) return 'recovered';
+  return isExportableNetworkError(record) ? 'error' : 'success';
+}
 
 const responsesOutcomeLabel: Record<ResponsesOutcome, string> = {
   'json-valid': 'JSON final valide',
-  'json-invalid': 'JSON final invalide',
+  'json-invalid': 'JSON final irrécupérable',
+  'json-repairable': 'JSON réparable localement',
   answer: 'Texte final reçu',
   'no-verdict': 'Aucun verdict produit',
   length: 'Limite de tokens atteinte',
@@ -59,8 +84,8 @@ function requestedThinking(requestBody: string): { enabled: boolean; detail: str
   return null;
 }
 
-function Detail({ title, value }: { title: string; value: unknown }) {
-  return <section className="network-detail-section"><h3>{title}</h3><pre>{formatDetail(value)}</pre></section>;
+function Detail({ title, value, raw = false }: { title: string; value: unknown; raw?: boolean }) {
+  return <section className="network-detail-section"><h3>{title}</h3><pre>{raw && typeof value === 'string' ? value : formatDetail(value)}</pre></section>;
 }
 
 type NetworkInspectorProps = {
@@ -75,7 +100,7 @@ export function NetworkInspector({ initialFilter = 'all', hasRunningCorrections 
   const [selectedId, setSelectedId] = useState<string | null>(records[0]?.id ?? null);
   const [filter, setFilter] = useState<Filter>(initialFilter);
   const [query, setQuery] = useState('');
-  const [tab, setTab] = useState<'headers' | 'request' | 'response' | 'message' | 'thinking'>('headers');
+  const [requestedTab, setTab] = useState<'headers' | 'request' | 'response' | 'message' | 'thinking' | 'normalized'>('headers');
   const [storageStatus, setStorageStatus] = useState(getNetworkInspectorStatus);
   const [includeDetailedMessages, setIncludeDetailedMessages] = useState(false);
   const [clock, setClock] = useState(() => Date.now());
@@ -93,16 +118,21 @@ export function NetworkInspector({ initialFilter = 'all', hasRunningCorrections 
   }, [hasPendingRequests]);
 
   const filtered = useMemo(() => records.filter((record) => {
-    const matchesFilter = filter === 'all' || (filter === 'error' ? isExportableNetworkError(record) : filter === 'success' ? record.state === 'success' && !isExportableNetworkError(record) : record.state === filter);
-    const matchesQuery = `${record.method} ${record.url} ${record.intent} ${record.context} ${record.status ?? ''} ${record.responseBody}`.toLocaleLowerCase('fr-FR').includes(query.trim().toLocaleLowerCase('fr-FR'));
+    const matchesFilter = filter === 'all' || requestFilter(record) === filter;
+    const matchesQuery = [record.method, record.url, record.intent, record.context, record.status, record.responseBody,
+      record.gradingLink?.targetId, record.grading?.target.target.correctionId].join(' ').toLocaleLowerCase('fr-FR').includes(query.trim().toLocaleLowerCase('fr-FR'));
     return matchesFilter && matchesQuery;
   }), [records, filter, query]);
   const selected = filtered.find((record) => record.id === selectedId) ?? filtered[0] ?? null;
   const pending = records.filter((record) => record.state === 'pending').length;
   const errors = records.filter(isExportableNetworkError).length;
+  const recovered = records.filter(isRecoveredNetworkAnomaly).length;
+  const gradingHistory = loadGradingHistory();
+  const hasGradingDiagnostics = gradingHistory.some(target => target.result === 'failed' || hasGradingAnomaly(target));
+  const tab = requestedTab === 'normalized' && !selected?.normalizedBody ? 'message' : requestedTab;
   function exportErrors() {
     const now = new Date();
-    const report = buildNetworkErrorExport(loadNetworkHistory(), now.toISOString(), Boolean(getNetworkInspectorStatus().storageWarning), includeDetailedMessages);
+    const report = buildNetworkErrorExport(loadNetworkHistory(), now.toISOString(), Boolean(getNetworkInspectorStatus().storageWarning), includeDetailedMessages, gradingHistory);
     const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }));
     const link = document.createElement('a');
     link.href = url;
@@ -134,6 +164,11 @@ export function NetworkInspector({ initialFilter = 'all', hasRunningCorrections 
   const thinkingRequested = selected ? requestedThinking(selected.requestBody) : null;
   const responsesSelected = Boolean(selected && isOpenAiResponsesRequest(selected.url));
   const responses = selected?.responsesDiagnostics;
+  const call = selected?.grading?.call;
+  const target = selected?.grading?.target;
+  const group = target?.target;
+  const groupedRequests = selected?.gradingLink
+    ? records.filter(record => record.gradingLink?.targetId === selected.gradingLink?.targetId) : [];
   const usage = selected?.tokenUsage;
   const thinkingReceived = Boolean(selectedThinking || (usage?.reasoningTokens ?? 0) > 0);
   const longRubricThinking = selected?.intent === 'Vérifier et clarifier le barème'
@@ -145,28 +180,28 @@ export function NetworkInspector({ initialFilter = 'all', hasRunningCorrections 
   return <section className="network-inspector" aria-label="Inspecteur réseau">
     <header className="network-inspector-heading">
       <div><p className="eyebrow">OUTILS DE DÉVELOPPEMENT</p><h1>Inspecteur réseau</h1><p>Suivez les requêtes HTTP de l’application en direct et consultez leur historique local.</p></div>
-      <div className="network-inspector-actions">{hasRunningCorrections && onStopCorrections && <button type="button" className="context-stop-button" disabled={isStoppingCorrections} onClick={onStopCorrections} aria-label="Arrêter la correction en cours">{isStoppingCorrections ? 'Arrêt en cours…' : 'Arrêter la correction'}</button>}<span className="network-local-indicator">● Historique local</span><button type="button" className="secondary-button" disabled={!errors} onClick={exportErrors}>Exporter les erreurs ({errors})</button><button type="button" className="secondary-button" onClick={() => { clearNetworkHistory(); setRecords([]); setSelectedId(null); setStorageStatus(getNetworkInspectorStatus()); }}>Effacer l’historique</button></div>
+      <div className="network-inspector-actions">{hasRunningCorrections && onStopCorrections && <button type="button" className="context-stop-button" disabled={isStoppingCorrections} onClick={onStopCorrections} aria-label="Arrêter la correction en cours">{isStoppingCorrections ? 'Arrêt en cours…' : 'Arrêter la correction'}</button>}<span className="network-local-indicator">● Historique local</span><button type="button" className="secondary-button" disabled={!errors && !recovered && !hasGradingDiagnostics} onClick={exportErrors}>{recovered || !errors ? 'Exporter les diagnostics' : 'Exporter les erreurs (' + errors + ')'}</button><button type="button" className="secondary-button" onClick={() => { clearNetworkHistory(); setRecords([]); setSelectedId(null); setStorageStatus(getNetworkInspectorStatus()); }}>Effacer l’historique</button></div>
     </header>
-    <div className="network-inspector-summary"><span><b>{records.length}</b> requêtes</span><span className={pending > 0 ? 'network-pending-badge' : ''}><b>{pending}</b> requête(s) en cours</span><span><b>{errors}</b> erreurs</span><span><b>{(storageStatus.storageBytes / 1024).toFixed(1)} Ko</b> occupés dans le stockage local</span></div>
+    <div className="network-inspector-summary"><span><b>{records.length}</b> requêtes</span><span className={pending > 0 ? 'network-pending-badge' : ''}><b>{pending}</b> requête(s) en cours</span><span><b>{errors}</b> erreurs</span><span><b>{recovered}</b> requête(s) récupérée(s)</span><span><b>{(storageStatus.storageBytes / 1024).toFixed(1)} Ko</b> occupés dans le stockage local</span></div>
     <div className="network-export-options">
       <label><input type="checkbox" checked={includeDetailedMessages} onChange={event => setIncludeDetailedMessages(event.target.checked)} /> Inclure les messages d’erreur serveur non reconnus</label>
-      <p>Export JSON de toutes les erreurs conservées, y compris les échecs de génération malgré un HTTP 200. Sans copies, prompts, réponses générées, en-têtes ni adresses de serveur. Par défaut, les messages non reconnus sont masqués ; si vous les incluez, vérifiez le fichier avant partage car un serveur peut y insérer des données sensibles.</p>
+      <p>Export JSON des erreurs et des anomalies récupérées. Le rapport standard utilise des identifiants anonymes et masque les messages serveur non reconnus. Incluez ces messages uniquement pour un examen local.</p>
     </div>
     {storageStatus.storageWarning && <p className="network-error" role="alert">{storageStatus.storageWarning}</p>}
     <div className="network-inspector-layout">
       <section className="network-request-list" aria-label="Liste des requêtes">
-        <div className="network-request-toolbar"><input aria-label="Rechercher une requête" placeholder="Filtrer par intention, contexte, URL…" value={query} onChange={(event) => setQuery(event.target.value)} /><div className="network-filter-buttons" role="group" aria-label="Filtrer par statut">{(['all','pending','error','success'] as Filter[]).map((item) => <button key={item} type="button" className={filter === item ? 'active' : ''} aria-pressed={filter === item} onClick={() => setFilter(item)}>{item === 'all' ? 'Toutes' : item === 'pending' ? 'En cours' : item === 'error' ? 'Erreurs' : 'Terminées'}</button>)}</div></div>
+        <div className="network-request-toolbar"><input aria-label="Rechercher une requête" placeholder="Filtrer par intention, contexte, URL…" value={query} onChange={(event) => setQuery(event.target.value)} /><div className="network-filter-buttons" role="group" aria-label="Filtrer par statut">{(Object.keys(filterLabels) as Filter[]).map(item => <button key={item} type="button" className={filter === item ? 'active' : ''} aria-pressed={filter === item} onClick={() => setFilter(item)}>{filterLabels[item]}</button>)}</div></div>
         <div className="network-request-table" role="list" aria-label="Requêtes HTTP">
           <div className="network-request-columns" aria-hidden="true"><span>Heure</span><span>Méthode</span><span>URL</span><span>Intention</span><span>HTTP</span><span>Durée modèle / réseau</span></div>
           {filtered.map((record) => <button type="button" role="listitem" key={record.id} className={selected?.id === record.id ? 'network-request-row selected' : 'network-request-row'} onClick={() => setSelectedId(record.id)}>
-            <span className="network-request-time" title={new Date(record.startedAt).toLocaleString("fr-FR")}>{formatTime(record.startedAt)}</span><span className="network-method">{record.method}</span><span className="network-url" title={record.url}>{record.url}</span><span className="network-intent" title={record.context ? `${record.intent} · ${record.context}` : record.intent}><strong>{record.intent}</strong>{record.context && <small>{record.context}</small>}</span><span className={`network-state ${isExportableNetworkError(record) ? 'error' : record.state}`} title={record.state === 'success' && isExportableNetworkError(record) ? 'Échec de génération malgré une réponse HTTP réussie' : undefined}>{record.state === 'pending' ? '…' : record.status ?? 'ERR'}</span><span className="network-duration" title={modelDurationLabel(record)}>{formatDuration(visibleDuration(record))}{isOllamaInferenceRequest(record.url) && record.state !== 'pending' && <small>{record.providerTimings ? 'Ollama' : 'Non mesuré'}</small>}{tokenRateLabel(record) && <small className="network-token-rate" title={modelTokenRate(record)?.source === 'native' ? 'Vitesse native de génération Ollama' : 'Débit bout-en-bout, temps réseau inclus'}>{tokenRateLabel(record)}</small>}{waitingForServer(record) && <small className="network-waiting-hint">En attente du serveur (modèle en cours de chargement ?)</small>}</span>
+            <span className="network-request-time" title={new Date(record.startedAt).toLocaleString("fr-FR")}>{formatTime(record.startedAt)}</span><span className="network-method">{record.method}</span><span className="network-url" title={record.url}>{record.url}</span><span className="network-intent" title={record.context ? `${record.intent} · ${record.context}` : record.intent}><strong>{record.intent}</strong>{record.context && <small>{record.context}</small>}</span><span className={`network-state ${requestFilter(record) === 'recovered' ? 'success' : requestFilter(record)}`} title={record.state === 'success' && isExportableNetworkError(record) ? 'Échec de génération malgré une réponse HTTP réussie' : undefined}>{record.state === 'pending' ? '…' : record.status ?? 'ERR'}</span><span className="network-duration" title={modelDurationLabel(record)}>{formatDuration(visibleDuration(record))}{isOllamaInferenceRequest(record.url) && record.state !== 'pending' && <small>{record.providerTimings ? 'Ollama' : 'Non mesuré'}</small>}{tokenRateLabel(record) && <small className="network-token-rate" title={modelTokenRate(record)?.source === 'native' ? 'Vitesse native de génération Ollama' : 'Débit bout-en-bout, temps réseau inclus'}>{tokenRateLabel(record)}</small>}{waitingForServer(record) && <small className="network-waiting-hint">En attente du serveur (modèle en cours de chargement ?)</small>}</span>
           </button>)}
           {!filtered.length && <p className="network-empty">Aucune requête. Les prochains appels HTTP apparaîtront ici.</p>}
         </div>
       </section>
       <section className="network-request-details" aria-label="Détail de la requête">
         {selected ? <>
-          <div className="network-selected-heading"><div><span className="network-method">{selected.method}</span><strong>{selected.url}</strong></div><span>{formatTime(selected.startedAt)} · {formatDuration(visibleDuration(selected))} · {modelDurationLabel(selected)}</span></div>
+          <div className="network-selected-heading"><div><span className="network-method">{selected.method}</span><strong>{selected.url}</strong></div><span>HTTP {selected.status ?? '—'} · {formatTime(selected.startedAt)} · {formatDuration(visibleDuration(selected))} · {modelDurationLabel(selected)}</span></div>
           <section className="network-intent-detail" aria-label="Intention de la requête"><h3>Intention</h3><p>{selected.intent || 'Intention non renseignée'}</p>{selected.context && <small>{selected.context}</small>}{waitingForServer(selected) && <p className="network-waiting-hint" role="status">En attente du serveur (modèle en cours de chargement ?)</p>}
              {completionSelected && thinkingRequested && <p className="network-stream-hint">Raisonnement demandé : <strong>{thinkingRequested.enabled ? 'activé' : 'désactivé'}</strong> ({thinkingRequested.detail}). Ce paramètre peut être ignoré par le serveur ou le modèle.</p>}
              {completionSelected && thinkingRequested?.enabled === false && thinkingReceived && <p className="network-waiting-hint" role="status">Le fournisseur transmet du raisonnement malgré la désactivation demandée.</p>}
@@ -176,10 +211,24 @@ export function NetworkInspector({ initialFilter = 'all', hasRunningCorrections 
                <p>Zooms réalisés <strong>{selected.smartZoom.used}/{selected.smartZoom.budget}</strong> · Rejets <strong>{selected.smartZoom.rejected}/{selected.smartZoom.rejectionBudget}</strong></p>
                <p>{({ initial: 'Vue globale · analyse sans outil', exploration: 'Exploration visuelle autorisée', budget: 'Conclusion sans outil : budget de zoom atteint', rejections: 'Conclusion sans outil : trop de recadrages rejetés', recovery: 'Dernière tentative de conclusion sans outil' } as const)[selected.smartZoom.phase]}</p>
              </div>}
+             {group && target && <section className="network-token-metrics" aria-label="Diagnostic de correction">
+               <p>{group.kind === 'subcriterion' ? 'Sous-critère' : group.kind === 'criterion' ? 'Critère' : 'Copie'}{group.index !== undefined && ' ' + group.index + '/' + group.total}
+                 {call && ' · Tentative ' + call.attempt} · <strong>{gradingLabels[target.result]}</strong>
+                 {target.result === 'validated' && (target.attempts > 1 || target.calls.some(item => item.purpose !== 'grading')) && ' après relance'}</p>
+               {call?.syntax && <p>Syntaxe originale <strong>{call.syntax === 'valid' ? 'JSON valide' : call.syntax === 'repairable' ? 'Anomalie JSON récupérable' : 'JSON irrécupérable'}</strong>
+                 {call.position !== undefined && ' · Position ' + call.position}</p>}
+               {call?.repair && <p><strong>JSON réparé localement</strong> · {repairLabels[call.repair]} · {call.normalizationMs?.toFixed(2) ?? '—'} ms</p>}
+               {call && <p>{validationLabels[call.validation]}
+                 {call.purpose === 'repair' && ' · Appel de réparation générative'}
+                 {call.purpose === 'retry' && ' · Relance de la génération'}</p>}
+               {call?.providerStatus && !responses?.providerStatus && <p>Statut fournisseur <strong>{call.providerStatus}</strong></p>}
+               <p>{target.attempts} tentative(s) · {Math.max(0, target.calls.length - 1)} appel(s) de correction supplémentaire(s)</p>
+               {groupedRequests.length > 1 && <button type="button" className="text-button" onClick={() => { setFilter('all'); setQuery(group.targetId); }}>Suivre les requêtes liées</button>}
+             </section>}
              {responsesSelected && <div className="network-token-metrics" aria-label="Génération Responses">
                <p>Budget de génération <strong>{selected.generationBudget ?? 'Non renseigné'}</strong></p>
                {responses && <>
-                 <p role="status"><strong>{responsesOutcomeLabel[responses.outcome]}</strong></p>
+                 {!call?.syntax && <p role="status"><strong>{responsesOutcomeLabel[responses.outcome]}</strong></p>}
                  {responses.providerStatus && <p>Statut fournisseur <strong>{responses.providerStatus}</strong>{responses.incompleteReason && ` · ${responses.incompleteReason}`}</p>}
                  <p>Thinking reçu <strong>{thinkingReceived ? 'Oui' : 'Non observé'}</strong></p>
                  <p>Tokens générés <strong>{usage?.completionTokens ?? 'Non communiqué'}</strong> · Tokens de raisonnement <strong>{usage?.reasoningTokens ?? 'Non communiqué'}</strong></p>
@@ -197,13 +246,14 @@ export function NetworkInspector({ initialFilter = 'all', hasRunningCorrections 
                <p><strong>{selectedTokenRate.tokensPerSecond.toFixed(1)} tokens/s</strong> · {selectedTokenRate.source === 'native' ? 'Vitesse native de génération (Ollama)' : 'Débit bout-en-bout estimé (tokens générés / temps réseau, prétraitement inclus)'}</p>
                <p>Tokens générés : {selectedTokenRate.completionTokens}{selectedTokenRate.promptTokens !== undefined ? ` · Tokens du prompt : ${selectedTokenRate.promptTokens}` : ''}</p>
              </div>}
-             {selected.state === 'error' && selected.error && <p className="network-error" role="alert"><strong>{selected.status === null ? 'Requête interrompue sans réponse HTTP : ' : 'Erreur réseau : '}</strong>{selected.error}</p>}
+             {selected.state === 'error' && selected.error && <p className={isExportableNetworkError(selected) ? "network-error" : "network-stream-hint"} role={isExportableNetworkError(selected) ? "alert" : "status"}><strong>{selected.status === null ? 'Requête interrompue sans réponse HTTP : ' : 'Erreur réseau : '}</strong>{selected.error}</p>}
           </section>
-          <nav className="network-detail-tabs" aria-label="Détails réseau">{(['headers','request','response','message','thinking'] as const).map((item) => <button type="button" key={item} className={tab === item ? 'active' : ''} aria-pressed={tab === item} onClick={() => setTab(item)}>{item === 'headers' ? 'Headers' : item === 'request' ? 'Payload' : item === 'response' ? 'Response' : item === 'message' ? 'Message' : 'Thinking'}</button>)}</nav>
+          <nav className="network-detail-tabs" aria-label="Détails réseau">{(['headers','request','response','message','thinking','normalized'] as const).filter(item => item !== 'normalized' || Boolean(selected.normalizedBody)).map((item) => <button type="button" key={item} className={tab === item ? 'active' : ''} aria-pressed={tab === item} onClick={() => setTab(item)}>{item === 'headers' ? 'Headers' : item === 'request' ? 'Payload' : item === 'response' ? 'Response' : item === 'message' ? 'Message' : item === 'thinking' ? 'Thinking' : 'JSON normalisé'}</button>)}</nav>
           <div className={`network-detail-body${tab === 'headers' ? '' : ' network-detail-body--single'}`}>
           {tab === 'headers' && <><Detail title="General" value={{ url: selected.url, method: selected.method, status: selected.status ? `${selected.status} ${selected.statusText}` : 'En attente' }} /><Detail title="Request headers" value={selected.requestHeaders} /><Detail title="Response headers" value={selected.responseHeaders} /></>}
+          {tab === 'normalized' && <Detail title="Réponse JSON normalisée" value={selected.normalizedBody} />}
           {tab === 'request' && <Detail title="Request payload" value={selected.requestBody} />}
-          {tab === 'response' && <Detail title="Response body" value={selected.responseBody} />}
+          {tab === 'response' && <Detail title="Response body" value={selected.responseBody} raw />}
           {tab === 'message' && (selectedMessage.trim()
             ? <Detail title="Message reçu du modèle" value={selectedMessage} />
             : <p className="network-empty" role="status">{!ollamaSelected && !completionSelected
