@@ -353,10 +353,15 @@ export function createBackgroundCorrectionService(
               analysisThinking: !!current.thinking, analysisReasoningEffort: jobSettings.thinkingLevel,
             }, current.rubric.criteria.length);
             const granularity = resolveDiagramGranularity(jobSettings.diagramGranularity, level, current.rubric.criteria.length);
+            if (jobSettings.smartZoom && !current.inspectionCheckpoint) {
+              current = { ...current, inspectionCheckpoint: { copy: { used: 0, limit: jobSettings.smartZoomCopyBudget ?? 12 }, leaves: {} } };
+            }
             const assessment = requested.criteria.length > 0
               ? await withModelInactivityTimeout(requestAbortController, markActivity => gradeDiagramImages(createProvider(), {
                 execution: { level, granularity, createProvider },
-                previousCriteria: previous,
+                previousCriteria: previous, inspectionCheckpoint: current.inspectionCheckpoint,
+                inspectionConcurrency: jobSettings.inspectionConcurrency,
+                smartZoomCopyBudget: jobSettings.smartZoomCopyBudget, smartZoomRejections: jobSettings.smartZoomRejections,
                 onSubcriterion: event => { markActivity(); return updateProgress(null, event.proposal ? [event.proposal] : []); },
                 question: current.question, images: current.images, rubric: requested, signal,
                 onCriterion: (index, _title, result) => {

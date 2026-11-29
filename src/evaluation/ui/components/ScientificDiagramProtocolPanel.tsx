@@ -541,6 +541,9 @@ export function ScientificDiagramProtocolPanel({
         <option value="graph-first-v1">{diagramMethodLabels['graph-first-v1']}</option>
         <option value="graph-first-v2">{diagramMethodLabels['graph-first-v2']}</option>
         <option value="direct-image-generative">Image → modèle génératif — sans OCR, Think OFF</option>
+        <option value="parallel-no-zoom">{diagramMethodLabels['parallel-no-zoom']}</option>
+        <option value="parallel-historical-zoom">{diagramMethodLabels['parallel-historical-zoom']}</option>
+        <option value="parallel-adaptive-zoom">{diagramMethodLabels['parallel-adaptive-zoom']}</option>
         <option value="direct-image-batch">{diagramMethodLabels['direct-image-batch']}</option>
         <option value="direct-image-generative-thinking">Image → modèle génératif — Think ON (Ollama compatible)</option>
         <option value="compare-thinking">Comparer génératif direct : Think OFF / ON (modèle compatible)</option>

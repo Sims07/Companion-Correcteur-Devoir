@@ -1,3 +1,5 @@
+import { isInspectionStrategy } from '../../evaluation/domain/inspectionStrategies.ts';
+import { resolveCriterionLevel } from '../../shared/domain/concurrencyCalibration.ts';
 import { criterionLevels, type CriterionLevel, type DiagramGranularity } from '../../shared/domain/criterionConcurrency.ts';
 import { DiagramConcurrencyPanel } from '../../evaluation/ui/components/DiagramConcurrencyPanel.tsx';
 import { canTryVisualDecision } from '../../shared/domain/decisionModelCapabilities.ts';
@@ -536,6 +538,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
   const [hybridVisualLogprobs, setHybridVisualLogprobs] = useState(() => readAiModelConfiguration().hybridVisualLogprobs === true);
   const [smartZoom, setSmartZoom] = useState(() => readAiModelConfiguration().smartZoom === true);
   const [smartZoomCopyBudget, setSmartZoomCopyBudget] = useState(() => readAiModelConfiguration().smartZoomCopyBudget);
+  const [inspectionConcurrency, setInspectionConcurrency] = useState(() => readAiModelConfiguration().inspectionConcurrency);
   const [smartZoomRejections, setSmartZoomRejections] = useState(() => readAiModelConfiguration().smartZoomRejections);
   const [smartZoomBudget, setSmartZoomBudget] = useState(() => readAiModelConfiguration().smartZoomBudget);
   const [gradingOutputTokens, setGradingOutputTokens] = useState(() => readAiModelConfiguration().gradingOutputTokens);
@@ -544,7 +547,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
   const [analysisTopK, setAnalysisTopK] = useState(() => readAiModelConfiguration().analysisTopK);
   const [criterionConcurrency, setCriterionConcurrency] = useState<CriterionLevel | 'auto'>(() => readAiModelConfiguration().criterionConcurrency ?? 1);
   const [diagramGranularity, setDiagramGranularity] = useState<DiagramGranularity>(() => readAiModelConfiguration().diagramGranularity ?? 'auto');
-  const teacherThinking = { diagramGranularity, criterionConcurrency, hybridVisualLogprobs, gradingOutputTokens, omitReasoningParameter, contextLength, smartZoom, smartZoomBudget, smartZoomRejections, smartZoomCopyBudget, thinking: analysisThinking, analysisTemperature, analysisTopP, analysisTopK, ...(apiCompatible && analysisThinking ? { thinkingLevel: analysisReasoningEffort } : {}) };
+  const teacherThinking = { diagramGranularity, criterionConcurrency, hybridVisualLogprobs, gradingOutputTokens, omitReasoningParameter, contextLength, smartZoom, smartZoomBudget, inspectionConcurrency, smartZoomRejections, smartZoomCopyBudget, thinking: analysisThinking, analysisTemperature, analysisTopP, analysisTopK, ...(apiCompatible && analysisThinking ? { thinkingLevel: analysisReasoningEffort } : {}) };
   const [criterionByCriterion, setCriterionByCriterion] = useState(() => readAiModelConfiguration().criterionByCriterion);
   const [aiModelProfiles, setAiModelProfiles] = useState<AiModelProfile[]>(readAiModelProfiles);
   const [aiModelProfileName, setAiModelProfileName] = useState('');
@@ -1259,10 +1262,10 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
   ];
 
   useEffect(() => {
-    const configuration: AiModelConfiguration = { generativeModel, decisionModel, endpoint, apiCompatible, apiKey, visionModel, transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty, transcriptionPenaltyParameter, transcriptionFrequencyPenalty, analysisModel, secondAnalysisModel, arbitratorModel, diagnosticStrategy, analysisThinking, analysisReasoningEffort, omitReasoningParameter, contextLength, gradingOutputTokens, analysisTemperature, analysisTopP, analysisTopK, criterionConcurrency, diagramGranularity, criterionByCriterion, smartZoom, smartZoomBudget, smartZoomRejections, smartZoomCopyBudget, hybridVisualLogprobs, correctionMethod };
+    const configuration: AiModelConfiguration = { generativeModel, decisionModel, endpoint, apiCompatible, apiKey, visionModel, transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty, transcriptionPenaltyParameter, transcriptionFrequencyPenalty, analysisModel, secondAnalysisModel, arbitratorModel, diagnosticStrategy, analysisThinking, analysisReasoningEffort, omitReasoningParameter, contextLength, gradingOutputTokens, analysisTemperature, analysisTopP, analysisTopK, criterionConcurrency, diagramGranularity, criterionByCriterion, smartZoom, smartZoomBudget, inspectionConcurrency, smartZoomRejections, smartZoomCopyBudget, hybridVisualLogprobs, correctionMethod };
     try { window.localStorage.setItem(aiModelConfigurationKey, JSON.stringify(configuration)); }
     catch { /* The current settings remain usable for this session if storage is unavailable. */ }
-  }, [generativeModel, decisionModel, endpoint, apiCompatible, apiKey, visionModel, transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty, transcriptionPenaltyParameter, transcriptionFrequencyPenalty, analysisModel, secondAnalysisModel, arbitratorModel, diagnosticStrategy, analysisThinking, analysisReasoningEffort, omitReasoningParameter, contextLength, gradingOutputTokens, analysisTemperature, analysisTopP, analysisTopK, criterionConcurrency, diagramGranularity, criterionByCriterion, smartZoom, smartZoomBudget, smartZoomRejections, smartZoomCopyBudget, hybridVisualLogprobs, correctionMethod]);
+  }, [generativeModel, decisionModel, endpoint, apiCompatible, apiKey, visionModel, transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty, transcriptionPenaltyParameter, transcriptionFrequencyPenalty, analysisModel, secondAnalysisModel, arbitratorModel, diagnosticStrategy, analysisThinking, analysisReasoningEffort, omitReasoningParameter, contextLength, gradingOutputTokens, analysisTemperature, analysisTopP, analysisTopK, criterionConcurrency, diagramGranularity, criterionByCriterion, smartZoom, smartZoomBudget, inspectionConcurrency, smartZoomRejections, smartZoomCopyBudget, hybridVisualLogprobs, correctionMethod]);
 
   function applyAiModelProfile(profile: AiModelProfile) {
     setEndpoint(profile.configuration.endpoint);
@@ -1291,6 +1294,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
     setContextLength(profile.configuration.contextLength);
     setSmartZoom(profile.configuration.smartZoom === true);
     setSmartZoomCopyBudget(profile.configuration.smartZoomCopyBudget);
+    setInspectionConcurrency(profile.configuration.inspectionConcurrency);
     setSmartZoomRejections(profile.configuration.smartZoomRejections);
     setSmartZoomBudget(profile.configuration.smartZoomBudget);
     setHybridVisualLogprobs(profile.configuration.hybridVisualLogprobs === true);
@@ -1359,7 +1363,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
   function saveAiModelProfile() {
     const name = aiModelProfileName.trim();
     if (!name) { setAiModelProfileTone('warning'); setAiModelProfileMessage('Donnez un nom à cette configuration avant de l’enregistrer.'); return; }
-    const configuration: AiModelConfiguration = { generativeModel, decisionModel, endpoint, apiCompatible, apiKey, visionModel, transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty, transcriptionPenaltyParameter, transcriptionFrequencyPenalty, analysisModel, secondAnalysisModel, arbitratorModel, diagnosticStrategy, analysisThinking, analysisReasoningEffort, omitReasoningParameter, contextLength, gradingOutputTokens, analysisTemperature, analysisTopP, analysisTopK, criterionConcurrency, diagramGranularity, criterionByCriterion, smartZoom, smartZoomBudget, smartZoomRejections, smartZoomCopyBudget, hybridVisualLogprobs, correctionMethod };
+    const configuration: AiModelConfiguration = { generativeModel, decisionModel, endpoint, apiCompatible, apiKey, visionModel, transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty, transcriptionPenaltyParameter, transcriptionFrequencyPenalty, analysisModel, secondAnalysisModel, arbitratorModel, diagnosticStrategy, analysisThinking, analysisReasoningEffort, omitReasoningParameter, contextLength, gradingOutputTokens, analysisTemperature, analysisTopP, analysisTopK, criterionConcurrency, diagramGranularity, criterionByCriterion, smartZoom, smartZoomBudget, inspectionConcurrency, smartZoomRejections, smartZoomCopyBudget, hybridVisualLogprobs, correctionMethod };
     const profile: AiModelProfile = {
       id: selectedAiModelProfileId || 'ai-profile-' + Date.now(),
       name,
@@ -1995,7 +1999,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
           configuration: {
             ...defaultAiModelConfiguration,
             endpoint, apiCompatible, apiKey, visionModel, analysisModel,
-            analysisThinking, analysisReasoningEffort, omitReasoningParameter, contextLength, gradingOutputTokens, analysisTemperature, analysisTopP, analysisTopK, criterionConcurrency, diagramGranularity, criterionByCriterion, smartZoom, smartZoomBudget, smartZoomRejections, smartZoomCopyBudget, hybridVisualLogprobs, correctionMethod,
+            analysisThinking, analysisReasoningEffort, omitReasoningParameter, contextLength, gradingOutputTokens, analysisTemperature, analysisTopP, analysisTopK, criterionConcurrency, diagramGranularity, criterionByCriterion, smartZoom, smartZoomBudget, inspectionConcurrency, smartZoomRejections, smartZoomCopyBudget, hybridVisualLogprobs, correctionMethod,
           },
           signal: abortController.signal,
           onDiagnosticResult: captureDiagramDiagnostic,
@@ -2261,6 +2265,12 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
     const runSubjectImages = options ? [] : subjectImages;
     const runSubjectTranscription = options ? null : subjectTranscription;
     const diagramMethod = options?.diagram?.method;
+    const inspectionStrategy = isInspectionStrategy(diagramMethod) ? diagramMethod : undefined;
+    const evaluationEndpoint = (profile: AiModelProfile) => {
+      const { endpoint, apiCompatible } = profile.configuration;
+      const transport = aiTransport(apiCompatible, endpoint);
+      return inspectionStrategy && transport === 'lmstudio-chat' ? endpointForTransport(endpoint, transport, 'lmstudio-responses') : endpoint;
+    };
     const runVisualDirect = diagramMethod ? diagramMethod === 'direct-image-systemone' : (options ? false : evaluationVisualDirect);
     const runAssignmentId = options?.diagram ? 'pilot-' + SCIENTIFIC_DIAGRAM_PROTOCOL_ID : options?.contractVariant ? 'pilot-' + QUESTION_CONTRACT_PROTOCOL_ID : options ? 'pilot-' + PILOT_PROTOCOL_ID : activeAssignmentId;
     const selectedProfiles = options?.profiles ?? aiModelProfiles.filter((profile) => selectedEvaluationProfileIds.includes(profile.id)).slice(0, 3);
@@ -2288,7 +2298,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
             && canTryVisualDecision(profile.configuration))
     );
     const directGenerativeProfiles = (_profile: AiModelProfile) => runStage === 'integrated'
-      && (diagramMethod === 'graph-first-v1' || diagramMethod === 'graph-first-v2' || diagramMethod === 'direct-image-batch' || diagramMethod === 'direct-image-generative' || diagramMethod === 'direct-image-generative-thinking' || isLogprobRadarMethod(diagramMethod));
+      && (Boolean(inspectionStrategy) || diagramMethod === 'graph-first-v1' || diagramMethod === 'graph-first-v2' || diagramMethod === 'direct-image-batch' || diagramMethod === 'direct-image-generative' || diagramMethod === 'direct-image-generative-thinking' || isLogprobRadarMethod(diagramMethod));
     // Only the diagram lab can override a saved visual-decision profile to test
     // its two-step System One text baseline. The teacher route is unchanged.
     const effectiveMethod = (profile: AiModelProfile) =>
@@ -2312,7 +2322,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
       configurations: selectedProfiles.map((profile) => ({
         id: profile.id,
         name: profile.name,
-        endpoint: profile.configuration.endpoint,
+        endpoint: evaluationEndpoint(profile),
         apiCompatible: profile.configuration.apiCompatible,
         omitReasoningParameter: profile.configuration.omitReasoningParameter,
         contextLength: profile.configuration.contextLength,
@@ -2323,11 +2333,11 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
         // Radar comparisons instead honor the saved profile (Off/Low/Medium/High).
         thinking: diagramMethod
           ? diagramMethod === 'direct-image-generative-thinking' ||
-            (options?.diagram?.respectProfileThinking === true && profile.configuration.analysisThinking)
+            ((Boolean(inspectionStrategy) || options?.diagram?.respectProfileThinking === true) && profile.configuration.analysisThinking)
           : profile.configuration.analysisThinking,
         ...(diagramMethod === 'direct-image-generative-thinking' && typeof options?.diagram?.thinkSetting === 'string'
           ? { thinkingLevel: options.diagram.thinkSetting }
-          : (!diagramMethod || options?.diagram?.respectProfileThinking === true) &&
+          : (!diagramMethod || inspectionStrategy || options?.diagram?.respectProfileThinking === true) &&
             profile.configuration.apiCompatible && profile.configuration.analysisThinking
             ? { thinkingLevel: profile.configuration.analysisReasoningEffort ?? 'medium' }
             : {}),
@@ -2338,6 +2348,8 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
         criterionByCriterion: profile.configuration.criterionByCriterion,
         smartZoom: profile.configuration.smartZoom,
         smartZoomBudget: profile.configuration.smartZoomBudget,
+        parallelLevel: inspectionStrategy ? resolveCriterionLevel(profile.configuration, runRubric.criteria.length) : undefined,
+        inspectionConcurrency: profile.configuration.inspectionConcurrency,
         smartZoomRejections: profile.configuration.smartZoomRejections,
         smartZoomCopyBudget: profile.configuration.smartZoomCopyBudget,
         correctionMethod: effectiveMethod(profile),
@@ -2408,7 +2420,8 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
           thinking: configuration.thinking,
           ...(configuration.thinkingLevel ? { thinkingLevel: configuration.thinkingLevel } : {}),
           criterionByCriterion: configuration.criterionByCriterion,
-          smartZoom: isLogprobRadarMethod(diagramMethod) ? diagramMethod === 'direct-image-hybrid-zoom' : configuration.smartZoom,
+          traceResponses: Boolean(inspectionStrategy),
+          smartZoom: inspectionStrategy ? inspectionStrategy !== 'parallel-no-zoom' : isLogprobRadarMethod(diagramMethod) ? diagramMethod === 'direct-image-hybrid-zoom' : configuration.smartZoom,
           smartZoomBudget: configuration.smartZoomBudget,
           smartZoomRejections: configuration.smartZoomRejections,
           smartZoomCopyBudget: configuration.smartZoomCopyBudget,
@@ -2453,7 +2466,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
             onStage('analysis');
           }
           const gradingContext = buildAssignmentContext({ title: runTitle, description: runDescription, educationLevel: runLevel, question: gradingQuestion });
-          const directDiagram = diagramMethod === 'direct-image-batch' || diagramMethod === 'direct-image-generative' || diagramMethod === 'direct-image-generative-thinking';
+          const directDiagram = inspectionStrategy || diagramMethod === 'direct-image-batch' || diagramMethod === 'direct-image-generative' || diagramMethod === 'direct-image-generative-thinking';
           if (isLogprobRadarMethod(diagramMethod)) {
             const trace: LogprobRadarTrace = { decisions: {}, fastCriteria: [], totalCriteria: runRubric.criteria.length, probes: 0, unavailable: false };
             logprobTraces.set(configuration.id, trace);
@@ -2467,8 +2480,15 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
               onDiagnosticResult: result => { if (!abortController.signal.aborted) measuredRuns.push(result); },
             }, service.probeVisualLogprobs?.bind(service), trace), abortController.signal);
             raw = sequentialProposal ? JSON.stringify(sequentialProposal) : '';
-          } else if (configuration.directGenerativeVision && directDiagram && (configuration.criterionByCriterion || diagramMethod === 'direct-image-batch')) {
-            const grade = diagramMethod === 'direct-image-batch'
+          } else if (configuration.directGenerativeVision && directDiagram && (inspectionStrategy || configuration.criterionByCriterion || diagramMethod === 'direct-image-batch')) {
+            const grade = inspectionStrategy
+              ? (request: Parameters<typeof gradeDiagramImages>[1]) => gradeDiagramImages(provider, {
+                ...request, smartZoomCopyBudget: configuration.smartZoomCopyBudget, smartZoomRejections: configuration.smartZoomRejections,
+                inspectionConcurrency: configuration.inspectionConcurrency, historicalZoom: inspectionStrategy === 'parallel-historical-zoom',
+                execution: { level: configuration.parallelLevel ?? 1, granularity: 'subcriterion', contextMode: 'independent',
+                  createProvider: () => service.createProvider(providerSettings) },
+              }, true, undefined, providerSettings.smartZoom)
+              : diagramMethod === 'direct-image-batch'
               ? (request: Parameters<typeof gradeDiagramImages>[1]) => gradeDiagramImagesBatch(() => service.createProvider(providerSettings), request, configuration.smartZoom)
               : (request: Parameters<typeof gradeDiagramImages>[1]) => gradeDiagramImages(provider, request, true, undefined, configuration.smartZoom);
             sequentialProposal = await awaitOrAbort(() => grade({
@@ -2599,6 +2619,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
     // Render results immediately; IndexedDB writes must never block navigation.
     if (results.length > 0 && !options) setEvaluationWorkspaceStep('results');
     const savedRecord: ModelEvaluationRecord = {
+      ...(inspectionStrategy ? { inspectionStrategy } : {}),
       ...(diagramMethod === 'direct-image-batch' ? { diagramBatch: true as const } : {}),
       ...(isLogprobRadarMethod(diagramMethod) ? { logprobRadarMethod: diagramMethod } : {}),
       ...(diagramMethod === 'graph-first-v1' || diagramMethod === 'graph-first-v2'
@@ -2616,7 +2637,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
       subjectTranscription: runSubjectTranscription,
       referenceTranscription: runStage === 'analysis' ? runTranscription : null,
       configurations: selectedProfiles.map((profile) => ({
-        id: profile.id, name: profile.name, endpoint: profile.configuration.endpoint,
+        id: profile.id, name: profile.name, endpoint: evaluationEndpoint(profile),
         visionModel: profile.configuration.visionModel, analysisModel: profile.configuration.analysisModel,
         // Keep the effective benchmark flag, not the saved profile default.
         // Otherwise OFF and ON calls are mislabelled as the same method in
@@ -2632,6 +2653,8 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
         criterionByCriterion: profile.configuration.criterionByCriterion,
         smartZoom: profile.configuration.smartZoom,
         smartZoomBudget: profile.configuration.smartZoomBudget,
+        parallelLevel: inspectionStrategy ? resolveCriterionLevel(profile.configuration, runRubric.criteria.length) : undefined,
+        inspectionConcurrency: profile.configuration.inspectionConcurrency,
         smartZoomRejections: profile.configuration.smartZoomRejections,
         smartZoomCopyBudget: profile.configuration.smartZoomCopyBudget,
         apiCompatible: profile.configuration.apiCompatible,
@@ -5158,7 +5181,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
         </div>
         <AiConnectionFields prefix="ai" endpoint={endpoint} apiCompatible={apiCompatible} apiKey={apiKey} connecting={connectingAi} disabled={busy || pilotBusy} onTransport={updateAiTransport} onEndpoint={updateAiEndpoint} onApiKey={updateAiKey} onConnect={() => void testAiConnection()} onCancel={stopAiConnection} />
         {connectionMessage && <StatusNotice tone={connectionTone}>{connectionMessage}</StatusNotice>}
-        <AiModelRoleFields prefix="ai" models={detectedModels} generativeModel={generativeModel} decisionModel={decisionModel} method={correctionMethod} apiCompatible={apiCompatible} visionModel={visionModel} analysisThinking={analysisThinking} analysisReasoningEffort={analysisReasoningEffort} omitReasoningParameter={omitReasoningParameter} onReasoning={updateReasoning} nativeChat={aiTransport(apiCompatible, endpoint) === 'lmstudio-chat'} responses={aiTransport(apiCompatible, endpoint) === 'lmstudio-responses'} smartZoom={smartZoom} onSmartZoom={setSmartZoom} smartZoomBudget={smartZoomBudget} onSmartZoomBudget={setSmartZoomBudget} smartZoomRejections={smartZoomRejections} onSmartZoomRejections={setSmartZoomRejections} smartZoomCopyBudget={smartZoomCopyBudget} onSmartZoomCopyBudget={setSmartZoomCopyBudget} contextLength={contextLength} onContextLength={setContextLength} gradingOutputTokens={gradingOutputTokens} onGradingOutputTokens={setGradingOutputTokens} analysisTemperature={analysisTemperature} analysisTopP={analysisTopP} analysisTopK={analysisTopK} onAnalysisTemperature={setAnalysisTemperature} onAnalysisTopP={setAnalysisTopP} onAnalysisTopK={setAnalysisTopK} onGenerativeModel={changeGenerativeModel} onDecisionModel={setDecisionModel} onMethod={setCorrectionMethod} disabled={busy || pilotBusy} />
+        <AiModelRoleFields prefix="ai" models={detectedModels} generativeModel={generativeModel} decisionModel={decisionModel} method={correctionMethod} apiCompatible={apiCompatible} visionModel={visionModel} analysisThinking={analysisThinking} analysisReasoningEffort={analysisReasoningEffort} omitReasoningParameter={omitReasoningParameter} onReasoning={updateReasoning} nativeChat={aiTransport(apiCompatible, endpoint) === 'lmstudio-chat'} responses={aiTransport(apiCompatible, endpoint) === 'lmstudio-responses'} smartZoom={smartZoom} onSmartZoom={setSmartZoom} smartZoomBudget={smartZoomBudget} onSmartZoomBudget={setSmartZoomBudget} inspectionConcurrency={inspectionConcurrency} onInspectionConcurrency={setInspectionConcurrency} smartZoomRejections={smartZoomRejections} onSmartZoomRejections={setSmartZoomRejections} smartZoomCopyBudget={smartZoomCopyBudget} onSmartZoomCopyBudget={setSmartZoomCopyBudget} contextLength={contextLength} onContextLength={setContextLength} gradingOutputTokens={gradingOutputTokens} onGradingOutputTokens={setGradingOutputTokens} analysisTemperature={analysisTemperature} analysisTopP={analysisTopP} analysisTopK={analysisTopK} onAnalysisTemperature={setAnalysisTemperature} onAnalysisTopP={setAnalysisTopP} onAnalysisTopK={setAnalysisTopK} onGenerativeModel={changeGenerativeModel} onDecisionModel={setDecisionModel} onMethod={setCorrectionMethod} disabled={busy || pilotBusy} />
         <details className="ai-model-advanced"><summary>Options avancées de lecture et de correction</summary>
         <label className="field-label" htmlFor="ollama-vision-model">Modèle de lecture des copies</label>
         {availableModels.length > 0 ? <DesignSystemSelect id="ollama-vision-model" value={visionModel} onChange={(event) => { setVisionModel(event.target.value); setTranscription(null); }}>{availableModels.map((item) => <option key={item} value={item}>{item}</option>)}</DesignSystemSelect> : <input id="ollama-vision-model" value={visionModel} onChange={(event) => { setVisionModel(event.target.value); setTranscription(null); }} placeholder="Ex. gemma3:4b ou qwen2.5vl" />}
@@ -6734,7 +6757,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
             <div className="evaluation-config-field"><label className="field-label" htmlFor="evaluation-profile-name">Nom de la configuration</label><input id="evaluation-profile-name" value={aiModelProfileName} onChange={(event) => setAiModelProfileName(event.target.value)} placeholder="Ex. Gemma rapide, Qwen raisonnement…" /></div>
             <AiConnectionFields prefix="evaluation" endpoint={endpoint} apiCompatible={apiCompatible} apiKey={apiKey} connecting={connectingAi} disabled={busy || pilotBusy} onTransport={updateAiTransport} onEndpoint={updateAiEndpoint} onApiKey={updateAiKey} onConnect={() => void testAiConnection()} onCancel={stopAiConnection} />
             {connectionMessage && <StatusNotice tone={connectionTone}>{connectionMessage}</StatusNotice>}
-            <AiModelRoleFields prefix="evaluation" models={detectedModels} generativeModel={generativeModel} decisionModel={decisionModel} method={correctionMethod} apiCompatible={apiCompatible} visionModel={visionModel} analysisThinking={analysisThinking} analysisReasoningEffort={analysisReasoningEffort} omitReasoningParameter={omitReasoningParameter} onReasoning={updateReasoning} nativeChat={aiTransport(apiCompatible, endpoint) === 'lmstudio-chat'} responses={aiTransport(apiCompatible, endpoint) === 'lmstudio-responses'} smartZoom={smartZoom} onSmartZoom={setSmartZoom} smartZoomBudget={smartZoomBudget} onSmartZoomBudget={setSmartZoomBudget} smartZoomRejections={smartZoomRejections} onSmartZoomRejections={setSmartZoomRejections} smartZoomCopyBudget={smartZoomCopyBudget} onSmartZoomCopyBudget={setSmartZoomCopyBudget} contextLength={contextLength} onContextLength={setContextLength} gradingOutputTokens={gradingOutputTokens} onGradingOutputTokens={setGradingOutputTokens} analysisTemperature={analysisTemperature} analysisTopP={analysisTopP} analysisTopK={analysisTopK} onAnalysisTemperature={setAnalysisTemperature} onAnalysisTopP={setAnalysisTopP} onAnalysisTopK={setAnalysisTopK} onGenerativeModel={changeGenerativeModel} onDecisionModel={setDecisionModel} onMethod={setCorrectionMethod} disabled={busy || pilotBusy} />
+            <AiModelRoleFields prefix="evaluation" models={detectedModels} generativeModel={generativeModel} decisionModel={decisionModel} method={correctionMethod} apiCompatible={apiCompatible} visionModel={visionModel} analysisThinking={analysisThinking} analysisReasoningEffort={analysisReasoningEffort} omitReasoningParameter={omitReasoningParameter} onReasoning={updateReasoning} nativeChat={aiTransport(apiCompatible, endpoint) === 'lmstudio-chat'} responses={aiTransport(apiCompatible, endpoint) === 'lmstudio-responses'} smartZoom={smartZoom} onSmartZoom={setSmartZoom} smartZoomBudget={smartZoomBudget} onSmartZoomBudget={setSmartZoomBudget} inspectionConcurrency={inspectionConcurrency} onInspectionConcurrency={setInspectionConcurrency} smartZoomRejections={smartZoomRejections} onSmartZoomRejections={setSmartZoomRejections} smartZoomCopyBudget={smartZoomCopyBudget} onSmartZoomCopyBudget={setSmartZoomCopyBudget} contextLength={contextLength} onContextLength={setContextLength} gradingOutputTokens={gradingOutputTokens} onGradingOutputTokens={setGradingOutputTokens} analysisTemperature={analysisTemperature} analysisTopP={analysisTopP} analysisTopK={analysisTopK} onAnalysisTemperature={setAnalysisTemperature} onAnalysisTopP={setAnalysisTopP} onAnalysisTopK={setAnalysisTopK} onGenerativeModel={changeGenerativeModel} onDecisionModel={setDecisionModel} onMethod={setCorrectionMethod} disabled={busy || pilotBusy} />
           </div>
           <details className="ai-model-advanced"><summary>Options avancées du test</summary>
           <div className="evaluation-config-fields">

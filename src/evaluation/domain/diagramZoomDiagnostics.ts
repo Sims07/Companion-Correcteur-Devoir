@@ -45,6 +45,9 @@ export function exportedZoomDiagnostics(payload: string | undefined, rubric?: Ru
     const responseMs = measured(round.responseMs, 24 * 3600 * 1000);
     if (turn === null || turn < 1 || cropCount === null || responseMs === null) return [];
     return [{ criterionId: criterionId(round.criterion), turn, cropCount, responseMs,
+      ...(round.cachedTokens !== undefined ? { cachedTokens: measured(round.cachedTokens, 1000000) } : {}),
+      ...(round.attachedImages !== undefined ? { attachedImages: measured(round.attachedImages, 100),
+        previousResponseReferenced: round.previousResponseReferenced === true } : {}),
       inputTokens: measured(round.inputTokens, 1000000), outputTokens: measured(round.outputTokens, 1000000) }];
   });
   // Older traces without the tool offered are unmeasured, not zero zooms.
@@ -70,6 +73,7 @@ export function exportedZoomDiagnostics(payload: string | undefined, rubric?: Ru
   });
   return {
     ...(comparisons.length ? { comparisons } : {}),
+    ...(rounds.some(round => round.attachedImages !== undefined) ? { requestsSent: attempts.filter((attempt: unknown) => object(attempt)?.input === '[TEXT / IMAGE REDACTED]').length } : {}),
     offered,
     observedRequests: events.length,
     cropsPrepared: events.filter(event => event.status === 'inspected').length,

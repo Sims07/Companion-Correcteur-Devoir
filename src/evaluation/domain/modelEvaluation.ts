@@ -13,6 +13,8 @@ export interface ModelEvaluationConfiguration {
   smartZoomBudget?: number;
   smartZoomCopyBudget?: number;
   smartZoomRejections?: number;
+  parallelLevel?: 1 | 2 | 4 | 8;
+  inspectionConcurrency?: 1 | 2 | 4 | 8;
   apiKey?: string;
   visionModel: string;
   analysisModel: string;
@@ -243,6 +245,7 @@ export interface ModelEvaluationResultSnapshot {
 
 export interface ModelEvaluationRecord {
   /** Four independent image-bearing criterion requests, bounded concurrency. */
+  inspectionStrategy?: import('./inspectionStrategies.ts').InspectionStrategy;
   diagramBatch?: true;
   logprobRadarMethod?: import('./logprobRadar.ts').LogprobRadarMethod;
   graphFirst?: boolean;

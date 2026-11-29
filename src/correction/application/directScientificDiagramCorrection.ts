@@ -58,5 +58,5 @@ export async function correctScientificDiagramDirect(
   const createProvider = () => gateway.createProvider(settings);
   const level = resolveCriterionLevel(configuration, rubric.criteria.length);
   const granularity = resolveDiagramGranularity(configuration.diagramGranularity, level, rubric.criteria.length);
-  return gradeDiagramImages(createProvider(), { ...request, smartZoomCopyBudget: configuration.smartZoomCopyBudget, smartZoomRejections: configuration.smartZoomRejections, execution: { level, granularity, createProvider } }, settings.criterionByCriterion, undefined, configuration.smartZoom === true, shortcut);
+  return gradeDiagramImages(createProvider(), { ...request, inspectionConcurrency: configuration.inspectionConcurrency, smartZoomCopyBudget: configuration.smartZoomCopyBudget, smartZoomRejections: configuration.smartZoomRejections, execution: { level, granularity, createProvider } }, settings.criterionByCriterion, undefined, configuration.smartZoom === true, shortcut);
 }

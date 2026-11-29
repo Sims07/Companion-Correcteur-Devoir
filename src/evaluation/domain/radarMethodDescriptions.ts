@@ -12,6 +12,9 @@ export interface RadarMethodDescription {
 }
 
 export const SCIENCE_METHOD_DESCRIPTIONS: Record<ScienceMethod, RadarMethodDescription> = {
+  'parallel-no-zoom': { principle: 'Évaluer chaque sous-critère avec la seule vue globale de la copie.', steps: ['Distribuer les sous-critères.', 'Consolider les décisions.'], interest: 'Comparer exactitude et durée sur les mêmes copies.', limitations: 'Les résultats dépendent du profil et du moteur.', radarScope: 'Copies de référence du radar scientifique.' },
+  'parallel-historical-zoom': { principle: 'Proposer au modèle un outil de recadrage dès la première requête de chaque sous-critère.', steps: ['Distribuer les sous-critères.', 'Consolider les décisions.'], interest: 'Comparer exactitude et durée sur les mêmes copies.', limitations: 'Les résultats dépendent du profil et du moteur.', radarScope: 'Copies de référence du radar scientifique.' },
+  'parallel-adaptive-zoom': { principle: 'Évaluer la vue globale puis inspecter les seules décisions visuellement ambiguës.', steps: ['Distribuer les sous-critères.', 'Consolider les décisions.'], interest: 'Comparer exactitude et durée sur les mêmes copies.', limitations: 'Les résultats dépendent du profil et du moteur.', radarScope: 'Copies de référence du radar scientifique.' },
   'direct-image-batch': {
     principle: 'Correction générative directe, avec jusqu’à quatre groupes de critères simultanés. Chaque requête contient les images de la copie et son critère, sans historique partagé.',
     steps: ['Séparer le barème en groupes de critères.', 'Envoyer les images avec chaque groupe, dans une conversation indépendante, avec au plus quatre appels actifs.', 'Assembler les notes dans l’ordre du barème et mesurer le temps réel écoulé.'],

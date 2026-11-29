@@ -358,7 +358,7 @@ describe('adaptive inspections', () => {
   const message = (text: string) => [{ type: 'message', content: [{ type: 'output_text', text }] }];
   const inspection = { kind: 'visual', detail: 'libellé', reason: 'illisible', zone: 'coin droit', verify: 'nom' };
   const run = (copy: { used: number; limit: number }, answer: object, seen: any[]) => {
-    const conversation: ZoomConversation = { adaptive: { copy, id: 'leaf', inspected: [], used: 0, rejected: 0 } };
+    const conversation: ZoomConversation = { adaptive: { copy, id: 'leaf', leaf: { inspected: [], used: 0, rejected: 0 } } };
     return sendLmStudioZoomDiagramTurn(endpoint, '', conversation, turn, originals, {}, async (_url, init) => {
       const body = JSON.parse(String(init?.body));
       seen.push(body);

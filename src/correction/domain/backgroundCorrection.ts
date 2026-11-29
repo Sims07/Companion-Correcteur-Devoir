@@ -36,6 +36,7 @@ export interface BackgroundJobSummary {
 }
 
 export interface BackgroundCorrectionJob {
+  inspectionCheckpoint?: import('../../shared/domain/adaptiveDiagramZoom.ts').InspectionCheckpoint;
   id: string;
   assignmentId: string;
   label: string;

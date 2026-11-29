@@ -23,6 +23,8 @@ interface Props {
   onSmartZoom?: (enabled: boolean) => void;
   smartZoomCopyBudget?: number;
   onSmartZoomCopyBudget?: (value: number) => void;
+  inspectionConcurrency?: 1 | 2 | 4 | 8;
+  onInspectionConcurrency?: (n: 1 | 2 | 4 | 8) => void;
   smartZoomRejections?: number;
   onSmartZoomRejections?: (value: number) => void;
   smartZoomBudget?: number;
@@ -149,6 +151,11 @@ export function AiModelRoleFields(props: Props) {
             const n = event.currentTarget.valueAsNumber;
             if (Number.isInteger(n) && n >= 1 && n <= 10) props.onSmartZoomRejections?.(n);
           }} />
+        <label htmlFor={prefix + '-inspection-workers'}>Inspections simultanées</label>
+        <DesignSystemSelect id={prefix + '-inspection-workers'} disabled={disabled} value={String(props.inspectionConcurrency ?? 2)}
+          onChange={event => props.onInspectionConcurrency?.(Number(event.target.value) as 1 | 2 | 4 | 8)}>
+          {[1, 2, 4, 8].map(n => <option key={n} value={n}>{n}</option>)}
+        </DesignSystemSelect>
         <p className="hint">Les recadrages invalides ou répétés disposent d’un budget distinct. Un dernier tour sans outil permet au modèle de conclure.</p>
       </div>}
       <details className="ai-model-advanced"><summary>Réglages avancés de génération</summary>

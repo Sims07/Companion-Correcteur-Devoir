@@ -13,7 +13,7 @@ export interface ResponsesPayload {
   output_text?: string;
   status?: string;
   incomplete_details?: { reason?: string } | null;
-  usage?: { input_tokens?: number; output_tokens?: number; total_tokens?: number;
+  usage?: { input_tokens_details?: { cached_tokens?: number }; input_tokens?: number; output_tokens?: number; total_tokens?: number;
     output_tokens_details?: { reasoning_tokens?: number } | null };
 }
 

@@ -1,3 +1,4 @@
+import { inspectionStrategies, isInspectionStrategy, supportsInspectionStrategy, type InspectionStrategy } from './inspectionStrategies.ts';
 import { exportedZoomDiagnostics } from './diagramZoomDiagnostics.ts';
 import { canUseHybridVisualLogprobs, hybridVisualLogprobIssue } from '../../shared/domain/hybridVisualLogprobs.ts';
 import { isLogprobRadarMethod, type LogprobRadarMethod } from './logprobRadar.ts';
@@ -17,10 +18,11 @@ export type DiagramTeacherDecision = 'present' | 'absent' | 'partial';
 export type DiagramGold = Record<string, DiagramTeacherDecision>;
 export type DiagramProtocolRun = { repetition: number; record: ModelEvaluationRecord; /** Monotonic, client-observed full evaluation time. */ clientDurationMs?: number };
 export type DiagramProtocolCount = 1 | 3 | 5;
-export type DiagramMethod = 'graph-first-v1' | 'graph-first-v2' | 'vision-then-analysis' | 'direct-image-generative' | 'direct-image-batch' | 'direct-image-generative-thinking' | 'direct-image-systemone' | LogprobRadarMethod;
+export type DiagramMethod = InspectionStrategy | 'graph-first-v1' | 'graph-first-v2' | 'vision-then-analysis' | 'direct-image-generative' | 'direct-image-batch' | 'direct-image-generative-thinking' | 'direct-image-systemone' | LogprobRadarMethod;
 export type DiagramMethodSelection = DiagramMethod | 'compare' | 'compare-thinking';
 
 export const diagramMethodLabels: Record<DiagramMethod, string> = {
+  ...inspectionStrategies,
   'graph-first-v1': 'Image → graphe → correction · v1',
   'graph-first-v2': 'Image → relations légendes/structures → correction · v2',
   'vision-then-analysis': 'Vision puis analyse',
@@ -64,6 +66,7 @@ export function supportsDiagramThinking(profile: AiModelProfile): boolean {
 export function selectDiagramMethods(profile: AiModelProfile, selection: DiagramMethodSelection): DiagramMethod[] {
   const methods = availableDiagramMethods(profile);
   if (selection === 'graph-first-v1' || selection === 'graph-first-v2') return methods.includes('direct-image-generative') ? [selection] : [];
+  if (isInspectionStrategy(selection)) return methods.includes('direct-image-generative') && supportsInspectionStrategy(selection, profile.configuration) ? [selection] : [];
   if (selection === 'direct-image-batch') return methods.includes('direct-image-generative') ? [selection] : [];
   if (selection === 'compare') return methods.filter(method => !isLogprobRadarMethod(method));
   if (selection === 'compare-thinking') return methods.includes('direct-image-generative') && supportsDiagramThinking(profile)
@@ -279,6 +282,46 @@ export function diagramAnalysisDiagnostics(
   };
 }
 
+function inspectionMetrics(result: ModelEvaluationResultSnapshot, rubric: Rubric, gold: DiagramGold,
+  strategy: InspectionStrategy, wallMs: number, diagnostics: ReturnType<typeof diagramAnalysisDiagnostics>) {
+  const calls = (result.diagnosticRuns ?? []).filter(call => call.kind === 'model' && call.stage === 'analysis');
+  const zooms = diagnostics.analysisCallTraces.flatMap(trace => trace.smartZoom ? [trace.smartZoom] : []);
+  const rounds = zooms.flatMap(zoom => zoom.rounds ?? []);
+  const targets = rubric.criteria.flatMap(c => getRubricSubcriteria(c).map(sub =>
+    ({ id: sub.id, max: sub.maxPoints, reference: gold[diagramTargetKey(c.id, sub.id)] })));
+  const inspected = new Set(zooms.flatMap(zoom =>
+    zoom.events.filter(event => event.status === 'inspected' && event.subcriterionId).map(event => event.subcriterionId)));
+  let compared = 0, improved = 0;
+  for (const pair of zooms.flatMap(zoom => zoom.comparisons ?? [])) {
+    if (!pair.subcriterionId || !inspected.has(pair.subcriterionId)) continue;
+    const candidates = targets.filter(target => target.id === pair.subcriterionId);
+    const target = candidates[0];
+    if (candidates.length !== 1 || !target?.reference) continue;
+    const choice = (points: number) => points === 0 ? 'absent' : Math.abs(points - target.max) < .0001 ? 'present' : 'partial';
+    compared++;
+    if (choice(pair.before.points) !== target.reference && choice(pair.after.points) === target.reference) improved++;
+  }
+  const sum = (values: (number | null | undefined)[]) => values.length &&
+    values.every((value): value is number => typeof value === 'number' && Number.isFinite(value) && value >= 0)
+    ? values.reduce((total, value) => total + value, 0) : null;
+  const noZoom = strategy === 'parallel-no-zoom';
+  const observed = noZoom || zooms.length > 0;
+  return {
+    strategy, wallMs, targets: targets.length, wallMsPerTarget: targets.length ? wallMs / targets.length : null,
+    requestCount: diagnostics.analysisCallTraces.reduce((n, trace) => n + (trace.smartZoom?.requestsSent ?? 1), 0),
+    callErrorRate: calls.length ? calls.filter(call => call.error).length / calls.length : null,
+    requested: observed ? zooms.reduce((n, zoom) => n + zoom.observedRequests, 0) : null,
+    prepared: observed ? zooms.reduce((n, zoom) => n + zoom.cropsPrepared, 0) : null,
+    rejected: observed ? zooms.reduce((n, zoom) => n + zoom.rejected, 0) : null,
+    inspectedFraction: targets.length && (noZoom || strategy === 'parallel-adaptive-zoom' && observed) ? inspected.size / targets.length : null,
+    inputTokens: sum(calls.map(call => call.promptTokens)), outputTokens: sum(calls.map(call => call.generatedTokens)),
+    cachedInputTokens: sum(rounds.map(round => round.cachedTokens)),
+    promptEvaluationMs: sum(calls.map(call => call.promptEvaluationMs)),
+    generationTokensPerSecond: result.analysisTokensPerSecond ?? null,
+    decisionsComparedToReference: compared, improvedDecisions: compared || noZoom ? improved : null,
+  };
+}
+
 /** A report only contains authored rubric, decisions and timings. No images,
  * copied responses, API endpoints, credentials, prompts or raw model messages. */
 export function buildScientificDiagramProtocolReport(
@@ -287,10 +330,12 @@ export function buildScientificDiagramProtocolReport(
   observationOptions: DiagramObservationExportOptions = {},
 ) {
   const totalTargets = rubric.criteria.reduce((sum, criterion) => sum + getRubricSubcriteria(criterion).length, 0);
-  const experiments = runs.flatMap(({ repetition, record, clientDurationMs }) => record.results.map((result) => ({
+  const experiments = runs.flatMap(({ repetition, record, clientDurationMs }) => record.results.map((result) => {
+    const diagnostics = diagramAnalysisDiagnostics(result, rubric);
+    return {
     repetition, profileId: result.profileId, profileName: result.profileName,
     model: record.configurations.find((entry) => entry.id === result.profileId)?.analysisModel ?? '',
-    method: (record.diagramBatch ? 'direct-image-batch' as const : undefined) ?? record.logprobRadarMethod ?? (record.graphFirst ? (record.graphVersion === 'v2' ? 'graph-first-v2' as const : 'graph-first-v1' as const) : result.directVisualDecision ? 'direct-image-systemone' as const
+    method: record.inspectionStrategy ?? (record.diagramBatch ? 'direct-image-batch' as const : undefined) ?? record.logprobRadarMethod ?? (record.graphFirst ? (record.graphVersion === 'v2' ? 'graph-first-v2' as const : 'graph-first-v1' as const) : result.directVisualDecision ? 'direct-image-systemone' as const
       : record.configurations.find((entry) => entry.id === result.profileId)?.directGenerativeVision
         ? (record.configurations.find((entry) => entry.id === result.profileId)?.thinking
           ? 'direct-image-generative-thinking' as const : 'direct-image-generative' as const)
@@ -324,16 +369,17 @@ export function buildScientificDiagramProtocolReport(
     // Chat Completions replies have no native timing fields. Never relabel this
     // as a provider-native measurement.
     clientDurationMs: Number.isFinite(clientDurationMs) && clientDurationMs! >= 0 ? clientDurationMs! : null,
-    providerDurationMs: record.graphFirst || record.logprobRadarMethod || record.diagramBatch ? null : sumReportedProviderDurationForRuns(result.diagnosticRuns ?? []),
+    providerDurationMs: record.graphFirst || record.logprobRadarMethod || record.diagramBatch || record.inspectionStrategy ? null : sumReportedProviderDurationForRuns(result.diagnosticRuns ?? []),
     readingMs: result.readingMs, analysisMs: result.analysisMs,
     tokens: result.tokens, score: result.score,
     ...(result.diagnosticRuns?.length ? { prompts: evaluationPromptReferences(result.diagnosticRuns) } : {}),
-    diagnostics: diagramAnalysisDiagnostics(result, rubric),
+    diagnostics,
+    ...(record.inspectionStrategy ? { inspectionMetrics: inspectionMetrics(result, rubric, gold, record.inspectionStrategy, clientDurationMs ?? result.elapsedMs, diagnostics) } : {}),
     scoreStatus: result.status !== 'success' ? 'execution-failed' as const
       : result.score !== null ? 'scored' as const
       : result.proposal || result.logprobRadar ? 'teacher-review-required' as const : 'invalid-or-incomplete-proposal' as const,
     observations: diagramObservations(result, rubric, observationOptions),
-  })));
+  }; }));
   const profiles = [...new Map(experiments.map((experiment) => [
     experiment.profileId + '::' + experiment.method,
     { profileId: experiment.profileId, method: experiment.method },
