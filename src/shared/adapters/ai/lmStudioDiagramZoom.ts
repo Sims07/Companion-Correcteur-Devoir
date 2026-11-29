@@ -1,3 +1,4 @@
+import { normalizeModelJson } from '../../domain/modelJson.ts';
 import { inspectionVerdict, redundantInspection, requestedInspection, type AdaptiveInspection } from '../../domain/adaptiveDiagramZoom.ts';
 import { DEFAULT_ZOOM_BUDGET, parseZoomBudget } from '../../domain/smartZoomBudget.ts';
 import { responsesEndpoint } from '../../domain/lmStudioTransport.ts';
@@ -196,16 +197,21 @@ export async function sendLmStudioZoomDiagramTurn(
     }
     if (calls.length === 0 || incomplete) {
       text = responsesMessage(payload);
-      if (initial && !incomplete && requestedInspection(text)) {
+      const atLimit = responsesAtLimit(payload, text, turn.options.num_predict);
+      let inspectionText = text;
+      if ((initial || before) && payload.status === 'completed' && !atLimit) {
+        try { inspectionText = normalizeModelJson(text, () => {}); }
+        catch { /* Inspection requires a readable JSON request. */ }
+      }
+      if (initial && !atLimit && requestedInspection(inspectionText)) {
         await adaptive?.enterInspection?.();
         signal?.throwIfAborted();
-        before = inspectionVerdict(text);
+        before = inspectionVerdict(inspectionText);
         initial = false;
         input = [{ role: 'user', content: [{ type: 'input_text', text: 'Inspecte uniquement la zone indiquée avec inspect_region. Si le doute persiste, pose la question à l’enseignant. Renvoie le JSON de correction final.' }] }];
         continue;
       }
       const reasoning = responsesReasoning(payload) || payload.streamedReasoning;
-      const atLimit = responsesAtLimit(payload, text, turn.options.num_predict);
       if (enableZoom && turn.store !== false && !atLimit && !text.trim() && !recovered && previousId?.startsWith('resp_')) {
         recovered = true;
         concluding = true;
@@ -214,7 +220,7 @@ export async function sendLmStudioZoomDiagramTurn(
       }
       // Never promote reasoning or truncated JSON to a final answer.
       if (turn.store !== false && text.trim() && !atLimit) conversation.responseId = previousId;
-      const after = before && inspectionVerdict(text);
+      const after = before && inspectionVerdict(inspectionText);
       if (before && after && !atLimit) preview({ inspectionComparison: {
         subcriterionId: adaptive?.id, reason: 'visual', before: { points: before.points, confidence: before.confidence },
         after: { points: after.points, confidence: after.confidence }, pointsChanged: before.points !== after.points,

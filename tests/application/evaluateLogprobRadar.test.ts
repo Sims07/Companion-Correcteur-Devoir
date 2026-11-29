@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { evaluateLogprobRadar } from '../../src/evaluation/application/evaluateLogprobRadar.ts';
+import { createOllamaProvider } from '../../src/correction/adapters/ai/ollamaProvider.ts';
 import { trialSteps } from '../../src/evaluation/domain/radarTimeline.ts';
 import { diagramObservations, selectDiagramMethods } from '../../src/evaluation/domain/scientificDiagramProtocol.ts';
 import { defaultAiModelConfiguration, type AiModelProfile } from '../../src/shared/domain/aiModelProfiles.ts';
@@ -124,4 +125,40 @@ it('shares eight slots between logprob probes and generation, then bounds the ad
   const observations = diagramObservations({ status: 'success', proposal: result, logprobRadar: t } as ModelEvaluationResultSnapshot, many);
   expect(observations[0]).toMatchObject({ decisionSource: 'logprobs', awardedPoints: null, teacherReviewRequested: true });
   expect(observations[1]).toMatchObject({ decisionSource: 'scored-proposal', awardedPoints: 0, modelConfidence: 'high', teacherReviewRequested: false });
+});
+
+it('keeps all eight hybrid grading requests in flight and accepts each locally repaired Responses answer', async () => {
+  const config = { ...settings, smartZoom: true };
+  const many = { ...rubric, criteria: [{ ...rubric.criteria[0]!, maxPoints: 8,
+    subcriteria: Array.from({ length: 8 }, (_, index) => ({ ...rubric.criteria[0]!.subcriteria![0]!, id: 'leaf-' + index })),
+  }] };
+  const reached = new Set<string>();
+  let release: () => void;
+  const firstWave = new Promise<void>(resolve => { release = resolve; });
+  const fetchMock = vi.fn<typeof fetch>(async (_url, init) => {
+    const body = JSON.parse(String(init?.body));
+    if (!body.store) return Response.json({ status: 'completed', output_text: 'OK' });
+    const prompt: string = body.input[0].content.find((part: { type: string }) => part.type === 'input_text').text;
+    const schema = JSON.parse(prompt.split('\nRéponds avec un JSON conforme à ce schéma :\n')[1].split('\n')[0]);
+    const [id, entry] = Object.entries<{ properties: { subcriteria: { properties: Record<string, unknown> } } }>(schema.properties.criteria.properties)[0]!;
+    const [leaf] = Object.keys(entry.properties.subcriteria.properties);
+    reached.add(leaf);
+    if (reached.size === 8) release();
+    await firstWave;
+    return Response.json({ status: 'completed', id: 'resp_' + leaf, output_text: JSON.stringify({
+      criteria: { [id]: { evidence: 'Élément absent', confidence: 'high', questionForTeacher: '',
+        subcriteria: { [leaf]: { points: 0, evidence: 'Élément absent' } } } },
+    }).slice(0, -2) + '**' });
+  });
+  const createProvider = () => createOllamaProvider(config, fetchMock);
+  const t = trace();
+  const diagnostics = vi.fn();
+  const result = await evaluateLogprobRadar('direct-image-hybrid-zoom', config, createProvider(), {
+    ...input, rubric: many, execution: { level: 8, granularity: 'subcriterion', createProvider }, onDiagnosticResult: diagnostics,
+  }, async () => ({ ...positive, verdict: 'absent', sampled: 'absent' }), t);
+  expect(t.probes).toBe(8);
+  expect(fetchMock).toHaveBeenCalledTimes(9); // The single readiness probe plus eight grades.
+  expect(diagnostics).toHaveBeenCalledTimes(8);
+  expect(diagnostics.mock.calls.every(([entry]) => entry.localJsonRepair === 'structural-syntax')).toBe(true);
+  expect(result?.criteria[0]?.subcriteria?.map(leaf => leaf.subcriterionId)).toEqual([...reached].sort());
 });

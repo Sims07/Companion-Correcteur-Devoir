@@ -29,7 +29,7 @@ function result(knowledge: number, reasoning: number): string {
 }
 
 function streamResponse(content: string): Response {
-  return new Response(JSON.stringify({ message: { content } }) + '\n', {
+  return new Response(JSON.stringify({ message: { content }, done: true, done_reason: 'stop' }) + '\n', {
     status: 200,
     headers: { 'Content-Type': 'application/x-ndjson' },
   });

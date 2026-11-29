@@ -336,3 +336,69 @@ test('the direct diagram laboratory shares one Responses image across the criter
     images: index ? 0 : 1,
   }))).flat());
 });
+
+test('the hybrid Radar battery completes all parallel subcriteria after local JSON repair', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.addInitScript(() => localStorage.setItem('companion-correcteur:ollama-profiles:v1', JSON.stringify([{
+    id: 'qwen-hybrid', name: 'Qwen hybride', mode: 'single', updatedAt: '2026-11-29T00:00:00Z',
+    configuration: { endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true, apiKey: '',
+      visionModel: '', analysisModel: 'qwen', correctionMethod: 'generative',
+      secondAnalysisModel: '', arbitratorModel: '', diagnosticStrategy: 'single', analysisThinking: false,
+      criterionByCriterion: true, smartZoom: true, criterionConcurrency: 8, diagramGranularity: 'subcriterion' },
+  }])));
+
+  // The simulated model does not inspect the bitmap. Keep the browser payload small.
+  const image = Buffer.from('UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoQABAAAUAmJaQAA3AA/vz0AAA=', 'base64');
+  await page.route(/scientific-mitosis-(?:10|5|0)\.webp$/, route => route.fulfill({ contentType: 'image/webp', body: image }));
+  let probes = 0;
+  let grades = 0;
+  let readiness = 0;
+  await page.route('http://localhost:1234/**', async route => {
+    const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*',
+      'access-control-allow-methods': 'GET,POST,OPTIONS' };
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+    if (route.request().method() === 'GET') return route.fulfill({ headers, json: { data: [{ id: 'qwen' }] } });
+    expect(route.request().url()).toContain('/v1/responses');
+    const body = route.request().postDataJSON();
+    expect(body.previous_response_id).toBeUndefined();
+    if (body.top_logprobs) {
+      probes++;
+      return route.fulfill({ headers, json: { status: 'completed', output: [{
+        type: 'message', content: [{ type: 'output_text', text: 'B',
+          logprobs: [{ token: 'B', logprob: Math.log(0.7), top_logprobs: [{ token: 'A', logprob: Math.log(0.3) }] }] }],
+      }] } });
+    }
+    if (!body.store) {
+      readiness++;
+      return route.fulfill({ headers, json: { status: 'completed', output_text: 'OK' } });
+    }
+    const prompt: string = body.input[0].content.find((item: { type: string }) => item.type === 'input_text').text;
+    const schema = JSON.parse(prompt.split('\nRéponds avec un JSON conforme à ce schéma :\n')[1].split('\n')[0]);
+    const [criterionId] = Object.keys(schema.properties.criteria.properties);
+    const [leafId] = Object.keys(schema.properties.criteria.properties[criterionId].properties.subcriteria.properties);
+    const criteria = { [criterionId]: { evidence: 'Observation visible', confidence: 'high', questionForTeacher: '',
+      subcriteria: { [leafId]: { points: 0, evidence: 'Élément absent' } } } };
+    return route.fulfill({ headers, json: { status: 'completed', id: 'resp_grade_' + ++grades,
+      output_text: JSON.stringify({ criteria }).slice(0, -1) + '**' } });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('navigation', { name: 'Espaces de l’évaluation' }).getByRole('button', { name: 'Tests', exact: true }).click();
+  await page.getByRole('group', { name: 'Parcours de test' }).getByRole('button', { name: /Schémas scientifiques/ }).click();
+  const panel = page.getByRole('region', { name: 'Protocole schémas scientifiques' });
+  await chooseEvaluationModel(page, 'Qwen hybride');
+  await panel.getByRole('combobox', { name: 'Méthode de correction scientifique à tester' }).selectOption('direct-image-hybrid-zoom');
+  await panel.getByRole('button', { name: 'Tester les 3 schémas en un clic' }).click();
+  const results = panel.getByRole('region', { name: 'Résultats des schémas scientifiques' });
+  await expect(results.locator('tbody tr')).toHaveCount(3, { timeout: 45_000 });
+  const [download] = await Promise.all([page.waitForEvent('download'), results.getByRole('button', { name: 'Exporter le rapport JSON' }).click()]);
+  const report = JSON.parse(await readFile(await download.path(), 'utf8'));
+  const experiments = report.cases.flatMap((diagram: { experiments: unknown[] }) => diagram.experiments);
+  expect(experiments).toEqual(Array.from({ length: 3 }, () => expect.objectContaining({
+    status: 'success', score: 0, execution: { concurrency: 8, granularity: 'subcriterion' },
+    observations: Array.from({ length: 19 }, () => expect.objectContaining({ decisionSource: 'scored-proposal' })),
+  })));
+  expect(readiness).toBe(3);
+  expect(probes).toBe(3 * 19);
+  expect(grades).toBe(probes);
+});
