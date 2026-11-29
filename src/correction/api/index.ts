@@ -12,3 +12,5 @@ export { diagramSubcriterionPlan } from '../domain/diagramSubcriterionPlan.ts';
 export { gradeDiagramImages, type DiagramImageGradingInput } from '../ports/gradeDiagramImages.ts';
 export { createHybridDiagramShortcut } from '../ports/hybridDiagramShortcut.ts';
 export type { GradingProvider, OllamaSettings } from '../ports/aiProvider.ts';
+
+export { createDecisionDiagramShortcut, decisionHybridDiagramMethod, decisionHybridDiagramLabel, type DiagramDecisionRun } from '../ports/decisionDiagramShortcut.ts';

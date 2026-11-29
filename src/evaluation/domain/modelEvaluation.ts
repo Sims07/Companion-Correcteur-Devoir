@@ -213,6 +213,7 @@ export interface ModelEvaluationCallTrace {
 }
 
 export interface ModelEvaluationResultSnapshot {
+  decisionHybrid?: import('../../correction/api/index.ts').DiagramDecisionRun;
   logprobRadar?: import('./logprobRadar.ts').LogprobRadarTrace;
   graphEvidence?: import('./scientificDiagramBlindGraph.ts').DiagramGraphEvidence;
   profileId: string;
@@ -248,6 +249,7 @@ export interface ModelEvaluationRecord {
   /** Four independent image-bearing criterion requests, bounded concurrency. */
   inspectionStrategy?: import('./inspectionStrategies.ts').InspectionStrategy;
   diagramBatch?: true;
+  decisionHybridMethod?: typeof import('../../correction/api/index.ts').decisionHybridDiagramMethod;
   logprobRadarMethod?: import('./logprobRadar.ts').LogprobRadarMethod;
   graphFirst?: boolean;
   /** The legacy graphFirst flag remains true for both generations. */

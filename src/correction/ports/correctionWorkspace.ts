@@ -62,6 +62,7 @@ export interface ImportedRubric {
 /** Outbound ports required by the correction workspace. */
 export interface OllamaGateway {
   probeVisualLogprobs?: VisualLogprobProbe;
+  probeVisualChoice?: import('../../shared/ports/visualChoiceProbe.ts').VisualChoiceProbe;
   generateCopyAnnotations?(images: readonly ImageInput[], criteria: readonly CopyAnnotationCriterion[],
     settings: CopyAnnotationModelSettings, signal: AbortSignal,
     onPhase: (phase: CopyAnnotationGenerationPhase) => void): Promise<CopyAnnotation[]>;

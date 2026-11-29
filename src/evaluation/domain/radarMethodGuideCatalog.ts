@@ -9,7 +9,7 @@ import {
 export type MethodGuideIllustration =
   | 'small-tips' | 'long-shafts' | 'direct-graph' | 'guided' | 'graph-first'
   | 'relations-v2' | 'vision-analysis' | 'direct-grading' | 'thinking-grading' | 'systemone-grading'
-  | 'parallel-no-zoom' | 'parallel-historical-zoom' | 'parallel-adaptive-zoom' | 'batch-grading' | 'logprob-grading' | 'hybrid-grading' | 'hybrid-zoom-grading'
+  | 'parallel-no-zoom' | 'parallel-historical-zoom' | 'parallel-adaptive-zoom' | 'batch-grading' | 'logprob-grading' | 'hybrid-grading' | 'hybrid-zoom-grading' | 'decision-hybrid-grading'
   | 'question-contracts' | 'standard-rubric' | 'historical-pilot' | 'direct-correction';
 
 export interface MethodGuidePresentation {
@@ -122,6 +122,13 @@ export const SCIENCE_METHOD_PRESENTATION: Record<ScienceMethod, MethodGuidePrese
     visualFocus: 'Décision visuelle expérimentale',
     visualCaption: 'Les propositions non confirmées restent distinctes des points attribués.',
   },
+  'direct-image-decision-hybrid-zoom': {
+    title: 'Image → hybride décisionnel + génératif + zoom',
+    summary: 'Une décision A valide le sous-critère. Le génératif approfondit les autres réponses avec zoom sur demande.',
+    illustration: 'decision-hybrid-grading',
+    visualFocus: 'Décision A/B/C/D par sous-critère',
+    visualCaption: 'Le Radar mesure séparément les faux positifs A et les requêtes génératives évitées.',
+  },
   'direct-image-systemone': {
     title: 'Image → décisionnel System One',
     summary: 'Un modèle décisionnel visuel reçoit directement la photo.',
@@ -158,7 +165,7 @@ export const BIOLOGY_METHOD_PRESENTATION: Record<BiologyMethodId, MethodGuidePre
 const scienceOrder: readonly ScienceMethod[] =
   ['image-direct-v1', 'pixel-v1', 'leaders-v1', 'direct-v1', 'guided-v1', 'graph-first-v1',
     'graph-first-v2', 'vision-then-analysis', 'direct-image-generative-thinking', 'direct-image-batch',
-    'parallel-no-zoom', 'parallel-historical-zoom', 'parallel-adaptive-zoom', 'direct-image-systemone', 'direct-image-logprobs', 'direct-image-hybrid', 'direct-image-hybrid-zoom'];
+    'parallel-no-zoom', 'parallel-historical-zoom', 'parallel-adaptive-zoom', 'direct-image-systemone', 'direct-image-logprobs', 'direct-image-hybrid', 'direct-image-hybrid-zoom', 'direct-image-decision-hybrid-zoom'];
 
 /** Includes excluded methods and strategies with no archived score. */
 export function radarMethodGuideEntries(domain: RadarMethodDomain): MethodGuideEntry[] {

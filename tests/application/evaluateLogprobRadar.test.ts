@@ -24,11 +24,11 @@ describe('radar logprobs methods', () => {
       expect(trialSteps(method).find(s => s.protocol === 'graph')?.method).toBe('compare');
     }
   });
-  it('selects local Responses-capable profiles and does not silently change ordinary comparison', () => {
+  it('selects local Responses-capable profiles and keeps logprobs opt-in for ordinary comparison', () => {
     const profile: AiModelProfile = { id: 'p', name: 'P', mode: 'single', updatedAt: '', configuration: {
       ...defaultAiModelConfiguration, endpoint: settings.endpoint, apiCompatible: true, analysisModel: 'any-model', correctionMethod: 'generative' } };
     expect(selectDiagramMethods(profile, 'direct-image-logprobs')).toEqual(['direct-image-logprobs']);
-    expect(selectDiagramMethods(profile, 'compare')).toEqual(['direct-image-generative']);
+    expect(selectDiagramMethods(profile, 'compare')).toEqual(['direct-image-generative', 'direct-image-decision-hybrid-zoom', 'parallel-adaptive-zoom']);
     for (const path of ['/api/v1/chat', '/v1/chat/completions', '/v1']) {
       const chat = { ...profile, configuration: { ...profile.configuration, endpoint: 'https://mac.local' + path } };
       expect(selectDiagramMethods(chat, 'direct-image-logprobs')).toEqual(['direct-image-logprobs']);

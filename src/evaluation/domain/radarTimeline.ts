@@ -24,6 +24,7 @@ export const scienceMethods = {
   'direct-image-logprobs': { label: 'Image → logprobs seuls · expérimental', graphVariant: 'baseline', promptMode: 'standard' },
   'direct-image-hybrid': { label: 'Image → hybride logprobs + génératif · expérimental', graphVariant: 'baseline', promptMode: 'standard' },
   'direct-image-hybrid-zoom': { label: 'Image → hybride logprobs + génératif + zoom · expérimental', graphVariant: 'baseline', promptMode: 'standard' },
+  'direct-image-decision-hybrid-zoom': { label: 'Image → hybride décisionnel + génératif + zoom', graphVariant: 'baseline', promptMode: 'standard' },
   'direct-image-systemone': { label: 'Image → décisionnel System One — sans OCR', graphVariant: 'baseline', promptMode: 'standard' },
 } as const;
 export type ScienceMethod = keyof typeof scienceMethods;

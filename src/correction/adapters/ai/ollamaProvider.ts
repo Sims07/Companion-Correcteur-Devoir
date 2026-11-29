@@ -801,6 +801,7 @@ export function createOllamaProvider(
             headers: { 'Content-Type': 'application/json' },
             body: chat ? undefined : JSON.stringify(requestBody),
             signal: requestAbortController.signal,
+            ...(settings.hybridVisualChoice ? { redirect: 'error' as const, credentials: 'omit' as const } : {}),
           }, request.diagramCriterionLabel
             ? intent + ' · ' + request.diagramCriterionLabel + (request.diagramCriterionAttempt ? ` · tentative ${request.diagramCriterionAttempt}/${MAX_DIAGRAM_CRITERION_ATTEMPTS}` : '')
             : intent, `Modèle ${model} · ${context}`, call);
@@ -1460,7 +1461,7 @@ export function createOllamaProvider(
           title: rubric.title,
           criteria: rubric.criteria.filter((criterion) => disputedIds.has(criterion.id)),
         };
-        const selectCriteria = (result: { criteria: Array<{ criterionId: string; points: number; rationale: string; evidence: string; confidence: string; questionForTeacher?: string }> }) => ({
+        const selectCriteria = (result: { criteria: Array<{ criterionId: string; points: number; rationale: string; evidence: string; confidence: string | null; questionForTeacher?: string }> }) => ({
           criteria: result.criteria.filter((criterion) => disputedIds.has(criterion.criterionId)),
         });
         const arbitrationSchema = {

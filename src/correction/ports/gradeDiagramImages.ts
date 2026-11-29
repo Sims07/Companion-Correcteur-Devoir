@@ -17,6 +17,7 @@ export interface DiagramImageGradingInput {
   inspectionCheckpoint?: import('../../shared/domain/adaptiveDiagramZoom.ts').InspectionCheckpoint;
   inspectionKey?: (index: number) => string;
   historicalZoom?: boolean;
+  onActiveDiagramWorkers?: (count: number) => void;
   inspectionConcurrency?: 1 | 2 | 4 | 8;
   smartZoomCopyBudget?: number;
   smartZoomRejections?: number;
@@ -67,7 +68,7 @@ export async function gradeDiagramImages(provider: GradingProvider,
     ? () => provider.probeDiagramModel!(signal) : undefined;
   let readiness = probe ? checkDiagramModelWithBackoff(probe, signal) : undefined;
   await readiness;
-  const visit = async (index: number, enterInspection?: () => Promise<void>) => {
+  const grade = async (index: number, enterInspection?: () => Promise<void>) => {
     const criteria = groups[index]!;
     signal?.throwIfAborted();
     const part = { ...rubric, criteria };
@@ -154,6 +155,18 @@ export async function gradeDiagramImages(provider: GradingProvider,
     proposals[index] = proposal;
     if (split) await request.onCriterion?.(index, title, proposal);
   };
+  let active = 0;
+  const adjust = (change: number) => request.onActiveDiagramWorkers?.(active += change);
+  const visit = async (index: number, enterInspection?: () => Promise<void>) => {
+    adjust(1);
+    try {
+      await grade(index, enterInspection && (async () => {
+        adjust(-1);
+        try { await enterInspection(); }
+        finally { adjust(1); }
+      }));
+    } finally { adjust(-1); }
+  };
   const workers = allowSmartZoom && isolated && !shared && split && !request.historicalZoom
     ? runInspectionWorkers(groups.length, level, request.inspectionConcurrency ?? 2, signal, visit)
     : runCriterionWorkers(groups.length, level, signal, visit);
@@ -195,15 +208,20 @@ async function gradeDiagramSubcriteria(provider: GradingProvider, request: Diagr
   // A resumed parent may contain valid leaves and explicit unresolved placeholders.
   // Only reuse validated individual results for this same rubric snapshot.
   const remaining = tasks.filter(task => {
-    if (!task.subcriterionId) return true;
     const parent = request.rubric.criteria[task.parentIndex]!;
     const previous = request.previousCriteria?.find(item => item.criterionId === parent.id);
+    if (!task.subcriterionId) {
+      if (!previous || previous.assessmentStatus === 'not-evaluated' || !Number.isFinite(previous.points) ||
+        previous.points < Math.min(0, parent.maxPoints) || previous.points > Math.max(0, parent.maxPoints)) return true;
+      results.set(task.criterion.id, { ...previous, criterionId: task.criterion.id });
+      return false;
+    }
     const sub = previous?.subcriteria?.find(item => item.subcriterionId === task.subcriterionId);
     if (!previous?.independentSubcriteria || !sub || sub.assessmentStatus === 'not-evaluated' || sub.maxPoints !== task.criterion.maxPoints ||
       !Number.isFinite(sub.points) || sub.points < 0 || sub.points > sub.maxPoints || !sub.evidence.trim()) return true;
     results.set(task.criterion.id, { criterionId: task.criterion.id, points: sub.points,
       rationale: sub.diagramAssessment?.rationale ?? '', evidence: sub.evidence,
-      confidence: sub.diagramAssessment?.confidence ?? previous.confidence,
+      confidence: sub.diagramAssessment ? sub.diagramAssessment.confidence : previous.confidence,
       ...sub.diagramAssessment, subcriteria: [sub],
       ...(sub.questionForTeacher ? { questionForTeacher: sub.questionForTeacher } : {}) });
     return false;
@@ -262,7 +280,8 @@ async function gradeDiagramSubcriteria(provider: GradingProvider, request: Diagr
       onCriterionAttempt: event => {
         const task = remaining[event.index]!;
         return request.onCriterionAttempt?.({ ...event, index: task.parentIndex,
-          criterionId: request.rubric.criteria[task.parentIndex]!.id, subcriterionId: task.subcriterionId });
+          criterionId: request.rubric.criteria[task.parentIndex]!.id, subcriterionId: task.subcriterionId ??
+            (task.criterion.subcriteria?.length === 1 ? task.criterion.subcriteria[0]?.id : undefined) });
       },
     }, true, onActivity, allowSmartZoom, taskShortcut);
   } catch (cause) {
