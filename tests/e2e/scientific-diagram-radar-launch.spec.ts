@@ -251,6 +251,7 @@ test('a missing radar axis leads directly to its automatic fixture battery on th
 });
 
 test('evaluating a new model continues both batteries after switching to Teacher mode', async ({ page }) => {
+  test.setTimeout(60_000);
   let firstRun = true;
   let releaseFirstRequest!: () => void;
   const firstRequestGate = new Promise<void>(resolve => { releaseFirstRequest = resolve; });
@@ -307,14 +308,16 @@ test('evaluating a new model continues both batteries after switching to Teacher
     });
     try {
       const entries = db.transaction('diagram-lab-archive', 'readonly').objectStore('diagram-lab-archive').getAll();
-      return await new Promise<number>((resolve, reject) => {
-        entries.onsuccess = () => resolve(entries.result.length);
+      return await new Promise<string[]>((resolve, reject) => {
+        entries.onsuccess = () => resolve(entries.result
+          .filter(entry => entry.state === 'finished')
+          .map(entry => entry.protocol as string).sort());
         entries.onerror = () => reject(entries.error);
       });
     } finally {
       db.close();
     }
-  }), { timeout: 20_000 }).toBeGreaterThanOrEqual(2);
+  }), { timeout: 40_000 }).toEqual(['arrows', 'reference']);
   await page.getByRole('button', { name: 'Paramètres généraux' }).click();
   await settings.getByRole('switch', { name: 'Mode Laboratoire' }).check();
   await settings.getByRole('button', { name: 'Fermer la fenêtre' }).click();

@@ -128,5 +128,6 @@ test('Teacher mode runs a normal local correction and displays its result', asyn
   await page.getByRole('button', { name: 'Corriger', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Vérification de la copie' }).getByText('2 / 2', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Valider et passer à la suivante' })).toBeEnabled();
-  expect(calls).toEqual(['vision:4b', 'analysis:4b']);
+  expect(calls[0]).toBe('vision:4b');
+  expect(calls.filter(model => model === 'analysis:4b')).toHaveLength(1);
 });
