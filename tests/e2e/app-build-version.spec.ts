@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import appPackage from '../../package.json';
 
 test('shows the app version in the header and offers reload for another published build', async ({ page }) => {
   await page.route('**/version.json', async (route) => {
@@ -11,7 +12,7 @@ test('shows the app version in the header and offers reload for another publishe
   await page.goto('/');
   const version = page.getByRole('button', { name: /Version de l’application/ });
   await expect(version).toBeVisible();
-  await expect(version).toContainText('v0.3.0');
+  await expect(version).toContainText('v' + appPackage.version);
   await expect(version).not.toContainText('local');
   await expect(version).toContainText('Mise à jour');
   await version.click();
@@ -36,4 +37,26 @@ test('does not claim the installed version is current if the published version i
   await page.getByRole('button', { name: /Version de l’application/ }).click();
   await expect(page.getByRole('status').getByText(/Vérification des mises à jour indisponible/)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Recharger la dernière version' })).toHaveCount(0);
+});
+
+test('dismisses the version panel outside or with Escape without closing on internal clicks', async ({ page }) => {
+  await page.route('**/version.json', (route) => route.abort());
+  await page.goto('/');
+  const version = page.getByRole('button', { name: /Version de l’application/ });
+  const panel = page.getByRole('region', { name: 'Détails de la version' });
+  await version.click();
+  await expect(panel).toBeVisible();
+  await panel.getByText('Détails techniques').click();
+  await expect(panel).toBeVisible();
+  await page.getByRole('button', { name: /Notifications/ }).click();
+  await expect(panel).toBeHidden();
+  await expect(page.getByRole('region', { name: 'Historique des notifications' })).toBeVisible();
+  await version.click();
+  await expect(panel).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(panel).toBeHidden();
+  await expect(version).toBeFocused();
+  await version.click();
+  await version.click();
+  await expect(panel).toBeHidden();
 });

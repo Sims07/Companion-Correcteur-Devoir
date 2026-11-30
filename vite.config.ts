@@ -3,12 +3,14 @@ import { readFileSync } from 'node:fs';
 import { defineConfig } from 'vitest/config';
 import react from '@vitejs/plugin-react';
 import { resolveBasePath } from './scripts/pagesBase.ts';
+import { resolvePublishedAppVersion } from './scripts/publishedAppVersion.ts';
 
 declare const process: {
   env: Record<string, string | undefined>;
 };
 
-const appVersion = (JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }).version;
+const baseVersion = (JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8')) as { version: string }).version;
+const appVersion = resolvePublishedAppVersion(baseVersion, process.env.VITE_APP_RELEASE_TAG);
 const appRevision = process.env.GITHUB_SHA ||
   spawnSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).stdout?.trim() || null;
 

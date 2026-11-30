@@ -17,6 +17,8 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.published-version.outputs.version }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -35,6 +37,9 @@ jobs:
         env:
           VITE_APP_RELEASE_TAG: ${{ github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && format('companion-auto-{0}-{1}', github.run_number, github.sha) || '' }}
         run: npm run build
+      - name: Read version from the actual production manifest
+        id: published-version
+        run: echo "version=$(node -p \"require('./dist/version.json').version\")" >> "$GITHUB_OUTPUT"
       - name: Build the public Atelier B Storybook catalogue
         run: npm run build-storybook -- --output-dir dist/storybook
       - name: Verify published catalogue exists
@@ -63,7 +68,7 @@ jobs:
     name: Publish and retain 3 automatic releases
     # Never create a public release for an untested or undeployed build.
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
-    needs: deploy
+    needs: [build, deploy]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -73,9 +78,10 @@ jobs:
       - name: Create release for published build
         env:
           GH_TOKEN: ${{ github.token }}
+          APP_VERSION: ${{ needs.build.outputs.version }}
         run: |
           set -euo pipefail
-          version="$(node -p "require('./package.json').version")"
+          version="${APP_VERSION:?Missing published version}"
           tag="companion-auto-${GITHUB_RUN_NUMBER}-${GITHUB_SHA}"
           gh release create "$tag" \
             --repo "$GITHUB_REPOSITORY" \
