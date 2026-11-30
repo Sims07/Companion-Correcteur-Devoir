@@ -5485,6 +5485,10 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
             const batteryStatus = failed.length
               ? 'Batteries incomplètes : ' + failed.join(', ') + '. '
               : '';
+            if (request.trial?.comparisonId) {
+              return batteryStatus + 'Passages A/B/C terminés pour ' + request.profileName +
+                '. Consultez les notes et les échecs dans le benchmark contrôlé.';
+            }
             if (!request.modelId) {
               return batteryStatus + 'Batteries exécutées pour ' + request.profileName +
                 '. Consultez le radar pour vérifier les mesures.';
