@@ -63,3 +63,40 @@ it('exports recovered and failed targets separately using only allowlisted diagn
   expect(report.corrections[1]).toMatchObject({ targetId: null, attempts: 3, finalStatus: 'failed' });
   expect(JSON.stringify(report)).not.toMatch(/PRIVATE|SECRET|Nom privé|qwen|private-server/);
 });
+
+it('exports only unresolved answer previews on independent opt-in, with conservative truncation markers', () => {
+  const invalid = record({ state: 'success', status: 200, responseBody: 'PRIVATE_HTTP_BODY',
+    messageBody: '{"private_answer":', messageCharacters: 40, responsesDiagnostics: { outcome: 'json-invalid' } });
+  const repairable = record({ state: 'success', status: 200, messageBody: 'PRIVATE_REPAIRABLE',
+    responsesDiagnostics: { outcome: 'json-repairable' } });
+  const target = { correctionId: '00000000-0000-4000-8000-000000000001', targetId: '00000000-0000-4000-8000-000000000002',
+    kind: 'subcriterion', index: 1, total: 1 } as const;
+  const call = { id: 'repaired', target, attempt: 1, purpose: 'grading', syntax: 'repairable',
+    repair: 'missing-root-brace', validation: 'valid' } as const;
+  const recovered = record({ state: 'success', status: 200, messageBody: 'PRIVATE_RECOVERED',
+    grading: { call, target: { target, result: 'validated', attempts: 1, calls: [call] } } });
+  const records = [invalid, repairable, recovered, record({ state: 'pending', messageBody: 'PRIVATE_PENDING' })];
+  const safe = buildNetworkErrorExport(records, '', false, true);
+  expect(safe).toMatchObject({ modelAnswersIncluded: false, detailedMessagesIncluded: true });
+  expect(safe.errors).toHaveLength(1);
+  expect(safe.errors[0]).not.toHaveProperty('modelAnswer');
+  expect(JSON.stringify(safe)).not.toContain('private_answer');
+  const detailed = buildNetworkErrorExport(records, '', false, false, [], true);
+  expect(detailed).toMatchObject({ modelAnswersIncluded: true, detailedMessagesIncluded: false });
+  expect(detailed.errors[0]).toMatchObject({ modelAnswer: '{"private_answer":', modelAnswerMayBeTruncated: true });
+  expect(detailed.recovered).toHaveLength(1);
+  expect(detailed.recovered[0]).not.toHaveProperty('modelAnswer');
+  expect(JSON.stringify(detailed)).not.toMatch(/PRIVATE_HTTP_BODY|PRIVATE_COPY|PRIVATE_REPAIRABLE|PRIVATE_RECOVERED|PRIVATE_PENDING|SECRET/);
+  const marker = 'abc\n… contenu tronqué dans l’inspecteur';
+  const previews = buildNetworkErrorExport([
+    record(), record({ messageBody: 'abc', messageCharacters: 3 }),
+    record({ messageBody: 'abc' }), record({ messageBody: marker, messageCharacters: marker.length }),
+    record({ messageBody: 'x'.repeat(20_001), messageCharacters: 20_001 }),
+  ], '', false, false, [], true).errors;
+  expect(previews[0]).toMatchObject({ modelAnswer: null, modelAnswerMayBeTruncated: false });
+  expect(previews[1]).toMatchObject({ modelAnswer: 'abc', modelAnswerMayBeTruncated: false });
+  expect(previews[2]?.modelAnswerMayBeTruncated).toBe(true);
+  expect(previews[3]?.modelAnswerMayBeTruncated).toBe(true);
+  expect(previews[4]?.modelAnswer).toHaveLength(20_000);
+  expect(previews[4]?.modelAnswerMayBeTruncated).toBe(true);
+});

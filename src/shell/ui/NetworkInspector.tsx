@@ -37,7 +37,7 @@ function requestFilter(record: NetworkRequestRecord): Exclude<Filter, 'all'> {
 const responsesOutcomeLabel: Record<ResponsesOutcome, string> = {
   'json-valid': 'JSON final valide',
   'json-invalid': 'JSON final irrécupérable',
-  'json-repairable': 'JSON réparable localement',
+  'json-repairable': 'JSON brut réparable localement (note non validée par l’inspecteur)',
   answer: 'Texte final reçu',
   'no-verdict': 'Aucun verdict produit',
   length: 'Limite de tokens atteinte',
@@ -103,6 +103,7 @@ export function NetworkInspector({ initialFilter = 'all', hasRunningCorrections 
   const [requestedTab, setTab] = useState<'headers' | 'request' | 'response' | 'message' | 'thinking' | 'normalized'>('headers');
   const [storageStatus, setStorageStatus] = useState(getNetworkInspectorStatus);
   const [includeDetailedMessages, setIncludeDetailedMessages] = useState(false);
+  const [includeModelAnswers, setIncludeModelAnswers] = useState(false);
   const [clock, setClock] = useState(() => Date.now());
 
   const hasPendingRequests = records.some((record) => record.state === 'pending');
@@ -132,7 +133,7 @@ export function NetworkInspector({ initialFilter = 'all', hasRunningCorrections 
   const tab = requestedTab === 'normalized' && !selected?.normalizedBody ? 'message' : requestedTab;
   function exportErrors() {
     const now = new Date();
-    const report = buildNetworkErrorExport(loadNetworkHistory(), now.toISOString(), Boolean(getNetworkInspectorStatus().storageWarning), includeDetailedMessages, gradingHistory);
+    const report = buildNetworkErrorExport(loadNetworkHistory(), now.toISOString(), Boolean(getNetworkInspectorStatus().storageWarning), includeDetailedMessages, gradingHistory, includeModelAnswers);
     const url = URL.createObjectURL(new Blob([JSON.stringify({ ...report, waves: loadAiWaveHistory() }, null, 2)], { type: 'application/json' }));
     const link = document.createElement('a');
     link.href = url;
@@ -185,7 +186,8 @@ export function NetworkInspector({ initialFilter = 'all', hasRunningCorrections 
     <div className="network-inspector-summary"><span><b>{records.length}</b> requêtes</span><span className={pending > 0 ? 'network-pending-badge' : ''}><b>{pending}</b> requête(s) en cours</span><span><b>{errors}</b> erreurs</span><span><b>{recovered}</b> requête(s) récupérée(s)</span><span><b>{(storageStatus.storageBytes / 1024).toFixed(1)} Ko</b> occupés dans le stockage local</span></div>
     <div className="network-export-options">
       <label><input type="checkbox" checked={includeDetailedMessages} onChange={event => setIncludeDetailedMessages(event.target.checked)} /> Inclure les messages d’erreur serveur non reconnus</label>
-      <p>Export JSON des erreurs et des anomalies récupérées. Le rapport standard utilise des identifiants anonymes et masque les messages serveur non reconnus. Incluez ces messages uniquement pour un examen local.</p>
+      <label><input type="checkbox" checked={includeModelAnswers} onChange={event => setIncludeModelAnswers(event.target.checked)} /> Inclure les réponses du modèle en erreur (données potentiellement sensibles)</label>
+      <p>Export JSON des erreurs et des anomalies récupérées. Le rapport standard utilise des identifiants anonymes et ne contient ni réponses générées ni messages serveur non reconnus. Les options détaillées peuvent contenir des données de copies : utilisez-les pour un examen local et vérifiez le fichier avant partage. Seul l’aperçu final des erreurs est inclus sur demande, sans prompts, images, en-têtes ni corps HTTP bruts.</p>
     </div>
     {storageStatus.storageWarning && <p className="network-error" role="alert">{storageStatus.storageWarning}</p>}
     <div className="network-inspector-layout">

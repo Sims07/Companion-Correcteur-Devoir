@@ -201,6 +201,7 @@ test('exports HTTP and generation errors without private content', async ({ page
       { ...common, id: 'http-error', state: 'error', status: 500,
         responseBody: JSON.stringify({ error: { message: 'Model does not exist.', type: 'internal_error', code: 'unknown' } }) },
       { ...common, id: 'generation-error', state: 'success', status: 200, responseBody: 'PRIVATE_OUTPUT',
+        messageBody: '{"PRIVATE_ANSWER":', messageCharacters: 18,
         responsesDiagnostics: { outcome: 'json-invalid', providerStatus: 'completed' } },
       { ...common, id: 'success', state: 'success', status: 200, responseBody: 'PRIVATE_OUTPUT',
         responsesDiagnostics: { outcome: 'json-valid' } },
@@ -226,4 +227,16 @@ test('exports HTTP and generation errors without private content', async ({ page
     expect.objectContaining({ httpStatus: 200, outcome: 'json-invalid' }),
   ]));
   expect(raw).not.toMatch(/PRIVATE_|SECRET|private-server/);
+  const includeAnswers = inspector.getByRole('checkbox', { name: /Inclure les réponses du modèle en erreur/ });
+  await expect(includeAnswers).not.toBeChecked();
+  await includeAnswers.check();
+  const detailedPromise = page.waitForEvent('download');
+  await inspector.getByRole('button', { name: 'Exporter les erreurs (2)', exact: true }).click();
+  const detailedStream = await (await detailedPromise).createReadStream();
+  const detailedChunks: Buffer[] = [];
+  for await (const chunk of detailedStream) detailedChunks.push(Buffer.from(chunk));
+  const detailedRaw = Buffer.concat(detailedChunks).toString('utf8');
+  expect(JSON.parse(detailedRaw)).toMatchObject({ modelAnswersIncluded: true });
+  expect(detailedRaw).toContain('PRIVATE_ANSWER');
+  expect(detailedRaw).not.toMatch(/PRIVATE_OUTPUT|PRIVATE_PROMPT|PRIVATE_COPY|PRIVATE_STUDENT|SECRET|private-server/);
 });

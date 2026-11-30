@@ -16,6 +16,7 @@ export interface ErrorExportRequest {
   generationBudget?: number;
   tokenUsage?: { promptTokens?: number; completionTokens?: number; reasoningTokens?: number };
   messageCharacters?: number;
+  messageBody?: string;
   finishReason?: string;
   grading?: { target: GradingTargetDiagnostic; call?: GradingCallDiagnostic };
 }
@@ -94,8 +95,8 @@ function exportTarget(item: GradingTargetDiagnostic) {
   };
 }
 
-/** Export only selected metadata, never copy raw payloads, responses, headers, context or URLs. */
-export function buildNetworkErrorExport(records: readonly ErrorExportRequest[], generatedAt: string, storageWarning: boolean, includeDetailedMessages = false, gradingHistory: readonly GradingTargetDiagnostic[] = []) {
+/** Metadata only by default. Explicit opt-in adds retained final answer previews of unresolved errors only, never raw HTTP payloads. */
+export function buildNetworkErrorExport(records: readonly ErrorExportRequest[], generatedAt: string, storageWarning: boolean, includeDetailedMessages = false, gradingHistory: readonly GradingTargetDiagnostic[] = [], includeModelAnswers = false) {
   const modelAliases = new Map<string, number>();
   const exportRequest = (record: ErrorExportRequest) => {
     const request = jsonObject(record.requestBody);
@@ -143,7 +144,17 @@ export function buildNetworkErrorExport(records: readonly ErrorExportRequest[], 
     historyMayBeIncomplete: storageWarning || records.length >= 100 || gradingHistory.length >= 250,
     retainedRequests: records.length,
     detailedMessagesIncluded: includeDetailedMessages,
-    errors: records.filter(isExportableNetworkError).map(exportRequest),
+    modelAnswersIncluded: includeModelAnswers,
+    errors: records.filter(isExportableNetworkError).map(record => {
+      const answer = typeof record.messageBody === 'string' ? record.messageBody : null;
+      const preview = answer?.slice(0, 20_000) ?? null;
+      return { ...exportRequest(record), ...(includeModelAnswers ? {
+        modelAnswer: preview,
+        modelAnswerMayBeTruncated: answer !== null && (
+          answer.length > 20_000 || !isTokenCount(record.messageCharacters) || record.messageCharacters !== answer.length ||
+          /… (?:contenu|message) tronqué dans l’inspecteur/.test(answer)),
+      } : {}) };
+    }),
     recovered: records.filter(isRecoveredNetworkAnomaly).map(exportRequest),
     corrections: gradingHistory.filter(target => target.result === 'failed' || target.calls.some(call => call.repair
       || call.syntax === 'invalid' || call.validation === 'invalid' || call.purpose !== 'grading') || target.attempts > 1)
