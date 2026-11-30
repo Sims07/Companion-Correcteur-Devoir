@@ -2730,7 +2730,9 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
         analysisTopP: profile.configuration.analysisTopP,
         analysisTopK: profile.configuration.analysisTopK,
         criterionByCriterion: profile.configuration.criterionByCriterion,
-        smartZoom: profile.configuration.smartZoom,
+        contextLength: profile.configuration.contextLength,
+        smartZoom: outputs.find(output => output.configuration.id === profile.id)?.configuration.smartZoom
+          ?? (controlledDiagram ? false : profile.configuration.smartZoom),
         smartZoomBudget: profile.configuration.smartZoomBudget,
         ...diagramExecution(profile),
         inspectionConcurrency: profile.configuration.inspectionConcurrency,
