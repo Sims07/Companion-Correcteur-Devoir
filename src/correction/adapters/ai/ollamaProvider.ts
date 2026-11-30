@@ -33,7 +33,7 @@ import { diagnoseModelJson, parseModelJson, type ModelJsonRepair } from '../../.
 import { isLmStudioChat } from '../../../shared/domain/openAiCompletionStream.ts';
 import { explainLmStudioContextLoadError } from '../../../shared/domain/lmStudioContextLoadError.ts';
 import { compatibleEndpoint, sendLmStudioDiagramTurn } from '../../../shared/adapters/ai/lmStudioDiagramChat.ts';
-import { sendLmStudioZoomDiagramTurn } from '../../../shared/adapters/ai/lmStudioDiagramZoom.ts';
+import { sendLmStudioZoomDiagramTurn, type ZoomConversation } from '../../../shared/adapters/ai/lmStudioDiagramZoom.ts';
 import { createOpenAiCompatibleFetch } from '../../../shared/adapters/ai/openAiCompatibleTransport.ts';
 import { hasRepetitiveAnswerTail } from '../../../shared/domain/generationRepetition.ts';
 import { currentFetch } from '../../../shared/adapters/ai/currentFetch.ts';
@@ -512,9 +512,10 @@ export function createOllamaProvider(
         throw new Error('Le contexte mère exige un serveur Responses local et une correction générative directe.');
       }
       const stablePrefix = directGenerativeVision && (settings.multimodalPrefixMode || sharedParent) ? directDiagramPrefix(request) : undefined;
-      const chat = directGenerativeVision && (responses || transport === 'lmstudio-chat')
+      const chat: ZoomConversation | undefined = directGenerativeVision && (responses || transport === 'lmstudio-chat')
         ? request.diagramConversation ?? (responses || stablePrefix ? {} : undefined) : undefined;
       const stableConversation: typeof chat = chat && stablePrefix && !sharedParent ? { adaptive: chat.adaptive } : undefined;
+      const sharedConversation: ZoomConversation | undefined = sharedParent ? { ...chat, responseId: sharedParent.responseId } : undefined;
       const usesResponses = Boolean(chat && (responses || settings.smartZoom === true));
       // Preserve the original photo before the transport-wide 1300px resize.
       // Only on-demand tool calls may inspect these bytes; never log or export them.
@@ -708,15 +709,17 @@ export function createOllamaProvider(
         streamChunk?: (chunk: string) => void,
         json: boolean | Record<string, unknown> = false,
         think: boolean | string = false,
-        tracking?: Pick<DiagnosticModelResult, 'kind' | 'stage' | 'purpose'> & { deferResult?: boolean; temperature?: number; contextTokenLimit?: number; generationTokenLimit?: number; stop?: string[]; repeatPenalty?: number; allowTruncated?: boolean; intent?: string; context?: string; onDoneReason?: (reason: string) => void; onSuspiciousStop?: () => void; pageIndex?: number; promptId?: PromptId; target?: GradingTarget; attempt?: number; generationRetry?: boolean },
+        tracking?: Pick<DiagnosticModelResult, 'kind' | 'stage' | 'purpose'> & { deferResult?: boolean; temperature?: number; contextTokenLimit?: number; generationTokenLimit?: number; stop?: string[]; repeatPenalty?: number; allowTruncated?: boolean; intent?: string; context?: string; onDoneReason?: (reason: string) => void; onSuspiciousStop?: () => void; pageIndex?: number; promptId?: PromptId; target?: GradingTarget; attempt?: number; generationRetry?: boolean; repairDiagramOutput?: 'full' | 'points' },
       ): Promise<string> {
         const independentReview = tracking?.promptId === 'diagram.fact-review';
         const stableTurn = Boolean(stablePrefix && images?.length);
-        // Carry inspection limits within this criterion while starting each grading or repair afresh.
-        if (stableConversation) delete stableConversation.responseId;
-        const turnChat = sharedParent ? { ...chat, responseId: sharedParent.responseId }
-          : chat && (independentReview ? {} : stableTurn ? stableConversation : chat);
-        const turnZoom = !independentReview && settings.smartZoom === true;
+        const baseConversation = sharedConversation ?? (stableTurn ? stableConversation : chat);
+        const inspectedResponseId = tracking?.repairDiagramOutput ? baseConversation?.inspectedResponseId : undefined;
+        // A repair after inspection can still see the crop on its own branch.
+        if (baseConversation && (sharedParent || stableTurn)) baseConversation.responseId = inspectedResponseId ?? sharedParent?.responseId;
+        const turnChat = independentReview && chat && !sharedConversation ? {} : baseConversation;
+        const turnZoom = !independentReview && settings.smartZoom === true
+          && !(baseConversation?.adaptive && (inspectedResponseId || tracking?.repairDiagramOutput === 'points'));
         if (turnChat?.responseId && !independentReview) images = undefined;
         const startedAt = Date.now();
         if (gradingOutputTokens && (tracking?.stage === 'analysis' || tracking?.stage === 'arbitration')) {
@@ -862,7 +865,7 @@ export function createOllamaProvider(
             : intent, `Modèle ${model} · ${context}`, call);
           response = turnChat && usesResponses
             ? await sendLmStudioZoomDiagramTurn(endpoint, settings.apiKey ?? '', turnChat,
-                { ...requestBody, contextRole: sharedParent ? 'child' : undefined, onRound: request.onResponsesRound, traceResponses: settings.traceResponses || stableTurn, criterionLabel: request.diagramCriterionLabel, zoomBudget: settings.smartZoomBudget, omitReasoningParameter: settings.omitReasoningParameter },
+                { ...requestBody, contextRole: sharedParent ? inspectedResponseId ? 'continuation' : 'child' : undefined, onRound: request.onResponsesRound, traceResponses: settings.traceResponses || stableTurn, criterionLabel: request.diagramCriterionLabel, zoomBudget: settings.smartZoomBudget, omitReasoningParameter: settings.omitReasoningParameter },
                 originalDiagramImages ?? [], init, fetchImpl, payload => activeRequestPayloads?.push(payload), undefined, turnZoom)
             : turnChat
               ? await sendLmStudioDiagramTurn(endpoint, settings.apiKey ?? '', turnChat, { ...requestBody, omitReasoningParameter: settings.omitReasoningParameter, contextLength: settings.contextLength }, init, fetchImpl, payload => activeRequestPayloads?.push(payload))
@@ -1121,6 +1124,7 @@ export function createOllamaProvider(
                   ? targeted || repairReason ? 'diagram.direct-stable-prefix-repair' : hasFacts ? 'diagram.fact-stable-prefix-grading' : 'diagram.direct-stable-prefix-grading'
                   : hasFacts ? 'diagram.fact-grading' : attempt === 0 || retryingLength ? 'diagram.direct-grading' : 'diagram.direct-repair',
                 generationRetry: retryingLength,
+                repairDiagramOutput: targeted ? 'points' : attempt > 0 ? 'full' : undefined,
                 allowTruncated: true, onDoneReason: reason => { doneReason = reason; },
                 intent: retryingLength ? 'Reprendre la correction du schéma avec une limite de sortie accrue' : attempt === 0 ? 'Évaluer les attendus du schéma' : 'Réparer uniquement les notes invalides du schéma' });
             // Restart from the original images and rubric. Never score truncated JSON.

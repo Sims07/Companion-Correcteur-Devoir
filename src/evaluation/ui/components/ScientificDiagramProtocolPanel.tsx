@@ -65,7 +65,7 @@ const fixtureImageUrls: Record<ScientificDiagramFixtureId, string> = {
 
 /** Bundled raster art is passed directly to the normal image preparer.
  * Only the old D/E SVG controls require device-local rasterization. */
-export async function prepareBundledDiagramFile(id: ScientificDiagramFixtureId): Promise<File> {
+export async function prepareBundledDiagramFile(id: ScientificDiagramFixtureId, vectorWidth?: number): Promise<File> {
   const response = await fetch(fixtureImageUrls[id], { cache: 'force-cache' });
   if (!response.ok) throw new Error('Image intégrée indisponible pour le cas ' + id);
   const blob = await response.blob();
@@ -79,13 +79,13 @@ export async function prepareBundledDiagramFile(id: ScientificDiagramFixtureId):
     await image.decode();
     if (!image.naturalWidth || !image.naturalHeight) throw new Error('Dimensions du dessin impossibles à lire.');
     const canvas = document.createElement('canvas');
-    canvas.width = image.naturalWidth;
-    canvas.height = image.naturalHeight;
+    canvas.width = vectorWidth ?? image.naturalWidth;
+    canvas.height = Math.round(image.naturalHeight * canvas.width / image.naturalWidth);
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Conversion locale du dessin impossible.');
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(image, 0, 0);
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
     const png = await new Promise<Blob>((resolve, reject) => canvas.toBlob(
       (result) => result ? resolve(result) : reject(new Error('Conversion PNG impossible.')), 'image/png',
     ));

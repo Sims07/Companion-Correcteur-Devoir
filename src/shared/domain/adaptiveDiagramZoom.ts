@@ -1,3 +1,4 @@
+import { parseModelJson } from './modelJson.ts';
 import type { ZoomRegion } from '../adapters/image/cropOriginalDiagram.ts';
 
 export interface CopyInspectionBudget { used: number; limit: number }
@@ -20,13 +21,43 @@ export function redundantInspection(a: ZoomRegion, b: ZoomRegion): boolean {
   return intersection / (a.width * a.height + b.width * b.height - intersection) >= 0.85;
 }
 
+const inspectionTextFields = ['detail', 'reason', 'zone', 'verify'] as const;
+const inspectionProperties = {
+  kind: { type: 'string', const: 'visual' },
+  ...Object.fromEntries(inspectionTextFields.map(key => [key, { type: 'string', pattern: '\\S' }])),
+};
+const inspectionRequired = ['kind', ...inspectionTextFields];
+
+export function withVisualInspectionSchema(schema: unknown): unknown {
+  if (!schema || typeof schema !== 'object' || !('properties' in schema)) return schema;
+  return {
+    ...schema,
+    properties: {
+      ...(schema.properties as Record<string, unknown>),
+      inspection: {
+        type: 'object', additionalProperties: false, required: inspectionRequired, properties: inspectionProperties,
+      },
+    },
+  };
+}
+
 export function requestedInspection(text: string) {
   try {
-    const request = JSON.parse(text)?.inspection;
-    if (request?.kind !== 'visual' || !['detail', 'reason', 'zone', 'verify'].every(
-      key => typeof request[key] === 'string' && request[key].trim().length > 0)) return undefined;
-    return { detail: String(request.detail), reason: String(request.reason), zone: String(request.zone), verify: String(request.verify) };
+    // Only the caller can establish that the provider completed this turn.
+    const { inspection } = parseModelJson(text, () => {}) as { inspection?: Record<string, unknown> };
+    if (inspection?.kind !== 'visual' || Object.keys(inspection).length !== inspectionRequired.length
+      || !inspectionTextFields.every(key => typeof inspection[key] === 'string' && /\S/.test(inspection[key]))) return undefined;
+    return { detail: String(inspection.detail), reason: String(inspection.reason), zone: String(inspection.zone), verify: String(inspection.verify) };
   } catch { return undefined; }
+}
+
+export function inspectionQuestion(text: string): boolean {
+  try {
+    const { criteria } = JSON.parse(text) as { criteria: Record<string, { questionForTeacher?: unknown }> };
+    const values = Object.values(criteria);
+    return values.length > 0 && values.every(criterion =>
+      typeof criterion.questionForTeacher === 'string' && criterion.questionForTeacher.trim().length > 0);
+  } catch { return false; }
 }
 
 /** Keep only correction fields needed for the before/after comparison. */
