@@ -5,6 +5,7 @@ import { defaultAiModelConfiguration } from '../../src/shared/domain/aiModelProf
 test('le laboratoire annule, relance, compare et exporte le contexte partagé', async ({ page }) => {
   test.setTimeout(180_000);
   const image = Buffer.from('UklGRjoAAABXRUJQVlA4IC4AAACQAwCdASpAAEAAPm02mEkkIyKhIggAgA2JaQAAEDdTUAV4hbkAAP77IYAAAAAA', 'base64');
+  let withZoom = false;
   await page.route(/scientific-mitosis-(?:10|5|0)(?:-[^/?.]+)?\.webp(?:\?.*)?$/, route =>
     ['image', 'fetch'].includes(route.request().resourceType()) ? route.fulfill({ contentType: 'image/webp', body: image }) : route.continue());
   await page.addInitScript(configuration => {
@@ -21,6 +22,8 @@ test('le laboratoire annule, relance, compare et exporte le contexte partagé', 
   let parents = 0;
   const children: string[] = [];
   let stall = false;
+  let zoomRequest = '';
+  let cropSize: { width: number; height: number } | undefined;
   let releaseParent: (() => void) | undefined;
   const respond = (text: string, id?: string) => ({ id, status: 'completed', output_text: text,
     usage: { input_tokens: 100, output_tokens: 2, input_tokens_details: { cached_tokens: 0 } } });
@@ -28,7 +31,24 @@ test('le laboratoire annule, relance, compare et exporte le contexte partagé', 
     const body = route.request().postDataJSON();
     const content = body.input[0].content;
     const prompt = content.at(-1).text;
-    if (body.store) {
+    if (body.previous_response_id === 'resp_inspection') {
+      expect(body.tools[0].name).toBe('inspect_region');
+      await route.fulfill({ json: { id: 'resp_tool', status: 'completed', output: [{
+        type: 'function_call', name: 'inspect_region', call_id: 'crop',
+        arguments: JSON.stringify({ page: 1, x: .1, y: .1, width: .2, height: .2 }),
+      }] } });
+      return;
+    }
+    if (body.previous_response_id === 'resp_tool') {
+      expect(body.input[0]).toMatchObject({ type: 'function_call_output', call_id: 'crop' });
+      const data = body.input[1].content.find((entry: { type: string }) => entry.type === 'input_image').image_url;
+      expect(data).toMatch(/^data:image\/png;base64,/);
+      const png = Buffer.from(data.split(',')[1], 'base64');
+      cropSize = { width: png.readUInt32BE(16), height: png.readUInt32BE(20) };
+      await route.fulfill({ json: respond(zoomRequest, 'resp_cropped') });
+      return;
+    }
+    if (body.store && !body.previous_response_id) {
       const parent = 'resp_parent_' + ++parents;
       if (stall) await new Promise<void>(resolve => { releaseParent = resolve; });
       await route.fulfill({ json: respond('OK', parent) }).catch(() => {});
@@ -50,9 +70,23 @@ test('le laboratoire annule, relance, compare et exporte le contexte partagé', 
       points: 0, evidence: 'Non observé', ...(leaves[sub].properties.observations
         ? { observations: { underlined: false, framed: false, uppercase: false } } : {}),
     }]));
-    await route.fulfill({ json: respond(JSON.stringify({
+    const grading = {
       criteria: { [key]: { evidence: 'Non observé', confidence: 'high', questionForTeacher: '', subcriteria } },
-    })) });
+    };
+    if (withZoom) {
+      expect(body.previous_response_id).toBe('resp_parent_6');
+      expect(body.tools).toBeUndefined();
+      expect(body.store).toBe(true);
+      expect(schema.properties.inspection).toBeDefined();
+      if (!zoomRequest) {
+        zoomRequest = JSON.stringify(grading);
+        await route.fulfill({ json: respond(JSON.stringify({ ...grading, inspection: {
+          kind: 'visual', detail: 'Pointe', reason: 'Petit détail', zone: 'En haut à gauche', verify: 'Cible',
+        } }), 'resp_inspection') });
+        return;
+      }
+    }
+    await route.fulfill({ json: respond(JSON.stringify(grading), withZoom ? 'resp_' + key : undefined) });
   });
 
   await page.goto('/');
@@ -101,4 +135,25 @@ test('le laboratoire annule, relance, compare et exporte le contexte partagé', 
   await expect(panel.getByRole('row')).toHaveCount(13);
   expect(parents).toBe(5);
   expect(children).toHaveLength(4 * 19);
+
+  withZoom = true;
+  await page.reload();
+  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await nav.getByRole('button', { name: 'Tests', exact: true }).click();
+  await page.getByRole('group', { name: 'Parcours de test' }).getByRole('button', { name: /Schémas scientifiques/ }).click();
+  await page.getByRole('link', { name: 'Cache multimodal et contexte partagé' }).click();
+  await panel.getByLabel('Profil génératif').selectOption({ label: 'Responses local' });
+  await panel.getByLabel('Campagne').selectOption('shared');
+  await panel.getByLabel('Schéma', { exact: true }).selectOption('D');
+  await panel.getByLabel('Concurrence maximale').selectOption('8');
+  await panel.getByLabel('Activer le zoom intelligent').check();
+  await start.click();
+  await expect(panel.getByRole('status')).toContainText('Comparaison des préfixes terminée.', { timeout: 45_000 });
+  expect(cropSize).toEqual({ width: 360, height: 312 });
+  const zoomDownload = page.waitForEvent('download');
+  await panel.getByRole('button', { name: 'Exporter la comparaison JSON' }).click();
+  const zoomResult = JSON.parse(await readFile((await (await zoomDownload).path())!, 'utf8'));
+  expect(zoomResult).toMatchObject({ complete: true, outcome: 'completed',
+    samples: [{ prefixExperiment: { successful: true, responses: { requests: 22, originalImages: 1, crops: 1 } } }],
+  });
 });

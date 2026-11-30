@@ -3,6 +3,7 @@ import { sharedParentPrefixMode, type MultimodalCampaignMode } from '../../share
 import { sumGradeScores } from '../../shared/domain/scorePrecision.ts';
 import { gradeDiagramImages, getRubricSubcriteria, type GradingProvider, type GradingProposal, type SharedDiagramEvent } from '../../correction/api/index.ts';
 import { criterionLevels, type CriterionWorkerLevel } from '../../shared/domain/criterionConcurrency.ts';
+import type { AiModelConfiguration } from '../../shared/domain/aiModelProfiles.ts';
 import type { ImageInput } from '../../shared/domain/imageInput.ts';
 import { diagramTargetKey } from '../domain/scientificDiagramProtocol.ts';
 import { SCIENTIFIC_DIAGRAM_FIXTURE_CONTEXT, SCIENTIFIC_DIAGRAM_FIXTURE_RUBRIC, type ScientificDiagramFixtureCase } from '../domain/scientificDiagramFixtures.ts';
@@ -63,7 +64,8 @@ export function concurrencyBenchmarkRubric(groups: DiagramBenchmarkGroups) {
 
 export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtureCase, images: ImageInput[],
   level: CriterionWorkerLevel, createProvider: () => GradingProvider, signal: AbortSignal, progress: (completed: number) => void, groups: DiagramBenchmarkGroups = 4,
-  diagnostic?: { variant: DiagnosticVariant; repetition: number }, subcriterionMode = false, campaignMode?: MultimodalCampaignMode, smartZoom = false, onSharedContext?: (event: SharedDiagramEvent) => void) {
+  diagnostic?: { variant: DiagnosticVariant; repetition: number }, subcriterionMode = false, campaignMode?: MultimodalCampaignMode, smartZoom = false, onSharedContext?: (event: SharedDiagramEvent) => void,
+  zoomSettings?: Pick<AiModelConfiguration, 'smartZoomCopyBudget' | 'smartZoomRejections' | 'inspectionConcurrency'>) {
   const rubric = concurrencyBenchmarkRubric(subcriterionMode ? 4 : groups);
   const activeTasks = new Set<string>();
   const errors: string[] = [];
@@ -73,16 +75,18 @@ export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtur
   const sharedEvents: SharedDiagramEvent[] = [];
   const attempts: { criterionId: string; subcriterionId?: string; attempt: number; cause: string }[] = [];
   const shared = campaignMode === sharedParentPrefixMode;
+  const concurrency = shared && level > 8 ? 8 : level;
   const multimodalPrefixMode = shared ? 'parallel' : campaignMode;
   let active = 0, peak = 0, completed = 0;
   let proposal: GradingProposal | undefined;
   const started = performance.now();
   try {
     proposal = await gradeDiagramImages(createProvider(), {
+      ...zoomSettings,
       images, rubric, question: SCIENTIFIC_DIAGRAM_FIXTURE_CONTEXT, signal, multimodalPrefixMode, syntheticSharedContext: shared,
       onSharedContext: event => { sharedEvents.push(event); onSharedContext?.(event); },
       onResponsesRound: campaignMode ? round => responsesRounds.push(round) : undefined,
-      execution: { level, createProvider, contextMode: diagnostic?.variant.contextMode, granularity: subcriterionMode ? 'subcriterion' : 'criterion' },
+      execution: { level: concurrency, createProvider, contextMode: diagnostic?.variant.contextMode, granularity: subcriterionMode ? 'subcriterion' : 'criterion' },
       onCriterion: (_index, _title, result) => {
         if (subcriterionMode) return;
         if (result) { active--; progress(++completed); }
@@ -139,7 +143,7 @@ export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtur
     ? tokens.reduce((a, b) => a + b, 0) : null;
   return { caseId: fixture.id,
     ...(campaignMode ? { prefixExperiment: { mode: campaignMode, calls, responsesRounds, responses, sharedEvents, attempts,
-      successful: !errors.length && measured.length === 19, observedPoints, referencePoints: fixture.referencePoints } } : {}), groups: subcriterionMode ? 19 : groups, granularity: subcriterionMode ? 'subcriterion' as const : 'criterion' as const, level, peak, durationMs, errors, deviations, measured: measured.length,
+      successful: !errors.length && measured.length === 19, observedPoints, referencePoints: fixture.referencePoints } } : {}), groups: subcriterionMode ? 19 : groups, granularity: subcriterionMode ? 'subcriterion' as const : 'criterion' as const, level: concurrency, peak, durationMs, errors, deviations, measured: measured.length,
     exact: measured.filter(n => n < 0.001).length,
     diagnostic: diagnostic ? { variant: diagnostic.variant.id, contextMode: diagnostic.variant.contextMode ?? 'cumulative',
       repetition: diagnostic.repetition, observedPoints, referencePoints: fixture.referencePoints, calls } : undefined,
