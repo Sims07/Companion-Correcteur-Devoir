@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 
 test('shows origin quota and IndexedDB categories without exposing student copies, and opens archive management', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).waitFor();
+  await page.getByRole('button', { name: 'Laboratoire' }).waitFor();
 
   await page.evaluate(async () => {
     const request = indexedDB.open('companion-correcteur-devoir', 7);
@@ -29,7 +29,7 @@ test('shows origin quota and IndexedDB categories without exposing student copie
     db.close();
   });
 
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await openCustomTests(page);
   await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: 'Suivi & diagnostic' }).click();
   await page.getByRole('navigation', { name: 'Détails du suivi' }).getByRole('button', { name: 'Suivi des corrections' }).click();
@@ -71,7 +71,7 @@ test('offers a Safari-compatible persistence request and confirms the granted pr
     });
   });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await openCustomTests(page);
   await page.getByRole('navigation', { name: 'Navigation principale' })
     .getByRole('button', { name: 'Suivi & diagnostic' }).click();

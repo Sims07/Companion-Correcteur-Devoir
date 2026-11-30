@@ -70,7 +70,7 @@ test('a completed LM Studio scientific evaluation includes portable performance 
   }, { profile, entries });
 
   await page.reload();
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   const radar = page.getByRole('region', { name: 'Tableau de bord des radars' });
   const science = radar.getByRole('article', { name: 'Schémas scientifiques' });
   await expect(science).toContainText('7/7 axes');

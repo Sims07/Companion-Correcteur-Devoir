@@ -5,7 +5,7 @@ import { SCIENTIFIC_DIAGRAM_FIXTURE_RUBRIC } from '../../src/evaluation/domain/s
 
 test('scientific batteries explain the exact 10-point rubric and personal diagrams can choose 8 or 10 points', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await page.getByRole('navigation', { name: 'Espaces de l’évaluation' })
     .getByRole('button', { name: 'Tests', exact: true }).click();
   await page.getByRole('group', { name: 'Parcours de test' })
@@ -63,7 +63,7 @@ test('Qwen direct diagram repairs missing evidence and exports all 19 decisions 
     return route.fulfill({ headers, json: { done: true, message: { content: '{}' } } });
   });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await page.getByRole('navigation', { name: 'Espaces de l’évaluation' }).getByRole('button', { name: 'Tests', exact: true }).click();
   await page.getByRole('group', { name: 'Parcours de test' }).getByRole('button', { name: /Schémas scientifiques/ }).click();
   const panel = page.getByRole('region', { name: 'Protocole schémas scientifiques' });
@@ -105,7 +105,7 @@ test('a scientific diagram protocol accepts a photo, rubric, teacher decisions a
     localStorage.setItem('companion-correcteur:ollama-profiles:v1', JSON.stringify(profiles));
   }, [{ id: 'd1-vision', name: 'D1 image directe', mode: 'single', updatedAt: '2026-11-07T00:00:00Z', configuration }]);
   await page.goto('/');
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await page.getByRole('navigation', { name: 'Espaces de l’évaluation' }).getByRole('button', { name: 'Tests', exact: true }).click();
   await page.getByRole('group', { name: 'Parcours de test' }).getByRole('button', { name: /Schémas scientifiques/ }).click();
 
@@ -169,7 +169,7 @@ test('the scientific-diagram lab exposes an explicit multimodal comparison indep
     localStorage.setItem('companion-correcteur:ollama-profiles:v1', JSON.stringify(profiles));
   }, [{ id: 'qwen-image', name: 'Qwen 9B multimodal', mode: 'single', updatedAt: '2026-11-08T00:00:00Z', configuration }]);
   await page.goto('/');
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await page.getByRole('navigation', { name: 'Espaces de l’évaluation' }).getByRole('button', { name: 'Tests', exact: true }).click();
   await page.getByRole('group', { name: 'Parcours de test' }).getByRole('button', { name: /Schémas scientifiques/ }).click();
 
@@ -233,7 +233,7 @@ test('a personal diagram runs once without teacher references and exports a read
   });
 
   await page.goto('/');
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await page.getByRole('navigation', { name: 'Espaces de l’évaluation' })
     .getByRole('button', { name: 'Tests', exact: true }).click();
   await page.getByRole('group', { name: 'Parcours de test' })
@@ -317,7 +317,7 @@ test('the direct diagram laboratory shares one Responses image across the criter
     } });
   });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await page.getByRole('navigation', { name: 'Espaces de l’évaluation' }).getByRole('button', { name: 'Tests', exact: true }).click();
   await page.getByRole('group', { name: 'Parcours de test' }).getByRole('button', { name: /Schémas scientifiques/ }).click();
   const panel = page.getByRole('region', { name: 'Protocole schémas scientifiques' });
@@ -382,7 +382,7 @@ test('the hybrid Radar battery completes all parallel subcriteria after local JS
       output_text: JSON.stringify({ criteria }).slice(0, -1) + '**' } });
   });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await page.getByRole('navigation', { name: 'Espaces de l’évaluation' }).getByRole('button', { name: 'Tests', exact: true }).click();
   await page.getByRole('group', { name: 'Parcours de test' }).getByRole('button', { name: /Schémas scientifiques/ }).click();
   const panel = page.getByRole('region', { name: 'Protocole schémas scientifiques' });

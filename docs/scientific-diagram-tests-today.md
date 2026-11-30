@@ -4,7 +4,7 @@ Cette série vérifie les modifications de la PR #357 et leur complément : cont
 
 ## Préparer une seule configuration
 
-Mettre l’application à jour puis ouvrir Évaluation des modèles → Schémas scientifiques. Sélectionner uniquement le profil Qwen 3.5 4B local, avec `qwen3.5:4b` comme modèle génératif d’analyse **et** modèle de lecture Vision : le graphe utilise le modèle Vision, tandis que la correction directe utilise le modèle d’analyse.
+Mettre l’application à jour puis ouvrir Laboratoire → Schémas scientifiques. Sélectionner uniquement le profil Qwen 3.5 4B local, avec `qwen3.5:4b` comme modèle génératif d’analyse **et** modèle de lecture Vision : le graphe utilise le modèle Vision, tandis que la correction directe utilise le modèle d’analyse.
 
 Choisir « Image → modèle génératif — sans OCR, Think OFF » dans « Méthode de correction scientifique à tester ». Éviter « Comparer toutes les méthodes compatibles » pour cette série. Régler « Passages par schéma » sur « 1 passage rapide » : le réglage est également utilisé par les six variantes et le graphe. Ce premier tri ne mesure pas la répétabilité.
 

@@ -67,7 +67,7 @@ test('resumes only a failed radar passage after reload when the saved configurat
     database.close();
   }, archiveEntry);
   await page.reload();
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   const navigation = page.getByRole('navigation', { name: 'Espaces de l’évaluation' });
   await navigation.getByRole('button', { name: 'Tests', exact: true }).click();
   await page.getByRole('group', { name: 'Parcours de test' }).getByRole('button', { name: /Schémas scientifiques/ }).click();

@@ -58,7 +58,7 @@ test('le Radar et le Laboratoire proposent la méthode hybride sans logprobs et 
   });
 
   await page.goto('/');
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   const radar = page.getByRole('region', { name: 'Tableau de bord des radars' });
   await radar.getByRole('article', { name: 'Schémas scientifiques' }).getByRole('button', { name: 'Analyse des méthodes' }).click();
   const radarMethod = page.getByLabel(/Méthode du prochain essai/);
@@ -127,7 +127,7 @@ test('un arrêt conserve la décision acquise du schéma en cours dans le rappor
   });
   try {
     await page.goto('/');
-    await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+    await page.getByRole('button', { name: 'Laboratoire' }).click();
     const lab = await openLab(page);
     await lab.getByRole('button', { name: 'Tester les 3 schémas en un clic' }).click();
     await expect.poll(() => decisions).toBe(9);

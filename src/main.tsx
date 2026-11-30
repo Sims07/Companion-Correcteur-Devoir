@@ -6,6 +6,7 @@ import { createEvaluationVisionService } from './evaluation/application/evaluati
 import React from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './shell/ui/App.tsx';
+import { readWorkspacePreferences, saveWorkspacePreferences } from './shell/adapters/storage/workspacePreferences.ts';
 import { LocalMemoryCompanion } from './correction/ui/LocalMemoryCompanion.tsx';
 import { installLocalMemoryFetchBridge } from './correction/adapters/ai/localMemoryFetchBridge.ts';
 import { probeVisualChoice } from './shared/adapters/ai/visualChoiceTransport.ts';
@@ -73,7 +74,7 @@ const evaluationVision = createEvaluationVisionService({
 
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <App evaluationVision={evaluationVision} service={correctionWorkspaceService} archiveService={localCorrectionService} evaluationService={modelEvaluationService} diagramLabArchive={diagramLabArchive} storageDiagnosticsService={storageDiagnosticsService} backgroundCorrectionService={backgroundCorrectionService} diagramAnalysisService={scientificDiagramAnalysisService} releasePilotModels={unloadPilotOllamaModels} />
+    <App workspacePreferencesStorage={{ read: readWorkspacePreferences, save: saveWorkspacePreferences }} evaluationVision={evaluationVision} service={correctionWorkspaceService} archiveService={localCorrectionService} evaluationService={modelEvaluationService} diagramLabArchive={diagramLabArchive} storageDiagnosticsService={storageDiagnosticsService} backgroundCorrectionService={backgroundCorrectionService} diagramAnalysisService={scientificDiagramAnalysisService} releasePilotModels={unloadPilotOllamaModels} />
     <LocalMemoryCompanion service={localCorrectionService} />
   </React.StrictMode>,
 );

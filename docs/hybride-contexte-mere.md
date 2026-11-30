@@ -1,6 +1,6 @@
 # Hybride décisionnel avec contexte mère
 
-Dans **Évaluer les modèles → Tests → Schémas scientifiques → Cache multimodal et contexte partagé**, choisir un profil **Hybride décisionnel** sur LM Studio Responses local. La campagne utilise les 19 sous-critères du barème synthétique, le zoom désactivé et jusqu’à huit workers. Le même modèle remplit les deux rôles par défaut. Un second profil Responses local peut fournir le modèle décisionnel.
+Dans **Laboratoire → Tests → Schémas scientifiques → Cache multimodal et contexte partagé**, choisir un profil **Hybride décisionnel** sur LM Studio Responses local. La campagne utilise les 19 sous-critères du barème synthétique, le zoom désactivé et jusqu’à huit workers. Le même modèle remplit les deux rôles par défaut. Un second profil Responses local peut fournir le modèle décisionnel.
 
 Chaque décision rapide part de la mère avec une demande de réponse en un token. Le contrat existant accepte A comme une proposition de réussite complète à vérifier. B et C déclenchent une analyse justifiée, tout comme une réponse indéterminée ou invalide. La branche générative repart de la mère et applique les validations et réparations habituelles. Elle ne reçoit pas la lettre précédente.
 

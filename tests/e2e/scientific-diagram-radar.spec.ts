@@ -50,7 +50,7 @@ test('benchmark radar ranks complete scientific candidates and reveals the origi
   });
 
   await page.goto('/');
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).waitFor();
+  await page.getByRole('button', { name: 'Laboratoire' }).waitFor();
   await page.evaluate(async (items) => {
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open('companion-correcteur-devoir', 7);
@@ -66,7 +66,7 @@ test('benchmark radar ranks complete scientific candidates and reveals the origi
     database.close();
   }, inputs);
 
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await page.getByRole('navigation', { name: 'Espaces de l’évaluation' }).getByRole('button', { name: 'Tests', exact: true }).click();
   await page.getByRole('group', { name: 'Parcours de test' })
     .getByRole('button', { name: /Schémas scientifiques/ }).click();
@@ -106,7 +106,7 @@ test('benchmark radar ranks complete scientific candidates and reveals the origi
   await expect(journal.getByRole('group', { name: 'Campagnes enregistrées' }).getByRole('button', { name: /Traits de rappel/ })).toBeVisible();
 
   await page.reload();
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await page.getByRole('navigation', { name: 'Espaces de l’évaluation' }).getByRole('button', { name: 'Tests', exact: true }).click();
   await page.getByRole('navigation', { name: 'Espaces de l’évaluation' })
     .getByRole('button', { name: 'Radars' }).click();
@@ -120,7 +120,7 @@ test('benchmark radar ranks complete scientific candidates and reveals the origi
 
 test('radar is reachable from the general evaluation notebook without a previous science campaign', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await page.getByRole('navigation', { name: 'Espaces de l’évaluation' }).getByRole('button', { name: 'Tests', exact: true }).click();
   const nav = page.getByRole('navigation', { name: 'Espaces de l’évaluation' });
   await nav.getByRole('button', { name: 'Campagnes' }).click();

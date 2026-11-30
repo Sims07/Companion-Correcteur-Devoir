@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 
 test('downloads a single analysis file for both radars, including older biology results', async ({ page }) => {
   await page.goto('/');
-  const openRadars = () => page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  const openRadars = () => page.getByRole('button', { name: 'Laboratoire' }).click();
   await openRadars();
   const downloadButton = page.getByRole('button', { name: 'Exporter tous les résultats' });
   await expect(downloadButton).toBeDisabled();

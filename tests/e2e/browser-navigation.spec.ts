@@ -28,10 +28,10 @@ test('refresh, browser back and forward preserve the teacher assignment and sect
 test('evaluation and diagnosis remain addressable after reload and browser navigation', async ({ page }) => {
   await page.goto('/');
   const navigation = page.getByRole('navigation', { name: 'Navigation principale' });
-  await navigation.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await navigation.getByRole('button', { name: 'Laboratoire' }).click();
   await expect(page).toHaveURL(/#\/evaluation\/dashboard$/);
   await page.reload();
-  await expect(page.getByRole('button', { name: 'Évaluer les modèles' })).toHaveAttribute('aria-current', 'page');
+  await expect(page.getByRole('button', { name: 'Laboratoire' })).toHaveAttribute('aria-current', 'page');
 
   await navigation.getByRole('button', { name: 'Suivi & diagnostic' }).click();
   await expect(page).toHaveURL(/#\/reseau$/);

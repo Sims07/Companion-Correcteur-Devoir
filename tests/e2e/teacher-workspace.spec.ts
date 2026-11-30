@@ -89,7 +89,7 @@ test('the teacher journey starts with Copies, keeps advanced options collapsed a
   await page.locator('.copy-overview-heading').getByRole('button', { name: /Ajouter des copies/ }).click();
   await expect(page.getByRole('heading', { name: 'Ajouter des copies' })).toBeVisible();
 
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await openCustomTests(page);
   await expect(page.getByRole('tablist', { name: 'Sections du devoir' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Gérer les configurations' }).click();

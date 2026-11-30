@@ -14,7 +14,7 @@ test('a biology evaluation launched from the radar replaces the previous custom 
   }, defaultAiModelConfiguration);
   await page.reload();
 
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   const navigation = page.getByRole('navigation', { name: 'Espaces de l’évaluation' });
   await navigation.getByRole('button', { name: 'Tests' }).click();
   const families = page.getByRole('group', { name: 'Parcours de test' });
@@ -57,7 +57,7 @@ test('le radar modifie le raisonnement du profil LM Studio choisi pour un même 
     }))));
   }, { configuration: defaultAiModelConfiguration, key });
   await page.reload();
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await page.getByRole('navigation', { name: 'Espaces de l’évaluation' }).getByRole('button', { name: 'Radars' }).click();
   const bio = page.getByRole('article', { name: 'Biologie' });
   await page.getByRole('region', { name: 'Tableau de bord des radars' }).getByLabel('Choisir un LLM').selectOption('essai');

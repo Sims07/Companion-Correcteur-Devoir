@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 
 test('each test journey shows its own preparation and preserves custom input across switches', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await openCustomTests(page);
   const journeys = page.getByRole('group', { name: 'Parcours de test' });
   await page.getByRole('group', { name: 'Type d’évaluation' }).getByRole('button', { name: /Analyse seule/ }).click();

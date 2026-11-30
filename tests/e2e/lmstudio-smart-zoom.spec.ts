@@ -47,7 +47,7 @@ test('teacher enables local smart zoom and the configuration survives reload', a
 
 test('laboratory editor offers the same opt-in only on native LM Studio', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await openCustomTests(page);
   await page.getByRole('button', { name: 'Gérer les configurations' }).click();
   await page.getByRole('dialog', { name: 'Gérer les configurations IA' })
@@ -108,7 +108,7 @@ test('laboratory displays the same crop that is delivered to the model', async (
       JSON.stringify({ type: 'response.completed', response: result }) + '\n\n' });
   });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await openCustomTests(page);
   await page.getByRole('group', { name: 'Parcours de test' }).getByRole('button', { name: 'Schémas scientifiques' }).click();
   await page.getByText('Vérifier le zoom du modèle', { exact: true }).click();

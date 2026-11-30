@@ -1,3 +1,4 @@
+import { ConfigurationToggle as Toggle } from './ConfigurationToggle.tsx';
 import { useState, type ReactNode } from 'react';
 import type { AiModelConfiguration, AiModelOption } from '../../domain/aiModelProfiles.ts';
 import type { AiTransport } from '../../domain/lmStudioTransport.ts';
@@ -65,18 +66,6 @@ function Choices<T extends string | number>({ name, label, options, value, onCha
   </fieldset>;
 }
 
-function Toggle({ id, label, description, checked, state, disabled, onChange }: {
-  id: string; label: string; description: string; checked: boolean; state?: string; disabled: boolean;
-  onChange: (checked: boolean) => void;
-}) {
-  return <label className="ai-config-toggle" htmlFor={id}>
-    <input id={id} type="checkbox" role="switch" checked={checked} disabled={disabled}
-      aria-label={label} aria-describedby={id + '-help'} onChange={event => onChange(event.target.checked)} />
-    <span><strong>{label}</strong> <small className="ai-config-toggle-state">{state ?? (checked ? 'Activé' : 'Désactivé')}</small>
-      <small id={id + '-help'}>{description}</small>
-    </span>
-  </label>;
-}
 
 const prefixModes = Object.keys(prefixLabels) as (keyof typeof prefixLabels)[];
 const granularities = Object.keys(granularityLabels) as GranularityChoice[];

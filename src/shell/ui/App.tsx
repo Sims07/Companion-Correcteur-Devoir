@@ -134,6 +134,9 @@ import { runPilotCriterionConcurrency, type PilotConcurrencyRun } from '../../ev
 import type { PilotModelMemoryRelease } from '../../evaluation/ports/pilotModelMemory.ts';
 import { ObservabilityDashboard } from './ObservabilityDashboard.tsx';
 import { NetworkInspector } from './NetworkInspector.tsx';
+import { availableBrowserPage, workspaceVisibility, type WorkspacePreferences } from '../domain/workspaceVisibility.ts';
+import type { WorkspacePreferencesStorage } from '../ports/workspacePreferences.ts';
+import { WorkspaceSettings } from './WorkspaceSettings.tsx';
 import { DeveloperToolsNavigation, type DeveloperTool } from './DeveloperToolsNavigation.tsx';
 import { appBrowserPage, browserPageHash, parseBrowserPage, type BrowserPage } from '../domain/browserNavigation.ts';
 import { AssignmentsHome } from '../../correction/ui/AssignmentsHome.tsx';
@@ -444,8 +447,11 @@ const inactiveDiagramLabArchive: DiagramLabArchiveRepository = {
   list: async () => [],
 };
 
-export function App({ evaluationVision = {}, service, archiveService, evaluationService, backgroundCorrectionService, diagramAnalysisService, diagramLabArchive, storageDiagnosticsService, releasePilotModels }: { evaluationVision?: EvaluationVisionGateway; service: CorrectionWorkspaceService; archiveService: LocalCorrectionService; evaluationService: ModelEvaluationService; backgroundCorrectionService?: BackgroundCorrectionService; diagramAnalysisService: ScientificDiagramAnalysisService; diagramLabArchive?: DiagramLabArchiveRepository; storageDiagnosticsService?: StorageDiagnosticsService; releasePilotModels?: PilotModelMemoryRelease }) {
+export function App({ workspacePreferencesStorage, evaluationVision = {}, service, archiveService, evaluationService, backgroundCorrectionService, diagramAnalysisService, diagramLabArchive, storageDiagnosticsService, releasePilotModels }: { workspacePreferencesStorage: WorkspacePreferencesStorage; evaluationVision?: EvaluationVisionGateway; service: CorrectionWorkspaceService; archiveService: LocalCorrectionService; evaluationService: ModelEvaluationService; backgroundCorrectionService?: BackgroundCorrectionService; diagramAnalysisService: ScientificDiagramAnalysisService; diagramLabArchive?: DiagramLabArchiveRepository; storageDiagnosticsService?: StorageDiagnosticsService; releasePilotModels?: PilotModelMemoryRelease }) {
   const diagramArchive = diagramLabArchive ?? inactiveDiagramLabArchive;
+  const [workspacePreferences, setWorkspacePreferences] = useState(() => workspacePreferencesStorage.read());
+  const [showWorkspaceSettings, setShowWorkspaceSettings] = useState(false);
+  const visibility = useMemo(() => workspaceVisibility(workspacePreferences), [workspacePreferences]);
   // A route request stays pending until the matching view has been restored.
   // This prevents intermediate React updates from rewriting browser history.
   const [browserNavigationRequest, setBrowserNavigationRequest] = useState<BrowserPage | null>(
@@ -619,12 +625,14 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
     domain: RadarDomain; current: number; total: number; label: string;
   } | null>(null);
   const [methodBatchReturnLab, setMethodBatchReturnLab] = useState<RadarDomain | null>(null);
-  const [evaluationWorkspaceStep, setEvaluationWorkspaceStep] = useState<'configuration' | 'execution' | 'results' | 'history' | 'dashboard' | 'campaigns'>(
+  const [requestedEvaluationStep, setEvaluationWorkspaceStep] = useState<'configuration' | 'execution' | 'results' | 'history' | 'dashboard' | 'campaigns'>(
     () => { const page = parseBrowserPage(window.location.hash); return page?.kind === 'evaluation' ? page.step : 'dashboard'; });
+  const laboratoryHomeStep = visibility.radar ? 'dashboard' : 'campaigns';
+  const evaluationWorkspaceStep = requestedEvaluationStep === 'dashboard' ? laboratoryHomeStep : requestedEvaluationStep;
   // Reopen the comparison once after a batch, not on every future dashboard visit.
   useEffect(() => {
-    if (evaluationWorkspaceStep === 'dashboard' && methodBatchReturnLab) setMethodBatchReturnLab(null);
-  }, [evaluationWorkspaceStep, methodBatchReturnLab]);
+    if (requestedEvaluationStep === 'dashboard' && methodBatchReturnLab) setMethodBatchReturnLab(null);
+  }, [requestedEvaluationStep, methodBatchReturnLab]);
   const radarOpen = evaluationWorkspaceStep === 'configuration' && (evaluationJourney === 'biology' ? biologyRadarOpen : evaluationJourney === 'diagrams' && diagramLabView === 'radar');
 
   const dashboardOpen = radarOpen || evaluationWorkspaceStep === 'dashboard';
@@ -632,7 +640,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
     (evaluationWorkspaceStep === 'configuration' && evaluationJourney === 'diagrams' && diagramLabView === 'history');
 
   function openCandidateRadar(kind: 'diagrams' | 'biology') {
-
+    if (!visibility.radar) return;
     setEvaluationWorkspaceStep('configuration');
     setEvaluationJourney(kind);
     setBiologyRadarOpen(kind === 'biology');
@@ -769,7 +777,8 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
   const [selectedSeriesPreviewJob, setSelectedSeriesPreviewJob] = useState<BackgroundCorrectionJob | null>(null);
   const [queuedViewerFullJob, setQueuedViewerFullJob] = useState<BackgroundCorrectionJob | null>(null);
   const [interfaceMode, setInterfaceMode] = useState<'teacher' | 'diagnostic' | 'debug' | 'observability'>(() => {
-    const page = parseBrowserPage(window.location.hash);
+    const initial = parseBrowserPage(window.location.hash);
+    const page = initial && availableBrowserPage(initial, visibility);
     return page?.kind === 'evaluation' ? 'diagnostic' : page?.kind === 'observability' ? page.view : 'teacher';
   });
   useEffect(() => {
@@ -2861,7 +2870,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
   }
 
   function openNotification(item: AppNotification) {
-    if (item.target === 'evaluation') {
+    if (item.target === 'evaluation' && visibility.laboratory) {
       setShowAiSettings(false);
       setShowAssignmentsHome(false);
       setInterfaceMode('diagnostic');
@@ -2884,7 +2893,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
       setInterfaceMode('teacher');
       setShowAssignmentsHome(false);
       setTeacherStep('overview');
-    } else if (item.target === 'diagnostic') {
+    } else if (item.target === 'diagnostic' && visibility.observability) {
       setInterfaceMode('observability');
     }
   }
@@ -5011,6 +5020,26 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
   });
   const visibleBrowserHash = browserPageHash(visibleBrowserPage);
 
+  function updateWorkspacePreferences(preferences: WorkspacePreferences) {
+    const nextVisibility = workspaceVisibility(preferences);
+    const nextPage = availableBrowserPage(visibleBrowserPage, nextVisibility);
+    setWorkspacePreferences(preferences);
+    if (nextPage !== visibleBrowserPage) {
+      // Follow the same route handling used for blocked deep links.
+      window.history.replaceState(null, '', browserPageHash(nextPage));
+      setBrowserNavigationRequest(nextPage);
+    }
+    return workspacePreferencesStorage.save(preferences);
+  }
+
+  const showingLabConfiguration = interfaceMode === 'diagnostic' && evaluationWorkspaceStep === 'configuration' &&
+    (evaluationJourney !== 'diagrams' || diagramLabView === 'protocols') &&
+    (evaluationJourney !== 'biology' || !biologyRadarOpen);
+  // Auto batteries are sequenced by ScientificDiagramProtocolPanel. Keep its
+  // instance alive through navigation, including the gap between batteries.
+  const keepingScientificCampaign = radarAutoBusy || Boolean(radarAutoRequest);
+  const showingWorkspaceContent = interfaceMode !== 'debug' && !(interfaceMode === 'teacher' && showAssignmentsHome);
+
   useEffect(() => {
     const onLocationChange = () => {
       // Direct hash edits and the browser's Previous/Next controls are both supported.
@@ -5050,7 +5079,8 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
 
   useEffect(() => {
     if (browserNavigationRequest) {
-      if (visibleBrowserHash === browserPageHash(browserNavigationRequest)) {
+      if (availableBrowserPage(browserNavigationRequest, visibility) === browserNavigationRequest &&
+          visibleBrowserHash === browserPageHash(browserNavigationRequest)) {
         setBrowserNavigationRequest(null);
       }
       return;
@@ -5060,11 +5090,18 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
     // browser history entry for the empty/invalid location.
     const method = parseBrowserPage(window.location.hash) ? 'pushState' : 'replaceState';
     window.history[method](null, '', visibleBrowserHash);
-  }, [visibleBrowserHash, browserNavigationRequest]);
+  }, [visibleBrowserHash, browserNavigationRequest, visibility]);
 
   useEffect(() => {
     const destination = browserNavigationRequest;
-    if (!destination || visibleBrowserHash === browserPageHash(destination)) return;
+    if (!destination) return;
+    const available = availableBrowserPage(destination, visibility);
+    if (available !== destination) {
+      window.history.replaceState(null, '', browserPageHash(available));
+      setBrowserNavigationRequest(available);
+      return;
+    }
+    if (visibleBrowserHash === browserPageHash(destination)) return;
 
     if (destination.kind === 'assignments') {
       setInterfaceMode('teacher');
@@ -5184,7 +5221,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
       }));
       setBrowserNavigationRequest(null);
     }
-  }, [browserNavigationRequest, visibleBrowserHash, interfaceMode, showAssignmentsHome,
+  }, [browserNavigationRequest, visibleBrowserHash, visibility, interfaceMode, showAssignmentsHome,
     activeAssignmentId, assignmentProfiles, isAnalyzing, showAiSettings, currentCopyId,
     proposal, isFinalized, currentBackgroundJobId, foregroundDraft.ready, images.length, archivedCorrections]);
 
@@ -5251,18 +5288,23 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
         <div className="brand-mark" aria-hidden="true">CC</div>
         <div><p className="eyebrow">ASSISTANT PÉDAGOGIQUE</p><h1>Compagnon Correcteur de Devoirs</h1></div>
         <AppVersionBadge />
-        <div className="topbar-actions"><NotificationCenter onNavigate={openNotification} />{hasRunningCorrections && <button type="button" className="context-stop-button topbar-stop-button" aria-label="Arrêter les corrections en cours" title="Interrompre les corrections en cours" disabled={isStoppingOperation} onClick={() => { void stopCurrentOperations(); }}>{isStoppingOperation ? 'Arrêt en cours…' : 'Arrêter'}</button>}{interfaceMode === 'teacher' && (activeQueueCopy || isAnalyzing) && <button type="button" className="teacher-processing-copy-link" onClick={() => { setShowAssignmentsHome(false); setShowAiSettings(false); if (activeQueueCopy) void loadNextQueuedCopy(activeQueueCopy.id); else setTeacherStep(proposal ? 'review' : 'copy'); }}><span aria-hidden="true">◌</span> {activeQueueCopy ? (processingCopy ? 'Copie en cours' : 'Préparation de la copie') : 'Copie en cours'} : {activeQueueCopy?.label || studentLabel || images[0]?.fileName || 'Copie sans nom'} <span aria-hidden="true">→</span></button>}<nav className="view-switch" aria-label="Navigation principale">
+        <div className="topbar-actions"><NotificationCenter onNavigate={openNotification} showEvaluation={visibility.laboratory} showDiagnostic={visibility.observability} />{hasRunningCorrections && <button type="button" className="context-stop-button topbar-stop-button" aria-label="Arrêter les corrections en cours" title="Interrompre les corrections en cours" disabled={isStoppingOperation} onClick={() => { void stopCurrentOperations(); }}>{isStoppingOperation ? 'Arrêt en cours…' : 'Arrêter'}</button>}{interfaceMode === 'teacher' && (activeQueueCopy || isAnalyzing) && <button type="button" className="teacher-processing-copy-link" onClick={() => { setShowAssignmentsHome(false); setShowAiSettings(false); if (activeQueueCopy) void loadNextQueuedCopy(activeQueueCopy.id); else setTeacherStep(proposal ? 'review' : 'copy'); }}><span aria-hidden="true">◌</span> {activeQueueCopy ? (processingCopy ? 'Copie en cours' : 'Préparation de la copie') : 'Copie en cours'} : {activeQueueCopy?.label || studentLabel || images[0]?.fileName || 'Copie sans nom'} <span aria-hidden="true">→</span></button>}<nav className="view-switch" aria-label="Navigation principale">
           <button type="button" className={interfaceMode === 'teacher' ? 'view-switch-button active' : 'view-switch-button'}
             aria-current={interfaceMode === 'teacher' ? 'page' : undefined}
             onClick={() => setInterfaceMode('teacher')}>Correction</button>
-          <button type="button" className={interfaceMode === 'diagnostic' ? 'view-switch-button active' : 'view-switch-button'}
+          {visibility.laboratory && <button type="button" className={interfaceMode === 'diagnostic' ? 'view-switch-button active' : 'view-switch-button'}
             aria-current={interfaceMode === 'diagnostic' ? 'page' : undefined}
-            aria-label="Évaluer les modèles" title="Évaluer les modèles"
-            onClick={() => { setShowAiSettings(false); setShowAssignmentsHome(false); setInterfaceMode('diagnostic'); setEvaluationWorkspaceStep('dashboard'); setDashboardModel(restoredModelId()); }}>Évaluer</button>
-          <button type="button" className={interfaceMode === 'observability' || interfaceMode === 'debug' ? 'view-switch-button active' : 'view-switch-button'}
+            aria-label="Laboratoire" title="Laboratoire"
+            onClick={() => { setShowAiSettings(false); setShowAssignmentsHome(false); setInterfaceMode('diagnostic'); setEvaluationWorkspaceStep(laboratoryHomeStep); setDashboardModel(restoredModelId()); }}>
+            <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M9 3h6m-5 0v7l-6 8a2 2 0 0 0 1.6 3h12.8a2 2 0 0 0 1.6-3l-6-8V3M7 15h10" /></svg>
+            Laboratoire
+          </button>}
+          {visibility.observability && <button type="button" className={interfaceMode === 'observability' || interfaceMode === 'debug' ? 'view-switch-button active' : 'view-switch-button'}
             aria-current={interfaceMode === 'observability' || interfaceMode === 'debug' ? 'page' : undefined}
-            onClick={() => { setShowAiSettings(false); setShowAssignmentsHome(false); setNetworkInitialFilter('all'); setInterfaceMode('debug'); }}>Suivi & diagnostic</button>
-        </nav></div>
+            onClick={() => { setShowAiSettings(false); setShowAssignmentsHome(false); setNetworkInitialFilter('all'); setInterfaceMode('debug'); }}>Suivi & diagnostic</button>}
+        </nav>
+        <Button variant="secondary" onClick={() => setShowWorkspaceSettings(true)}>Paramètres généraux</Button>
+        </div>
       </header>
 
       {interfaceMode !== 'teacher' && <DeveloperToolsNavigation activeTool={interfaceMode} traces={observabilityRecords} onNavigate={(tool: DeveloperTool) => { setShowAiSettings(false); setShowAssignmentsHome(false); if (tool === 'debug') setNetworkInitialFilter('all'); setInterfaceMode(tool); }} />}
@@ -5302,7 +5344,8 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
 
 
 
-      {interfaceMode !== 'debug' && !(interfaceMode === 'teacher' && showAssignmentsHome) && <div className={interfaceMode === 'teacher' ? 'teacher-content-column' + (compactReview ? ' compact-review' : '') : 'diagnostic-content-column'}>
+      <div hidden={!showingWorkspaceContent} className={interfaceMode === 'teacher' ? 'teacher-content-column' + (compactReview ? ' compact-review' : '') : 'diagnostic-content-column'}>
+      {showingWorkspaceContent && <>
       {interfaceMode === 'teacher' && <TeacherWorkspaceNavigation
         assignmentTitle={assignmentTitle}
         studentLabel={studentLabel}
@@ -5375,14 +5418,15 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
         <div className="settings-actions"><button type="button" className="primary-button" onClick={() => setShowAiSettings(false)}>Terminé, revenir au devoir</button></div>
       </section>}
       {interfaceMode === 'observability' && <ObservabilityDashboard records={observabilityRecords} storageDiagnosticsService={storageDiagnosticsService} onManageEvaluations={() => { setInterfaceMode('diagnostic'); setEvaluationWorkspaceStep('history'); }} onInspectNetworkErrors={() => { setNetworkInitialFilter('error'); setInterfaceMode('debug'); }} benchmarkRows={buildLocalDecisionBenchmark(timingHistory)} />}
-      {interfaceMode === 'diagnostic' && <h2 id="evaluation-page-title" className="evaluation-visually-hidden">Évaluer les modèles</h2>}
+      {interfaceMode === 'diagnostic' && <h2 id="evaluation-page-title" className="evaluation-visually-hidden">Laboratoire</h2>}
       {interfaceMode === 'diagnostic' && <nav className="evaluation-step-nav" data-journey={evaluationJourney} aria-label="Espaces de l’évaluation">
-        <button type="button" className={dashboardOpen ? 'is-active' : ''} aria-current={dashboardOpen ? 'page' : undefined} onClick={() => { setDashboardModel(restoredModelId()); setEvaluationWorkspaceStep('dashboard'); }}><strong>Radars</strong></button>
+        {visibility.radar && <button type="button" className={dashboardOpen ? 'is-active' : ''} aria-current={dashboardOpen ? 'page' : undefined} onClick={() => { setDashboardModel(restoredModelId()); setEvaluationWorkspaceStep('dashboard'); }}><strong>Radars</strong></button>}
         <button type="button" className={evaluationWorkspaceStep === 'configuration' && (evaluationJourney !== 'diagrams' || diagramLabView === 'protocols') && (evaluationJourney !== 'biology' || !biologyRadarOpen) ? 'is-active' : ''} aria-current={evaluationWorkspaceStep === 'configuration' && (evaluationJourney !== 'diagrams' || diagramLabView === 'protocols') && (evaluationJourney !== 'biology' || !biologyRadarOpen) ? 'page' : undefined} onClick={() => { setEvaluationWorkspaceStep('configuration'); setDiagramLabView('protocols'); setBiologyRadarOpen(false); }}><strong>Tests</strong></button>
         <button type="button" hidden={evaluationJourney !== 'custom' || (!busy && evaluationWorkspaceStep !== 'execution')} className={evaluationWorkspaceStep === 'execution' ? 'is-active' : ''} aria-current={evaluationWorkspaceStep === 'execution' ? 'page' : undefined} onClick={() => setEvaluationWorkspaceStep('execution')}><strong>Exécution</strong></button>
         <button type="button" hidden={evaluationJourney !== 'custom' || (!modelEvaluationResults.length && evaluationWorkspaceStep !== 'results')} className={evaluationWorkspaceStep === 'results' ? 'is-active' : ''} aria-current={evaluationWorkspaceStep === 'results' ? 'page' : undefined} onClick={() => setEvaluationWorkspaceStep('results')}><strong>Résultats</strong></button>
         <button type="button" className={campaignsOpen ? 'is-active' : ''} aria-current={campaignsOpen ? 'page' : undefined} onClick={() => showCampaigns({})}><strong>Campagnes</strong></button>
       </nav>}
+      </>}
       <DiagramConcurrencyPanel probeVisualChoice={service.probeVisualChoice?.bind(service)} setRunning={setBenchmarkRunning} profiles={aiModelProfiles}
         onSharedContextVerification={(configuration, passed) => setVerifiedSharedContext(passed ? {
           endpoint: configuration.endpoint, apiKey: configuration.apiKey, analysisModel: configuration.analysisModel,
@@ -5392,6 +5436,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
       <ResponsesCompatibilityPanel profiles={aiModelProfiles} evaluationOpen={interfaceMode === 'diagnostic'} busy={busy || pilotBusy || radarAutoBusy}
         current={{ endpoint, apiCompatible, apiKey, analysisModel, gradingOutputTokens, analysisTemperature, analysisTopP }}
         visible={interfaceMode === 'diagnostic' && evaluationJourney === 'diagrams' && diagramLabView === 'protocols' && evaluationWorkspaceStep === 'configuration'} />
+      {showingWorkspaceContent && <>
       {interfaceMode === 'diagnostic' && evaluationWorkspaceStep === 'configuration' && service.generateCopyAnnotations && <CopyAnnotationLab
         state={annotationLab.state} result={annotationLabResult} onGenerate={startCopyAnnotationLab} onStop={annotationLab.cancel}
       />}
@@ -5438,7 +5483,8 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
           })} />}
         </div>
       </section>}
-      {interfaceMode === 'diagnostic' && evaluationWorkspaceStep === 'configuration' && (evaluationJourney !== 'diagrams' || diagramLabView === 'protocols') && (evaluationJourney !== 'biology' || !biologyRadarOpen) && <section id="evaluation-configurations" className="panel evaluation-config-workspace" data-journey={evaluationJourney} aria-labelledby="evaluation-config-title">
+      </>}
+      {(showingLabConfiguration || keepingScientificCampaign) && <section hidden={!showingLabConfiguration} id="evaluation-configurations" className="panel evaluation-config-workspace" data-journey={evaluationJourney} aria-labelledby="evaluation-config-title">
         <h2 id="evaluation-config-title" className="evaluation-visually-hidden">Configurations à évaluer</h2>
         {!showingBiologyRunMonitor && <div className="evaluation-workbench-controls">
         <EvaluationJourneyPicker value={evaluationJourney} disabled={busy || pilotBusy} onChange={(journey) => { try { localStorage.setItem('companion:evaluation-test-family', journey); } catch { /* Session only */ } setEvaluationJourney(journey); if (journey === 'diagrams') setDiagramLabView('protocols'); }} />
@@ -5559,7 +5605,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
               outcome.missing.map((axis) => axis.label + ' (' + axis.reason + ')').join(' ; ') +
               '. Consultez les campagnes pour comprendre les échecs ou les décisions indéterminées.';
           }}
-          onOpenRadar={() => openCandidateRadar('diagrams')}
+          onOpenRadar={visibility.radar ? () => openCandidateRadar('diagrams') : undefined}
         />
         </div>
         <div id="evaluation-biology-workspace" hidden={evaluationJourney !== 'biology'}>
@@ -5615,8 +5661,9 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
         </section>}
         </div>
       </section>}
+      {showingWorkspaceContent && <>
       {(interfaceMode as string) === 'debug' ? <section className="panel diagnostic-results" aria-labelledby="debug-workspace-title">
-        <div className="workspace-heading"><div><p className="eyebrow">OUTILS DE DIAGNOSTIC</p><h2 id="debug-workspace-title">Diagnostic des appels IA</h2><p className="workspace-description">Espace technique séparé : consultez les traces brutes d’une exécution déjà réalisée. Pour créer une expérience ou comparer les résultats, utilisez Évaluation des modèles.</p></div></div>
+        <div className="workspace-heading"><div><p className="eyebrow">OUTILS DE DIAGNOSTIC</p><h2 id="debug-workspace-title">Diagnostic des appels IA</h2><p className="workspace-description">Espace technique séparé : consultez les traces brutes d’une exécution déjà réalisée. Pour créer une expérience ou comparer les résultats, ouvrez le Laboratoire.</p></div></div>
         <section id="debug-advanced-settings" className="debug-advanced-settings" aria-label="Configuration avancée du diagnostic">
           <div className="workspace-heading"><div><p className="eyebrow">OUTILS AVANCÉS</p><h3>Configuration du diagnostic multi-modèles</h3><p>Ces réglages techniques servent aux essais de diagnostic et restent séparés de l’évaluation indépendante.</p></div></div>
           <article className="panel ollama-panel">
@@ -5710,7 +5757,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
           }) : [];
           return <section className="diagnostic-reference" aria-labelledby="diagnostic-reference-title">
             <div className="diagnostic-reference-heading">
-              <div><h4 id="diagnostic-reference-title">Correction de référence <span>(facultative)</span></h4><p>Tu peux évaluer les modèles tout de suite. Quand tu disposes d’une correction validée par le professeur, saisis les points attribués à chaque critère pour mesurer l’écart réel. Cette référence reste sur cet appareil.</p></div>
+              <div><h4 id="diagnostic-reference-title">Correction de référence <span>(facultative)</span></h4><p>Tu peux lancer les essais tout de suite. Quand tu disposes d’une correction validée par le professeur, saisis les points attribués à chaque critère pour mesurer l’écart réel. Cette référence reste sur cet appareil.</p></div>
             </div>
             <div className="diagnostic-reference-fields">{rubric.criteria.map((criterion) => <label className="diagnostic-reference-field" key={criterion.id}>
               <span>{criterion.title}<small>Sur {criterion.maxPoints} point(s)</small></span>
@@ -6291,7 +6338,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
         <div className="evaluation-launch-intro"><p className="eyebrow">PRÊT POUR L’EXPÉRIENCE ?</p><h2>Lancer l’évaluation</h2><p>{!validation.valid ? 'Vérifiez le barème pour continuer.' : !selectedEvaluationProfileIds.length ? 'Sélectionnez au moins une configuration.' : evaluationStageMode !== 'analysis' && !images.length ? 'Ajoutez les pages de la copie à évaluer.' : evaluationStageMode === 'analysis' && !transcription?.trim() ? 'Renseignez la transcription de référence.' : 'Votre jeu d’essai est prêt. Les configurations seront évaluées l’une après l’autre.'}</p></div>
         <div className="evaluation-run-actions evaluation-config-launch"><div><strong>{selectedEvaluationProfileIds.length} configuration(s) sélectionnée(s)</strong><p>Le lancement passera à l’espace Exécution pour afficher la progression en direct.</p></div><button type="button" className="primary-button" disabled={busy || selectedEvaluationProfileIds.length < 1 || (evaluationStageMode === 'analysis' ? !transcription?.trim() : !images.length) || !validation.valid} onClick={() => { setEvaluationWorkspaceStep('execution'); void startModelEvaluation(); }}>{busy ? 'Évaluation locale en cours…' : evaluationStageMode === 'vision' ? (selectedEvaluationProfileIds.length > 1 ? 'Comparer les modèles Vision' : 'Évaluer le modèle Vision') : evaluationStageMode === 'analysis' ? (selectedEvaluationProfileIds.length > 1 ? 'Comparer les modèles d’analyse' : 'Évaluer le modèle d’analyse') : (selectedEvaluationProfileIds.length > 1 ? 'Comparer les configurations' : 'Évaluer cette configuration')}</button></div>
       </section>}
-      {interfaceMode === 'diagnostic' && evaluationWorkspaceStep === 'dashboard' &&
+      {interfaceMode === 'diagnostic' && visibility.radar && evaluationWorkspaceStep === 'dashboard' &&
         <EvaluationRadarHome {...biologyProfileSelection} entries={dashboardEntries} history={biologyRadarHistory} profiles={aiModelProfiles}
           model={dashboardModel} choose={selectDashboardModel} busy={busy || pilotBusy || radarAutoBusy}
           manage={() => setManagingEvaluationProfiles(true)} details={(domain, model) => { selectDashboardModel(model); openCandidateRadar(domain); }}
@@ -6313,7 +6360,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
           onDiagram={id => { setReportId(id); setEvaluationJourney('diagrams'); setDiagramLabView('history'); setEvaluationWorkspaceStep('configuration'); }}
           onCustom={id => { setEvaluationJourney('custom'); const record = savedModelEvaluations.find(item => item.id === id); if (record) { openModelEvaluationHistoryRecord(record); return; } setSelectedEvaluationHistoryIds([]); setEvaluationHistoryStageFilter('all'); setEvaluationWorkspaceStep('history'); }} />}
       {interfaceMode === 'diagnostic' && ['dashboard','campaigns'].includes(evaluationWorkspaceStep) && diagramHistoryError && <p role="alert">{diagramHistoryError}</p>}
-      {interfaceMode === 'diagnostic' && evaluationJourney === 'biology' && biologyRadarOpen && evaluationWorkspaceStep === 'configuration' &&
+      {interfaceMode === 'diagnostic' && visibility.radar && evaluationJourney === 'biology' && biologyRadarOpen && evaluationWorkspaceStep === 'configuration' &&
         <div id="evaluation-biology-radar"><BiologyTeacherRadar {...biologyProfileSelection}
           initialModel={dashboardModel} onModelChange={selectDashboardModel} history={biologyRadarHistory} profiles={aiModelProfiles} busy={busy || pilotBusy}
           onEvaluate={evaluateBiologyModel}
@@ -6321,12 +6368,14 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
             setEvaluationBiologyScenario(scenario);
             setBiologyRadarOpen(false);
           }} /></div>}
+      </>}
       <ZoomWitnessPanel profiles={aiModelProfiles} busy={busy || pilotBusy || radarAutoBusy}
         current={{ endpoint, apiCompatible, apiKey, analysisModel, analysisThinking, analysisReasoningEffort, omitReasoningParameter, gradingOutputTokens, analysisTemperature, analysisTopP, smartZoomBudget }}
         visible={interfaceMode === 'diagnostic' && evaluationJourney === 'diagrams' && diagramLabView === 'protocols' && evaluationWorkspaceStep === 'configuration'} />
+      {showingWorkspaceContent && <>
       {interfaceMode === 'diagnostic' && evaluationJourney === 'diagrams' && diagramLabView !== 'protocols' && evaluationWorkspaceStep === 'configuration' &&
         <ScientificDiagramLabHistory repository={diagramArchive} revision={diagramHistoryRevision} archiveError={diagramHistoryError}
-          view={diagramLabView === 'radar' ? 'radar' : 'campaigns'} onViewChange={(view) => { if (view === 'radar') openCandidateRadar('diagrams'); else setDiagramLabView('history'); }}
+          radarVisible={visibility.radar} view={diagramLabView === 'radar' && visibility.radar ? 'radar' : 'campaigns'} onViewChange={(view) => { if (view === 'radar') openCandidateRadar('diagrams'); else setDiagramLabView('history'); }}
           profileIds={aiModelProfiles.map((profile) => profile.id)} profiles={aiModelProfiles} busy={busy || pilotBusy || radarAutoBusy}
           initialReportId={reportId} onRunMissing={runRadarPlan} onBack={() => showCampaigns(campaignFilter)} />}
       {interfaceMode === 'diagnostic' && ['execution', 'results', 'history'].includes(evaluationWorkspaceStep) && <section id="evaluation-results" data-evaluation-step={evaluationWorkspaceStep} className="panel evaluation-results-workspace" aria-labelledby="evaluation-results-title">
@@ -6909,7 +6958,10 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
         rotationDegrees={queuedViewerJob.rotationAngles?.[queuedViewer.pageIndex] ?? 0}
       />}
       {(interfaceMode === 'diagnostic' || !showAiSettings) && <footer><span>Compagnon Correcteur de Devoirs</span><span>Une suggestion d’IA reste une suggestion. <strong>La décision est humaine.</strong></span></footer>}
-      </div>}
+      </>}
+      </div>
+      {showWorkspaceSettings && <WorkspaceSettings preferences={workspacePreferences}
+        onChange={updateWorkspacePreferences} onClose={() => setShowWorkspaceSettings(false)} />}
       {interfaceMode === 'diagnostic' && managingEvaluationProfiles && <EvaluationProfilesDialog
         profiles={aiModelProfiles}
         selectedIds={selectedEvaluationProfileIds}

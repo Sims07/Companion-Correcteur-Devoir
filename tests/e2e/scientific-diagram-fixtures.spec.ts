@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 
 test('scientific fixtures can be enlarged, rotated, zoomed and closed without changing the benchmark', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await page.getByRole('navigation', { name: 'Espaces de l’évaluation' }).getByRole('button', { name: 'Tests', exact: true }).click();
   await page.getByRole('group', { name: 'Parcours de test' }).getByRole('button', { name: /Schémas scientifiques/ }).click();
   const panel = page.getByRole('region', { name: 'Protocole schémas scientifiques' });
@@ -82,7 +82,7 @@ test('three bundled mitosis diagrams are visible and one click evaluates A/B/C w
   });
 
   await page.goto('/');
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await page.getByRole('navigation', { name: 'Espaces de l’évaluation' }).getByRole('button', { name: 'Tests', exact: true }).click();
   await page.getByRole('group', { name: 'Parcours de test' }).getByRole('button', { name: /Schémas scientifiques/ }).click();
   const panel = page.getByRole('region', { name: 'Protocole schémas scientifiques' });
@@ -141,7 +141,7 @@ test('three bundled mitosis diagrams are visible and one click evaluates A/B/C w
   };
   expect(partial.format).toBe('companion-scientific-diagram-fixture-report');
   expect(partial.cases.flatMap((entry) => entry.experiments)).toHaveLength(1);
-  await navigation.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await navigation.getByRole('button', { name: 'Laboratoire' }).click();
   await page.getByRole('navigation', { name: 'Espaces de l’évaluation' }).getByRole('button', { name: 'Tests', exact: true }).click();
   releaseSecondRequest();
 
@@ -214,7 +214,7 @@ test('three bundled mitosis diagrams are visible and one click evaluates A/B/C w
 
   // The new journal must restore the automatic protocol reports after a reload.
   await page.reload();
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await page.getByRole('navigation', { name: 'Espaces de l’évaluation' }).getByRole('button', { name: 'Tests', exact: true }).click();
   await page.getByRole('group', { name: 'Parcours de test' })
     .getByRole('button', { name: /Schémas scientifiques/ }).click();
@@ -270,7 +270,7 @@ test('paired D/E diagrams test the pointed structure, not just the written label
     return route.fulfill({ status: 404, headers, body: '{}' });
   });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await page.getByRole('navigation', { name: 'Espaces de l’évaluation' }).getByRole('button', { name: 'Tests', exact: true }).click();
   await page.getByRole('group', { name: 'Parcours de test' }).getByRole('button', { name: /Schémas scientifiques/ }).click();
   const panel = page.getByRole('region', { name: 'Protocole schémas scientifiques' });
@@ -399,7 +399,7 @@ test(scenario.model + ' compares Think OFF/ON on E with runtime Ollama capabilit
   });
 
   await page.goto('/');
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await page.getByRole('navigation', { name: 'Espaces de l’évaluation' }).getByRole('button', { name: 'Tests', exact: true }).click();
   await page.getByRole('group', { name: 'Parcours de test' }).getByRole('button', { name: /Schémas scientifiques/ }).click();
   const panel = page.getByRole('region', { name: 'Protocole schémas scientifiques' });
@@ -480,7 +480,7 @@ test('graph-first grades with the original image and the blind observation', asy
     return route.fulfill({headers,json:path === '/api/tags' ? {models:[{name:'qwen:4b',model:'qwen:4b'}]} : {models:[],model_info:{}}});
   });
   await page.goto('/');
-  await page.getByRole('button',{name:'Évaluer les modèles'}).click();
+  await page.getByRole('button',{name:'Laboratoire'}).click();
   await page.getByRole('navigation',{name:'Espaces de l’évaluation'}).getByRole('button',{name:'Tests',exact:true}).click();
   await page.getByRole('group',{name:'Parcours de test'}).getByRole('button',{name:/Schémas scientifiques/}).click();
   const panel = page.getByRole('region',{name:'Protocole schémas scientifiques'});
