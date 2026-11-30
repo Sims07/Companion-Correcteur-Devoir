@@ -12,8 +12,7 @@ test('the two grading strategies coexist and the selected one persists across na
   await expect(decision).toBeChecked();
   await page.getByRole('button', { name: 'Terminé, revenir au devoir' }).click();
   await page.reload();
-  await openActiveAssignment(page);
-  await page.getByRole('button', { name: 'Configurer l’IA' }).click();
+  await page.getByRole('button', { name: /Réglages IA|Configurer l’IA/ }).click();
   await expect(decision).toBeChecked();
   await generative.check();
   await expect(generative).toBeChecked();

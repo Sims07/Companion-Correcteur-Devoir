@@ -98,8 +98,7 @@ test('Correction mémorise le choix expérimental et applique l’exclusivité d
   await expect(logprobs).not.toBeChecked();
   await page.getByRole('button', { name: 'Terminé, revenir au devoir' }).click();
   await page.reload();
-  await openActiveAssignment(page);
-  await page.getByRole('button', { name: 'Configurer l’IA' }).click();
+  await page.getByRole('button', { name: /Réglages IA|Configurer l’IA/ }).click();
   await expect(decision).toBeChecked();
 });
 
