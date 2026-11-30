@@ -5,7 +5,7 @@ const profilesKey = 'companion-correcteur:ollama-profiles:v1';
 const currentKey = 'companion-correcteur:ollama-configuration:v1';
 
 async function openEditor(page: Page) {
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await openCustomTests(page);
   await page.getByRole('button', { name: 'Gérer les configurations' }).click();
   await page.getByRole('dialog', { name: 'Gérer les configurations IA' })

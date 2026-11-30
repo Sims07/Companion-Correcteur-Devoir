@@ -207,12 +207,12 @@ export function ReportDetails({ entry }: { entry: DiagramLabArchiveEntry }) {
   </div>;
 }
 
-export function ScientificDiagramLabHistory({ initialReportId, revision, archiveError, repository, view, onViewChange, profileIds, profiles = [], busy, onRunMissing, onBack }: {
+export function ScientificDiagramLabHistory({ initialReportId, revision, archiveError, repository, view, onViewChange, profileIds, profiles = [], busy, onRunMissing, onBack, radarVisible = true }: {
   initialReportId?: string; revision: number; archiveError?: string; repository: DiagramLabArchiveRepository;
   view: 'campaigns' | 'radar'; onViewChange: (view: 'campaigns' | 'radar') => void;
   profileIds: readonly string[]; profiles?: readonly RadarModelConfiguration[]; busy: boolean;
   onRunMissing: (request: Omit<RadarMissingTestRequest, 'id'>) => void;
-  onBack?: () => void;
+  onBack?: () => void; radarVisible?: boolean;
 }) {
   const [entries, setEntries] = useState<DiagramLabArchiveEntry[]>([]);
   const [requestedRadarAxis, setRequestedRadarAxis] = useState<RadarAxisId | undefined>();
@@ -370,7 +370,7 @@ export function ScientificDiagramLabHistory({ initialReportId, revision, archive
           : readiness.fullyMeasured === 1
             ? 'Un candidat complet. Évaluez un second candidat pour les comparer.'
             : 'Aucun candidat complet : les axes non testés restent non mesurés.'}</p>
-        <Button variant="secondary" onClick={() => onViewChange('radar')}>Voir le radar à sept axes</Button>
+        {radarVisible && <Button variant="secondary" onClick={() => onViewChange('radar')}>Voir le radar à sept axes</Button>}
       </div>
     </section>}
 
@@ -432,7 +432,7 @@ export function ScientificDiagramLabHistory({ initialReportId, revision, archive
                 <div><span>{campaignResult.axisLabel}</span><strong>Non mesuré</strong></div>}
             </div>
             <p>{campaignResult.conclusion}</p>
-            {selected.protocol === 'graph' && <Button variant="secondary"
+            {radarVisible && selected.protocol === 'graph' && <Button variant="secondary"
               onClick={() => { setRequestedRadarAxis('graphics'); onViewChange('radar'); }}>Voir l’axe Qualité graphique dans le radar</Button>}
           </section>}
           <div className="diagram-lab-kpis">

@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test('method laboratory displays a full-width illustrated panel for every strategy on desktop and mobile', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   const navigation = page.getByRole('navigation', { name: 'Espaces de l’évaluation' });
   await navigation.getByRole('button', { name: 'Radars' }).click();
 
@@ -86,7 +86,7 @@ test('method laboratory displays a full-width illustrated panel for every strate
   await expect(lab.locator('[data-status-group="candidate"] [data-method-id="pixel-v1"]')).toBeVisible();
   await expect(panel.getByRole('status')).toContainText('enregistré');
   await page.reload();
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await page.getByRole('navigation', { name: 'Espaces de l’évaluation' }).getByRole('button', { name: 'Radars' }).click();
   await page.getByRole('region', { name: 'Tableau de bord des radars' })
     .getByRole('article', { name: 'Schémas scientifiques' }).getByRole('button', { name: 'Analyse des méthodes' }).click();

@@ -23,7 +23,7 @@ test('compares streaming and JSON for a local profile and can stop a run after n
 
   await page.goto('/');
   const nav = page.getByRole('navigation', { name: 'Navigation principale' });
-  await nav.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await nav.getByRole('button', { name: 'Laboratoire' }).click();
   await openCustomTests(page);
   const diagrams = page.getByRole('group', { name: 'Parcours de test' }).getByRole('button', { name: 'Schémas scientifiques' });
   await diagrams.click();
@@ -45,7 +45,7 @@ test('compares streaming and JSON for a local profile and can stop a run after n
   await expect(launch).toBeDisabled();
   await expect(panel.getByRole('status')).toContainText('Essai 1/2');
   await nav.getByRole('button', { name: 'Suivi & diagnostic' }).click();
-  await nav.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await nav.getByRole('button', { name: 'Laboratoire' }).click();
   await expect(panel.getByRole('status')).toContainText('Essai 1/2');
   await panel.getByRole('button', { name: 'Arrêter la comparaison' }).click();
   await openCustomTests(page);

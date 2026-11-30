@@ -4,7 +4,7 @@
 
 Un schéma scientifique présente des attendus visuels mesurables : cadrage, centrage, traits, titre, légendes et correspondance avec les structures représentées. Ce protocole **n’affirme pas** qu’un petit modèle de décision peut remplacer l’enseignant. Il doit mesurer, sur le même dessin, le compromis entre justesse, couverture des sous-critères, répétabilité et temps de correction.
 
-Le mode de correction classique de Companion reste inchangé. Le laboratoire « Protocole — schéma scientifique », dans **Outils IA → Évaluation des modèles**, utilise les configurations déjà enregistrées, sans modifier le devoir ou le barème actif.
+Le mode de correction classique de Companion reste inchangé. Le laboratoire « Protocole — schéma scientifique », dans **Laboratoire**, utilise les configurations déjà enregistrées, sans modifier le devoir ou le barème actif.
 
 ## Barème professeur fourni
 
@@ -55,7 +55,7 @@ Cette PR ajoute un **protocole d’évaluation**, pas un nouveau mode de correct
 
 ## Essai facultatif Think avec tout modèle Ollama Vision compatible
 
-Dans **Outils IA → Évaluation des modèles → Schémas scientifiques**, choisir un profil **Ollama local, génératif, modèle Vision avec Think** (par exemple `qwen3.5:4b` **ou** `qwen3.5:9b` si celui-ci annonce Think). Le sélecteur « Méthode de correction scientifique à tester » propose :
+Dans **Laboratoire → Schémas scientifiques**, choisir un profil **Ollama local, génératif, modèle Vision avec Think** (par exemple `qwen3.5:4b` **ou** `qwen3.5:9b` si celui-ci annonce Think). Le sélecteur « Méthode de correction scientifique à tester » propose :
 
 - **Image → génératif direct — Think ON** : un seul parcours sur image, avec `think: true`.
 - **Comparer génératif direct : Think OFF / ON** : exécute les deux variantes l’une après l’autre sur le(s) même(s) schéma(s), même barème et même modèle. Le contrôle OFF force `think: false`, même lorsque la configuration enregistrée a Think activé.

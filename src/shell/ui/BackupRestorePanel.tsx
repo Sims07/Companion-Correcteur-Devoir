@@ -36,9 +36,9 @@ function interruptedImport(): string {
   } catch { return ''; }
 }
 
-type Props = { onRestored?: () => void };
+type Props = { idPrefix?: string; onRestored?: () => void };
 
-export function BackupRestorePanel({ onRestored }: Props) {
+export function BackupRestorePanel({ onRestored, idPrefix = 'backup-restore' }: Props) {
   const [selected, setSelected] = useState<LocalBackup | null>(null);
   const [largeFile, setLargeFile] = useState<File | null>(null);
   const [largeInspection, setLargeInspection] = useState<LargeBackupInspection | null>(null);
@@ -199,10 +199,10 @@ export function BackupRestorePanel({ onRestored }: Props) {
 
   const preview = largeInspection?.summary ?? (selected ? summarizeLocalBackup(selected) : null);
 
-  return <section className="backup-restore-panel" aria-labelledby="backup-restore-title">
+  return <section className="backup-restore-panel" aria-labelledby={idPrefix + '-title'}>
     <div className="backup-restore-heading">
       <div>
-        <h4 id="backup-restore-title">Sauvegarde et transfert</h4>
+        <h4 id={idPrefix + '-title'}>Sauvegarde et transfert</h4>
         <p>Pour passer de npm run dev à la PWA, sauvegardez ici puis importez le fichier sur l’autre adresse, dans le même navigateur ou un autre.</p>
       </div>
       <button type="button" className="secondary-button" disabled={working} onClick={() => void exportBackup()}>
@@ -210,8 +210,8 @@ export function BackupRestorePanel({ onRestored }: Props) {
       </button>
     </div>
     <div className="backup-restore-import">
-      <label htmlFor="backup-restore-file"><strong>Restaurer depuis un fichier</strong></label>
-      <input id="backup-restore-file" ref={fileInput} type="file" accept=".json,application/json"
+      <label htmlFor={idPrefix + '-file'}><strong>Restaurer depuis un fichier</strong></label>
+      <input id={idPrefix + '-file'} ref={fileInput} type="file" accept=".json,application/json"
         disabled={working} onChange={(event) => void chooseFile(event.target.files?.[0])} />
       {interrupted && <p role="alert" className="storage-usage-notice is-warning">{interrupted}</p>}
       {working && progress !== null && <p role="status" aria-live="polite">

@@ -1,6 +1,6 @@
 # Espaces de travail
 
-Correction et Outils IA partagent un même cadre de page afin de conserver une identité visuelle cohérente, sans mélanger les usages des professeurs et ceux du développeur.
+Correction, Laboratoire et Suivi & diagnostic partagent un même cadre de page afin de conserver une identité visuelle cohérente, sans mélanger les usages des professeurs et ceux du développeur.
 
 ## Règles communes
 
@@ -13,9 +13,9 @@ Correction et Outils IA partagent un même cadre de page afin de conserver une i
 ## Variantes métier
 
 - **Correction** conserve une navigation latérale persistante pour le devoir, les étapes et le suivi du traitement. Le contenu principal bénéficie d'une colonne flexible et de panneaux plus spacieux.
-- **Outils IA** constitue une section distincte, destinée au développeur et au dépannage ponctuel avec un professeur. Elle regroupe trois vues sous une navigation secondaire commune : **Observabilité** (exécutions et prompts conservés), **Inspecteur réseau** (requêtes HTTP en direct) et **Évaluation des modèles** (expériences contrôlées). Une seule entrée « Outils IA » apparaît dans la navigation principale, à côté de « Correction ».
-- **Évaluation des modèles** conserve sa navigation interne par étapes, adaptée à la comparaison de configurations et de résultats. Les historiques des trois outils ne sont pas fusionnés : les traces IA, les requêtes HTTP et les essais ont chacun leur source et leur durée de conservation.
-- L'interface enseignant n'affiche ni prompts, ni payloads, ni métriques techniques. Le professeur peut toutefois ouvrir les Outils IA à la demande pendant une séance de dépannage, sans configuration de rôle ni verrouillage supplémentaires.
+- **Laboratoire** regroupe les expériences, leurs résultats et les radars. **Suivi & diagnostic** donne accès à l’Inspecteur réseau et à l’Observabilité. Chaque outil garde son historique.
+- **Paramètres généraux → Fonctionnalités avancées** permet de passer en mode Professeur ou de masquer indépendamment les Radars et l’Observabilité. Les chemins existants vers les outils masqués redirigent vers la Correction ou, pour un Radar masqué dans le Laboratoire, vers les Campagnes.
+- Les campagnes en cours, la collecte des traces et les données locales sont conservées. Le mode Professeur garde l’accès aux notifications de correction et à la sauvegarde.
 - Les libellés de confidentialité suivent le transport effectivement configuré : un profil Ollama local et un profil API compatible OpenAI n'ont pas les mêmes garanties de localisation des données.
 - Le dépannage commence dans Observabilité par les exécutions en échec, avec accès direct à leur trace. Un raccourci ouvre l'Inspecteur réseau filtré sur les erreurs HTTP, sans prétendre corréler automatiquement une requête à une exécution. Les boutons de navigation classiques conservent la consultation complète. Les prompts et réponses restent repliés par défaut.
 - Un bouton « Copier un diagnostic technique » permet au professeur, à la demande du développeur, de partager un résumé exploitable sans extraire les copies : dates, statuts, durées, modèles et codes HTTP seulement. Aucun nom d'étudiant/devoir, note, barème, transcription, prompt, réponse brute, URL, en-tête ou corps réseau. Le contenu est généré localement uniquement après action de l'utilisateur et doit être relu avant partage.

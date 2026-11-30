@@ -3,7 +3,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 test('evaluation uses unobtrusive view navigation without fake numbered steps', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await openCustomTests(page);
 
   const navigation = page.getByRole('navigation', { name: 'Espaces de l’évaluation' });
@@ -72,7 +72,7 @@ async function expectUnifiedEvaluationCanvas(page: Page): Promise<void> {
 
 test('model evaluation uses one aligned, non-floating canvas from profiles to launch', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await openCustomTests(page);
 
   const navigation = page.getByRole('navigation', { name: 'Espaces de l’évaluation' });
@@ -82,6 +82,7 @@ test('model evaluation uses one aligned, non-floating canvas from profiles to la
   for (const width of [1440, 1100, 900, 768, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await expectUnifiedEvaluationCanvas(page);
+    await expect(page.getByRole('button', { name: 'Paramètres généraux' })).toBeInViewport();
   }
 
   await navigation.getByRole('button', { name: /Campagnes/ }).click();
@@ -99,7 +100,7 @@ test('model evaluation uses one aligned, non-floating canvas from profiles to la
 
 test('analysis-only experiment asks for a transcription instead of an irrelevant copy upload', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await openCustomTests(page);
   await page.getByRole('group', { name: 'Type d’évaluation' }).getByRole('button', { name: /Analyse seule/ }).click();
 
@@ -117,7 +118,7 @@ test('analysis-only experiment asks for a transcription instead of an irrelevant
 
 test('semantic Atelier B statuses agree across network, evaluation archive and storage', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await openCustomTests(page);
   await page.evaluate(() => {
     const fixture = document.createElement('section');

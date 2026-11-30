@@ -180,7 +180,7 @@ test('generates reviewable suggestions, survives tab navigation and supports can
   await generate.click();
   await expect.poll(() => calls).toBe(1);
   await expect(generate).toBeDisabled();
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await page.getByRole('button', { name: 'Correction', exact: true }).click();
   await expect(panel.getByRole('status')).toContainText('Attente du modèle local');
   await panel.getByRole('button', { name: 'Arrêter' }).click();

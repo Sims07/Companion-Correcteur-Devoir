@@ -24,7 +24,7 @@ test('un même Gemma peut ouvrir trois radars indépendants selon le niveau de p
     ));
   }, defaultAiModelConfiguration);
   await page.reload();
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   const home = page.getByRole('region', { name: 'Tableau de bord des radars' });
   const selector = home.getByLabel('Choisir un LLM');
   await expect(selector.locator('option')).toHaveCount(3);
@@ -42,7 +42,7 @@ test('un même Gemma peut ouvrir trois radars indépendants selon le niveau de p
   await expect(page.getByRole('region', { name: 'Radar des candidats scientifiques' })
     .getByLabel('Choisir un LLM')).toHaveValue('gemma-high');
   await page.reload();
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await page.getByRole('navigation', { name: 'Espaces de l’évaluation' })
     .getByRole('button', { name: 'Radars' }).click();
   await page.getByRole('article', { name: 'Schémas scientifiques' })
@@ -66,11 +66,11 @@ test('un profil Instruct sans Reasoning garde son réglage dans les radars', asy
     }]));
   }, defaultAiModelConfiguration);
   await page.reload();
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   const selector = page.getByRole('region', { name: 'Tableau de bord des radars' }).getByLabel('Choisir un LLM');
   await expect(selector.locator('option[value="instruct-no-reasoning"]')).toContainText('Reasoning non envoyé');
   await page.reload();
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await expect(page.getByRole('region', { name: 'Tableau de bord des radars' })
     .getByLabel('Choisir un LLM').locator('option[value="instruct-no-reasoning"]'))
     .toContainText('Reasoning non envoyé');
@@ -91,7 +91,7 @@ test('un même Gemma Think Off avec T0 et T1 reste sélectionnable par configura
     ));
   }, defaultAiModelConfiguration);
   await page.reload();
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   const selector = page.getByRole('region', { name: 'Tableau de bord des radars' }).getByLabel('Choisir un LLM');
   await expect(selector.locator('option')).toHaveCount(2);
   await expect(selector.locator('option[value="gemma-t0"]')).toContainText('T0');

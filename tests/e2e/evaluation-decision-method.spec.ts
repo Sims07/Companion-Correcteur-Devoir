@@ -5,7 +5,7 @@ const profilesKey = 'companion-correcteur:ollama-profiles:v1';
 
 test('the evaluator creates, reloads and resets decision-model configurations inside management dialogs', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await openCustomTests(page);
   await page.getByRole('button', { name: 'Gérer les configurations' }).click();
   await page.getByRole('dialog', { name: 'Gérer les configurations IA' })
@@ -54,7 +54,7 @@ test('the evaluator creates, reloads and resets decision-model configurations in
   await expect(editor.locator('#evaluation-decision-model')).toHaveValue('tev1:4b');
 
   await page.reload();
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await openCustomTests(page);
   await page.getByRole('button', { name: 'Gérer les configurations' }).click();
   await page.getByRole('dialog', { name: 'Gérer les configurations IA' })

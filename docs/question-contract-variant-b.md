@@ -27,7 +27,7 @@ Autre réponse étudiante.
 
 Les titres doivent être isolés sur leur ligne ; Q1 est également accepté. Les repères de page et le texte sont conservés à l’intérieur de la réponse. Une question peut couvrir plusieurs pages ; ne pas répéter son titre pour une simple continuation. Les numéros ambigus, répétés, absents, les réponses vides ou les séparations énoncé/réponse absentes bloquent l’analyse avant tout appel de notation. Aucune absence n’est convertie en zéro. Une vraie absence doit être confirmée par le professeur, pas inventée dans la transcription.
 
-En lecture d’image, le modèle reçoit une consigne supplémentaire de conservation des numéros et de séparation de l’énoncé. Cette extraction n’est pas garantie : l’aperçu « Réponses utilisées par la variante B » permet de contrôler le texte. Pour le pilote, utiliser Outils IA → Évaluation des modèles → transcription de référence, qui est éditable. Corriger les repères d’après les originaux, puis relancer l’analyse seule. Les photos, rotations et modèles restent ceux de la configuration choisie.
+En lecture d’image, le modèle reçoit une consigne supplémentaire de conservation des numéros et de séparation de l’énoncé. Cette extraction n’est pas garantie : l’aperçu « Réponses utilisées par la variante B » permet de contrôler le texte. Pour le pilote, utiliser Laboratoire → transcription de référence, qui est éditable. Corriger les repères d’après les originaux, puis relancer l’analyse seule. Les photos, rotations et modèles restent ceux de la configuration choisie.
 
 ## Exécution
 

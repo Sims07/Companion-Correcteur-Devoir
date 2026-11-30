@@ -67,18 +67,18 @@ export function markAppNotificationRead(id: string) {
   save(readAppNotifications().map((item) => item.id === id ? { ...item, read: true } : item));
 }
 
-export function markAllAppNotificationsRead() {
-  save(readAppNotifications().map((item) => ({ ...item, read: true })));
+export function markAllAppNotificationsRead(visible: (item: AppNotification) => boolean = () => true) {
+  save(readAppNotifications().map((item) => visible(item) ? { ...item, read: true } : item));
 }
 
 export function removeAppNotification(id: string) {
   save(readAppNotifications().filter((item) => item.id !== id));
 }
 
-export function clearReadAppNotifications() {
-  save(readAppNotifications().filter((item) => !item.read));
+export function clearReadAppNotifications(visible: (item: AppNotification) => boolean = () => true) {
+  save(readAppNotifications().filter((item) => !item.read || !visible(item)));
 }
 
-export function clearAllAppNotifications() {
-  save([]);
+export function clearAllAppNotifications(visible: (item: AppNotification) => boolean = () => true) {
+  save(readAppNotifications().filter((item) => !visible(item)));
 }

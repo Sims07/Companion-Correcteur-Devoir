@@ -35,7 +35,7 @@ test('one native diagram request via ' + (bionic ? 'LM Studio Bionic' : 'Ollama'
   });
 
   await page.goto('/');
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await openCustomTests(page);
   await page.getByRole('button', { name: 'Gérer les configurations' }).click();
   await page.getByRole('dialog', { name: 'Gérer les configurations IA' })
@@ -79,7 +79,7 @@ test('one native diagram request via ' + (bionic ? 'LM Studio Bionic' : 'Ollama'
   expect(Object.keys(body.questions as Record<string, unknown>).length).toBeGreaterThanOrEqual(19);
 
   await page.reload();
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await openCustomTests(page);
   await page.getByRole('button', { name: 'Gérer les configurations' }).click();
   await page.getByRole('dialog', { name: 'Gérer les configurations IA' })
@@ -92,7 +92,7 @@ test('one native diagram request via ' + (bionic ? 'LM Studio Bionic' : 'Ollama'
 
 test('TEV1 configured as direct image decision is blocked visibly before running the scientific diagram benchmark', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await openCustomTests(page);
   await page.getByRole('button', { name: 'Gérer les configurations' }).click();
   await page.getByRole('dialog', { name: 'Gérer les configurations IA' })

@@ -4,7 +4,7 @@
 
 D/E teste les **traits de rappel de légende** dans une mitose. Cela ne mesure pas les **flèches de processus**, les **connexions biologiques** ou l'**appartenance d'une structure à un compartiment**.
 
-La suite S0–S5, accessible dans **Outils IA → Évaluation des modèles → Schémas scientifiques → Tester la compréhension sémantique**, est un laboratoire **facultatif**. Elle ne change ni le barème enseignant, ni la correction réelle.
+La suite S0–S5, accessible dans **Laboratoire → Schémas scientifiques → Tester la compréhension sémantique**, est un laboratoire **facultatif**. Elle ne change ni le barème enseignant, ni la correction réelle.
 
 ## Protocole contrôlé
 
