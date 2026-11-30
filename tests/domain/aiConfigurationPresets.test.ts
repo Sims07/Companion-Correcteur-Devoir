@@ -92,9 +92,13 @@ it('scopes calibration recommendations to the model, route, profile parameters a
     { ...config, endpoint: 'http://localhost:1234/api/v1/chat' },
     { ...config, diagramGranularity: 'subcriterion' as const },
     { ...config, analysisTemperature: .7 },
+    { ...config, detailedJustifications: true },
   ]) {
     expect(recommendAiConfiguration(mismatch, path, 4, read).source).toBe('Conseil générique');
   }
   expect(recommendAiConfiguration(config, { path: 'copy' }, 4, read).source).toBe('Conseil générique');
   expect(recommendAiConfiguration(config, path, 4, () => '1').level).toBeUndefined();
+  const thorough = { ...config, detailedJustifications: true };
+  expect(recommendAiConfiguration(thorough, path, 4,
+    key => key === concurrencyProfileKey(thorough, 4) ? '2' : null).level).toBe(2);
 });

@@ -3,7 +3,7 @@ import { criterionLevels, type CriterionLevel } from './criterionConcurrency.ts'
 
 type Configuration = Pick<AiModelConfiguration, 'endpoint' | 'analysisModel' | 'apiCompatible' | 'analysisThinking'>
   & Partial<Pick<AiModelConfiguration, 'criterionConcurrency' | 'omitReasoningParameter' | 'contextLength' | 'gradingOutputTokens'
-    | 'analysisTemperature' | 'analysisTopP' | 'analysisTopK' | 'smartZoom' | 'smartZoomBudget' | 'hybridVisualLogprobs' | 'apiKey'>>
+    | 'analysisTemperature' | 'analysisTopP' | 'analysisTopK' | 'detailedJustifications' | 'smartZoom' | 'smartZoomBudget' | 'hybridVisualLogprobs' | 'apiKey'>>
   & { analysisReasoningEffort?: string };
 
 export function concurrencyProfileKey(c: Configuration, criterionCount = 4) {
@@ -22,7 +22,8 @@ function profileKeyForGroups(c: Configuration, groups: 4 | 8 | 16) {
   return 'companion:diagram-concurrency:v2:' + JSON.stringify([groups, url.origin, url.pathname, c.apiCompatible,
     c.analysisModel, c.analysisThinking, c.apiCompatible && c.analysisThinking ? c.analysisReasoningEffort : null,
     !!c.omitReasoningParameter, c.contextLength, c.gradingOutputTokens, c.analysisTemperature,
-    c.analysisTopP, c.analysisTopK, !!c.smartZoom, c.smartZoom ? c.smartZoomBudget : null, !!c.hybridVisualLogprobs]);
+    c.analysisTopP, c.analysisTopK, !!c.smartZoom, c.smartZoom ? c.smartZoomBudget : null, !!c.hybridVisualLogprobs])
+    + (c.detailedJustifications ? ':detailed-justifications' : '');
 }
 
 export interface CalibrationSample {
