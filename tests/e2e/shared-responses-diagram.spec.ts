@@ -81,7 +81,7 @@ test('le laboratoire annule, relance, compare et exporte le contexte partagé', 
       criteria: { [key]: { evidence: 'Non observé', confidence: 'high', questionForTeacher: '', subcriteria } },
     };
     if (withZoom) {
-      expect(body.previous_response_id).toBe('resp_parent_6');
+      expect(body.previous_response_id).toBe('resp_parent_' + parents);
       expect(body.tools).toBeUndefined();
       expect(body.store).toBe(true);
       expect(schema.properties.inspection).toBeDefined();
