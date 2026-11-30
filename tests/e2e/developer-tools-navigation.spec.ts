@@ -9,12 +9,12 @@ test('application offers evaluation and diagnostics as top-level destinations', 
   await expect(primaryNavigation.getByRole('button', { name: 'Correction' })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('navigation', { name: 'Navigation des outils IA' })).toHaveCount(0);
 
-  await primaryNavigation.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await primaryNavigation.getByRole('button', { name: 'Laboratoire' }).click();
   await openCustomTests(page);
-  await expect(primaryNavigation.getByRole('button', { name: 'Évaluer les modèles' })).toHaveAttribute('aria-current', 'page');
+  await expect(primaryNavigation.getByRole('button', { name: 'Laboratoire' })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('navigation', { name: 'Détails du suivi' })).toHaveCount(0);
   await expect(page.locator('.developer-tools')).toHaveCount(0);
-  await expect(page.getByRole('heading', { name: 'Évaluer les modèles' })).toHaveCount(1);
+  await expect(page.getByRole('heading', { name: 'Laboratoire' })).toHaveCount(1);
   await expect(page.getByRole('group', { name: 'Type d’évaluation' })).toBeVisible();
   await expect(page.locator('.developer-tools-heading, .developer-tools-nav')).toHaveCount(0);
 
@@ -37,7 +37,7 @@ test('application offers evaluation and diagnostics as top-level destinations', 
   await expect(primaryNavigation.getByRole('button', { name: 'Suivi & diagnostic' })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('heading', { name: 'Inspecteur réseau' })).toBeVisible();
 
-  await primaryNavigation.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await primaryNavigation.getByRole('button', { name: 'Laboratoire' }).click();
   await openCustomTests(page);
   await expect(page.getByRole('navigation', { name: 'Détails du suivi' })).toHaveCount(0);
   await primaryNavigation.getByRole('button', { name: 'Correction' }).click();

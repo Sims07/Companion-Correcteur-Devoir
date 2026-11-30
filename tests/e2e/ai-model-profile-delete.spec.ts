@@ -27,7 +27,7 @@ test.beforeEach(async ({ page }) => {
 
 test('model removal requires confirmation and keeps local evaluation selection consistent', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await openCustomTests(page);
 
   await page.getByRole('button', { name: 'Gérer les configurations' }).click();
@@ -56,7 +56,7 @@ test('model removal requires confirmation and keeps local evaluation selection c
   expect(await page.evaluate((key) => localStorage.getItem(key), configurationStorageKey)).toBe(initialSettings);
 
   await page.reload();
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await openCustomTests(page);
   await page.getByRole('button', { name: 'Gérer les configurations' }).click();
   await expect(selection.getByRole('checkbox')).toHaveCount(1);
@@ -74,7 +74,7 @@ test('teacher deletion is reflected in the evaluation manager and edit modal', a
     .getByRole('button', { name: 'Supprimer la configuration' }).click();
   await expect(teacherPanel.locator('#ai-model-profile option')).toHaveCount(2);
 
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await openCustomTests(page);
   await page.getByRole('button', { name: 'Gérer les configurations' }).click();
   const selection = page.getByRole('dialog', { name: 'Gérer les configurations IA' });
@@ -98,7 +98,7 @@ test('batch cleanup safely retains three profiles and preserves settings', async
     key: profileStorageKey, data: many,
   });
   await page.reload();
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await openCustomTests(page);
   await page.getByRole('button', { name: 'Gérer les configurations' }).click();
   const selection = page.getByRole('dialog', { name: 'Gérer les configurations IA' });
@@ -135,7 +135,7 @@ test('batch cleanup safely retains three profiles and preserves settings', async
   expect(await page.evaluate((key) => localStorage.getItem(key), configurationStorageKey)).toBeTruthy();
 
   await page.reload();
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await openCustomTests(page);
   await page.getByRole('button', { name: 'Gérer les configurations' }).click();
   await expect(selection.getByRole('checkbox')).toHaveCount(3);
@@ -144,7 +144,7 @@ test('batch cleanup safely retains three profiles and preserves settings', async
 
 test('batch removal refuses to change state when local storage fails', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await openCustomTests(page);
   await page.getByRole('button', { name: 'Gérer les configurations' }).click();
   await page.getByRole('dialog', { name: 'Gérer les configurations IA' })

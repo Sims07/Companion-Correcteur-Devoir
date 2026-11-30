@@ -1,3 +1,4 @@
+import { SharedResponsesContextLost } from '../../shared/domain/sharedResponsesContext.ts';
 import type { DiagramCriterionShortcut } from './gradeDiagramImages.ts';
 import type { ImageInput, OllamaSettings } from './aiProvider.ts';
 import { getRubricSubcriteria } from '../domain/rubric.ts';
@@ -13,6 +14,7 @@ export interface DiagramDecisionTrace extends VisualChoiceMeasurement {
 }
 export interface DiagramDecisionRun {
   decisions: Record<string, DiagramDecisionTrace>;
+  eligible?: Set<string>;
   peakConcurrency: number;
   generativeMs?: Record<string, number>;
 }
@@ -21,26 +23,28 @@ export function createDecisionDiagramShortcut(settings: OllamaSettings, images: 
   probe: VisualChoiceProbe | undefined, run?: DiagramDecisionRun): DiagramCriterionShortcut {
   if (!probe || !canUseHybridVisualLogprobs(settings))
     throw new Error('La correction hybride sans logprobs nécessite un profil génératif compatible Responses local.');
-  return async (criterion, signal, onActivity, sourceCriterionId = criterion.id, preparePages) => {
+  return async (criterion, signal, onActivity, sourceCriterionId = criterion.id, preparePages, shared) => {
     const subs = getRubricSubcriteria(criterion);
     const sub = subs[0];
     // An indivisible correction contract must still be evaluated as a whole.
     if (criterion.correctionContract || subs.length !== 1 || !sub || sub.maxPoints <= 0 || criterion.maxPoints !== sub.maxPoints) return null;
     const key = sourceCriterionId + '::' + sub.id;
+    run?.eligible?.add(key);
     if (run && Object.hasOwn(run.decisions, key) && !run.decisions[key]?.fast) return null;
     const activeSignal = signal ?? new AbortController().signal;
     activeSignal.throwIfAborted();
     const started = performance.now();
     let measurement: VisualChoiceMeasurement;
     try {
-      measurement = await probe(settings, preparePages ? await preparePages() : images, {
+      measurement = await probe(settings, shared?.parent ? [] : preparePages ? await preparePages() : images, {
         key, criterionTitle: criterion.title,
         criterionDescription: [criterion.description, ...(criterion.scientificExpectations ?? [])].join('\n'),
         title: sub.title,
         description: [sub.description, ...(sub.scientificExpectations ?? [])].join('\n'),
-      }, question, activeSignal);
-    } catch {
-      measurement = { letter: null };
+      }, question, activeSignal, shared);
+    } catch (cause) {
+      if (cause instanceof SharedResponsesContextLost) throw cause;
+      measurement = { letter: null, technicalFailure: true };
     }
     activeSignal.throwIfAborted();
     onActivity?.();

@@ -42,6 +42,23 @@ describe('global notification center', () => {
     expect(onNavigate).toHaveBeenCalledWith(expect.objectContaining({ targetId: 'evaluation-diagram-graph-results' }));
     expect(trigger.getAttribute('aria-label')).toBe('Notifications');
   });
+  it('keeps correction alerts available and preserves hidden laboratory notifications during bulk actions', async () => {
+    const onNavigate = vi.fn();
+    const experiment = pushAppNotification({ title: 'Campagne terminée', message: 'Résultats', kind: 'success', target: 'evaluation' });
+    pushAppNotification({ title: 'Copie à reprendre', message: 'Le modèle est indisponible', kind: 'error', target: 'correction' });
+    await act(async () => root.render(React.createElement(NotificationCenter, { onNavigate, showEvaluation: false, showDiagnostic: false })));
+    const trigger = host.querySelector<HTMLButtonElement>('.notification-trigger')!;
+    expect(trigger.getAttribute('aria-label')).toContain('1 non lues');
+    await act(async () => trigger.click());
+    expect(host.textContent).toContain('Copie à reprendre');
+    expect(host.textContent).not.toContain('Campagne terminée');
+    const clear = Array.from(host.querySelectorAll<HTMLButtonElement>('.notification-actions button'))
+      .find(button => button.textContent === 'Tout effacer')!;
+    await act(async () => clear.click());
+    expect(readAppNotifications()).toMatchObject([{ id: experiment.id, read: false }]);
+    await act(async () => root.render(React.createElement(NotificationCenter, { onNavigate })));
+    expect(host.textContent).toContain('Campagne terminée');
+  });
   it('can delete one notification without navigating or reading the others', async () => {
     const onNavigate = vi.fn();
     const first = pushAppNotification({ title: 'Premier', message: 'A', kind: 'success' });

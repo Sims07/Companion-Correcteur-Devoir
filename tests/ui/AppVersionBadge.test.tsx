@@ -51,6 +51,28 @@ describe('version panel release notes', () => {
     expect(technical.hasAttribute('open')).toBe(false);
   });
 
+  it('dismisses outside clicks and Escape but preserves interactions inside the panel', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => versionPayload })));
+    const element = await render(tag);
+    const trigger = element.querySelector<HTMLButtonElement>('.app-version-trigger')!;
+    const panel = () => element.querySelector('.app-version-details');
+    const toggle = () => act(async () => trigger.click());
+    await toggle();
+    expect(trigger.getAttribute('aria-expanded')).toBe('true');
+    await act(async () => panel()!.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })));
+    expect(panel()).not.toBeNull();
+    await act(async () => document.body.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true })));
+    expect(panel()).toBeNull();
+    expect(trigger.getAttribute('aria-expanded')).toBe('false');
+    await toggle();
+    await act(async () => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    expect(panel()).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    await toggle();
+    await toggle();
+    expect(panel()).toBeNull();
+  });
+
   it('keeps the version readable when GitHub release notes are unreachable', async () => {
     vi.stubGlobal('fetch', vi.fn((url: string) => url.includes('version.json')
       ? Promise.resolve({ ok: true, json: async () => versionPayload })

@@ -9,7 +9,7 @@ test('les lectures synthétiques reprennent la conversation et offrent arrêt et
     configuration:{...cfg,endpoint:location.origin+'/api/v1/chat',analysisModel:'test-vision',apiCompatible:true,omitReasoningParameter:true},
   }])),defaultAiModelConfiguration);
   await page.reload();
-  await page.getByRole('button',{name:'Évaluer les modèles'}).click();
+  await page.getByRole('button',{name:'Laboratoire'}).click();
   const nav=page.getByRole('navigation',{name:'Espaces de l’évaluation'});
   await nav.getByRole('button',{name:'Tests',exact:true}).click();
   await page.getByRole('group',{name:'Parcours de test'}).getByRole('button',{name:/Schémas scientifiques/}).click();

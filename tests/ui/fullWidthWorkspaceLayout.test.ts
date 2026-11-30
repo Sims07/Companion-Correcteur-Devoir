@@ -6,13 +6,13 @@ const teacherCss = readFileSync('src/correction/ui/atelierBLayout.css', 'utf8');
 const aiCss = readFileSync('src/shared/ui/aiToolsAtelier.css', 'utf8');
 const evaluationCss = readFileSync('src/evaluation/ui/modelEvaluationWorkspace.css', 'utf8');
 
-describe('full-width consistency between Correction, Évaluer and Suivi & diagnostic', () => {
+describe('full-width consistency between Correction, Laboratoire and Suivi & diagnostic', () => {
   it('keeps all three destinations on a named shell without changing their navigation', () => {
     expect(app).toContain('app-shell teacher-flow-shell');
     expect(app).toContain('app-shell evaluation-workspace-shell ai-tools-view');
     expect(app).toContain("'app-shell ai-tools-view'");
     expect(app).toContain('>Correction</button>');
-    expect(app).toContain('>Évaluer</button>');
+    expect(app).toContain('aria-label="Laboratoire"');
     expect(app).toContain('>Suivi & diagnostic</button>');
   });
 

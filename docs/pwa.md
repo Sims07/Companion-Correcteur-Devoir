@@ -18,7 +18,7 @@ Chaque nouvelle compilation renouvelle la version du cache.
 ## Transférer le stockage de localhost vers la PWA
 
 Les origines localhost et GitHub Pages ne partagent ni localStorage ni IndexedDB.
-Dans **Évaluer les modèles → Suivi & diagnostic → Occupation du stockage local → Sauvegarde et transfert** :
+Dans **Paramètres généraux → Sauvegarde et transfert** :
 
 1. Depuis la version locale lancée avec npm run dev, cliquez **Télécharger ma sauvegarde**.
 2. Dans la PWA publiée, ouvrez le même écran, sélectionnez le JSON puis **Restaurer la sauvegarde**.
@@ -104,7 +104,7 @@ distinctes des onglets Safari, même pour la même adresse. Rouvrez donc toujour
 **la même icône d'application** pour retrouver l'historique de cette installation ;
 ouvrir la même URL dans un onglet Safari ne permet pas d'accéder aux archives de la PWA.
 
-Dans **Évaluer les modèles → Suivi & diagnostic → Occupation du stockage local**,
+Dans **Suivi & diagnostic → Suivi des corrections → Occupation du stockage local**,
 vérifiez **Protection contre l'éviction**. Si le statut est **Stockage standard**,
 cliquez **Protéger mon stockage**. Le navigateur peut accorder ou refuser la demande
 `navigator.storage.persist()`. En cas de refus, le risque d'éviction subsiste.

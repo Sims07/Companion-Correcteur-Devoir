@@ -182,8 +182,7 @@ describe('teacher and AI diagnostic interface modes', () => {
     const text = app();
     const bootstrap = source('../src/main.tsx');
     const navigation = source('../src/shell/ui/DeveloperToolsNavigation.tsx');
-    expect(text).toContain('>Évaluer</button>');
-    expect(text).toContain('aria-label="Évaluer les modèles"');
+    expect(text).toContain('aria-label="Laboratoire"');
     expect(navigation).toContain('Inspecteur réseau');
     expect(navigation).toContain('aria-label="Détails du suivi"');
     expect(text).toContain("{interfaceMode === 'debug' && <NetworkInspector initialFilter={networkInitialFilter} hasRunningCorrections={hasRunningCorrections}");
@@ -203,7 +202,7 @@ describe('teacher and AI diagnostic interface modes', () => {
     const switcher = text.slice(text.indexOf('<nav className="view-switch"'), text.indexOf('</nav>', text.indexOf('<nav className="view-switch"')));
     expect(switcher).not.toContain('>Inspecteur réseau</button>');
     expect(switcher).not.toContain('>Évaluation des modèles</button>');
-    expect(switcher).toContain('>Évaluer</button>');
+    expect(switcher).toContain('aria-label="Laboratoire"');
     expect(switcher).toContain('>Suivi & diagnostic</button>');
     expect(switcher).not.toContain('>Schémas scientifiques</button>');
     expect(text).toContain("kind: details.kind ?? 'standard'");
@@ -228,10 +227,7 @@ describe('teacher and AI diagnostic interface modes', () => {
     const text = app();
     expect(text).toContain('id="evaluation-configurations"');
     expect(text).toContain('id="evaluation-profile-name"');
-    expect(text).toContain('id="evaluation-vision-model"');
-    expect(text).toContain('<AiModelRoleFields prefix="evaluation"');
-    expect(text).toContain('<AiConnectionFields prefix="evaluation"');
-    expect(text).toContain('apiKey={apiKey}');
+    expect(text).toContain('<AiConfigurationFields prefix="evaluation"');
     expect(text).toContain('className="debug-advanced-settings"');
     expect(text).toContain('id="diagnostic-strategy"');
     expect(text).toContain("interfaceMode === 'teacher' && showAiSettings && <section id=");
@@ -298,7 +294,7 @@ describe('teacher and AI diagnostic interface modes', () => {
     const text = app();
     expect(text).not.toContain('className="evaluation-page-header"');
     expect(text).toContain('id="evaluation-page-title"');
-    expect(text).toContain('Évaluation des modèles');
+    expect(text).toContain('Laboratoire');
     expect(text).not.toContain('evaluation-provider-indicator');
     expect(text).toContain('className="evaluation-step-nav"');
     expect(text).toContain('<strong>Campagnes</strong>');
@@ -374,13 +370,12 @@ describe('teacher and AI diagnostic interface modes', () => {
   it('keeps model evaluation separate from correction and exposes profile creation in the evaluation workspace', () => {
     const text = app();
     const evaluation = text.slice(text.indexOf('id="evaluation-configurations"'), text.indexOf("interfaceMode === 'debug' ? <section"));
-    expect(text).toContain('Évaluation des modèles');
+    expect(text).toContain('Laboratoire');
     expect(text).toContain('id="evaluation-configurations"');
     expect(text).toContain('Nouvelle configuration');
     expect(text).toContain('Enregistrer la configuration');
     expect(text).toContain('id="evaluation-profile-name"');
-    expect(text).toContain('id="evaluation-vision-model"');
-    expect(text).toContain('<AiModelRoleFields prefix="evaluation"');
+    expect(text).toContain('<AiConfigurationFields prefix="evaluation"');
     expect(text).toContain('id="evaluation-results"');
     expect(text).toContain('Comparer les modèles Vision');
     expect(text).toContain('Comparer les modèles d’analyse');

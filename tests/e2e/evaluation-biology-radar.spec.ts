@@ -7,7 +7,7 @@ test('evaluation opens on both radars and keeps the chosen LLM across tests and 
     ['alpha', 'beta'].map(name => ({ id: name, name, mode: 'single', updatedAt: new Date().toISOString(),
       configuration: { ...cfg, analysisModel: name, visionModel: name } })))), defaultAiModelConfiguration);
   await page.reload();
-  const open = page.getByRole('button', { name: 'Évaluer les modèles' });
+  const open = page.getByRole('button', { name: 'Laboratoire' });
   await open.click();
   const home = page.getByRole('region', { name: 'Tableau de bord des radars' });
   const nav = page.getByRole('navigation', { name: 'Espaces de l’évaluation' });
@@ -81,7 +81,7 @@ test('comparison overlays LLMs on both radar cards instead of pushing charts bel
     localStorage.setItem('companion:biology-teacher-radar:v1', JSON.stringify(rows));
   });
   await page.reload();
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   const home = page.getByRole('region', { name: 'Tableau de bord des radars' });
   await home.getByLabel('Choisir un LLM').selectOption('alpha:4b');
   await home.getByRole('button', { name: 'Comparer les LLM' }).click();

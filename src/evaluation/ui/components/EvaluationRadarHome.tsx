@@ -55,6 +55,7 @@ export function EvaluationRadarHome({
   runScience,
   runBiology,
   runScienceBatch,
+  openSharedContext,
   runBiologyBatch,
   initialLab = null,
   ...selection
@@ -70,6 +71,7 @@ export function EvaluationRadarHome({
   campaigns: (domain: RadarDomain, model: string, ids: string[]) => void;
   runScience: (request: Omit<RadarMissingTestRequest, 'id'>) => void;
   runBiology: (profile: string, baseline: boolean, traps: boolean, variant?: 'standard' | 'contract') => void;
+  openSharedContext?: () => void;
   runScienceBatch?: (requests: Array<Omit<RadarMissingTestRequest, 'id'>>) => void;
   runBiologyBatch?: (profileId: string, methods: BiologyMethod[]) => void;
   initialLab?: RadarDomain | null;
@@ -258,6 +260,9 @@ export function EvaluationRadarHome({
         </select>}
       </label>
       {scientific && <p className="radar-method-help">« Évaluer avec cette méthode » utilise le choix ci-dessus. « Évaluer toutes les méthodes restantes » lance séparément les méthodes non exclues, dans l'ordre de la file, quel que soit le choix affiché. La stratégie de chaque campagne peut différer du moteur exécuté pour une batterie : le suivi indique les deux informations. « Comparer Think OFF / ON » dans Tests lance deux parcours déjà disponibles séparément ici, et non une troisième méthode.</p>}
+      {scientific && openSharedContext && <Button variant="secondary" onClick={openSharedContext}>
+        Tester le contexte mère au laboratoire
+      </Button>}
       {scientific && scienceProfile && runScienceBatch && <ControlledDiagramBenchmark entries={selectedScienceEntries}
         disabled={busy || !canUseHybridVisualLogprobs(scienceProfile.configuration, true)}
         onRun={compareFacts => runScienceBatch(planControlledDiagramBenchmark({

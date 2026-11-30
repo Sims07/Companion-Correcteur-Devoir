@@ -1,3 +1,4 @@
+import { SharedResponsesContextLost, supportsSharedResponsesContext } from '../../../shared/domain/sharedResponsesContext.ts';
 import { createDiagramFactReview } from './diagramFactReview.ts';
 import { gradingTarget, publishGradingDiagnostic, type GradingCallDiagnostic, type GradingTarget } from '../../../shared/ports/gradingDiagnostics.ts';
 import { discoverCompatibleModels } from '../../../shared/adapters/ai/compatibleModelDiscovery.ts';
@@ -32,7 +33,7 @@ import { diagnoseModelJson, parseModelJson, type ModelJsonRepair } from '../../.
 import { isLmStudioChat } from '../../../shared/domain/openAiCompletionStream.ts';
 import { explainLmStudioContextLoadError } from '../../../shared/domain/lmStudioContextLoadError.ts';
 import { compatibleEndpoint, sendLmStudioDiagramTurn } from '../../../shared/adapters/ai/lmStudioDiagramChat.ts';
-import { sendLmStudioZoomDiagramTurn } from '../../../shared/adapters/ai/lmStudioDiagramZoom.ts';
+import { sendLmStudioZoomDiagramTurn, type ZoomConversation } from '../../../shared/adapters/ai/lmStudioDiagramZoom.ts';
 import { createOpenAiCompatibleFetch } from '../../../shared/adapters/ai/openAiCompatibleTransport.ts';
 import { hasRepetitiveAnswerTail } from '../../../shared/domain/generationRepetition.ts';
 import { currentFetch } from '../../../shared/adapters/ai/currentFetch.ts';
@@ -425,13 +426,13 @@ export function createOllamaProvider(
   const nativeDiagramTransport = diagramTransport === 'lmstudio-responses' || diagramTransport === 'lmstudio-chat';
   const provider: GradingProvider = {
     ...(nativeDiagramTransport ? {
-      async probeDiagramModel(signal?: AbortSignal) {
+      async probeDiagramModel(signal?: AbortSignal, onRound?: GradingRequest['onResponsesRound']) {
         const endpoint = normalizedEndpoint(settings.endpoint);
         const model = settings.analysisModel?.trim() || settings.model?.trim() || '';
         if (!model) throw new Error('Choisissez un modèle d’analyse.');
         const deadline = AbortSignal.timeout(30_000);
         const probeSignal = signal ? AbortSignal.any([signal, deadline]) : deadline;
-        const turn = { model, store: false, think: false, options: { num_predict: 1 },
+        const turn = { model, store: false, onRound, contextRole: 'readiness' as const, think: false, options: { num_predict: 1 },
           omitReasoningParameter: settings.omitReasoningParameter, contextLength: settings.contextLength,
           messages: [{ content: MODEL_READINESS_PROBE_PROMPT }] };
         const init = annotateNetworkRequest({ method: 'POST', signal: probeSignal }, 'Vérifier la disponibilité du modèle de correction', model);
@@ -447,6 +448,29 @@ export function createOllamaProvider(
           if (deadline.aborted) throw new Error('Délai de vérification du modèle de correction dépassé.');
           throw cause;
         }
+      },
+    } : {}),
+    ...(supportsSharedResponsesContext(settings) ? {
+      async prepareSharedDiagramParent(input, signal, onRound) {
+        const model = settings.analysisModel?.trim() || settings.model?.trim() || '';
+        if (!model) throw new Error('Choisissez un modèle d’analyse.');
+        const conversation: { responseId?: string } = {};
+        const deadline = AbortSignal.timeout(120_000);
+        const response = await sendLmStudioZoomDiagramTurn(settings.endpoint, settings.apiKey ?? '', conversation, {
+          model, store: true, contextRole: 'parent', onRound, think: false, options: { num_predict: 16 },
+          omitReasoningParameter: settings.omitReasoningParameter,
+          multimodalPrefix: directDiagramPrefix({ question: input.question, rubric: '' }),
+          messages: [{ content: [input.hints.trim(), 'Pour ce message uniquement, réponds exactement OK. Attends la prochaine demande avant toute analyse ou notation.'].filter(Boolean).join('\n\n'),
+            images: input.images.map(image => 'data:' + image.mimeType + ';base64,' + image.base64) }],
+        }, [], annotateNetworkRequest({ signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
+          redirect: 'error', credentials: 'omit' }, 'Créer le contexte mère synthétique', model), fetchImpl, () => {}, undefined, false);
+        if (!response.ok) throw new Error('Création du contexte mère · HTTP ' + response.status);
+        const final = JSON.parse(await response.text());
+        signal?.throwIfAborted();
+        if (final.provider_status !== 'completed' || final.message?.content?.trim() !== 'OK' || !conversation.responseId) {
+          throw new Error('Le contexte mère n’a pas été confirmé par une réponse Responses terminée avec OK.');
+        }
+        return { responseId: conversation.responseId, endpoint: normalizedEndpoint(settings.endpoint), model };
       },
     } : {}),
     id: settings.apiCompatible ? 'openai-compatible' : 'ollama',
@@ -482,10 +506,16 @@ export function createOllamaProvider(
       const directGenerativeVision = !visionOnly && request.directGenerativeVision === true;
       const transport = aiTransport(settings.apiCompatible === true, endpoint);
       const responses = transport === 'lmstudio-responses';
-      const stablePrefix = directGenerativeVision && settings.multimodalPrefixMode ? directDiagramPrefix(request) : undefined;
-      const chat = directGenerativeVision && (responses || transport === 'lmstudio-chat')
+      const sharedParent = request.sharedDiagramParent;
+      if (sharedParent && (!request.syntheticDiagramExperiment || !directGenerativeVision || !supportsSharedResponsesContext(settings) ||
+        sharedParent.endpoint !== endpoint || sharedParent.model !== (settings.analysisModel?.trim() || settings.model?.trim()))) {
+        throw new Error('Le contexte mère exige un serveur Responses local et une correction générative directe.');
+      }
+      const stablePrefix = directGenerativeVision && (settings.multimodalPrefixMode || sharedParent) ? directDiagramPrefix(request) : undefined;
+      const chat: ZoomConversation | undefined = directGenerativeVision && (responses || transport === 'lmstudio-chat')
         ? request.diagramConversation ?? (responses || stablePrefix ? {} : undefined) : undefined;
-      const stableConversation: typeof chat = chat && stablePrefix ? { adaptive: chat.adaptive } : undefined;
+      const stableConversation: typeof chat = chat && stablePrefix && !sharedParent ? { adaptive: chat.adaptive } : undefined;
+      const sharedConversation: ZoomConversation | undefined = sharedParent ? { ...chat, responseId: sharedParent.responseId } : undefined;
       const usesResponses = Boolean(chat && (responses || settings.smartZoom === true));
       // Preserve the original photo before the transport-wide 1300px resize.
       // Only on-demand tool calls may inspect these bytes; never log or export them.
@@ -558,14 +588,14 @@ export function createOllamaProvider(
         };
         request = {
           ...request,
-          ...(request.images ? { images: !stablePrefix && chat?.responseId ? [] : request.prepareDiagramPages ? await request.prepareDiagramPages() : await preparePages(request.images) } : {}),
+          ...(request.images ? { images: sharedParent || (!stablePrefix && chat?.responseId) ? [] : request.prepareDiagramPages ? await request.prepareDiagramPages() : await preparePages(request.images) } : {}),
           ...(request.subjectImages ? { subjectImages: await preparePages(request.subjectImages) } : {}),
           ...(request.teacherAnnotationImages ? { teacherAnnotationImages: await preparePages(request.teacherAnnotationImages) } : {}),
           ...(request.identityImage ? { identityImage: await prepareImage(request.identityImage) } : {}),
         };
       }
 
-      const buildPrompt = (transcription?: string, subjectTranscription?: string) => buildFullGradingPrompt(request, transcription, subjectTranscription);
+      const buildPrompt = (transcription?: string, subjectTranscription?: string) => buildFullGradingPrompt(request, transcription, subjectTranscription, settings.detailedJustifications);
 
       const diagnosticTracking = settings.diagnosticStrategy !== undefined || Boolean(onDiagnosticResult);
       let lastDiagnosticMetrics: Omit<DiagnosticModelResult, 'raw'> | null = null;
@@ -679,14 +709,17 @@ export function createOllamaProvider(
         streamChunk?: (chunk: string) => void,
         json: boolean | Record<string, unknown> = false,
         think: boolean | string = false,
-        tracking?: Pick<DiagnosticModelResult, 'kind' | 'stage' | 'purpose'> & { deferResult?: boolean; temperature?: number; contextTokenLimit?: number; generationTokenLimit?: number; stop?: string[]; repeatPenalty?: number; allowTruncated?: boolean; intent?: string; context?: string; onDoneReason?: (reason: string) => void; onSuspiciousStop?: () => void; pageIndex?: number; promptId?: PromptId; target?: GradingTarget; attempt?: number; generationRetry?: boolean },
+        tracking?: Pick<DiagnosticModelResult, 'kind' | 'stage' | 'purpose'> & { deferResult?: boolean; temperature?: number; contextTokenLimit?: number; generationTokenLimit?: number; stop?: string[]; repeatPenalty?: number; allowTruncated?: boolean; intent?: string; context?: string; onDoneReason?: (reason: string) => void; onSuspiciousStop?: () => void; pageIndex?: number; promptId?: PromptId; target?: GradingTarget; attempt?: number; generationRetry?: boolean; repairDiagramOutput?: 'full' | 'points' },
       ): Promise<string> {
         const independentReview = tracking?.promptId === 'diagram.fact-review';
         const stableTurn = Boolean(stablePrefix && images?.length);
-        // Carry inspection limits within this criterion while starting each grading or repair afresh.
-        if (stableConversation) delete stableConversation.responseId;
-        const turnChat = chat && (independentReview ? {} : stableTurn ? stableConversation : chat);
-        const turnZoom = !independentReview && settings.smartZoom === true;
+        const baseConversation = sharedConversation ?? (stableTurn ? stableConversation : chat);
+        const inspectedResponseId = tracking?.repairDiagramOutput ? baseConversation?.inspectedResponseId : undefined;
+        // A repair after inspection can still see the crop on its own branch.
+        if (baseConversation && (sharedParent || stableTurn)) baseConversation.responseId = inspectedResponseId ?? sharedParent?.responseId;
+        const turnChat = independentReview && chat && !sharedConversation ? {} : baseConversation;
+        const turnZoom = !independentReview && settings.smartZoom === true
+          && !(baseConversation?.adaptive && (inspectedResponseId || tracking?.repairDiagramOutput === 'points'));
         if (turnChat?.responseId && !independentReview) images = undefined;
         const startedAt = Date.now();
         if (gradingOutputTokens && (tracking?.stage === 'analysis' || tracking?.stage === 'arbitration')) {
@@ -710,7 +743,9 @@ export function createOllamaProvider(
         };
         const temperature = analysisSampling ? settings.analysisTemperature : tracking?.temperature;
         const topP = analysisSampling ? settings.analysisTopP : undefined;
-        const topK = analysisSampling && (!settings.apiCompatible || chat) ? settings.analysisTopK : undefined;
+        const requestTransport = turnChat ? (usesResponses ? 'lmstudio-responses' : 'lmstudio-chat') : (settings.apiCompatible ? 'openai' : 'ollama');
+        const reasoningControl = settings.apiCompatible && settings.omitReasoningParameter ? 'default' : think ? 'on' : 'off';
+        const topK = analysisSampling && (requestTransport === 'ollama' || requestTransport === 'lmstudio-chat') ? settings.analysisTopK : undefined;
         activeRequestPayloads = [];
         // Model metadata probes (/api/tags, /api/show) do not generate answers.
         // Each new correction can also create a fresh provider, resetting its
@@ -753,6 +788,7 @@ export function createOllamaProvider(
             requestMetadata: {
               provider: settings.apiCompatible ? 'openai-compatible' : 'ollama',
               endpoint: diagnosticEndpoint(settings.endpoint),
+              transport: requestTransport, reasoningControl,
               stream: true,
               think: Boolean(think),
               ...(typeof think === 'string' ? { thinkLevel: think } : {}),
@@ -804,7 +840,7 @@ export function createOllamaProvider(
               },
               ...(json ? { format: json === true ? 'json' : json } : {}),
               ...(stableTurn && settings.apiCompatible ? { multimodalPrefix: stablePrefix } : {}),
-              ...(stableTurn && chat ? { store: turnZoom } : {}),
+              ...(sharedParent || (stableTurn && chat) ? { store: turnZoom } : {}),
               messages: [...(stableTurn && !settings.apiCompatible ? [{ role: 'system', content: stablePrefix! }] : []), { role: 'user', content, ...(images?.length ? { images } : {}) }],
           };
           if (!settings.apiCompatible && activeRequestPayloads) {
@@ -823,13 +859,14 @@ export function createOllamaProvider(
             headers: { 'Content-Type': 'application/json' },
             body: chat ? undefined : JSON.stringify(requestBody),
             signal: requestAbortController.signal,
-            ...(settings.hybridVisualChoice ? { redirect: 'error' as const, credentials: 'omit' as const } : {}),
+            ...(settings.hybridVisualChoice || request.syntheticDiagramExperiment ? { redirect: 'error' as const, credentials: 'omit' as const } : {}),
           }, request.diagramCriterionLabel
-            ? intent + ' · ' + request.diagramCriterionLabel + (request.diagramCriterionAttempt ? ` · tentative ${request.diagramCriterionAttempt}/${MAX_DIAGRAM_CRITERION_ATTEMPTS}` : '')
+            ? (sharedParent ? 'Branche fille · ' : '') + intent + ' · ' + request.diagramCriterionLabel + (request.diagramCriterionAttempt ? ` · tentative ${request.diagramCriterionAttempt}/${MAX_DIAGRAM_CRITERION_ATTEMPTS}` : '')
             : intent, `Modèle ${model} · ${context}`, call);
           response = turnChat && usesResponses
             ? await sendLmStudioZoomDiagramTurn(endpoint, settings.apiKey ?? '', turnChat,
-                { ...requestBody, traceResponses: settings.traceResponses || stableTurn, criterionLabel: request.diagramCriterionLabel, zoomBudget: settings.smartZoomBudget, omitReasoningParameter: settings.omitReasoningParameter },
+                { ...requestBody, contextRole: sharedParent ? inspectedResponseId ? 'continuation' : 'child' : undefined, onRound: request.onResponsesRound,
+                  roundKind: tracking?.promptId?.includes('repair') ? 'repair' : 'generation', traceResponses: settings.traceResponses || stableTurn, criterionLabel: request.diagramCriterionLabel, zoomBudget: settings.smartZoomBudget, omitReasoningParameter: settings.omitReasoningParameter },
                 originalDiagramImages ?? [], init, fetchImpl, payload => activeRequestPayloads?.push(payload), undefined, turnZoom)
             : turnChat
               ? await sendLmStudioDiagramTurn(endpoint, settings.apiKey ?? '', turnChat, { ...requestBody, omitReasoningParameter: settings.omitReasoningParameter, contextLength: settings.contextLength }, init, fetchImpl, payload => activeRequestPayloads?.push(payload))
@@ -844,6 +881,7 @@ export function createOllamaProvider(
           }
           if (signal?.aborted) throw new DOMException('Traitement interrompu par l’enseignant.', 'AbortError');
           publishFailedCall(cause);
+          if (cause instanceof SharedResponsesContextLost) throw cause;
           const detail = cause instanceof Error ? cause.message : 'erreur réseau inconnue';
           throw new Error(`Connexion à ${providerName} interrompue pendant le traitement (modèle « ${model} », ${request.images?.length ?? 0} image(s)). Vérifiez l’adresse du fournisseur, le token et la disponibilité du modèle. Détail réseau : ${detail}`);
         }
@@ -954,6 +992,7 @@ export function createOllamaProvider(
               requestMetadata: {
                 provider: settings.apiCompatible ? 'openai-compatible' : 'ollama',
                 endpoint: diagnosticEndpoint(settings.endpoint),
+                transport: requestTransport, reasoningControl,
                 stream: true,
                 think: Boolean(think),
                 ...(typeof think === 'string' ? { thinkLevel: think } : {}),
@@ -1040,7 +1079,7 @@ export function createOllamaProvider(
       }
 
       if (directGenerativeVision) {
-        const hints = await (request.diagramImageHints?.() ?? arrowContext(request.images ?? [], request.pageNumbers, signal));
+        const hints = sharedParent ? '' : await (request.diagramImageHints?.() ?? arrowContext(request.images ?? [], request.pageNumbers, signal));
         // Experimental scientific-diagram route. No OCR, no implicit switch
         // to another model. A single full-rubric request may be retried once
         // for invalid JSON, just as in the classic grading path.
@@ -1071,7 +1110,7 @@ export function createOllamaProvider(
                 ? onlyOne
                   ? buildDirectDiagramPointRepairPrompt(request, targeted.issues[0]!, Boolean(stablePrefix))
                   : buildDirectDiagramPointsRepairPrompt(request, targeted.issues, Boolean(stablePrefix))
-                : buildDirectDiagramPrompt(request, repairReason, rubricCriteriaForSchema, Boolean(stablePrefix))) + (stablePrefix ? '' : hints),
+                : buildDirectDiagramPrompt(request, repairReason, rubricCriteriaForSchema, Boolean(stablePrefix), settings.detailedJustifications)) + (stablePrefix ? '' : hints),
               (request.images ?? []).map(providerImage), onChunk,
               targeted
                 ? onlyOne
@@ -1086,6 +1125,7 @@ export function createOllamaProvider(
                   ? targeted || repairReason ? 'diagram.direct-stable-prefix-repair' : hasFacts ? 'diagram.fact-stable-prefix-grading' : 'diagram.direct-stable-prefix-grading'
                   : hasFacts ? 'diagram.fact-grading' : attempt === 0 || retryingLength ? 'diagram.direct-grading' : 'diagram.direct-repair',
                 generationRetry: retryingLength,
+                repairDiagramOutput: targeted ? 'points' : attempt > 0 ? 'full' : undefined,
                 allowTruncated: true, onDoneReason: reason => { doneReason = reason; },
                 intent: retryingLength ? 'Reprendre la correction du schéma avec une limite de sortie accrue' : attempt === 0 ? 'Évaluer les attendus du schéma' : 'Réparer uniquement les notes invalides du schéma' });
             // Restart from the original images and rubric. Never score truncated JSON.
@@ -1111,13 +1151,14 @@ export function createOllamaProvider(
                     { kind: 'model', stage: 'analysis', promptId: 'diagram.fact-review', intent: 'Vérifier les attendus élémentaires incertains' });
                   signal?.throwIfAborted();
                   return validateGrading(() => parseDirectDiagramOutput(review.apply(checked), rubricCriteriaForSchema));
-                } catch {
+                } catch (cause) {
                   signal?.throwIfAborted();
+                  if (cause instanceof SharedResponsesContextLost) throw cause;
                 }
               }
               return validated;
             } catch (cause) {
-              if (signal?.aborted) throw cause;
+              if (signal?.aborted || cause instanceof SharedResponsesContextLost) throw cause;
               const reason = cause instanceof Error ? cause.message : 'Sortie schéma invalide.';
               if (attempt === 1) {
                 const markers = pointRepair ? diagramInvalidPointMarkers(pointRepair.issues) : '';
@@ -1580,9 +1621,9 @@ export function createOllamaProvider(
           };
           const scoped = scopedCriterionInput(criterion, transcription ?? '', request.question);
           const criterionContext = criterion.correctionContract
-            ? buildFullGradingPrompt({ ...request, question: scoped.question, rubric: JSON.stringify({ title: parsedRubric.title, criteria: [criterion] }) }, scoped.transcription, criterion.correctionContract.question ? undefined : subjectTranscription)
+            ? buildFullGradingPrompt({ ...request, question: scoped.question, rubric: JSON.stringify({ title: parsedRubric.title, criteria: [criterion] }) }, scoped.transcription, criterion.correctionContract.question ? undefined : subjectTranscription, settings.detailedJustifications)
             : gradingPrompt;
-          const criterionPrompt = buildIncrementalCriterionPrompt(criterionContext, { ...criterion, subcriteria: getRubricSubcriteria(criterion) });
+          const criterionPrompt = buildIncrementalCriterionPrompt(criterionContext, { ...criterion, subcriteria: getRubricSubcriteria(criterion) }, settings.detailedJustifications);
           const expectedSubcriteria = getRubricSubcriteria(criterion);
           const currentCriterionSchema = {
             ...criterionSchema,

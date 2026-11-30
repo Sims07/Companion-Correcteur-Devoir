@@ -75,7 +75,7 @@ test('D1 radar evaluation unloads the native model without calling unsupported C
     }]));
   }, defaultAiModelConfiguration);
   await page.reload();
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   const science = page.getByRole('region', { name: 'Tableau de bord des radars' })
     .getByRole('article', { name: 'Schémas scientifiques' });
   await science.getByRole('button', { name: 'Évaluer en schémas scientifiques' }).click();
@@ -130,7 +130,7 @@ test('D1 with a legacy self-Vision setting uses native image decisions, never un
     }]));
   }, defaultAiModelConfiguration);
   await page.reload();
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   const scientific = page.getByRole('region', { name: 'Tableau de bord des radars' })
     .getByRole('article', { name: 'Schémas scientifiques' });
   await scientific.getByRole('button', { name: 'Évaluer en schémas scientifiques' }).click();
@@ -166,7 +166,7 @@ test('the dashboard launches scientific batteries on a configured Ollama LAN hos
     }]));
   }, defaultAiModelConfiguration);
   await page.reload();
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   const dashboard = page.getByRole('region', { name: 'Tableau de bord des radars' });
   await dashboard.getByLabel('Choisir un LLM').selectOption('gemma-no-vision');
   await dashboard.getByRole('article', { name: 'Schémas scientifiques' })
@@ -216,7 +216,7 @@ test('a missing radar axis leads directly to its automatic fixture battery on th
     db.close();
   }, { entry, profile, alternateProfile });
   await page.reload();
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await page.getByRole('navigation', { name: 'Espaces de l’évaluation' }).getByRole('button', { name: 'Tests', exact: true }).click();
   const nav = page.getByRole('navigation', { name: 'Espaces de l’évaluation' });
   await nav.getByRole('button', { name: 'Radars' }).click();
@@ -242,7 +242,7 @@ test('a missing radar axis leads directly to its automatic fixture battery on th
   await expect(page.getByRole('region', { name: 'Radar des candidats scientifiques' }).getByLabel('Choisir un LLM'))
     .toHaveValue('radar-other');
   await page.reload();
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await page.getByRole('navigation', { name: 'Espaces de l’évaluation' }).getByRole('button', { name: 'Tests', exact: true }).click();
   await page.getByRole('navigation', { name: 'Espaces de l’évaluation' }).getByRole('button', { name: 'Radars' }).click();
   await page.getByRole('article', { name: 'Schémas scientifiques' }).getByRole('button', { name: 'Détail du radar' }).click();
@@ -250,7 +250,24 @@ test('a missing radar axis leads directly to its automatic fixture battery on th
     .toHaveValue('radar-other');
 });
 
-test('evaluating a new model launches the two required batteries from one action', async ({ page }) => {
+test('evaluating a new model continues both batteries after switching to Teacher mode', async ({ page }) => {
+  test.setTimeout(60_000);
+  let firstRun = true;
+  let releaseFirstRequest!: () => void;
+  const firstRequestGate = new Promise<void>(resolve => { releaseFirstRequest = resolve; });
+  await page.route('http://localhost:11434/**', async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/api/tags') return route.fulfill({ json: { models: [{ name: 'fresh:4b' }] } });
+    if (path === '/api/show') return route.fulfill({ json: { capabilities: ['completion', 'vision'] } });
+    if (path === '/api/ps') return route.fulfill({ json: { models: [] } });
+    if (path !== '/api/chat') return route.fulfill({ status: 404, body: '{}' });
+    if (route.request().postDataJSON()?.keep_alive === 0) return route.fulfill({ json: { done: true } });
+    if (firstRun) {
+      firstRun = false;
+      await firstRequestGate;
+    }
+    return route.fulfill({ status: 400, json: { error: 'Réponse simulée' } });
+  });
   await page.goto('/');
   await page.evaluate((configuration) => {
     localStorage.setItem('companion-correcteur:ollama-profiles:v1', JSON.stringify([{
@@ -260,7 +277,7 @@ test('evaluating a new model launches the two required batteries from one action
     }]));
   }, defaultAiModelConfiguration);
   await page.reload();
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await page.getByRole('navigation', { name: 'Espaces de l’évaluation' }).getByRole('button', { name: 'Tests', exact: true }).click();
   const nav = page.getByRole('navigation', { name: 'Espaces de l’évaluation' });
   await nav.getByRole('button', { name: 'Radars' }).click();
@@ -274,6 +291,39 @@ test('evaluating a new model launches the two required batteries from one action
   await expect(running).toBeVisible();
   await expect(running).toContainText('Schémas scientifiques');
   await expect(page.getByRole('group', { name: 'Modèles sélectionnés pour les tests' })).toContainText('Nouveau modèle');
+  await expect.poll(() => firstRun).toBe(false);
+  await page.getByRole('button', { name: 'Paramètres généraux' }).click();
+  const settings = page.getByRole('dialog', { name: 'Paramètres généraux' });
+  await settings.getByRole('switch', { name: 'Mode Laboratoire' }).uncheck();
+  await settings.getByRole('button', { name: 'Fermer la fenêtre' }).click();
+  await expect(page).toHaveURL(/#\/devoirs$/);
+  await expect(running).toHaveCount(0);
+  releaseFirstRequest();
+
+  await expect.poll(() => page.evaluate(async () => {
+    const open = indexedDB.open('companion-correcteur-devoir', 7);
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => reject(open.error);
+    });
+    try {
+      const entries = db.transaction('diagram-lab-archive', 'readonly').objectStore('diagram-lab-archive').getAll();
+      return await new Promise<string[]>((resolve, reject) => {
+        entries.onsuccess = () => resolve(entries.result
+          .filter(entry => entry.state === 'finished')
+          .map(entry => entry.protocol as string).sort());
+        entries.onerror = () => reject(entries.error);
+      });
+    } finally {
+      db.close();
+    }
+  }), { timeout: 40_000 }).toEqual(['arrows', 'reference']);
+  await page.getByRole('button', { name: 'Paramètres généraux' }).click();
+  await settings.getByRole('switch', { name: 'Mode Laboratoire' }).check();
+  await settings.getByRole('button', { name: 'Fermer la fenêtre' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
+  await nav.getByRole('button', { name: 'Campagnes' }).click();
+  await expect(page.getByRole('group', { name: 'Campagnes enregistrées' }).getByRole('button')).toHaveCount(2);
 });
 
 test('partial observation radar targets A/B/C x3 to fill graphics and stability in one battery', async ({ page }) => {
@@ -334,7 +384,7 @@ test('partial observation radar targets A/B/C x3 to fill graphics and stability 
     db.close();
   }, { entries, profile });
   await page.reload();
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await page.getByRole('navigation', { name: 'Espaces de l’évaluation' }).getByRole('button', { name: 'Tests', exact: true }).click();
   const nav = page.getByRole('navigation', { name: 'Espaces de l’évaluation' });
   await nav.getByRole('button', { name: 'Radars' }).click();

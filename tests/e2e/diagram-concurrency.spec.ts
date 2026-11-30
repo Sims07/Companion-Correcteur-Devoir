@@ -19,8 +19,8 @@ test('le benchmark conserve une exécution en navigation et permet un nouvel ess
     }]));
   }, defaultAiModelConfiguration);
   await page.goto('/');
-  await expect(page.getByRole('button',{name:'Évaluer les modèles'})).toBeVisible({timeout:30_000});
-  await page.getByRole('button',{name:'Évaluer les modèles'}).click();
+  await expect(page.getByRole('button',{name:'Laboratoire'})).toBeVisible({timeout:30_000});
+  await page.getByRole('button',{name:'Laboratoire'}).click();
   const nav = page.getByRole('navigation',{name:'Espaces de l’évaluation'});
   const tests = nav.getByRole('button',{name:'Tests',exact:true});
   await tests.click();

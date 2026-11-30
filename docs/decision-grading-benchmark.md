@@ -22,7 +22,7 @@ n'ont pas été validées. Un score de probabilité n'est pas une note.
    essai, un même Qwen évite des changements de modèles coûteux en RAM.
 4. Pour chaque copie, évaluer les deux stratégies sur la même entrée
    (nouvelle lecture pour une correction réelle, ou transcription commune
-   explicitement choisie dans Évaluation des modèles). Mesurer lecture,
+   explicitement choisie dans Laboratoire). Mesurer lecture,
    analyse, durée totale, tokens lorsqu'ils sont disponibles, réponses
    inexploitables/reprises et temps de validation enseignant.
 5. Contrôler séparément les schémas : critère explicite sans sous-critères =
@@ -158,7 +158,7 @@ amélioration des décisions ni du temps de correction.
 
 ## Expérience locale : appels parallèles par critère
 
-Depuis « Évaluation des modèles » → « Protocole de test guidé », sélectionner une
+Depuis « Laboratoire » → « Protocole de test guidé », sélectionner une
 configuration Ollama **locale** et lancer « Comparer 1, 2 et 4 appels parallèles ».
 Choisir une copie A, B ou C avant l'essai (C par défaut). Chaque niveau évalue
 les cinq mêmes critères du barème sur la **même transcription de référence**,

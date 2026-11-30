@@ -1,15 +1,19 @@
+import { rejectedResponsesContext, SharedResponsesContextLost, type ResponsesRoundMetrics, type SharedResponsesRole } from '../../domain/sharedResponsesContext.ts';
 import { normalizeModelJson } from '../../domain/modelJson.ts';
-import { inspectionVerdict, redundantInspection, requestedInspection, type AdaptiveInspection } from '../../domain/adaptiveDiagramZoom.ts';
+import { inspectionQuestion, inspectionVerdict, redundantInspection, requestedInspection, withVisualInspectionSchema, type AdaptiveInspection } from '../../domain/adaptiveDiagramZoom.ts';
 import { DEFAULT_ZOOM_BUDGET, parseZoomBudget } from '../../domain/smartZoomBudget.ts';
 import { responsesEndpoint } from '../../domain/lmStudioTransport.ts';
 import { isTokenCount, ResponsesOutput, responsesAtLimit, responsesMessage, responsesReasoning, type ResponsesOutputItem, type ResponsesPayload } from '../../domain/responsesOutput.ts';
 import { ServerSentEvents } from '../../domain/serverSentEvents.ts';
 import type { ImageInput } from '../../domain/imageInput.ts';
+import { VISION_ANALYSIS_MAX_DIMENSION } from '../image/resizeVisionImage.ts';
 import { cropOriginalDiagram, validateZoomRegion, type ZoomRegion, type ZoomEvidence } from '../image/cropOriginalDiagram.ts';
 import { copyNetworkRequestMetadata, type SmartZoomRequestDiagnostics } from '../../ports/networkRequestMetadata.ts';
 
 export interface ZoomDiagramTurn {
   model: string;
+  contextRole?: SharedResponsesRole;
+  onRound?: (round: ResponsesRoundMetrics) => void;
   store?: boolean;
   multimodalPrefix?: string;
   stream?: boolean;
@@ -19,11 +23,12 @@ export interface ZoomDiagramTurn {
   messages: { content: string; images?: string[] }[];
   think: boolean | string;
   omitReasoningParameter?: boolean;
+  roundKind?: ResponsesRoundMetrics['kind'];
   options: { num_predict?: number; temperature?: number; top_p?: number; top_k?: number };
   format?: unknown;
 }
 export interface ZoomTrace { criterion: string; region: ZoomRegion; cropWidth: number; cropHeight: number; status: 'inspected' | 'rejected'; }
-export interface ZoomConversation { adaptive?: AdaptiveInspection; responseId?: string; zoomHistory?: ZoomTrace[]; zoomAttempts?: Record<string, number>; zoomRejections?: Record<string, number> }
+export interface ZoomConversation { adaptive?: AdaptiveInspection; responseId?: string; inspectedResponseId?: string; zoomHistory?: ZoomTrace[]; zoomAttempts?: Record<string, number>; zoomRejections?: Record<string, number> }
 
 const MAX_REJECTIONS = 3;
 const CONCLUDE = 'Termine maintenant à partir des observations disponibles, sans appeler d’outil. Produis la réponse finale demandée et signale les incertitudes sans inventer de preuve.';
@@ -46,7 +51,7 @@ const TOOL = {
   },
 } as const;
 
-async function readResponsesPayload(response: Response): Promise<ResponsesPayload & { streamedReasoning?: string }> {
+async function readResponsesPayload(response: Response, onFirstToken?: () => void): Promise<ResponsesPayload & { streamedReasoning?: string }> {
   if (!/text\/event-stream/i.test(response.headers.get('content-type') ?? '')) {
     return await response.json() as ResponsesPayload;
   }
@@ -55,7 +60,9 @@ async function readResponsesPayload(response: Response): Promise<ResponsesPayloa
   const decoder = new TextDecoder();
   const output = new ResponsesOutput();
   const events = new ServerSentEvents(data => {
-    output.consume(JSON.parse(data));
+    const event = JSON.parse(data);
+    if (event.type === 'response.output_text.delta' && event.delta) onFirstToken?.();
+    output.consume(event);
     if (output.error) throw new Error(output.error);
   }, () => { throw new Error('Événement SSE LM Studio Responses trop volumineux.'); });
   try {
@@ -96,6 +103,7 @@ export async function sendLmStudioZoomDiagramTurn(
   const attempts = conversation.zoomAttempts;
   const adaptive = enableZoom ? conversation.adaptive : undefined;
   let initial = Boolean(adaptive);
+  let inspectionStarted = false;
   let before: ReturnType<typeof inspectionVerdict>;
   const rejectionLimit = adaptive ? adaptive.rejectionLimit ?? 2 : MAX_REJECTIONS;
   const budget = parseZoomBudget(turn.zoomBudget) ?? (adaptive ? 2 : DEFAULT_ZOOM_BUDGET);
@@ -107,15 +115,15 @@ export async function sendLmStudioZoomDiagramTurn(
   const reject = () => { rejected++; if (adaptive) adaptive.leaf.rejected = rejected; rejections[criterion] = rejected; };
   const firstImage = conversation.responseId
     ? [] : (turn.messages[0]?.images ?? []).map(image_url => ({ type: 'input_image', image_url }));
+  const schemaInstruction = (format: unknown) => format ? '\nRéponds avec un JSON conforme à ce schéma :\n' + JSON.stringify(format) : '';
   const prompt = (turn.messages[0]?.content ?? '') +
-    (turn.format ? '\nRéponds avec un JSON conforme à ce schéma :\n' + JSON.stringify(turn.format) : '') +
-    (initial ? '\nÉvalue sur la vue globale. Une réponse certaine, même négative, est définitive. En cas de doute de barème, renseigne questionForTeacher. Seulement si un détail visuel empêche de conclure, ajoute au JSON de correction provisoire une propriété racine inspection avec kind="visual" et quatre textes : detail, reason (limite de la vue globale), zone, verify (vérification attendue). Indique la question à valider si le détail reste illisible.' : enableZoom ? `\nTu peux appeler inspect_region jusqu’à ${budget} fois pour CE critère. Ajuste ou élargis le cadre si nécessaire, mais ne redemande pas exactement la même zone. ` +
+    (initial ? '\nÉvalue sur la vue globale. Si l’observation est certaine, renvoie la correction seule, même si l’attendu est absent. Si seul le barème est ambigu, renseigne questionForTeacher. Si un détail visuel empêche de conclure, ajoute inspection à la correction provisoire et précise le détail, la limite de la vue globale, la zone et ce qu’il faut vérifier.' : enableZoom ? `\nTu peux appeler inspect_region jusqu’à ${budget} fois pour CE critère. Ajuste ou élargis le cadre si nécessaire, mais ne redemande pas exactement la même zone. ` +
     'N’appelle pas cet outil lorsque tu peux déjà conclure. N’invente aucune connexion entre légende et structure. ' +
     'Si l’identification d’une structure biologique est incertaine, cadre la structure et les repères voisins utiles pour la distinguer, même sans légende. ' +
     'Si le zoom reste ambigu, indique que l’identification est incertaine. ' +
     'Si plusieurs dessins sont proches et que l’attribution d’une légende est ambiguë, cadre ensemble le dessin, le libellé et le trait de rappel entier. ' +
     'Si le trait sort du cadre ou si la légende est partagée, vérifie sur la vue d’ensemble et signale toute attribution encore incertaine. ' +
-    'Après un zoom, interprète la nouvelle image dans le contexte de la page entière.' : '');
+    'Après un zoom, interprète la nouvelle image dans le contexte de la page entière.' : '') + schemaInstruction(initial ? withVisualInspectionSchema(turn.format) : turn.format);
   let input: unknown[] = [{ role: 'user', content: [
     ...(turn.multimodalPrefix ? [{ type: 'input_text', text: turn.multimodalPrefix }] : []),
     ...firstImage,
@@ -123,6 +131,7 @@ export async function sendLmStudioZoomDiagramTurn(
   ] }];
   let previousId = conversation.responseId;
   let inspections = adaptive?.leaf.used ?? attempts[criterion] ?? 0;
+  const priorInspections = inspections;
   // Number of prepared crops included in the next request, not the whole history.
   let pendingCrops = 0;
   let totalInput = 0;
@@ -159,19 +168,59 @@ export async function sendLmStudioZoomDiagramTurn(
     // Never persist copies or crops in the network request inspector.
     preview({ ...body, input: '[TEXT / IMAGE REDACTED]', tools: toolsAllowed ? ['inspect_region'] : [] });
     const responseStartedAt = performance.now();
-    const response = await fetchImpl(url, copyNetworkRequestMetadata(init, {
+    const serialized = JSON.stringify(body);
+    const role = previousId && turnIndex > 0 && turn.contextRole === 'child' ? 'continuation' : turn.contextRole ?? 'independent';
+    const sharedBranch = role === 'child' || role === 'continuation';
+    const label = role === 'continuation' ? 'Continuation de la branche' : undefined;
+    const requestInit = copyNetworkRequestMetadata(init, {
       ...init,
       method: 'POST', headers: { 'Content-Type': 'application/json',
         ...(apiKey.trim() ? { Authorization: 'Bearer ' + apiKey.trim() } : {}) },
-      body: JSON.stringify(body),
-    }, Boolean(turn.format), zoomDiagnostics));
-    if (!response.ok) return response;
+      body: serialized,
+    }, Boolean(turn.format), zoomDiagnostics, label);
+    const round: ResponsesRoundMetrics | undefined = turn.onRound ? {
+      role, kind: turn.roundKind, originalImages: turnIndex === 0 ? firstImage.length : 0, crops: pendingCrops,
+      requestBodyBytes: new TextEncoder().encode(serialized).length, elapsedMs: 0, startedAt: responseStartedAt,
+    } : undefined;
+    let response: Response;
     let payload: Awaited<ReturnType<typeof readResponsesPayload>>;
-    try { payload = await readResponsesPayload(response); }
-    catch (error) {
+    try {
+      response = await fetchImpl(url, requestInit);
+      if (round) round.status = response.status;
+      if (!response.ok) {
+        if (round) round.error = 'HTTP ' + response.status;
+        if (sharedBranch && [400, 404, 410, 422].includes(response.status)) {
+          const detail = await response.clone().text().catch(() => '');
+          if (response.status === 410 || rejectedResponsesContext(detail)) {
+            throw new SharedResponsesContextLost('Contexte Responses indisponible ou rejeté · HTTP ' + response.status);
+          }
+        }
+        return response;
+      }
+      payload = await readResponsesPayload(response, round && (() => { round.ttftMs ??= performance.now() - responseStartedAt; }));
+      signal?.throwIfAborted();
+      if (round) {
+        const { usage } = payload;
+        const promptMs = payload.timings?.prompt_ms;
+        if (typeof promptMs === 'number' && Number.isFinite(promptMs) && promptMs >= 0) round.promptEvaluationMs = promptMs;
+        if (isTokenCount(usage?.input_tokens)) round.promptTokens = usage.input_tokens;
+        if (isTokenCount(usage?.input_tokens_details?.cached_tokens)) round.cachedPromptTokens = usage.input_tokens_details.cached_tokens;
+        if (isTokenCount(usage?.output_tokens)) round.generatedTokens = usage.output_tokens;
+        if (payload.status && payload.status !== 'completed') round.error = payload.status;
+      }
+    } catch (error) {
+      if (round) round.error = signal?.aborted ? 'Annulé' : error instanceof Error ? error.message : String(error);
       if (signal?.aborted) throw signal.reason;
+      if (sharedBranch && error instanceof Error && !(error instanceof SharedResponsesContextLost) && rejectedResponsesContext(error.message)) {
+        throw new SharedResponsesContextLost('Contexte Responses indisponible ou rejeté pendant la génération.');
+      }
       if (error instanceof SyntaxError) throw new Error('Réponse LM Studio Responses illisible.');
       throw error;
+    } finally {
+      if (round) {
+        round.elapsedMs = performance.now() - responseStartedAt;
+        turn.onRound?.(round);
+      }
     }
     if ((turn.store !== false && !payload.id?.startsWith('resp_')) || (!Array.isArray(payload.output) && !payload.output_text?.trim() && payload.status !== 'incomplete')) {
       throw new Error('LM Studio n’a pas retourné de réponse Responses exploitable.');
@@ -206,17 +255,21 @@ export async function sendLmStudioZoomDiagramTurn(
     if (calls.length === 0 || incomplete) {
       text = responsesMessage(payload);
       const atLimit = responsesAtLimit(payload, text, turn.options.num_predict);
+      const request = initial && payload.status === 'completed' && !atLimit ? requestedInspection(text) : undefined;
       let inspectionText = text;
-      if ((initial || before) && payload.status === 'completed' && !atLimit) {
+      if ((request || inspectionStarted) && payload.status === 'completed' && !atLimit) {
         try { inspectionText = normalizeModelJson(text, () => {}); }
-        catch { /* Inspection requires a readable JSON request. */ }
+        catch { /* The grading validator reports unreadable final JSON. */ }
       }
-      if (initial && !atLimit && requestedInspection(inspectionText)) {
+      if (request) {
+        const queuedAt = performance.now();
         await adaptive?.enterInspection?.();
         signal?.throwIfAborted();
+        preview({ inspectionWaitMs: performance.now() - queuedAt });
         before = inspectionVerdict(inspectionText);
         initial = false;
-        input = [{ role: 'user', content: [{ type: 'input_text', text: 'Inspecte uniquement la zone indiquée avec inspect_region. Si le doute persiste, pose la question à l’enseignant. Renvoie le JSON de correction final.' }] }];
+        inspectionStarted = true;
+        input = [{ role: 'user', content: [{ type: 'input_text', text: 'Inspecte uniquement la zone indiquée avec inspect_region. Si le recadrage est indisponible ou si le doute persiste, indique la limite dans la preuve et renseigne questionForTeacher. Renvoie la correction finale sans propriété inspection.' + schemaInstruction(turn.format) }] }];
         continue;
       }
       const reasoning = responsesReasoning(payload) || payload.streamedReasoning;
@@ -226,8 +279,14 @@ export async function sendLmStudioZoomDiagramTurn(
         input = [{ role: 'user', content: [{ type: 'input_text', text: CONCLUDE }] }];
         continue;
       }
+      if (inspectionStarted && !atLimit && inspections === priorInspections && turn.format && !inspectionQuestion(inspectionText)) {
+        throw new Error('Inspection visuelle non résolue : aucun recadrage transmis et aucune question à l’enseignant [diagram-output:inspection].');
+      }
+      if (inspectionStarted && inspections > priorInspections && previousId && (text.trim() || atLimit)) conversation.inspectedResponseId = previousId;
       // Never promote reasoning or truncated JSON to a final answer.
-      if (turn.store !== false && text.trim() && !atLimit) conversation.responseId = previousId;
+      if (turn.store !== false && text.trim() && !atLimit) {
+        conversation.responseId = previousId;
+      }
       const after = before && inspectionVerdict(inspectionText);
       if (before && after && !atLimit) preview({ inspectionComparison: {
         subcriterionId: adaptive?.id, reason: 'visual', before: { points: before.points, confidence: before.confidence },
@@ -271,13 +330,13 @@ export async function sendLmStudioZoomDiagramTurn(
         let evidence: ZoomEvidence;
         try {
           evidence = await cropOriginalDiagram(originalImages[region.page - 1], region, signal);
-          if (adaptive && Math.max(evidence.sourceWidth, evidence.sourceHeight) <= 1300) throw new Error('La vue globale contient déjà tous les pixels disponibles.');
+          signal?.throwIfAborted();
+          if (adaptive && Math.max(evidence.sourceWidth, evidence.sourceHeight) <= VISION_ANALYSIS_MAX_DIMENSION) throw new Error('La vue globale contient déjà tous les pixels disponibles.');
         } catch (error) {
           if (adaptive) adaptive.copy.used--;
           throw error;
         }
         if (adaptive) { adaptive.leaf.used++; adaptive.leaf.inspected.push(region); }
-        signal?.throwIfAborted();
         inspections++;
         pendingCrops++;
         attempts[criterion] = inspections;
@@ -293,7 +352,11 @@ export async function sendLmStudioZoomDiagramTurn(
         conversation.zoomHistory ??= [];
         conversation.zoomHistory.push({ criterion, region, cropWidth: evidence.cropWidth,
           cropHeight: evidence.cropHeight, status: 'inspected' });
-        preview({ smartZoom: { criterion, subcriterionId: adaptive?.id, globalUsed: adaptive?.copy.used, used: inspections, region, cropWidth: evidence.cropWidth,
+        const viewScale = Math.min(1, VISION_ANALYSIS_MAX_DIMENSION / Math.max(evidence.sourceWidth, evidence.sourceHeight));
+        preview({ smartZoom: { criterion, subcriterionId: adaptive?.id,
+          sourceWidth: evidence.sourceWidth, sourceHeight: evidence.sourceHeight,
+          viewWidth: Math.max(1, Math.round(evidence.sourceWidth * viewScale)), viewHeight: Math.max(1, Math.round(evidence.sourceHeight * viewScale)),
+          globalUsed: adaptive?.copy.used, used: inspections, region, cropWidth: evidence.cropWidth,
           cropHeight: evidence.cropHeight, status: 'inspected', cropMs: Math.round(performance.now() - cropStartedAt) } });
       } catch (error) {
         if (signal?.aborted) throw new DOMException('Zoom interrompu.', 'AbortError');

@@ -10,9 +10,9 @@ test('teacher correction rules never overlay model evaluation or network diagnos
   await expect(page.getByRole('complementary', { name: 'Règles de correction' })).toBeVisible();
 
   // Keyboard navigation remains possible even while the teacher panel is open.
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).focus();
+  await page.getByRole('button', { name: 'Laboratoire' }).focus();
   await page.keyboard.press('Enter');
-  await expect(page.getByRole('heading', { name: 'Évaluer les modèles' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Laboratoire' })).toBeVisible();
   await expect(floatingRules).toBeHidden();
   await expect(page.locator('.memory-panel')).toBeHidden();
 

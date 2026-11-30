@@ -274,6 +274,9 @@ export function parseDirectDiagramOutput(raw: string, criteria: RubricCriterion[
   let parsed: unknown;
   try { parsed = parseModelJson(raw); } catch { fail('invalid-json'); }
   if (!record(parsed)) fail('invalid-shape');
+  if (Object.hasOwn(parsed, 'inspection')) {
+    throw new Error('Demande d’inspection visuelle invalide ou non résolue [diagram-output:inspection].');
+  }
   exactKeys(parsed.criteria, criteria.map(c => c.id));
   const entries = parsed.criteria;
   const proposals = criteria.map(c => {

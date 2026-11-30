@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 
 test('evaluation navigates directly between tests and local results without artificial numbered steps', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await openCustomTests(page);
 
   const navigation = page.getByRole('navigation', { name: 'Espaces de l’évaluation' });
@@ -28,7 +28,7 @@ test('evaluation navigates directly between tests and local results without arti
 
 test('Debug remains a dedicated network inspector, separate from evaluation', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await openCustomTests(page);
   await expect(page.getByRole('group', { name: 'Modèles sélectionnés pour les tests' })).toBeVisible();
 

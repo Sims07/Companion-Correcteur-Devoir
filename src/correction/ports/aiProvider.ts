@@ -1,3 +1,4 @@
+import type { ResponsesRoundMetrics, SharedResponsesParent } from '../../shared/domain/sharedResponsesContext.ts';
 import type { AiModelOption } from '../../shared/domain/aiModelProfiles.ts';
 import type { CorrectionMethod } from '../../shared/domain/correctionMethod.ts';
 import type { TeacherAnnotationReviewCandidate, TeacherAnnotationReviewDecision } from '../domain/teacherAnnotations.ts';
@@ -36,6 +37,9 @@ export interface GradingRequest {
   /** A teacher correction may repeat a capped generation once with more output space. */
   retryDiagramGenerationLimit?: boolean;
   diagramConversation?: { responseId?: string; adaptive?: import("../../shared/domain/adaptiveDiagramZoom.ts").AdaptiveInspection };
+  sharedDiagramParent?: SharedResponsesParent;
+  syntheticDiagramExperiment?: boolean;
+  onResponsesRound?: (round: ResponsesRoundMetrics) => void;
   prepareDiagramPages?: () => Promise<ImageInput[]>;
   diagramImageHints?: () => Promise<string>;
   diagramCriterionLabel?: string;
@@ -60,10 +64,11 @@ export interface DiagnosticModelResult {
   /** Stable versioned prompt identity for reproducible local evaluations. */
   promptId?: string;
   promptVersion?: number;
+  targetIndex?: number;
   /** Legacy standalone prompt preview. New traces keep the full sanitized request in requestPayload. */
   requestPrompt?: string;
   /** Effective non-sensitive provider settings; never contains image bytes or endpoint credentials. */
-  requestMetadata?: { provider?: 'ollama' | 'openai-compatible'; endpoint?: string; stream: boolean; think: boolean; thinkLevel?: string; format?: 'json' | 'json-schema'; imageCount: number; keepAlive: string | number; options: { contextTokens: number; generationTokenLimit: number; temperature?: number; topP?: number; topK?: number; stop?: string[]; repeatPenalty?: number; frequencyPenalty?: number } };
+  requestMetadata?: { provider?: 'ollama' | 'openai-compatible'; endpoint?: string; transport?: import('../../shared/domain/lmStudioTransport.ts').AiTransport | 'system-one'; reasoningControl?: 'default' | 'on' | 'off'; stream: boolean; think: boolean; thinkLevel?: string; format?: 'json' | 'json-schema'; imageCount: number; keepAlive: string | number; options: { contextTokens: number; generationTokenLimit: number; temperature?: number; topP?: number; topK?: number; stop?: string[]; repeatPenalty?: number; frequencyPenalty?: number } };
   /** Sanitized JSON preview of the exact provider request; image bytes and credentials are always redacted. */
   requestPayload?: string;
   /** Raw response content returned by the model, including partial output when available. */
@@ -116,8 +121,10 @@ export type GradingProgressEvent =
   | { type: 'first-token'; role: 'reading' | 'analysis'; pageIndex?: number };
 
 export interface GradingProvider {
-  probeDiagramModel?(signal?: AbortSignal): Promise<void>;
+  probeDiagramModel?(signal?: AbortSignal, onRound?: (round: ResponsesRoundMetrics) => void): Promise<void>;
   prepareDiagramContext?(images: ImageInput[], signal?: AbortSignal): Promise<string | undefined>;
+  prepareSharedDiagramParent?(input: { images: ImageInput[]; question: string; hints: string },
+    signal?: AbortSignal, onRound?: (round: ResponsesRoundMetrics) => void): Promise<SharedResponsesParent>;
   readonly id: string;
   generate(request: GradingRequest, onChunk?: (chunk: string) => void, onStage?: (stage: 'reading' | 'grading') => void, onTranscription?: (transcription: string, kind?: 'copy' | 'subject' | 'annotations' | 'warning' | 'identity') => void, onDiagnosticResult?: (result: DiagnosticModelResult) => void, onCriterionUpdate?: (update: CriterionAnalysisUpdate) => void, onTeacherAnnotationReview?: (candidates: TeacherAnnotationReviewCandidate[]) => Promise<TeacherAnnotationReviewDecision[]>, onProgress?: (event: GradingProgressEvent) => void, signal?: AbortSignal): Promise<string>;
 }
@@ -134,6 +141,7 @@ export interface OllamaSettings {
   /** Enable the on-demand original-image zoom tool for native LM Studio diagram correction. */
   traceResponses?: boolean;
   smartZoom?: boolean;
+  detailedJustifications?: boolean;
   smartZoomBudget?: number;
   smartZoomCopyBudget?: number;
   smartZoomRejections?: number;

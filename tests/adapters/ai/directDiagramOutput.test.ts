@@ -15,6 +15,11 @@ const request = { question: 'Vérifier le dessin', rubric: JSON.stringify({ titl
   images: [{ mimeType: 'image/png', base64: 'aW1hZ2U=', fileName: 'copy.png' }], directGenerativeVision: true };
 
 describe('compact direct diagram output', () => {
+  it('rejects an unresolved inspection instead of persisting provisional points', () => {
+    const raw = JSON.stringify({ ...answer(), inspection: { kind: 'visual', detail: 'Pointe' } });
+    expect(() => parseDirectDiagramOutput(raw, criteria)).toThrow('[diagram-output:inspection]');
+  });
+
   it('extracts only the invalid leaf when a conversational model repeats the full criterion', async () => {
     const bad = answer();
     bad.criteria.title.subcriteria.position.points = 1;
