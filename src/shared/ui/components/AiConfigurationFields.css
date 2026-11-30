@@ -105,5 +105,9 @@
     position: sticky;
     top: .75rem;
   }
-  .ai-config .ai-config-summary dl { grid-template-columns: 1fr; }
+  .ai-config .ai-config-summary dl {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: .5rem .75rem;
+  }
+  .ai-config .ai-config-summary dd { font-size: .875rem; }
 }

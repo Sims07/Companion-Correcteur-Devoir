@@ -61,6 +61,7 @@ test('models stay independent across method switches, saved profiles, reload and
   await panel.getByRole('radio', { name: 'Générative', exact: true }).check();
   await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? '{}').analysisModel, settingsKey)).toBe('qwen3.5:4b');
   await page.evaluate(() => window.scrollTo(0, 0));
+  await expect(panel.getByRole('region', { name: 'Résumé de la configuration IA' })).toBeInViewport({ ratio: 1 });
   await page.screenshot({ path: testInfo.outputPath('ai-model-roles-desktop.png'), fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(panel.getByLabel('Modèle génératif', { exact: true })).toBeVisible();
