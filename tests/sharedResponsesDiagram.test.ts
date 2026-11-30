@@ -82,14 +82,17 @@ it.each([[4, 'continuous'], [8, 'continuous'], [8, 'synchronized-waves']] as con
   for (let run = 1; run <= 2; run++) {
     const rounds: ResponsesRoundMetrics[] = [];
     const waves: number[] = [];
+    let peakWorkers = 0;
     const result = await gradeDiagramImages(createProvider(), {
       images, question, rubric, syntheticSharedContext: callScheduling === 'continuous',
       localSharedDiagramContext: callScheduling === 'synchronized-waves', callScheduling,
       onAiWave: wave => { if (wave.finishedAt !== undefined) waves.push(wave.calls.length); },
+      onActiveDiagramWorkers: active => { peakWorkers = Math.max(peakWorkers, active); },
       execution: { level, granularity: 'subcriterion', createProvider },
       onResponsesRound: round => rounds.push(round),
     }, true);
     expect(result.finalScore).toBe(19);
+    expect(peakWorkers).toBe(level);
     expect(waves).toEqual(callScheduling === 'synchronized-waves' ? [1, 8, 8, 3] : []);
     expect(ids.slice((run - 1) * 19)).toEqual(Array(19).fill('resp_parent' + run));
     expect(summarizeResponsesRounds(rounds)).toMatchObject({ requests: 20, originalImages: 1, crops: 0 });
@@ -363,6 +366,9 @@ it('décale les replis et la réparation de leurs branches à des vagues ultéri
     ['fallback', ...Array(7).fill('decision')],
     ['repair', ...Array(4).fill('decision')],
   ]);
+  expect(result.scheduling?.metrics).toMatchObject({ cacheRate: 0, imageCount: 2, repairs: 1 });
+  expect(result.scheduling?.criterionQuality?.map(criterion => criterion.measured)).toEqual([6, 6, 3, 4]);
+  expect(result.scheduling?.finalScoreDeviation).toEqual(result.prefixExperiment?.finalScoreDeviation);
   const fallback = result.scheduling?.calls.find(call => call.kind === 'fallback');
   const repair = result.scheduling?.calls.find(call => call.kind === 'repair');
   expect(repair?.scope).toEqual(fallback?.scope);

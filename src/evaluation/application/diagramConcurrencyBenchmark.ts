@@ -304,6 +304,17 @@ export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtur
   const summedOutput = callTotal('outputTokens');
   const validDeltas = Object.entries(observedPoints).flatMap(([key, points]) =>
     points === null ? [] : [points - fixture.referencePoints[key]!]);
+  const criterionQuality = scheduling ? concurrencyBenchmarkRubric(4).criteria.map(criterion => {
+    const targets = getRubricSubcriteria(criterion).map(sub => diagramTargetKey(criterion.id, sub.id));
+    const knownDeviations = targets.flatMap(key => deviations[key] ?? []);
+    const complete = knownDeviations.length === targets.length;
+    return {
+      criterionId: criterion.id, measured: knownDeviations.length, total: targets.length,
+      exact: knownDeviations.filter(deviation => deviation < .001).length,
+      exactCriterion: complete ? knownDeviations.every(deviation => deviation < .001) : null,
+      absoluteDeviation: complete ? sumGradeScores(knownDeviations) : null,
+    };
+  }) : undefined;
   return { caseId: fixture.id,
     ...(scheduling ? { scheduling: {
       mode: scheduling.mode, repetition: scheduling.repetition, waves, calls: scheduledCalls, fallbacks: fallbacks.size,
@@ -325,6 +336,8 @@ export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtur
         underScore: Math.abs(sumGradeScores(validDeltas.filter(value => value < 0))),
       },
       absoluteDeviation: measured.length === 19 ? sumGradeScores(measured) : null,
+      finalScoreDeviation: measured.length === 19 ? Math.abs(sumGradeScores(validDeltas)) : null,
+      criterionQuality,
       observedPoints, referencePoints: fixture.referencePoints,
       cancelled: signal.aborted, incomplete: measured.length !== 19 || Boolean(proposal?.scoreIncomplete),
     } } : {}),

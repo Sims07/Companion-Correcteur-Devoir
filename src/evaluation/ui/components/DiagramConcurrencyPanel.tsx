@@ -582,11 +582,11 @@ function AiSchedulingResults({ rows, snapshot }: {
   return <>
     <h4>Résultats d’ordonnancement</h4>
     <table><thead><tr><th>Mode</th><th>Niveau</th><th>Essais valides / prévus</th><th>Moyenne / médiane (s)</th>
-      <th>Min / max (s)</th><th>Exactes / 19</th><th>Écart cumulé</th><th>Échecs</th></tr></thead>
+      <th>Min / max (s)</th><th>Exactes / 19</th><th>Écart cumulé</th><th>Incomplètes</th><th>Échecs</th></tr></thead>
       <tbody>{summary.map(row => <tr key={row.mode + row.level}>
         <td>{aiSchedulingLabels[row.mode]}</td><td>×{row.level}</td><td>{row.valid} / {row.planned}</td>
         <td>{seconds(row.meanMs)} / {seconds(row.medianMs)}</td><td>{seconds(row.minMs)} / {seconds(row.maxMs)}</td>
-        <td>{row.exact?.toFixed(1) ?? '—'}</td><td>{row.absoluteDeviation?.toFixed(2) ?? '—'}</td><td>{row.failures}</td>
+        <td>{row.exact?.toFixed(1) ?? '—'}</td><td>{row.absoluteDeviation?.toFixed(2) ?? '—'}</td><td>{row.incomplete}</td><td>{row.failures}</td>
       </tr>)}</tbody>
     </table>
     {rows.map(row => {

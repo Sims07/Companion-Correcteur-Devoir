@@ -207,7 +207,8 @@ export function AiConfigurationFields(props: Props) {
         ]} onChange={callScheduling => onChange({ callScheduling })} />}
       {props.offerScheduling !== false && <Toggle id={prefix + '-local-shared-responses'} label="Contexte mère en correction de schémas"
         checked={configuration.sharedResponsesCorrection === true}
-        disabled={disabled || !generative || !supportsSharedResponsesContext(configuration) || method === 'hybrid-logprobs' || granularity === 'global'}
+        disabled={disabled || !configuration.sharedResponsesCorrection &&
+          (!generative || !supportsSharedResponsesContext(configuration) || method === 'hybrid-logprobs' || granularity === 'global')}
         description="Expérimental sur Responses local. L’image de la copie est conservée dans un contexte côté serveur pour ses seuls appels liés."
         onChange={sharedResponsesCorrection => onChange({ sharedResponsesCorrection })} />}
       <p className="hint">{compatibility.parallel.explanation} Auto utilise les mesures du laboratoire.</p>

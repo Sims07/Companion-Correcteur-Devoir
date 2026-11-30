@@ -1,4 +1,4 @@
-import { createAiWaveScheduler, observeAiCalls, type ScheduledAiCall, type AiCallScheduling, type AiCallScope, type AiWave, type ScheduleAiCall } from '../../shared/domain/aiCallScheduling.ts';
+import { createAiWaveScheduler, observeAiCalls, type ScheduledAiCall, type AiCallScheduling, type AiCallScope, type AiCallTiming, type AiWave, type ScheduleAiCall } from '../../shared/domain/aiCallScheduling.ts';
 import type { VisualChoiceContext } from '../../shared/ports/visualChoiceProbe.ts';
 import { SharedResponsesContextLost, type ResponsesRoundMetrics } from '../../shared/domain/sharedResponsesContext.ts';
 import { sharedDiagramParent, type SharedDiagramEvent } from './sharedDiagramParent.ts';
@@ -89,10 +89,19 @@ export async function gradeDiagramImages(provider: GradingProvider,
     ? createAiWaveScheduler(level, request.execution?.level ?? 1, signal, wave => {
         publishGradingDiagnostic({ type: 'wave', correctionId, assignmentId: request.assignmentId, copyId: request.copyId, wave });
         if (wave.finishedAt !== undefined) wave.calls.forEach(call => request.onAiCall?.(call));
+        request.onActiveDiagramWorkers?.(wave.finishedAt === undefined
+          ? wave.calls.filter(call => call.scope).length : 0);
         request.onAiWave?.(wave);
       }, request.inspectionConcurrency ?? 2) : undefined;
   const control: ScheduleAiCall = waves?.control ??
     (request.onAiCall ? observeAiCalls(signal, request.onAiCall) : (_metadata, run) => run({}));
+  const controlRound = (timing: AiCallTiming) => waves || request.onAiCall ? (round: ResponsesRoundMetrics) => {
+    Object.assign(timing, {
+      httpStatus: round.status, ttftMs: round.ttftMs, prefillMs: round.promptEvaluationMs,
+      inputTokens: round.promptTokens, cachedTokens: round.cachedPromptTokens, outputTokens: round.generatedTokens,
+    });
+    request.onResponsesRound?.(round);
+  } : request.onResponsesRound;
   let preparedPages: Promise<ImageInput[]> | undefined;
   const prepareDiagramPages = mode || useSharedParent ? () => preparedPages ??= prepareVisionPages(request.images, signal) : undefined;
   let hints: Promise<string> | undefined;
@@ -111,9 +120,9 @@ export async function gradeDiagramImages(provider: GradingProvider,
     return sharedDiagramParent(async () => {
       const images = await prepareDiagramPages!();
       const hints = await diagramImageHints!();
-      return control({ kind: 'parent', images: images.length }, () => prepareParent({
+      return control({ kind: 'parent', images: images.length }, timing => prepareParent({
         images, question: request.question, hints,
-      }, signal, request.onResponsesRound));
+      }, signal, controlRound(timing)));
     }, signal, event => request.onSharedContext?.({ ...event, models }), lazy);
   };
   const separateDecision = shortcut && request.sharedDecisionProvider;
@@ -124,7 +133,7 @@ export async function gradeDiagramImages(provider: GradingProvider,
   if (!waves) await initialParent;
   else void initialParent?.catch(() => {});
   const probe = !sharedParent && level > 1 && groups.length > 1 && !shared && provider.probeDiagramModel
-    ? () => control({ kind: 'readiness' }, () => provider.probeDiagramModel!(signal, request.onResponsesRound)) : undefined;
+    ? () => control({ kind: 'readiness' }, timing => provider.probeDiagramModel!(signal, controlRound(timing))) : undefined;
   let readiness = probe ? checkDiagramModelWithBackoff(probe, signal) : undefined;
   if (!waves) await readiness;
   else void readiness?.catch(() => {});
