@@ -222,6 +222,7 @@ function setupHybrid(options: {
   repair?: boolean;
   lost?: boolean;
   abortDuring?: 'decision' | 'generation';
+  intercept?: (call: { model: string; kind: string; prompt: string }) => Promise<Response | undefined>;
 }) {
   prepareImages();
   const decision: OllamaSettings = { endpoint, apiCompatible: true, analysisModel: 'vision',
@@ -246,6 +247,8 @@ function setupHybrid(options: {
       if (options.abortDuring === kind) abort.abort();
       init?.signal?.throwIfAborted();
       expect(body.tools).toBeUndefined();
+      const overridden = await options.intercept?.({ model: body.model, kind, prompt });
+      if (overridden) return overridden;
       if (kind === 'parent') {
         parents.set(body.model, id);
         return Response.json(completed('OK', id, usage));
@@ -323,6 +326,38 @@ it('reconstruit une seule fois la mère perdue par plusieurs décisions en vol',
   expect(row.prefixExperiment).toMatchObject({ successful: true, execution: { contextCreations: 1, contextRebuilds: 1 },
     hybrid: { eligible: 19, decisionCalls: 27, accepted: 19, decisionContextErrors: 8, invalid: 0, indeterminate: 0, fallbacks: 0 } });
   expect(run.getPeak()).toBe(8);
+});
+
+it('conserve le slot si la dernière tentative déclenche la reconstruction du second modèle', async () => {
+  let unblock!: () => void;
+  const blocked = new Promise<void>(resolve => { unblock = resolve; });
+  let generativeParents = 0, retried = 0;
+  let failingPrompt: string | undefined;
+  const run = setupHybrid({
+    generationModel: 'vision-long',
+    letter: index => index < 8 ? 'D' : 'A',
+    intercept: async ({ model, kind, prompt }) => {
+      if (kind === 'parent' && model === 'vision-long' && ++generativeParents === 2) await blocked;
+      if (kind !== 'generation') return;
+      failingPrompt ??= prompt;
+      if (prompt !== failingPrompt) {
+        await blocked;
+        return;
+      }
+      return ++retried <= 2 ? new Response(null, { status: 503 }) :
+        Response.json({ error: { message: 'previous_response_id expired' } }, { status: 404 });
+    },
+  });
+  const result = measureHybrid(run);
+  try {
+    await vi.waitFor(() => expect(generativeParents).toBe(2), { timeout: 3000 });
+    expect(run.requests.filter(request => request.kind === 'decision')).toHaveLength(8);
+  } finally {
+    unblock();
+    const row = await result;
+    expect(row.measured).toBe(18);
+    expect(run.getPeak()).toBe(8);
+  }
 });
 
 it.each(['decision', 'generation'] as const)('annule les branches pendant la phase %s', async abortDuring => {

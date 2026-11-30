@@ -193,7 +193,11 @@ export async function gradeDiagramImages(provider: GradingProvider,
             void readiness.catch(() => {});
           }
           const lostParent = cause instanceof SharedResponsesContextLost && Boolean(parentOwner && parentAttempt);
-          if (cause instanceof SharedResponsesContextLost && parentOwner && parentAttempt) parentOwner.recover(parentAttempt, cause);
+          if (cause instanceof SharedResponsesContextLost && parentOwner && parentAttempt) {
+            parentOwner.recover(parentAttempt, cause);
+            // Keep this worker's slot until its recovery request has drained.
+            if (attempt === MAX_DIAGRAM_CRITERION_ATTEMPTS) await parentOwner.current();
+          }
           const retry = dispatched && attempt < MAX_DIAGRAM_CRITERION_ATTEMPTS && (lostParent || isRetryableDiagramFailure(cause));
           await request.onCriterionAttempt?.({ index, criterionId: criteria[0]?.id ?? '', attempt, status: retry ? 'retrying' : 'failed', durationMs, cause: cause instanceof Error ? cause.message : String(cause) });
           if (!retry) break;
