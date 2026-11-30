@@ -64,5 +64,5 @@ test('teacher can define visible facts and validate their combined weight', asyn
   await facts.getByRole('spinbutton', { name: 'Points de l’attendu 2' }).fill('2');
   await expect(page.getByText(/Le total des attendus élémentaires doit correspondre/)).toBeVisible();
   await facts.getByRole('spinbutton', { name: 'Points de l’attendu 2' }).fill('3');
-  await expect(page.getByText('✓ Barème cohérent')).toBeVisible();
+  await expect(page.getByRole('complementary', { name: 'Synthèse du barème' }).getByText('✓ Barème cohérent')).toBeVisible();
 });
