@@ -81,3 +81,32 @@ export function compareSharedMeasurements(plan: readonly SharedComparisonJob[], 
       (other.averageMs < row.averageMs || other.deviation < row.deviation || other.exact > row.exact))).map(row => row.configuration),
   };
 }
+
+export interface ComparisonLeaf {
+  targetIndex: number;
+  points: number | null;
+  reference: number | null;
+  decision?: { accepted: boolean; fallback: boolean };
+}
+
+export function compareHybridLeaves(runs: readonly { job: SharedComparisonJob; leaves: readonly ComparisonLeaf[] }[]) {
+  const matchKey = ({ caseId, repetition, level, strategy }: SharedComparisonJob) =>
+    [caseId, repetition, level, strategy.zoom].join(':');
+  const baseline = new Map(runs.filter(run => !run.job.strategy.hybrid)
+    .map(run => [matchKey(run.job), new Map(run.leaves.map(leaf => [leaf.targetIndex, leaf]))]));
+  return runs.filter(run => run.job.strategy.hybrid).flatMap(({ job, leaves }) => {
+    const comparable = baseline.get(matchKey(job));
+    if (!comparable) return [];
+    const outcomes = leaves.flatMap(leaf => {
+      const control = comparable.get(leaf.targetIndex);
+      if (!leaf.decision || !control || leaf.points === null || leaf.reference === null ||
+        control.points === null || control.reference !== leaf.reference) return [];
+      const hybridError = Math.abs(leaf.points - leaf.reference);
+      const baselineError = Math.abs(control.points - leaf.reference);
+      const difference = hybridError - baselineError;
+      return [{ targetIndex: leaf.targetIndex, path: leaf.decision.accepted ? 'decision' : 'fallback',
+        hybridError, baselineError, effect: Math.abs(difference) < .001 ? 'equal' : difference < 0 ? 'improved' : 'degraded' }];
+    });
+    return [{ job, outcomes }];
+  });
+}

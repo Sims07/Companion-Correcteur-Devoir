@@ -21,3 +21,18 @@ it('exporte des temps relatifs et des erreurs redigées, y compris un cache déc
   expect(JSON.stringify(round)).not.toContain(privateText);
   expect(benchmarkError('HTTP 404')).toBe('HTTP 404');
 });
+
+it('compte séparément les décisions acceptées en écart et les replis par famille', async () => {
+  const { summarizeDecisionFamilies } = await import('../src/evaluation/domain/sharedResponsesBenchmarkMetrics.ts');
+  const accepted = { accepted: true, correct: false, fallback: false, letter: 'A' };
+  const fallback = { accepted: false, correct: null, fallback: true, letter: 'D' };
+  expect(summarizeDecisionFamilies([
+    { criterionId: 'drawing', subcriterionId: 'drawing-proportions', decision: accepted },
+    { criterionId: 'drawing', subcriterionId: 'drawing-page', decision: { ...accepted, correct: true } },
+    { criterionId: 'legends', subcriterionId: 'legends-visible', decision: fallback },
+  ])).toMatchObject({
+    drawing: { accepted: 1, exact: 1, errors: 0 },
+    proportions: { accepted: 1, exact: 0, errors: 1 },
+    leaders: { accepted: 0, indeterminate: 1, fallbacks: 1 },
+  });
+});

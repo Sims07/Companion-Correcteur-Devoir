@@ -425,6 +425,17 @@ it.each(['decision', 'generation'] as const)('annule les branches pendant la pha
   expect(run.requests.filter(request => request.kind === 'generation')).toHaveLength(abortDuring === 'generation' ? 8 : 0);
 });
 
+it('garde les décisions déjà validées de la copie interrompue quand le laboratoire demande un export partiel', async () => {
+  const run = setupHybrid({ letter: () => 'A' });
+  const sample = await measureDiagramConcurrency(SCIENTIFIC_DIAGRAM_FIXTURES[0]!, images, 1, run.createProvider,
+    run.abort.signal, completed => { if (completed === 3) run.abort.abort(); },
+    4, undefined, true, 'shared-parent-parallel', false, undefined, undefined, run.hybrid, true);
+  expect(sample).toMatchObject({ measured: 3, prefixExperiment: {
+    cancelled: true, successful: false, finalScoreDeviation: null, hybrid: { accepted: 3, unassessed: 16 },
+  } });
+  expect(Object.values(sample.prefixExperiment!.observedPoints).filter(points => points !== null)).toHaveLength(3);
+});
+
 it('rejette un modèle décisionnel incompatible avant toute requête', async () => {
   const run = setupHybrid({ letter: () => 'A' });
   const chat = 'http://localhost:1234/api/v1/chat';

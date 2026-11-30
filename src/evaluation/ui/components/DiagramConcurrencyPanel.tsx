@@ -1,4 +1,4 @@
-import { compareSharedMeasurements, comparisonStrategies, sharedComparisonPlan, type CacheProtocol, type ComparisonStrategy, type SharedComparisonJob } from '../../domain/sharedResponsesCampaign.ts';
+import { compareHybridLeaves, compareSharedMeasurements, comparisonStrategies, sharedComparisonPlan, type CacheProtocol, type ComparisonStrategy, type SharedComparisonJob } from '../../domain/sharedResponsesCampaign.ts';
 import { SharedResponsesBenchmarkDetails } from './SharedResponsesBenchmarkDetails.tsx';
 import { runSharedResponsesMicrotest } from '../../application/sharedResponsesMicrotest.ts';
 import type { VisualChoiceProbe } from '../../../shared/ports/visualChoiceProbe.ts';
@@ -208,11 +208,11 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
         for (const job of comparisonPlan) {
           task.signal.throwIfAborted();
           const { fixture, images } = casesById.get(job.caseId)!;
-          const runJob = (progress: (n: number) => void) =>
+          const runJob = (progress: (n: number) => void, preserveOnStop = false) =>
             measureDiagramConcurrency(fixture, images, job.level,
               () => provider({ ...settings, multimodalPrefixMode: 'parallel', smartZoom: job.strategy.zoom }),
               task.signal, progress, groups, undefined, true, sharedParentPrefixMode, job.strategy.zoom, undefined,
-              zoomSettings, job.strategy.hybrid ? hybridSettings : undefined);
+              zoomSettings, job.strategy.hybrid ? hybridSettings : undefined, preserveOnStop);
           const label = job.strategy.label + ' · ×' + job.level + ' · schéma ' + job.caseId;
           if (plannedCache === 'warm') {
             setStatus('Préchauffage · ' + label);
@@ -222,10 +222,12 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
           }
           const progress = (n: number) => setStatus(label + ' · répétition ' + job.repetition + ' · ' + n + '/19 unités traitées');
           progress(0);
-          const sample = await runJob(progress);
+          const sample = await runJob(progress, true);
+          if (!task.signal.aborted || sample.measured > 0) {
+            compared.push({ job, sample });
+            setComparisonRows([...compared]);
+          }
           task.signal.throwIfAborted();
-          compared.push({ job, sample });
-          setComparisonRows([...compared]);
         }
         const successful = compared.every(row => row.sample.prefixExperiment?.successful);
         setPrefixOutcome(successful ? 'completed' : 'failed');
@@ -245,9 +247,11 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
               task.signal, progress, groups, undefined, true, mode, useZoom,
               event => setStatus('Cas ' + fixture.id + ' · ' + (event.phase === 'creating' ? 'Création du contexte mère…' :
                 event.phase === 'rebuilding' ? 'Reconstruction du contexte mère…' : 'Repli vers les requêtes indépendantes')),
-              zoomSettings, hybridSettings);
+              zoomSettings, hybridSettings, sharedOnly);
+            if (!task.signal.aborted || row.measured > 0) {
+              rows.push(row); setSamples([...rows]);
+            }
             task.signal.throwIfAborted();
-            rows.push(row); setSamples([...rows]);
           }
         }
         const successful = rows.every(row => row.prefixExperiment?.successful);
@@ -399,7 +403,7 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
     <p role="status">{status} {started !== null && seconds + ' s'}</p>
     {comparative && !!comparisonRows.length && comparisonMeta && <SharedResponsesComparison rows={comparisonRows} plan={comparisonMeta.plan}
       onExport={summary => downloadJson({ schemaVersion: 3, model, ...prefixRun, protocol: comparisonMeta, summary,
-        complete: comparisonRows.length === comparisonMeta.plan.length, samples: comparisonRows }, 'companion-strategies-contexte-mere.json')} />}
+        complete: comparisonRows.length === comparisonMeta.plan.length && !comparisonRows.some(row => row.sample.prefixExperiment?.cancelled), samples: comparisonRows }, 'companion-strategies-contexte-mere.json')} />}
     {!comparative && !!samples.length && <><h4>{model}</h4><table><thead><tr>{[...(diagnosticMode ? ['Variante / répétition'] : prefixMode ? ['Stratégie'] : []), 'Cas', 'Plafond / pic client', 'Durée', 'Tokens/s cumulés', 'Décisions exactes / 19', ...(prefixMode ? ['Requêtes / images originales', 'Cache déclaré'] : []), ...(samples.some(s => s.prefixExperiment?.hybrid) ? ['Décisionnel'] : []), 'Erreurs'].map(h => <th key={h}>{h}</th>)}</tr></thead>
       <tbody>{samples.map(s => <tr key={s.caseId + ':' + (s.diagnostic?.variant ?? s.prefixExperiment?.mode ?? s.level) + ':' + (s.diagnostic?.repetition ?? 0)}>{diagnosticMode && <td>{s.diagnostic?.variant} / {s.diagnostic?.repetition}</td>}{s.prefixExperiment && <td>{prefixModeLabels[s.prefixExperiment.mode]}</td>}<td>{s.caseId}</td><td>{s.level} / {s.peak}</td><td>{(s.durationMs / 1000).toFixed(1)} s</td>
       <td>{s.tokensPerSecond?.toFixed(1) ?? 'Indisponible'}</td><td>{s.exact} ({s.measured} évaluées)</td>{prefixMode && <>
@@ -410,7 +414,7 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
       {!diagnosticMode && !prefixMode && <><p>Pic mémoire du processus modèle, à relever sur le serveur pendant chaque série.</p>
       {Array.from(new Set(samples.map(s => s.level))).map(n => <label key={n}>Niveau {n} (Go) <input type="number" min="0" step="any" value={memory[n] ?? ''} onChange={e => setMemory({ ...memory, [n]: e.target.value })}/></label>)}
       </>}
-      <button onClick={() => downloadJson(prefixMode ? { schemaVersion: 3, model, ...prefixRun, complete: samples.length === prefixRun?.planned,
+      <button onClick={() => downloadJson(prefixMode ? { schemaVersion: 3, model, ...prefixRun, complete: samples.length === prefixRun?.planned && !samples.some(sample => sample.prefixExperiment?.cancelled),
         ...(engineNotes.peakMemory?.trim() ? { peakMemoryGB: engineNotes.peakMemory.trim() } : {}), samples } : diagnosticMode ? { schemaVersion: 1, model, profileKey, engine: runMetadata.engine || null, repetitions: runMetadata.repetitions, complete: samples.length === runMetadata.repetitions * 15, samples } : { schemaVersion: 2, model, profileKey, parallelContextMode: 'independent', sequentialContextMode: samples[0]?.granularity === 'subcriterion' ? 'independent' : 'cumulative', samples, peakMemoryGB: memory }, prefixMode ? 'companion-prefixes-multimodaux.json' : diagnosticMode ? 'companion-parallelisme-diagnostic.json' : 'companion-parallelisme.json')}>Exporter la comparaison JSON</button></>}
   </section>;
 }
@@ -418,7 +422,7 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
 function SharedResponsesComparison({ rows, plan, onExport }: {
   rows: { job: SharedComparisonJob; sample: DiagramConcurrencySample }[];
   plan: SharedComparisonJob[];
-  onExport: (summary: ReturnType<typeof compareSharedMeasurements>) => void;
+  onExport: (summary: ReturnType<typeof compareSharedMeasurements> & { hybridComparison: ReturnType<typeof compareHybridLeaves> }) => void;
 }) {
   const summary = compareSharedMeasurements(plan, rows.flatMap(({ job, sample }) => {
     const experiment = sample.prefixExperiment;
@@ -426,6 +430,11 @@ function SharedResponsesComparison({ rows, plan, onExport }: {
     return [{ ...job, durationMs: sample.durationMs, exact: sample.exact,
       absoluteDeviation: experiment.totalAbsoluteDeviation, images: experiment.responses.originalImages + experiment.responses.crops }];
   }));
+  const hybridComparison = compareHybridLeaves(rows.flatMap(({ job, sample }) => {
+    const result = sample.prefixExperiment;
+    return result?.successful && result.leaves ? [{ job, leaves: result.leaves }] : [];
+  }));
+  const outcomes = hybridComparison.flatMap(item => item.outcomes);
   const seconds = (ms: number) => (ms / 1000).toFixed(2);
   return <>
     <h4>Résultats par stratégie</h4>
@@ -443,8 +452,16 @@ function SharedResponsesComparison({ rows, plan, onExport }: {
       <dt>Compromis vitesse et qualité</dt><dd>{summary.tradeoffs.join(', ')}</dd>
       <dt>Moins de transmissions d’images</dt><dd>{summary.fewestImages.join(', ')}</dd>
     </dl>}
+    {!!outcomes.length && <details><summary>Écarts de l’hybride par rapport au génératif</summary>
+      <table><thead><tr><th>Parcours</th><th>Améliorés</th><th>Identiques</th><th>Dégradés</th></tr></thead>
+        <tbody>{(['decision', 'fallback'] as const).map(path => <tr key={path}>
+          <td>{path === 'decision' ? 'Décisions rapides' : 'Replis génératifs'}</td>
+          {['improved', 'equal', 'degraded'].map(effect => <td key={effect}>{outcomes.filter(row => row.path === path && row.effect === effect).length}</td>)}
+        </tr>)}</tbody>
+      </table>
+    </details>}
     {rows.map(({ job, sample }) => <SharedResponsesBenchmarkDetails
       key={job.strategy.id + ':' + job.caseId + ':' + job.level + ':' + job.repetition} sample={sample} />)}
-    <button onClick={() => onExport(summary)}>Exporter les stratégies JSON</button>
+    <button onClick={() => onExport({ ...summary, hybridComparison })}>Exporter les stratégies JSON</button>
   </>;
 }
