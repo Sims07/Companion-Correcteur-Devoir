@@ -5336,8 +5336,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
         onEdit={() => { restoreCurrentAssignmentSettings(); setShowAiSettings(false); setTeacherStep('rubric'); }}
       />}
       {interfaceMode === 'teacher' && showAiSettings && <section id="teacher-ai-settings-panel" className={`panel ollama-panel teacher-model-panel ai-settings-view ${gradingModelsReady ? 'setup-complete' : 'setup-needed'}`} aria-labelledby="teacher-model-title">
-        <div className="workspace-heading"><div><p className="eyebrow">CONFIGURATION DE L’IA</p><h2 id="teacher-model-title">Paramètres IA</h2></div></div>
-        <p className="settings-intro">Configurez les modèles utilisés par le parcours de correction.</p>
+        <div className="workspace-heading"><h2 id="teacher-model-title">Paramètres IA</h2></div>
         <AiConfigurationFields prefix="ai" {...aiConfigurationFieldsProps} profileFields={<div className="ai-profile-controls" aria-label="Profils de configuration IA">
           <label className="field-label" htmlFor="ai-model-profile">Configuration enregistrée</label>
           <div className="ai-profile-row">

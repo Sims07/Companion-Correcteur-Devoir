@@ -79,10 +79,20 @@
 }
 .ai-config-summary dt { font-size: .85em; }
 .ai-config-summary dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.ai-config .field-label { margin: 0; }
+.ai-config .ai-profile-controls { margin: 0; padding: .75rem; }
 .ai-config .ai-profile-row > *, .ai-config .evaluation-config-field { min-width: 0; }
-@media (max-width: 540px) {
-  .ai-config .ai-profile-row { grid-template-columns: minmax(0, 1fr); }
+.ai-config .ai-profile-actions { gap: .25rem .5rem; }
+.ai-config .ai-profile-actions > .ds-button { flex: 0 1 auto; }
+.ai-config .ai-model-advanced { margin: 0; }
+.ai-config .ai-config-connection {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  align-items: start;
+  gap: .75rem;
 }
+.ai-config-connection > details, .ai-config-connection-actions { grid-column: 1 / -1; }
+.ai-config-connection-actions { display: flex; flex-wrap: wrap; gap: .5rem; }
 
 .ai-config .ai-config-thinking-off { justify-self: start; min-height: 44px; }
 @container (min-width: 620px) {
