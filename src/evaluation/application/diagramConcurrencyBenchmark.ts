@@ -120,12 +120,12 @@ export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtur
   const generationModel = hybrid?.generation.analysisModel?.trim();
   const sameModel = decisionModel === generationModel && hybrid?.decision.apiKey === hybrid?.generation.apiKey &&
     hybrid?.decision.endpoint.trim().replace(/\/+$/, '') === hybrid?.generation.endpoint.trim().replace(/\/+$/, '');
-  if (hybrid && (!shared || !subcriterionMode || smartZoom || level > 8 ||
+  if (hybrid && (!shared || !subcriterionMode || level > 8 ||
     !decisionModel || !generationModel || hybrid.decision.correctionMethod !== 'generative' ||
     hybrid.generation.correctionMethod !== 'generative' ||
     !supportsSharedResponsesContext(hybrid.decision) || !supportsSharedResponsesContext(hybrid.generation) ||
     (!sameModel && !hybrid.createDecisionProvider))) {
-    throw new Error('La campagne hybride exige des routes Responses locales, des modèles visuels, le contexte mère, et huit workers au maximum sans zoom.');
+    throw new Error('La campagne hybride exige des routes Responses locales, des modèles visuels, le contexte mère, et huit workers au maximum.');
   }
   const fallbacks = new Set<string>();
   const decisionRun: DiagramDecisionRun = { decisions: Object.create(null), eligible: new Set(), peakConcurrency: 0 };
@@ -208,6 +208,7 @@ export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtur
     effectiveMethod: hybrid ? hybridStats?.decisionCalls ? 'hybrid-choice' : null : proposal ? 'generative' : null,
     ...(hybrid ? { decisionModel, generationModel, decisionContext: contextForRole('decision') } : {}),
     generationContext: contextForRole('generation'), requestedConcurrency: level, peakWorkers: peak,
+    zoomEnabled: smartZoom, inspectionConcurrency: smartZoom ? Math.min(concurrency, zoomSettings?.inspectionConcurrency ?? 2) : 0,
     contextCreations: sharedEvents.filter(event => event.phase === 'creating').length,
     contextRebuilds: sharedEvents.filter(event => event.phase === 'rebuilding').length,
   };

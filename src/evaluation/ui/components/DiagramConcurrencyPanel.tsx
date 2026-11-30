@@ -128,7 +128,7 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
     const caseIds = sharedOnly && selectedCase !== 'all' ? [selectedCase] : casesAvailable.slice(0, 3);
     const generationModel = modelOf(config);
     const decisionModel = decisionSettings ? modelOf(decisionSettings) : generationModel;
-    const useZoom = sharedOnly && !hybrid && zoom;
+    const useZoom = sharedOnly && zoom;
     const planned = caseIds.length * modesForRun.length;
     const offset = order.current;
     if (prefixMode) {
@@ -275,9 +275,9 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
       </DesignSystemSelect></label>}
       {profile && <p>{hybrid ? 'Hybride décisionnel + génératif' : 'Génératif'} · LM Studio Responses local ·
         {' '}{modelOf(profile.configuration)} (génératif)
-        {hybrid && decisionSettings && ' · ' + modelOf(decisionSettings) + ' (décisionnel) · ×' + activeLimit + ' · zoom désactivé'}
+        {hybrid && decisionSettings && ' · ' + modelOf(decisionSettings) + ' (décisionnel) · ×' + activeLimit + (zoom ? ' · zoom activé' : ' · zoom désactivé')}
       </p>}
-      {!hybrid && <label><input type="checkbox" checked={zoom} disabled={started !== null} onChange={e => setZoom(e.target.checked)} /> Activer le zoom intelligent</label>}
+      <label><input type="checkbox" checked={zoom} disabled={started !== null} onChange={e => setZoom(e.target.checked)} /> Activer le zoom intelligent</label>
 
     </>}
     {prefixMode && <details><summary>Configuration et mesures du moteur</summary>

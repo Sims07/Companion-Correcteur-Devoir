@@ -161,12 +161,13 @@ test('le laboratoire annule, relance, compare et exporte le contexte partagé', 
   } }] });
 
   withZoom = true;
+  decisionCalls = 0;
   await page.reload();
   await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
   await nav.getByRole('button', { name: 'Tests', exact: true }).click();
   await page.getByRole('group', { name: 'Parcours de test' }).getByRole('button', { name: /Schémas scientifiques/ }).click();
   await page.getByRole('link', { name: 'Cache multimodal et contexte partagé' }).click();
-  await panel.getByLabel('Profil de correction').selectOption({ label: 'Responses local' });
+  await panel.getByLabel('Profil de correction').selectOption({ label: 'Hybride Responses' });
   await panel.getByLabel('Campagne').selectOption('shared');
   await panel.getByLabel('Schéma', { exact: true }).selectOption('D');
   await panel.getByLabel('Concurrence maximale').selectOption('8');
@@ -178,6 +179,7 @@ test('le laboratoire annule, relance, compare et exporte le contexte partagé', 
   await panel.getByRole('button', { name: 'Exporter la comparaison JSON' }).click();
   const zoomResult = JSON.parse(await readFile((await (await zoomDownload).path())!, 'utf8'));
   expect(zoomResult).toMatchObject({ complete: true, outcome: 'completed',
-    samples: [{ level: 8, peak: 8, prefixExperiment: { successful: true, responses: { requests: 22, originalImages: 1, crops: 1 } } }],
+    samples: [{ level: 8, peak: 8, prefixExperiment: { successful: true, execution: { effectiveMethod: 'hybrid-choice', zoomEnabled: true },
+      hybrid: { decisionCalls: 19, accepted: 14, fallbacks: 5 }, responses: { requests: 27, originalImages: 1, crops: 1 } } }],
   });
 });

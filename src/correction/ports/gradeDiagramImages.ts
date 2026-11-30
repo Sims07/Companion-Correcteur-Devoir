@@ -71,9 +71,9 @@ export async function gradeDiagramImages(provider: GradingProvider,
   const proposals: GradingProposal[] = [];
   let lastFailure: unknown;
   const mode = request.multimodalPrefixMode;
-  if (request.syntheticSharedContext && (!provider.prepareSharedDiagramParent || !split || (shortcut && (allowSmartZoom || (request.execution?.level ?? 1) > 8)) ||
+  if (request.syntheticSharedContext && (!provider.prepareSharedDiagramParent || !split || (request.execution?.level ?? 1) > 8 ||
     request.diagnosticTargetKind !== 'subcriterion' || !request.execution)) {
-    throw new Error('Le contexte mère exige le benchmark par sous-critère sur Responses local. En hybride, le zoom doit être désactivé et la concurrence limitée à 8.');
+    throw new Error('Le contexte mère exige le benchmark par sous-critère sur Responses local, avec huit workers au maximum.');
   }
   const level = split && mode !== 'sequential' ? request.execution?.level ?? 1 : 1;
   let preparedPages: Promise<ImageInput[]> | undefined;

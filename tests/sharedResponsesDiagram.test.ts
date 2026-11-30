@@ -237,7 +237,7 @@ function setupHybrid(options: {
     const body = JSON.parse(String(init?.body));
     const items = body.input[0].content;
     const prompt = items.at(-1).text as string;
-    const kind = body.store ? 'parent' : body.max_output_tokens === 1 ? 'decision' : 'generation';
+    const kind = body.store && !body.previous_response_id ? 'parent' : body.max_output_tokens === 1 ? 'decision' : 'generation';
     requests.push({ model: body.model, previous: body.previous_response_id, kind,
       images: items.filter((item: {type: string}) => item.type === 'input_image').length });
     const id = 'resp_' + requests.length + '_' + body.model;
@@ -278,17 +278,17 @@ function setupHybrid(options: {
       }]));
       return Response.json(completed(JSON.stringify({
         criteria: { [idCriterion]: { evidence: 'Non observé', confidence: 'high', questionForTeacher: '', subcriteria } },
-      }), undefined, usage));
+      }), id, usage));
     } finally { active--; }
   };
   vi.stubGlobal('fetch', fetchMock);
-  return { abort, requests, getPeak: () => peak, createProvider: () => createOllamaProvider(generation, fetchMock),
+  return { abort, requests, getPeak: () => peak, createProvider: (smartZoom = false) => createOllamaProvider({ ...generation, smartZoom }, fetchMock),
     hybrid: { decision, generation, createDecisionProvider: () => createOllamaProvider(decision, fetchMock), probe: probeVisualChoice } };
 }
 
-function measureHybrid(run: ReturnType<typeof setupHybrid>) {
-  return measureDiagramConcurrency(SCIENTIFIC_DIAGRAM_FIXTURES[0]!, images, 8, run.createProvider,
-    run.abort.signal, () => {}, 4, undefined, true, 'shared-parent-parallel', false, undefined, undefined, run.hybrid);
+function measureHybrid(run: ReturnType<typeof setupHybrid>, zoom = false) {
+  return measureDiagramConcurrency(SCIENTIFIC_DIAGRAM_FIXTURES[0]!, images, 8, () => run.createProvider(zoom),
+    run.abort.signal, () => {}, 4, undefined, true, 'shared-parent-parallel', zoom, undefined, undefined, run.hybrid);
 }
 
 it('exécute les 19 décisions à ×8 avec une seule image, puis mesure les replis et la réparation', async () => {
@@ -317,6 +317,27 @@ it.each([false, true])('isole la mère générative du second modèle et la cré
     .toEqual(fallback ? ['vision', 'vision-long'] : ['vision']);
   expect(run.requests.reduce((sum, request) => sum + request.images, 0)).toBe(fallback ? 2 : 1);
   if (fallback) expect(run.requests.findIndex(request => request.model === 'vision-long')).toBeGreaterThan(1);
+  expect(run.getPeak()).toBe(8);
+});
+
+it('ouvre le contrat adaptatif sur le seul modèle de repli, sans zoomer les décisions acceptées', async () => {
+  const run = setupHybrid({
+    letter: index => index < 3 ? 'D' : 'A',
+    generationModel: 'vision-long',
+    intercept: async ({ model, kind, prompt }) => {
+      if (kind !== 'generation') return;
+      expect(model).toBe('vision-long');
+      expect(readSchema(prompt).properties.inspection).toBeDefined();
+      return undefined;
+    },
+  });
+  const row = await measureHybrid(run, true);
+  expect(row.prefixExperiment).toMatchObject({
+    successful: true,
+    execution: { zoomEnabled: true, inspectionConcurrency: 2, contextCreations: 2 },
+    hybrid: { decisionCalls: 19, accepted: 16, fallbacks: 3 },
+    responses: { requests: 24, originalImages: 2, crops: 0 },
+  });
   expect(run.getPeak()).toBe(8);
 });
 
