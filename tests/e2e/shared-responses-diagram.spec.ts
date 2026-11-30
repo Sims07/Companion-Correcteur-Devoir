@@ -6,7 +6,7 @@ test('le laboratoire annule, relance, compare et exporte le contexte partagé', 
   test.setTimeout(180_000);
   const image = Buffer.from('UklGRjoAAABXRUJQVlA4IC4AAACQAwCdASpAAEAAPm02mEkkIyKhIggAgA2JaQAAEDdTUAV4hbkAAP77IYAAAAAA', 'base64');
   await page.route(/scientific-mitosis-(?:10|5|0)(?:-[^/?.]+)?\.webp(?:\?.*)?$/, route =>
-    route.request().resourceType() === 'image' ? route.fulfill({ contentType: 'image/webp', body: image }) : route.continue());
+    ['image', 'fetch'].includes(route.request().resourceType()) ? route.fulfill({ contentType: 'image/webp', body: image }) : route.continue());
   await page.addInitScript(configuration => {
     const profile = (id: string, endpoint: string) => ({
       id, name: id, mode: 'single', updatedAt: new Date().toISOString(),

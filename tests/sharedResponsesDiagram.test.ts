@@ -100,7 +100,11 @@ it('reconstruit une seule fois après plusieurs pertes, conserve les notes et si
     const prompt = content.at(-1).text;
     if (body.store && !body.previous_response_id) return Response.json(completed('OK', 'resp_parent' + ++parents));
     const output = answer(prompt);
-    if (body.previous_response_id && !output.includes('"leaf-0"')) return Response.json({ error: { message: 'previous_response_id expired' } }, { status: 404 });
+    if (body.previous_response_id && !output.includes('"leaf-0"')) {
+      if (body.previous_response_id === 'resp_parent1') return Response.json({ error: { message: 'previous_response_id expired' } }, { status: 404 });
+      return new Response('data: ' + JSON.stringify({ type: 'error', message: 'previous_response_id expired' }) + '\n\n',
+        { headers: { 'Content-Type': 'text/event-stream' } });
+    }
     accepted.push(output);
     return Response.json(completed(output));
   });

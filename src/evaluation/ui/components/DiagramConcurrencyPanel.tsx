@@ -1,6 +1,5 @@
 import { runSharedResponsesMicrotest } from '../../application/sharedResponsesMicrotest.ts';
-import type { ResponsesRoundMetrics } from '../../../shared/domain/sharedResponsesContext.ts';
-import { supportsSharedResponsesContext } from '../../../shared/domain/sharedResponsesContext.ts';
+import { supportsSharedResponsesContext, type ResponsesRoundMetrics } from '../../../shared/domain/sharedResponsesContext.ts';
 import { multimodalCampaignModes, multimodalPrefixModes, sharedParentPrefixMode, type MultimodalCampaignMode } from '../../../shared/domain/multimodalPrefix.ts';
 import { DesignSystemSelect } from '../../../shared/ui/components/DesignSystemSelect.tsx';
 import { chooseCriterionLevel, concurrencyBenchmarkProfileKey, concurrencyProfileKey } from '../../../shared/domain/concurrencyCalibration.ts';
@@ -219,7 +218,7 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
     {prefixMode && <p>19 sous-critères par cas synthétique. La durée inclut la préparation du contexte mère ou la première unité utile. L’ordre tourne entre les cas et les relances.</p>}
     {!compatible && <p>Le contexte mère nécessite un profil génératif Responses sur une adresse locale. Les trois stratégies historiques restent disponibles.</p>}
     {sharedOnly && <>
-      <label>Schéma <DesignSystemSelect value={selectedCase} disabled={started !== null} onChange={e => setSelectedCase(e.target.value)}>
+      <label>Schéma <DesignSystemSelect aria-label="Schéma" value={selectedCase} disabled={started !== null} onChange={e => setSelectedCase(e.target.value)}>
         <option value="all">A, B et C</option>{['A', 'B', 'C'].map(id => <option key={id} value={id}>Schéma {id}</option>)}
       </DesignSystemSelect></label>
       <label><input type="checkbox" checked={zoom} disabled={started !== null} onChange={e => setZoom(e.target.checked)} /> Activer le zoom intelligent</label>

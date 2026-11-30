@@ -28,6 +28,9 @@ export interface ZoomDiagramTurn {
 export interface ZoomTrace { criterion: string; region: ZoomRegion; cropWidth: number; cropHeight: number; status: 'inspected' | 'rejected'; }
 export interface ZoomConversation { adaptive?: AdaptiveInspection; responseId?: string; zoomHistory?: ZoomTrace[]; zoomAttempts?: Record<string, number>; zoomRejections?: Record<string, number> }
 
+const rejectedContext = (detail: string) =>
+  /previous_response_id|(?:response|conversation).*(?:not found|expired|invalid|unknown)|(?:unknown|invalid).*(?:response|conversation)/i.test(detail);
+
 const MAX_REJECTIONS = 3;
 const CONCLUDE = 'Termine maintenant à partir des observations disponibles, sans appeler d’outil. Produis la réponse finale demandée et signale les incertitudes sans inventer de preuve.';
 
@@ -166,6 +169,7 @@ export async function sendLmStudioZoomDiagramTurn(
     const responseStartedAt = performance.now();
     const serialized = JSON.stringify(body);
     const role = previousId && turnIndex > 0 && turn.contextRole === 'child' ? 'continuation' : turn.contextRole ?? 'independent';
+    const sharedBranch = role === 'child' || role === 'continuation';
     const label = role === 'continuation' ? 'Continuation de la branche' : undefined;
     const requestInit = copyNetworkRequestMetadata(init, {
       ...init,
@@ -184,9 +188,9 @@ export async function sendLmStudioZoomDiagramTurn(
       if (round) round.status = response.status;
       if (!response.ok) {
         if (round) round.error = 'HTTP ' + response.status;
-        if ((role === 'child' || role === 'continuation') && [400, 404, 410, 422].includes(response.status)) {
+        if (sharedBranch && [400, 404, 410, 422].includes(response.status)) {
           const detail = await response.clone().text().catch(() => '');
-          if (response.status === 410 || /previous_response_id|(?:response|conversation|context).*(?:not found|expired|invalid|unknown)|(?:unknown|invalid).*(?:response|conversation)/i.test(detail)) {
+          if (response.status === 410 || rejectedContext(detail)) {
             throw new SharedResponsesContextLost('Contexte Responses indisponible ou rejeté · HTTP ' + response.status);
           }
         }
@@ -206,6 +210,9 @@ export async function sendLmStudioZoomDiagramTurn(
     } catch (error) {
       if (round) round.error = signal?.aborted ? 'Annulé' : error instanceof Error ? error.message : String(error);
       if (signal?.aborted) throw signal.reason;
+      if (sharedBranch && error instanceof Error && !(error instanceof SharedResponsesContextLost) && rejectedContext(error.message)) {
+        throw new SharedResponsesContextLost('Contexte Responses indisponible ou rejeté pendant la génération.');
+      }
       if (error instanceof SyntaxError) throw new Error('Réponse LM Studio Responses illisible.');
       throw error;
     } finally {
