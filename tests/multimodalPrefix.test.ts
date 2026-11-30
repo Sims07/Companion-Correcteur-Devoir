@@ -159,3 +159,25 @@ it('une réparation serveur conserve le préfixe et renvoie les deux pages sans 
   expect(inputs[0]!.slice(0, -1)).toEqual(inputs[1]!.slice(0, -1));
   expect(inputs[0]!.at(-1)).not.toEqual(inputs[1]!.at(-1));
 });
+
+it('reprend une génération vide arrêtée au plafond avec le même préfixe', async () => {
+  const calls: { input: unknown; max_output_tokens: number }[] = [];
+  const fetchMock: typeof fetch = async (_url, init) => {
+    const body = JSON.parse(String(init?.body));
+    calls.push(body);
+    return calls.length === 1 ? Response.json({
+      status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' }, output: [],
+    }) : Response.json({ status: 'completed', output_text: answer('titre') });
+  };
+  const provider = createOllamaProvider({
+    endpoint: 'http://localhost:1234/v1/responses', apiCompatible: true, analysisModel: 'vision',
+    correctionMethod: 'generative', multimodalPrefixMode: 'sequential',
+  }, fetchMock);
+  const proposal = await gradeDiagramImages(provider, {
+    rubric: { ...rubric, criteria: rubric.criteria.slice(0, 1) }, images, question, multimodalPrefixMode: 'sequential',
+  }, true);
+  expect(proposal.finalScore).toBe(1);
+  expect(calls).toHaveLength(2);
+  expect(calls[1]!.input).toEqual(calls[0]!.input);
+  expect(calls[1]!.max_output_tokens).toBe(2 * calls[0]!.max_output_tokens);
+});

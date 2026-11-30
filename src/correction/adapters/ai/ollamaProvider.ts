@@ -1005,11 +1005,14 @@ export function createOllamaProvider(
             throw new Error(`Analyse incomplète : ${providerName} a atteint la limite de génération (done_reason=length, num_predict=${tracking?.generationTokenLimit ?? 2048}). La réponse partielle n’est pas exploitable comme correction. Réduisez la longueur des données ou relancez avec un budget adapté.`);
           }
           if (!result.content.trim() && result.doneReason === 'length') {
-            if (request.retryDiagramGenerationLimit && (tracking?.promptId === 'diagram.direct-grading' || tracking?.promptId === 'diagram.fact-grading')) {
+            const id = tracking?.promptId;
+            const isDirectGrading = id === 'diagram.direct-grading' || id === 'diagram.fact-grading'
+              || id === 'diagram.direct-stable-prefix-grading' || id === 'diagram.fact-stable-prefix-grading';
+            if (request.retryDiagramGenerationLimit && isDirectGrading) {
               finishRequest();
               return ''; // The direct-image loop handles both empty and partial length stops.
             }
-            const isDirectDiagram = tracking?.promptId === 'diagram.direct-grading' || tracking?.promptId === 'diagram.direct-repair';
+            const isDirectDiagram = isDirectGrading || id === 'diagram.direct-repair' || id === 'diagram.direct-stable-prefix-repair';
             throw new Error(`Limite de génération atteinte sans réponse finale (done_reason=length, num_predict=${tracking?.generationTokenLimit ?? 2048}).${isDirectDiagram ? ' [diagram-output:generation-limit]' : ''} Réessayez avec un modèle plus rapide ou un barème plus court ; aucune note n’a été attribuée.`);
           }
           if (emptyResponseError) throw new Error(emptyResponseError);
@@ -1080,7 +1083,7 @@ export function createOllamaProvider(
                 contextTokenLimit: directContextBudget,
                 generationTokenLimit: directGenerationBudget,
                 promptId: stablePrefix
-                  ? hasFacts ? 'diagram.fact-grading-stable-prefix' : targeted || repairReason ? 'diagram.direct-repair-stable-prefix' : 'diagram.direct-grading-stable-prefix'
+                  ? targeted || repairReason ? 'diagram.direct-stable-prefix-repair' : hasFacts ? 'diagram.fact-stable-prefix-grading' : 'diagram.direct-stable-prefix-grading'
                   : hasFacts ? 'diagram.fact-grading' : attempt === 0 || retryingLength ? 'diagram.direct-grading' : 'diagram.direct-repair',
                 generationRetry: retryingLength,
                 allowTruncated: true, onDoneReason: reason => { doneReason = reason; },

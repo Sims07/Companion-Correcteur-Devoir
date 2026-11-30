@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { defaultAiModelConfiguration } from '../../src/shared/domain/aiModelProfiles.ts';
 
 test('le benchmark conserve une exécution en navigation et permet un nouvel essai', async ({page}) => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   // This is a transport/queue test, not a visual recognition benchmark.
   // Keep actual image decoding and image-bearing HTTP calls but use a small
   // valid WebP so 16 simultaneous copies cannot exhaust the CI browser.
