@@ -48,8 +48,12 @@ test('models stay independent across method switches, saved profiles, reload and
   const saved = await page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? '[]'), profilesKey);
   expect(saved[0].configuration).toMatchObject({ generativeModel: 'qwen3.5:4b', decisionModel: 'tev1:4b', analysisModel: 'tev1:4b', analysisThinking: true });
   await page.reload();
-  await openActiveAssignment(page);
-  await page.getByRole('button', { name: /Réglages IA|Configurer l’IA/ }).click();
+  await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: 'Correction', exact: true }).click();
+  const resumeAssignment = page.getByRole('button', { name: /Reprendre le devoir/ }).first();
+  const settings = page.getByRole('button', { name: /Réglages IA|Configurer l’IA/ });
+  await expect(resumeAssignment.or(settings).first()).toBeVisible();
+  if (await resumeAssignment.isVisible()) await resumeAssignment.click();
+  await settings.click();
   const panel = page.locator('#teacher-ai-settings-panel');
   await expect(panel.getByLabel('Modèle génératif', { exact: true })).toHaveValue('qwen3.5:4b');
   await expect(panel.getByLabel('Modèle décisionnel', { exact: true })).toHaveValue('tev1:4b');
