@@ -8,18 +8,20 @@ test('le laboratoire annule, relance, compare et exporte le contexte partagé', 
   await page.route(/scientific-mitosis-(?:10|5|0)(?:-[^/?.]+)?\.webp(?:\?.*)?$/, route =>
     ['image', 'fetch'].includes(route.request().resourceType()) ? route.fulfill({ contentType: 'image/webp', body: image }) : route.continue());
   await page.addInitScript(configuration => {
-    const profile = (id: string, endpoint: string) => ({
+    const profile = (id: string, endpoint: string, hybridVisualChoice = false) => ({
       id, name: id, mode: 'single', updatedAt: new Date().toISOString(),
-      configuration: { ...configuration, endpoint, analysisModel: 'vision', apiCompatible: true },
+      configuration: { ...configuration, endpoint, analysisModel: 'vision', apiCompatible: true, hybridVisualChoice },
     });
     localStorage.setItem('companion-correcteur:ollama-profiles:v1', JSON.stringify([
       profile('Responses local', location.origin + '/v1/responses'),
+      profile('Hybride Responses', location.origin + '/v1/responses', true),
       profile('Chat', location.origin + '/api/v1/chat'),
     ]));
   }, defaultAiModelConfiguration);
 
   let parents = 0;
   const children: string[] = [];
+  let decisionCalls = 0;
   let stall = false;
   let releaseParent: (() => void) | undefined;
   const respond = (text: string, id?: string) => ({ id, status: 'completed', output_text: text,
@@ -37,6 +39,11 @@ test('le laboratoire annule, relance, compare et exporte le contexte partagé', 
     if (body.previous_response_id) {
       expect(content).toHaveLength(1);
       children.push(body.previous_response_id);
+    }
+    if (body.max_output_tokens === 1 && prompt.includes('Réponds par une seule lettre')) {
+      const letter = ++decisionCalls <= 5 ? 'D' : 'A';
+      await route.fulfill({ json: { ...respond(letter), usage: { input_tokens: 100, output_tokens: 1 } } });
+      return;
     }
     if (!prompt.includes('Réponds avec un JSON conforme à ce schéma :')) {
       await route.fulfill({ json: respond('OK') });
@@ -63,9 +70,9 @@ test('le laboratoire annule, relance, compare et exporte le contexte partagé', 
   await page.getByRole('link', { name: 'Cache multimodal et contexte partagé' }).click();
   const panel = page.getByRole('region', { name: 'Parallélisme des schémas' });
   await expect(panel).toBeFocused();
-  await panel.getByLabel('Profil génératif').selectOption({ label: 'Chat' });
+  await panel.getByLabel('Profil de correction').selectOption({ label: 'Chat' });
   await expect(panel.locator('option[value=shared]')).toHaveAttribute('disabled', '');
-  await panel.getByLabel('Profil génératif').selectOption({ label: 'Responses local' });
+  await panel.getByLabel('Profil de correction').selectOption({ label: 'Responses local' });
   await panel.getByLabel('Campagne').selectOption('shared');
   await panel.getByLabel('Schéma', { exact: true }).selectOption('A');
   await panel.getByLabel('Concurrence maximale').selectOption('4');
@@ -101,4 +108,21 @@ test('le laboratoire annule, relance, compare et exporte le contexte partagé', 
   await expect(panel.getByRole('row')).toHaveCount(13);
   expect(parents).toBe(5);
   expect(children).toHaveLength(4 * 19);
+
+  await panel.getByLabel('Profil de correction').selectOption({ label: 'Hybride Responses' });
+  await expect(panel.getByLabel('Campagne')).toHaveValue('shared');
+  await panel.getByLabel('Concurrence maximale').selectOption('8');
+  await expect(panel).toContainText('zoom désactivé');
+  await start.click();
+  await expect(panel.getByRole('status')).toContainText('Comparaison des préfixes terminée.', { timeout: 40_000 });
+  await expect(panel.getByRole('cell', { name: '19 appels · 14 décisions acceptées · 5 replis' })).toBeVisible();
+  expect(parents).toBe(6);
+  expect(children.slice(4 * 19)).toEqual(Array(24).fill('resp_parent_6'));
+  const hybridDownload = page.waitForEvent('download');
+  await panel.getByRole('button', { name: 'Exporter la comparaison JSON' }).click();
+  const hybrid = JSON.parse(await readFile((await (await hybridDownload).path())!, 'utf8'));
+  expect(hybrid).toMatchObject({ outcome: 'completed', samples: [{ peak: 8, prefixExperiment: {
+    execution: { requestedMethod: 'hybrid-choice', effectiveMethod: 'hybrid-choice' },
+    hybrid: { decisionCalls: 19, accepted: 14, fallbacks: 5 }, responses: { requests: 25, originalImages: 1 },
+  } }] });
 });

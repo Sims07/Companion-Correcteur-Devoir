@@ -1,4 +1,4 @@
-import { SharedResponsesContextLost, type ResponsesRoundMetrics, type SharedResponsesRole } from '../../domain/sharedResponsesContext.ts';
+import { rejectedResponsesContext, SharedResponsesContextLost, type ResponsesRoundMetrics, type SharedResponsesRole } from '../../domain/sharedResponsesContext.ts';
 import { normalizeModelJson } from '../../domain/modelJson.ts';
 import { inspectionVerdict, redundantInspection, requestedInspection, type AdaptiveInspection } from '../../domain/adaptiveDiagramZoom.ts';
 import { DEFAULT_ZOOM_BUDGET, parseZoomBudget } from '../../domain/smartZoomBudget.ts';
@@ -22,14 +22,12 @@ export interface ZoomDiagramTurn {
   messages: { content: string; images?: string[] }[];
   think: boolean | string;
   omitReasoningParameter?: boolean;
+  roundKind?: ResponsesRoundMetrics['kind'];
   options: { num_predict?: number; temperature?: number; top_p?: number; top_k?: number };
   format?: unknown;
 }
 export interface ZoomTrace { criterion: string; region: ZoomRegion; cropWidth: number; cropHeight: number; status: 'inspected' | 'rejected'; }
 export interface ZoomConversation { adaptive?: AdaptiveInspection; responseId?: string; zoomHistory?: ZoomTrace[]; zoomAttempts?: Record<string, number>; zoomRejections?: Record<string, number> }
-
-const rejectedContext = (detail: string) =>
-  /previous_response_id|(?:response|conversation).*(?:not found|expired|invalid|unknown)|(?:unknown|invalid).*(?:response|conversation)/i.test(detail);
 
 const MAX_REJECTIONS = 3;
 const CONCLUDE = 'Termine maintenant à partir des observations disponibles, sans appeler d’outil. Produis la réponse finale demandée et signale les incertitudes sans inventer de preuve.';
@@ -178,7 +176,7 @@ export async function sendLmStudioZoomDiagramTurn(
       body: serialized,
     }, Boolean(turn.format), zoomDiagnostics, label);
     const round: ResponsesRoundMetrics | undefined = turn.onRound ? {
-      role, originalImages: turnIndex === 0 ? firstImage.length : 0, crops: pendingCrops,
+      role, kind: turn.roundKind, originalImages: turnIndex === 0 ? firstImage.length : 0, crops: pendingCrops,
       requestBodyBytes: new TextEncoder().encode(serialized).length, elapsedMs: 0,
     } : undefined;
     let response: Response;
@@ -190,7 +188,7 @@ export async function sendLmStudioZoomDiagramTurn(
         if (round) round.error = 'HTTP ' + response.status;
         if (sharedBranch && [400, 404, 410, 422].includes(response.status)) {
           const detail = await response.clone().text().catch(() => '');
-          if (response.status === 410 || rejectedContext(detail)) {
+          if (response.status === 410 || rejectedResponsesContext(detail)) {
             throw new SharedResponsesContextLost('Contexte Responses indisponible ou rejeté · HTTP ' + response.status);
           }
         }
@@ -210,7 +208,7 @@ export async function sendLmStudioZoomDiagramTurn(
     } catch (error) {
       if (round) round.error = signal?.aborted ? 'Annulé' : error instanceof Error ? error.message : String(error);
       if (signal?.aborted) throw signal.reason;
-      if (sharedBranch && error instanceof Error && !(error instanceof SharedResponsesContextLost) && rejectedContext(error.message)) {
+      if (sharedBranch && error instanceof Error && !(error instanceof SharedResponsesContextLost) && rejectedResponsesContext(error.message)) {
         throw new SharedResponsesContextLost('Contexte Responses indisponible ou rejeté pendant la génération.');
       }
       if (error instanceof SyntaxError) throw new Error('Réponse LM Studio Responses illisible.');

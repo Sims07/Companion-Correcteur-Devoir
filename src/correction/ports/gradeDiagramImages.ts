@@ -1,3 +1,4 @@
+import type { VisualChoiceContext } from '../../shared/ports/visualChoiceProbe.ts';
 import { SharedResponsesContextLost, type ResponsesRoundMetrics } from '../../shared/domain/sharedResponsesContext.ts';
 import { sharedDiagramParent, type SharedDiagramEvent } from './sharedDiagramParent.ts';
 import { gradingTarget, publishGradingDiagnostic, type GradingResult, type GradingTarget } from '../../shared/ports/gradingDiagnostics.ts';
@@ -30,6 +31,8 @@ export interface DiagramImageGradingInput {
   multimodalPrefixMode?: MultimodalPrefixMode;
   /** Set by the bundled synthetic diagram benchmark only. */
   syntheticSharedContext?: boolean;
+  sharedDecisionProvider?: GradingProvider;
+  onGenerativeDiagramLeaf?: (criterionId: string) => void;
   onSharedContext?: (event: SharedDiagramEvent) => void;
   onResponsesRound?: (round: ResponsesRoundMetrics) => void;
   execution?: { level: CriterionWorkerLevel; createProvider: () => GradingProvider;
@@ -50,7 +53,7 @@ export interface DiagramImageGradingInput {
 
 /** An experimental shortcut may supply a provisional teacher-review proposal for one criterion.
  * Null deliberately delegates to the unchanged generative engine. */
-export type DiagramCriterionShortcut = (criterion: RubricCriterion, signal?: AbortSignal, onActivity?: () => void, sourceCriterionId?: string, preparePages?: () => Promise<ImageInput[]>) => Promise<GradingProposal | null>;
+export type DiagramCriterionShortcut = (criterion: RubricCriterion, signal?: AbortSignal, onActivity?: () => void, sourceCriterionId?: string, preparePages?: () => Promise<ImageInput[]>, shared?: VisualChoiceContext) => Promise<GradingProposal | null>;
 
 export async function gradeDiagramImages(provider: GradingProvider,
   request: DiagramImageGradingInput,
@@ -68,9 +71,9 @@ export async function gradeDiagramImages(provider: GradingProvider,
   const proposals: GradingProposal[] = [];
   let lastFailure: unknown;
   const mode = request.multimodalPrefixMode;
-  if (request.syntheticSharedContext && (!provider.prepareSharedDiagramParent || !split || shortcut ||
+  if (request.syntheticSharedContext && (!provider.prepareSharedDiagramParent || !split || (shortcut && (allowSmartZoom || (request.execution?.level ?? 1) > 8)) ||
     request.diagnosticTargetKind !== 'subcriterion' || !request.execution)) {
-    throw new Error('Le contexte mère est réservé au benchmark génératif par sous-critère sur Responses local.');
+    throw new Error('Le contexte mère exige le benchmark par sous-critère sur Responses local. En hybride, le zoom doit être désactivé et la concurrence limitée à 8.');
   }
   const level = split && mode !== 'sequential' ? request.execution?.level ?? 1 : 1;
   let preparedPages: Promise<ImageInput[]> | undefined;
@@ -86,11 +89,18 @@ export async function gradeDiagramImages(provider: GradingProvider,
   const shared = contextMode === 'shared';
   const rootId = shared && groups.length > 1 ? await provider.prepareDiagramContext?.(request.images, signal) : undefined;
   if (contextMode === 'shared' && !rootId) throw new Error('Le serveur ne fournit pas de contexte partagé pour cette variante.');
-  const sharedParent = request.syntheticSharedContext && prepareDiagramPages && diagramImageHints
-    ? sharedDiagramParent(async () => provider.prepareSharedDiagramParent!({
-        images: await prepareDiagramPages(), question: request.question, hints: await diagramImageHints(),
-      }, signal, request.onResponsesRound), signal, request.onSharedContext) : undefined;
-  if (sharedParent) await sharedParent.current();
+  const openParent = (parentProvider: GradingProvider, models: SharedDiagramEvent['models'], lazy: boolean) => {
+    const prepareParent = parentProvider.prepareSharedDiagramParent?.bind(parentProvider);
+    if (!prepareParent) throw new Error('Le modèle ne fournit pas de contexte mère Responses.');
+    return sharedDiagramParent(async () => prepareParent({
+      images: await prepareDiagramPages!(), question: request.question, hints: await diagramImageHints!(),
+    }, signal, request.onResponsesRound), signal, event => request.onSharedContext?.({ ...event, models }), lazy);
+  };
+  const separateDecision = shortcut && request.sharedDecisionProvider;
+  const sharedParent = request.syntheticSharedContext
+    ? openParent(provider, shortcut && !separateDecision ? 'both' : 'generation', Boolean(separateDecision)) : undefined;
+  const decisionParent = sharedParent && separateDecision ? openParent(separateDecision, 'decision', false) : sharedParent;
+  if (decisionParent) await decisionParent.current();
   const probe = !sharedParent && level > 1 && groups.length > 1 && !shared && provider.probeDiagramModel
     ? () => provider.probeDiagramModel!(signal, request.onResponsesRound) : undefined;
   let readiness = probe ? checkDiagramModelWithBackoff(probe, signal) : undefined;
@@ -116,27 +126,40 @@ export async function gradeDiagramImages(provider: GradingProvider,
     let attempts = 0;
     let result: GradingResult = 'failed';
     try {
+      let decisionResolved = false;
       for (let attempt = 1; attempt <= MAX_DIAGRAM_CRITERION_ATTEMPTS; attempt += 1) {
         const started = Date.now();
         await request.onCriterionAttempt?.({ index, criterionId: criteria[0]?.id ?? '', attempt, status: attempt === 1 ? 'started' : 'retrying' });
         let readyForAttempt: Promise<void> | undefined;
         let dispatched = false;
-        const parentAttempt = sharedParent?.current();
+        let parentOwner: typeof sharedParent;
+        let parentAttempt: ReturnType<NonNullable<typeof sharedParent>['current']> | undefined;
         try {
           do {
             readyForAttempt = readiness;
             if (readyForAttempt) await readyForAttempt;
           } while (readyForAttempt !== readiness);
-          const parent = parentAttempt ? await parentAttempt : undefined;
           signal?.throwIfAborted();
           dispatched = true;
           attempts = attempt;
-          const fast = attempt === 1 && shortcut && !getRubricSubcriteria(criteria[0]!).some(sub => sub.diagramFacts?.length) ? await shortcut(criteria[0]!, signal, onActivity, undefined, prepareDiagramPages) : null;
+          let fast: GradingProposal | null = null;
+          if (!decisionResolved && (attempt === 1 || decisionParent) && shortcut &&
+            !getRubricSubcriteria(criteria[0]!).some(sub => sub.diagramFacts?.length)) {
+            parentOwner = decisionParent;
+            parentAttempt = parentOwner?.current();
+            fast = await shortcut(criteria[0]!, signal, onActivity, undefined, prepareDiagramPages, parentAttempt
+              ? { parent: await parentAttempt, onRound: request.onResponsesRound } : undefined);
+          }
+          decisionResolved = true;
           signal?.throwIfAborted();
           if (fast) {
             proposal = fast;
           } else {
-            // A retry starts a fresh provider conversation and resends the original image.
+            if (shortcut) request.onGenerativeDiagramLeaf?.(criteria[0]!.id);
+            parentOwner = sharedParent;
+            parentAttempt = parentOwner?.current();
+            const parent = parentAttempt ? await parentAttempt : undefined;
+            // Each attempt starts an independent branch from the current parent.
             const isolatedProvider = isolated ? request.execution?.createProvider() ?? provider : provider;
             const raw = await isolatedProvider.generate({
               question: request.question.trim() || 'Évalue uniquement les caractéristiques observables du dessin selon le barème fourni.',
@@ -169,8 +192,8 @@ export async function gradeDiagramImages(provider: GradingProvider,
             // A failure on the last attempt can start recovery before any worker awaits it.
             void readiness.catch(() => {});
           }
-          const lostParent = cause instanceof SharedResponsesContextLost && sharedParent && parentAttempt;
-          if (lostParent) sharedParent.recover(parentAttempt, cause);
+          const lostParent = cause instanceof SharedResponsesContextLost && Boolean(parentOwner && parentAttempt);
+          if (cause instanceof SharedResponsesContextLost && parentOwner && parentAttempt) parentOwner.recover(parentAttempt, cause);
           const retry = dispatched && attempt < MAX_DIAGRAM_CRITERION_ATTEMPTS && (lostParent || isRetryableDiagramFailure(cause));
           await request.onCriterionAttempt?.({ index, criterionId: criteria[0]?.id ?? '', attempt, status: retry ? 'retrying' : 'failed', durationMs, cause: cause instanceof Error ? cause.message : String(cause) });
           if (!retry) break;
@@ -216,7 +239,8 @@ export async function gradeDiagramImages(provider: GradingProvider,
   } finally {
     // Drain the shared probe even if the final running task used its last attempt.
     await readiness?.catch(() => {});
-    await sharedParent?.current().catch(() => {});
+    await decisionParent?.pending()?.catch(() => {});
+    await sharedParent?.pending()?.catch(() => {});
   }
   signal?.throwIfAborted();
   if (!split) return proposals[0]!;
@@ -304,7 +328,7 @@ async function gradeDiagramSubcriteria(provider: GradingProvider, request: Diagr
   };
   const originalIds = new Map(remaining.map(task => [task.criterion.id, request.rubric.criteria[task.parentIndex]!.id]));
   const taskShortcut: DiagramCriterionShortcut | undefined = shortcut
-    && ((task, signal, activity, _source, preparePages) => shortcut(task, signal, activity, originalIds.get(task.id), preparePages));
+    && ((task, signal, activity, _source, preparePages, shared) => shortcut(task, signal, activity, originalIds.get(task.id), preparePages, shared));
   try {
     await gradeDiagramImages(provider, {
       ...request, rubric: { ...request.rubric, criteria: remaining.map(task => task.criterion) },

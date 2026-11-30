@@ -5383,7 +5383,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
         <button type="button" hidden={evaluationJourney !== 'custom' || (!modelEvaluationResults.length && evaluationWorkspaceStep !== 'results')} className={evaluationWorkspaceStep === 'results' ? 'is-active' : ''} aria-current={evaluationWorkspaceStep === 'results' ? 'page' : undefined} onClick={() => setEvaluationWorkspaceStep('results')}><strong>Résultats</strong></button>
         <button type="button" className={campaignsOpen ? 'is-active' : ''} aria-current={campaignsOpen ? 'page' : undefined} onClick={() => showCampaigns({})}><strong>Campagnes</strong></button>
       </nav>}
-      <DiagramConcurrencyPanel setRunning={setBenchmarkRunning} profiles={aiModelProfiles}
+      <DiagramConcurrencyPanel probeVisualChoice={service.probeVisualChoice?.bind(service)} setRunning={setBenchmarkRunning} profiles={aiModelProfiles}
         onSharedContextVerification={(configuration, passed) => setVerifiedSharedContext(passed ? {
           endpoint: configuration.endpoint, apiKey: configuration.apiKey, analysisModel: configuration.analysisModel,
         } : undefined)} busy={busy || pilotBusy || radarAutoBusy}
@@ -6296,6 +6296,14 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
           model={dashboardModel} choose={selectDashboardModel} busy={busy || pilotBusy || radarAutoBusy}
           manage={() => setManagingEvaluationProfiles(true)} details={(domain, model) => { selectDashboardModel(model); openCandidateRadar(domain); }}
           campaigns={(domain, model, ids) => showCampaigns({ domain, model, ids })}
+          openSharedContext={() => {
+            setEvaluationJourney('diagrams'); setDiagramLabView('protocols'); setEvaluationWorkspaceStep('configuration');
+            requestAnimationFrame(() => {
+              const panel = document.getElementById('diagram-multimodal-cache');
+              panel?.focus({ preventScroll: true });
+              panel?.scrollIntoView({ block: 'start' });
+            });
+          }}
           runScience={runRadarPlan} runBiology={evaluateBiologyModel}
           runScienceBatch={runRemainingScientificMethods} runBiologyBatch={runRemainingBiologyMethods}
           initialLab={methodBatchReturnLab} />}

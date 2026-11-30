@@ -1,7 +1,8 @@
+import { rejectedResponsesContext, SharedResponsesContextLost, type ResponsesRoundMetrics } from '../../domain/sharedResponsesContext.ts';
 import { currentFetch } from './currentFetch.ts';
 import { localLogprobEndpoint } from '../../domain/hybridVisualLogprobs.ts';
 import { isTokenCount, responsesReasoning, type ResponsesPayload } from '../../domain/responsesOutput.ts';
-import { logprobQuestion, visualChoicePromptPrefix } from '../../domain/visualLogprobDecision.ts';
+import { logprobQuestion, visualChoiceInstructions, visualChoicePromptPrefix } from '../../domain/visualLogprobDecision.ts';
 import { annotateNetworkRequest } from '../../ports/networkRequestMetadata.ts';
 import type { VisualChoiceMeasurement, VisualChoiceProbe } from '../../ports/visualChoiceProbe.ts';
 
@@ -32,31 +33,68 @@ export function decodeVisualChoice(raw: unknown): VisualChoiceMeasurement {
   return { ...metrics, letter: letter === 'A' || letter === 'B' || letter === 'C' || letter === 'D' ? letter : null };
 }
 
-export const probeVisualChoice: VisualChoiceProbe = async (settings, images, target, context, signal) => {
+export const probeVisualChoice: VisualChoiceProbe = async (settings, images, target, context, signal, shared) => {
   const endpoint = localLogprobEndpoint(settings);
   if (!endpoint) throw new Error('Une route Responses locale est requise pour la décision visuelle.');
-  if (!images.length || images.some(image => !/^image\/(?:jpeg|png|webp)$/.test(image.mimeType) || !image.base64))
+  const model = settings.analysisModel?.trim();
+  const parent = shared?.parent;
+  if (parent && (parent.endpoint !== endpoint || parent.model !== model || images.length))
+    throw new Error('Le contexte mère décisionnel doit correspondre au modèle et à la route Responses.');
+  if (!parent && (!images.length || images.some(image => !/^image\/(?:jpeg|png|webp)$/.test(image.mimeType) || !image.base64)))
     throw new Error('Image raster préparée requise.');
   signal.throwIfAborted();
-  const response = await currentFetch(endpoint, annotateNetworkRequest({
-    method: 'POST', signal, redirect: 'error', credentials: 'omit',
-    headers: { 'Content-Type': 'application/json', ...(settings.apiKey ? { Authorization: 'Bearer ' + settings.apiKey } : {}) },
-    body: JSON.stringify({
-      model: settings.analysisModel, stream: false, store: false, max_output_tokens: 1,
-      temperature: settings.analysisTemperature, top_p: settings.analysisTopP, top_k: settings.analysisTopK,
-      ...(!settings.omitReasoningParameter ? { reasoning: { effort: 'none' } } : {}),
-      input: [{ role: 'user', content: [
-        ...(settings.multimodalPrefixMode ? [{ type: 'input_text', text: visualChoicePromptPrefix(context) }] : []),
-        ...images.map(image => ({ type: 'input_image', image_url: 'data:' + image.mimeType + ';base64,' + image.base64 })),
-        { type: 'input_text', text: logprobQuestion(target, context, Boolean(settings.multimodalPrefixMode)) },
-      ] }],
-    }),
-  }, 'Correction hybride · décision visuelle sans logprobs', target.key));
-  if (!response.ok) {
-    void response.body?.cancel().catch(() => {});
-    return { letter: null };
+  const stablePrefix = Boolean(settings.multimodalPrefixMode);
+  const body = JSON.stringify({
+    model, stream: false, store: false, max_output_tokens: 1,
+    ...(parent ? { previous_response_id: parent.responseId } : {}),
+    temperature: settings.analysisTemperature, top_p: settings.analysisTopP, top_k: settings.analysisTopK,
+    ...(!settings.omitReasoningParameter ? { reasoning: { effort: 'none' } } : {}),
+    input: [{ role: 'user', content: [
+      ...(stablePrefix && !parent ? [{ type: 'input_text', text: visualChoicePromptPrefix(context) }] : []),
+      ...images.map(image => ({ type: 'input_image', image_url: 'data:' + image.mimeType + ';base64,' + image.base64 })),
+      { type: 'input_text', text: (parent ? visualChoiceInstructions + '\n' : '') + logprobQuestion(target, context, stablePrefix || Boolean(parent)) },
+    ] }],
+  });
+  const started = performance.now();
+  const round: ResponsesRoundMetrics = {
+    role: parent ? 'child' : 'independent', kind: 'decision', originalImages: images.length, crops: 0,
+    requestBodyBytes: new TextEncoder().encode(body).length, elapsedMs: 0,
+  };
+  try {
+    const response = await currentFetch(endpoint, annotateNetworkRequest({
+      method: 'POST', signal: shared ? AbortSignal.any([signal, AbortSignal.timeout(120_000)]) : signal,
+      redirect: 'error', credentials: 'omit',
+      headers: { 'Content-Type': 'application/json', ...(settings.apiKey ? { Authorization: 'Bearer ' + settings.apiKey } : {}) },
+      body,
+    }, 'Correction hybride · décision visuelle sans logprobs', target.key));
+    round.status = response.status;
+    if (!response.ok) {
+      round.error = 'HTTP ' + response.status;
+      if (parent && [400, 404, 410, 422].includes(response.status)) {
+        const detail = await response.text().catch(() => '');
+        if (response.status === 410 || rejectedResponsesContext(detail))
+          throw new SharedResponsesContextLost('Contexte Responses décisionnel indisponible · HTTP ' + response.status);
+      } else {
+        void response.body?.cancel().catch(() => {});
+      }
+      return { letter: null, technicalFailure: true };
+    }
+    const raw: unknown = await response.json();
+    signal.throwIfAborted();
+    if (parent && raw && typeof raw === 'object' && 'error' in raw &&
+      rejectedResponsesContext(JSON.stringify(raw.error) ?? '')) {
+      throw new SharedResponsesContextLost('Contexte Responses décisionnel rejeté pendant la génération.');
+    }
+    const measurement = decodeVisualChoice(raw);
+    round.promptTokens = measurement.inputTokens;
+    round.generatedTokens = measurement.outputTokens;
+    round.cachedPromptTokens = measurement.cachedTokens;
+    return measurement;
+  } catch (cause) {
+    round.error = signal.aborted ? 'Annulé' : cause instanceof SharedResponsesContextLost ? 'Contexte Responses indisponible' : 'Échec du transport décisionnel';
+    throw cause;
+  } finally {
+    round.elapsedMs = performance.now() - started;
+    shared?.onRound?.(round);
   }
-  const raw: unknown = await response.json();
-  signal.throwIfAborted();
-  return decodeVisualChoice(raw);
 };

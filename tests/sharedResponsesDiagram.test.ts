@@ -1,8 +1,11 @@
 import { afterEach, expect, it, vi } from 'vitest';
+import type { OllamaSettings } from '../src/correction/ports/aiProvider.ts';
+import { probeVisualChoice } from '../src/shared/adapters/ai/visualChoiceTransport.ts';
+import { SCIENTIFIC_DIAGRAM_FIXTURES } from '../src/evaluation/domain/scientificDiagramFixtures.ts';
 import { createOllamaProvider } from '../src/correction/adapters/ai/ollamaProvider.ts';
 import { gradeDiagramImages } from '../src/correction/ports/gradeDiagramImages.ts';
 import type { Rubric } from '../src/correction/domain/rubric.ts';
-import { summarizeResponsesRounds } from '../src/evaluation/application/diagramConcurrencyBenchmark.ts';
+import { measureDiagramConcurrency, sharedHybridBenchmarkIssue, summarizeResponsesRounds } from '../src/evaluation/application/diagramConcurrencyBenchmark.ts';
 import { sendLmStudioZoomDiagramTurn } from '../src/shared/adapters/ai/lmStudioDiagramZoom.ts';
 import { parseAiModelConfiguration } from '../src/shared/domain/aiModelProfiles.ts';
 import type { ResponsesRoundMetrics } from '../src/shared/domain/sharedResponsesContext.ts';
@@ -207,4 +210,130 @@ it('le microtest vérifie le texte hérité, l’isolation, le parallélisme et 
     });
   expect(peak).toBe(2);
   expect(rounds.map(round => round.role)).toEqual(['parent', 'child', 'child', 'child', 'child', 'child', 'continuation']);
+});
+
+function setupHybrid(options: {
+  letter: (index: number) => string;
+  generationModel?: string;
+  repair?: boolean;
+  lost?: boolean;
+  abortDuring?: 'decision' | 'generation';
+}) {
+  prepareImages();
+  const decision: OllamaSettings = { endpoint, apiCompatible: true, analysisModel: 'vision',
+    correctionMethod: 'generative', multimodalPrefixMode: 'parallel' };
+  const generation = { ...decision, analysisModel: options.generationModel ?? 'vision' };
+  const abort = new AbortController();
+  const parents = new Map<string, string>();
+  const requests: { model: string; previous?: string; kind: string; images: number }[] = [];
+  let peak = 0, active = 0, choices = 0, damaged = false;
+  const usage = { input_tokens: 100, output_tokens: 1, input_tokens_details: { cached_tokens: 0 } };
+  const fetchMock: typeof fetch = async (_url, init) => {
+    const body = JSON.parse(String(init?.body));
+    const items = body.input[0].content;
+    const prompt = items.at(-1).text as string;
+    const kind = body.store ? 'parent' : body.max_output_tokens === 1 ? 'decision' : 'generation';
+    requests.push({ model: body.model, previous: body.previous_response_id, kind,
+      images: items.filter((item: {type: string}) => item.type === 'input_image').length });
+    const id = 'resp_' + requests.length + '_' + body.model;
+    peak = Math.max(peak, ++active);
+    try {
+      await new Promise(resolve => setTimeout(resolve, 1));
+      if (options.abortDuring === kind) abort.abort();
+      init?.signal?.throwIfAborted();
+      expect(body.tools).toBeUndefined();
+      if (kind === 'parent') {
+        parents.set(body.model, id);
+        return Response.json(completed('OK', id, usage));
+      }
+      expect(items).toHaveLength(1);
+      if (options.lost && body.previous_response_id === 'resp_1_vision') {
+        return Response.json({ error: { message: 'previous_response_id expired' } }, { status: 404 });
+      }
+      expect(body.previous_response_id).toBe(parents.get(body.model));
+      if (kind === 'decision') {
+        expect(prompt).toContain('Réponds par une seule lettre');
+        expect(body.reasoning.effort).toBe('none');
+        return Response.json(completed(options.letter(choices++), 'resp_unused_decision', usage));
+      }
+      expect(prompt).not.toContain('Réponds par une seule lettre');
+      if (options.repair && !damaged) {
+        damaged = true;
+        return Response.json(completed('{', undefined, usage));
+      }
+      const schema = JSON.parse(prompt.split('Réponds avec un JSON conforme à ce schéma :\n').at(-1)!);
+      const criteria = schema.properties.criteria.properties;
+      const idCriterion = Object.keys(criteria)[0]!;
+      const leaves = criteria[idCriterion].properties.subcriteria.properties;
+      const subcriteria = Object.fromEntries(Object.entries(leaves).map(([key, leaf]) => [key, {
+        points: 0, evidence: 'Non observé', ...((leaf as { properties: { observations?: unknown } }).properties.observations
+          ? { observations: { underlined: false, framed: false, uppercase: false } } : {}),
+      }]));
+      return Response.json(completed(JSON.stringify({
+        criteria: { [idCriterion]: { evidence: 'Non observé', confidence: 'high', questionForTeacher: '', subcriteria } },
+      }), undefined, usage));
+    } finally { active--; }
+  };
+  vi.stubGlobal('fetch', fetchMock);
+  return { abort, requests, getPeak: () => peak, createProvider: () => createOllamaProvider(generation, fetchMock),
+    hybrid: { decision, generation, createDecisionProvider: () => createOllamaProvider(decision, fetchMock), probe: probeVisualChoice } };
+}
+
+function measureHybrid(run: ReturnType<typeof setupHybrid>) {
+  return measureDiagramConcurrency(SCIENTIFIC_DIAGRAM_FIXTURES[0]!, images, 8, run.createProvider,
+    run.abort.signal, () => {}, 4, undefined, true, 'shared-parent-parallel', false, undefined, run.hybrid);
+}
+
+it('exécute les 19 décisions à ×8 avec une seule image, puis mesure les replis et la réparation', async () => {
+  const run = setupHybrid({ letter: index => ['D', 'incorrect', 'D', 'B', 'C'][index] ?? 'A', repair: true });
+  const sample = await measureHybrid(run);
+  expect(sample).toMatchObject({ measured: 19, level: 8, peak: 8, errors: [], prefixExperiment: {
+    successful: true, execution: { requestedMethod: 'hybrid-choice', effectiveMethod: 'hybrid-choice',
+      decisionContext: 'shared-parent', generationContext: 'shared-parent', contextCreations: 1, contextRebuilds: 0 },
+    hybrid: { eligible: 19, decisionCalls: 19, accepted: 14, invalid: 1, indeterminate: 2, fallbacks: 5,
+      fallbackReasons: { ineligible: 0, requiresJustification: 2, invalid: 1, indeterminate: 2 }, repairCalls: 1, unassessed: 0,
+      byCall: { decision: { generatedTokens: 19, cachedPromptTokens: 0 }, generation: { requests: 5 }, repair: { requests: 1 } } },
+    responses: { requests: 26, originalImages: 1 },
+  } });
+  expect(Object.values(sample.prefixExperiment!.observedPoints).filter(points => points === 0)).toHaveLength(5);
+  expect(run.getPeak()).toBe(8);
+  expect(new Set(run.requests.slice(1).map(request => request.previous))).toEqual(new Set(['resp_1_vision']));
+});
+
+it.each([false, true])('isole la mère générative du second modèle et la crée au premier repli (%s)', async fallback => {
+  const run = setupHybrid({ letter: () => fallback ? 'D' : 'A', generationModel: 'vision-long' });
+  const row = await measureHybrid(run);
+  expect(row.prefixExperiment?.successful).toBe(true);
+  expect(row.prefixExperiment?.execution?.generationContext).toBe(fallback ? 'shared-parent' : 'unused');
+  expect(row.prefixExperiment?.hybrid).toMatchObject({ decisionCalls: 19, accepted: fallback ? 0 : 19, fallbacks: fallback ? 19 : 0 });
+  expect(run.requests.filter(request => request.kind === 'parent').map(request => request.model))
+    .toEqual(fallback ? ['vision', 'vision-long'] : ['vision']);
+  expect(run.requests.reduce((sum, request) => sum + request.images, 0)).toBe(fallback ? 2 : 1);
+  if (fallback) expect(run.requests.findIndex(request => request.model === 'vision-long')).toBeGreaterThan(1);
+  expect(run.getPeak()).toBe(8);
+});
+
+it('reconstruit une seule fois la mère perdue par plusieurs décisions en vol', async () => {
+  const run = setupHybrid({ letter: () => 'A', lost: true });
+  const row = await measureHybrid(run);
+  expect(row.prefixExperiment).toMatchObject({ successful: true, execution: { contextCreations: 1, contextRebuilds: 1 },
+    hybrid: { eligible: 19, decisionCalls: 27, accepted: 19, decisionContextErrors: 8, invalid: 0, indeterminate: 0, fallbacks: 0 } });
+  expect(run.getPeak()).toBe(8);
+});
+
+it.each(['decision', 'generation'] as const)('annule les branches pendant la phase %s', async abortDuring => {
+  const run = setupHybrid({ letter: () => 'D', abortDuring });
+  await expect(measureHybrid(run)).rejects.toMatchObject({ name: 'AbortError' });
+  expect(run.requests.filter(request => request.kind === 'generation')).toHaveLength(abortDuring === 'generation' ? 8 : 0);
+});
+
+it('rejette un modèle décisionnel incompatible avant toute requête', async () => {
+  const run = setupHybrid({ letter: () => 'A' });
+  const chat = 'http://localhost:1234/api/v1/chat';
+  const incompatible = { ...run, hybrid: { ...run.hybrid, decision: { ...run.hybrid.decision, endpoint: chat } } };
+  await expect(measureHybrid(incompatible)).rejects.toThrow('Responses locales');
+  expect(run.requests).toHaveLength(0);
+  const profile = parseAiModelConfiguration(JSON.stringify({ ...run.hybrid.decision, hybridVisualChoice: true }));
+  expect(sharedHybridBenchmarkIssue(profile)).toBeUndefined();
+  expect(sharedHybridBenchmarkIssue({ ...profile, endpoint: chat })).toContain('Responses');
 });
