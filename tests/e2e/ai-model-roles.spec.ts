@@ -135,8 +135,7 @@ test('teacher can turn off Thinking for LM Studio and keep the choice after relo
   await thinking.uncheck();
   await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? '{}').analysisThinking, settingsKey)).toBe(false);
   await page.reload();
-  await openActiveAssignment(page);
-  await page.getByRole('button', { name: /Réglages IA|Configurer l’IA/ }).click();
+  await page.getByRole('button', { name: 'Réglages IA' }).click();
   panel = page.locator('#teacher-ai-settings-panel');
   await expect(panel.getByRole('switch', { name: 'Thinking' })).not.toBeChecked();
   await panel.getByText('Paramètres experts', { exact: true }).click();
