@@ -41,6 +41,7 @@ export interface RadarTrial {
   id: string;
   method: ScienceMethod;
   weights: RadarWeights;
+  comparisonId?: string;
 }
 export interface TimelinePoint {
   id: string;
