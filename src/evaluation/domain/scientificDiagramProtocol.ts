@@ -257,11 +257,12 @@ export function diagramAnalysisDiagnostics(
   const measured = (value: unknown, ceiling: number): number | null =>
     typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= ceiling
       ? Math.round(value) : null;
+  const isRepair = (promptId: string | undefined) => promptId === 'grading.full-repair' || promptId === 'grading.incremental-repair'
+    || promptId === 'diagram.direct-repair' || promptId === 'diagram.direct-stable-prefix-repair';
   const analysisCallTraces = calls.map((call) => {
     const smartZoom = exportedZoomDiagnostics(call.requestPayload, rubric);
     return {
-      role: call.promptId === 'grading.full-repair' || call.promptId === 'grading.incremental-repair'
-        || call.promptId === 'diagram.direct-repair' ? 'repair' as const : 'primary' as const,
+      role: isRepair(call.promptId) ? 'repair' as const : 'primary' as const,
       provider: call.requestMetadata?.provider === 'ollama' || call.requestMetadata?.provider === 'openai-compatible'
         ? call.requestMetadata.provider : null,
       imageCount: measured(call.requestMetadata?.imageCount, 100),
@@ -282,7 +283,7 @@ export function diagramAnalysisDiagnostics(
     analysisCalls: calls.length,
     ...(factReviewCalls ? { factReviewCalls } : {}),
     analysisCallTraces,
-    repairCalls: calls.filter((run) => run.promptId === 'grading.full-repair' || run.promptId === 'grading.incremental-repair' || run.promptId === 'diagram.direct-repair').length,
+    repairCalls: calls.filter(run => isRepair(run.promptId)).length,
     generationLimitHits: calls.filter((run) => run.doneReason === 'length').length,
     generationBudgetTokens: budget ?? null,
     generatedTokens: generated.length

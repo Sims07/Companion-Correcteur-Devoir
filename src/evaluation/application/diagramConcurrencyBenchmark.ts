@@ -1,3 +1,4 @@
+import type { MultimodalPrefixMode } from '../../shared/domain/multimodalPrefix.ts';
 import { sumGradeScores } from '../../shared/domain/scorePrecision.ts';
 import { gradeDiagramImages, getRubricSubcriteria, type GradingProvider, type GradingProposal } from '../../correction/api/index.ts';
 import { criterionLevels, type CriterionWorkerLevel } from '../../shared/domain/criterionConcurrency.ts';
@@ -61,18 +62,18 @@ export function concurrencyBenchmarkRubric(groups: DiagramBenchmarkGroups) {
 
 export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtureCase, images: ImageInput[],
   level: CriterionWorkerLevel, createProvider: () => GradingProvider, signal: AbortSignal, progress: (completed: number) => void, groups: DiagramBenchmarkGroups = 4,
-  diagnostic?: { variant: DiagnosticVariant; repetition: number }, subcriterionMode = false) {
+  diagnostic?: { variant: DiagnosticVariant; repetition: number }, subcriterionMode = false, multimodalPrefixMode?: MultimodalPrefixMode) {
   const rubric = concurrencyBenchmarkRubric(subcriterionMode ? 4 : groups);
   const activeTasks = new Set<string>();
   const errors: string[] = [];
   const tokens: number[] = [];
-  const calls: { promptTokens?: number; generatedTokens?: number; elapsedMs: number; doneReason?: string; imageCount?: number; promptId?: string; promptVersion?: number; contextTokens?: number; generationTokenLimit?: number; requestCount?: number }[] = [];
+  const calls: { promptTokens?: number; cachedPromptTokens?: number; promptEvaluationMs?: number; generatedTokens?: number; elapsedMs: number; doneReason?: string; imageCount?: number; promptId?: string; promptVersion?: number; contextTokens?: number; generationTokenLimit?: number; requestCount?: number }[] = [];
   let active = 0, peak = 0, completed = 0;
   let proposal: GradingProposal | undefined;
   const started = performance.now();
   try {
     proposal = await gradeDiagramImages(createProvider(), {
-      images, rubric, question: SCIENTIFIC_DIAGRAM_FIXTURE_CONTEXT, signal, execution: { level, createProvider, contextMode: diagnostic?.variant.contextMode, granularity: subcriterionMode ? 'subcriterion' : 'criterion' },
+      images, rubric, question: SCIENTIFIC_DIAGRAM_FIXTURE_CONTEXT, signal, multimodalPrefixMode, execution: { level, createProvider, contextMode: diagnostic?.variant.contextMode, granularity: subcriterionMode ? 'subcriterion' : 'criterion' },
       onCriterion: (_index, _title, result) => {
         if (subcriterionMode) return;
         if (result) { active--; progress(++completed); }
@@ -94,7 +95,8 @@ export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtur
       onDiagnosticResult: trace => {
         if (trace.stage === 'analysis' && !trace.requestCount) {
           tokens.push(trace.generatedTokens ?? NaN);
-          if (diagnostic) calls.push({ promptTokens: trace.promptTokens, generatedTokens: trace.generatedTokens,
+          if (diagnostic || multimodalPrefixMode) calls.push({ promptTokens: trace.promptTokens, generatedTokens: trace.generatedTokens,
+            cachedPromptTokens: trace.cachedPromptTokens, promptEvaluationMs: trace.promptEvaluationMs,
             elapsedMs: trace.elapsedMs, doneReason: trace.doneReason, imageCount: trace.requestMetadata?.imageCount,
             promptId: trace.promptId, promptVersion: trace.promptVersion, contextTokens: trace.contextTokens,
             generationTokenLimit: trace.generationTokenLimit });
@@ -121,7 +123,8 @@ export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtur
   const measured = Object.values(deviations).filter((n): n is number => n !== null);
   const generated = tokens.length >= completed && tokens.length && tokens.every(Number.isFinite)
     ? tokens.reduce((a, b) => a + b, 0) : null;
-  return { caseId: fixture.id, groups: subcriterionMode ? 19 : groups, granularity: subcriterionMode ? 'subcriterion' as const : 'criterion' as const, level, peak, durationMs, errors, deviations, measured: measured.length,
+  return { caseId: fixture.id,
+    ...(multimodalPrefixMode ? { prefixExperiment: { mode: multimodalPrefixMode, calls, observedPoints, referencePoints: fixture.referencePoints } } : {}), groups: subcriterionMode ? 19 : groups, granularity: subcriterionMode ? 'subcriterion' as const : 'criterion' as const, level, peak, durationMs, errors, deviations, measured: measured.length,
     exact: measured.filter(n => n < 0.001).length,
     diagnostic: diagnostic ? { variant: diagnostic.variant.id, contextMode: diagnostic.variant.contextMode ?? 'cumulative',
       repetition: diagnostic.repetition, observedPoints, referencePoints: fixture.referencePoints, calls } : undefined,

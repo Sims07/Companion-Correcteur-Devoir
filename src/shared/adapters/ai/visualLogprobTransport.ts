@@ -5,7 +5,7 @@ import type { LogprobSettings } from '../../ports/visualLogprobProbe.ts';
 export type { LogprobSettings } from '../../ports/visualLogprobProbe.ts';
 import type { ImageInput } from '../../domain/imageInput.ts';
 import { annotateNetworkRequest } from '../../ports/networkRequestMetadata.ts';
-import { decodeVisualLogprobs, logprobQuestion, unavailableLogprobDecision, visualLogprobTopAlternatives,
+import { decodeVisualLogprobs, logprobQuestion, visualChoicePromptPrefix, unavailableLogprobDecision, visualLogprobTopAlternatives,
   type LogprobTarget } from '../../domain/visualLogprobDecision.ts';
 
 export async function probeVisualLogprobs(settings: LogprobSettings, images: readonly ImageInput[],
@@ -27,8 +27,9 @@ export async function probeVisualLogprobs(settings: LogprobSettings, images: rea
     include: ['message.output_text.logprobs'], top_logprobs: visualLogprobTopAlternatives,
     ...(!settings.omitReasoningParameter ? { reasoning: { effort: 'none' } } : {}),
     input: [{ role: 'user', content: [
+      ...(settings.multimodalPrefixMode ? [{ type: 'input_text', text: visualChoicePromptPrefix(context) }] : []),
       ...images.map(image => ({ type: 'input_image', image_url: 'data:' + image.mimeType + ';base64,' + image.base64 })),
-      { type: 'input_text', text: logprobQuestion(target, context) },
+      { type: 'input_text', text: logprobQuestion(target, context, Boolean(settings.multimodalPrefixMode)) },
     ] }],
   };
   const response = await fetchImpl(endpoint, annotateNetworkRequest({

@@ -1,4 +1,7 @@
 import { gradingTarget, publishGradingDiagnostic, type GradingResult, type GradingTarget } from '../../shared/ports/gradingDiagnostics.ts';
+import type { MultimodalPrefixMode } from '../../shared/domain/multimodalPrefix.ts';
+import { arrowContext } from '../../shared/adapters/image/arrowContext.ts';
+import { prepareVisionPages } from '../../shared/adapters/image/resizeVisionImage.ts';
 import { runInspectionWorkers } from '../../shared/domain/inspectionWorkers.ts';
 import { assembleDiagramParent, assembleDiagramProposal, diagramSubcriterionPlan } from '../domain/diagramSubcriterionPlan.ts';
 import type { CriterionProposal } from '../domain/grading.ts';
@@ -22,6 +25,7 @@ export interface DiagramImageGradingInput {
   inspectionConcurrency?: 1 | 2 | 4 | 8;
   smartZoomCopyBudget?: number;
   smartZoomRejections?: number;
+  multimodalPrefixMode?: MultimodalPrefixMode;
   execution?: { level: CriterionWorkerLevel; createProvider: () => GradingProvider;
     /** Explicit context protocol. Omitted preserves the existing correction protocol. */
     contextMode?: 'shared' | 'independent'; granularity?: 'criterion' | 'subcriterion' };
@@ -40,7 +44,7 @@ export interface DiagramImageGradingInput {
 
 /** An experimental shortcut may supply a provisional teacher-review proposal for one criterion.
  * Null deliberately delegates to the unchanged generative engine. */
-export type DiagramCriterionShortcut = (criterion: RubricCriterion, signal?: AbortSignal, onActivity?: () => void, sourceCriterionId?: string) => Promise<GradingProposal | null>;
+export type DiagramCriterionShortcut = (criterion: RubricCriterion, signal?: AbortSignal, onActivity?: () => void, sourceCriterionId?: string, preparePages?: () => Promise<ImageInput[]>) => Promise<GradingProposal | null>;
 
 export async function gradeDiagramImages(provider: GradingProvider,
   request: DiagramImageGradingInput,
@@ -57,8 +61,15 @@ export async function gradeDiagramImages(provider: GradingProvider,
     { copy: { used: 0, limit: request.smartZoomCopyBudget ?? 12 }, leaves: {} };
   const proposals: GradingProposal[] = [];
   let lastFailure: unknown;
-  const level = split ? request.execution?.level ?? 1 : 1;
-  const contextMode = split ? request.execution?.contextMode : undefined;
+  const mode = request.multimodalPrefixMode;
+  const level = split && mode !== 'sequential' ? request.execution?.level ?? 1 : 1;
+  let preparedPages: Promise<ImageInput[]> | undefined;
+  const prepareDiagramPages = mode ? () => preparedPages ??= prepareVisionPages(request.images, signal) : undefined;
+  let hints: Promise<string> | undefined;
+  const diagramImageHints = prepareDiagramPages
+    ? () => hints ??= prepareDiagramPages().then(pages => arrowContext(pages, undefined, signal))
+    : undefined;
+  const contextMode = split ? mode ? 'independent' : request.execution?.contextMode : undefined;
   const isolated = level > 1 || contextMode !== undefined;
   // Production parallel correction always starts fresh image-bearing requests.
   // Shared context is available only as an explicit diagnostic experiment.
@@ -103,18 +114,19 @@ export async function gradeDiagramImages(provider: GradingProvider,
           signal?.throwIfAborted();
           dispatched = true;
           attempts = attempt;
-          const fast = attempt === 1 && shortcut && !getRubricSubcriteria(criteria[0]!).some(sub => sub.diagramFacts?.length) ? await shortcut(criteria[0]!, signal, onActivity) : null;
+          const fast = attempt === 1 && shortcut && !getRubricSubcriteria(criteria[0]!).some(sub => sub.diagramFacts?.length) ? await shortcut(criteria[0]!, signal, onActivity, undefined, prepareDiagramPages) : null;
           signal?.throwIfAborted();
           if (fast) {
             proposal = fast;
           } else {
             // A retry starts a fresh provider conversation and resends the original image.
-            const isolatedProvider = isolated ? request.execution!.createProvider() : provider;
+            const isolatedProvider = isolated ? request.execution?.createProvider() ?? provider : provider;
             const raw = await isolatedProvider.generate({
               question: request.question.trim() || 'Évalue uniquement les caractéristiques observables du dessin selon le barème fourni.',
               rubric: JSON.stringify(part),
               images: request.images,
               directGenerativeVision: true,
+              prepareDiagramPages, diagramImageHints,
               gradingTarget: target,
               retryDiagramGenerationLimit: true,
               reviewDiagramFacts: request.reviewDiagramFacts,
@@ -169,13 +181,22 @@ export async function gradeDiagramImages(provider: GradingProvider,
       }));
     } finally { adjust(-1); }
   };
-  const workers = allowSmartZoom && isolated && !shared && split && !request.historicalZoom
-    ? runInspectionWorkers(groups.length, level, request.inspectionConcurrency ?? 2, signal, visit)
-    : runCriterionWorkers(groups.length, level, signal, visit);
-  await workers.finally(async () => {
+  const runWorkers = (start: number, count: number, concurrency: CriterionWorkerLevel) =>
+    allowSmartZoom && isolated && !shared && split && !request.historicalZoom
+      ? runInspectionWorkers(count, concurrency, request.inspectionConcurrency ?? 2, signal,
+        (index, inspect) => visit(start + index, inspect))
+      : runCriterionWorkers(count, concurrency, signal, index => visit(start + index));
+  try {
+    if (mode === 'first-useful' && level > 1 && groups.length > 1) {
+      await runWorkers(0, 1, 1);
+      await runWorkers(1, groups.length - 1, level);
+    } else {
+      await runWorkers(0, groups.length, level);
+    }
+  } finally {
     // Drain the shared probe even if the final running task used its last attempt.
     await readiness?.catch(() => {});
-  });
+  }
   signal?.throwIfAborted();
   if (!split) return proposals[0]!;
   if (!proposals.length && split && groups.length) throw lastFailure;
@@ -262,7 +283,7 @@ async function gradeDiagramSubcriteria(provider: GradingProvider, request: Diagr
   };
   const originalIds = new Map(remaining.map(task => [task.criterion.id, request.rubric.criteria[task.parentIndex]!.id]));
   const taskShortcut: DiagramCriterionShortcut | undefined = shortcut
-    && ((task, signal, activity) => shortcut(task, signal, activity, originalIds.get(task.id)));
+    && ((task, signal, activity, _source, preparePages) => shortcut(task, signal, activity, originalIds.get(task.id), preparePages));
   try {
     await gradeDiagramImages(provider, {
       ...request, rubric: { ...request.rubric, criteria: remaining.map(task => task.criterion) },

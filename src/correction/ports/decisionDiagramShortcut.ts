@@ -21,7 +21,7 @@ export function createDecisionDiagramShortcut(settings: OllamaSettings, images: 
   probe: VisualChoiceProbe | undefined, run?: DiagramDecisionRun): DiagramCriterionShortcut {
   if (!probe || !canUseHybridVisualLogprobs(settings))
     throw new Error('La correction hybride sans logprobs nécessite un profil génératif compatible Responses local.');
-  return async (criterion, signal, onActivity, sourceCriterionId = criterion.id) => {
+  return async (criterion, signal, onActivity, sourceCriterionId = criterion.id, preparePages) => {
     const subs = getRubricSubcriteria(criterion);
     const sub = subs[0];
     // An indivisible correction contract must still be evaluated as a whole.
@@ -33,7 +33,7 @@ export function createDecisionDiagramShortcut(settings: OllamaSettings, images: 
     const started = performance.now();
     let measurement: VisualChoiceMeasurement;
     try {
-      measurement = await probe(settings, images, {
+      measurement = await probe(settings, preparePages ? await preparePages() : images, {
         key, criterionTitle: criterion.title,
         criterionDescription: [criterion.description, ...(criterion.scientificExpectations ?? [])].join('\n'),
         title: sub.title,

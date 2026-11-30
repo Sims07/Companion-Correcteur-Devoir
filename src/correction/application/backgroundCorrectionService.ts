@@ -366,6 +366,7 @@ export function createBackgroundCorrectionService(
             const assessment = requested.criteria.length > 0
               ? await withModelInactivityTimeout(requestAbortController, markActivity => gradeDiagramImages(createProvider(), {
                 execution: { level, granularity, createProvider },
+                multimodalPrefixMode: jobSettings.multimodalPrefixMode,
                 previousCriteria: previous, inspectionCheckpoint: current.inspectionCheckpoint,
                 inspectionConcurrency: jobSettings.inspectionConcurrency,
                 smartZoomCopyBudget: jobSettings.smartZoomCopyBudget, smartZoomRejections: jobSettings.smartZoomRejections,

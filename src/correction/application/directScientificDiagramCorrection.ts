@@ -48,6 +48,7 @@ export async function correctScientificDiagramDirect(
     hybridVisualLogprobs: configuration.hybridVisualLogprobs,
     omitReasoningParameter: configuration.omitReasoningParameter,
     contextLength: configuration.contextLength,
+    multimodalPrefixMode: configuration.multimodalPrefixMode,
     smartZoom: configuration.smartZoom,
     smartZoomBudget: configuration.smartZoomBudget,
     correctionMethod: 'generative' as const,
@@ -62,5 +63,5 @@ export async function correctScientificDiagramDirect(
   const createProvider = () => gateway.createProvider(settings);
   const level = resolveCriterionLevel(configuration, rubric.criteria.length);
   const granularity = configuration.hybridVisualChoice ? 'subcriterion' : resolveDiagramGranularity(configuration.diagramGranularity, level, rubric.criteria.length);
-  return gradeDiagramImages(createProvider(), { ...request, inspectionConcurrency: configuration.inspectionConcurrency, smartZoomCopyBudget: configuration.smartZoomCopyBudget, smartZoomRejections: configuration.smartZoomRejections, execution: { level, granularity, createProvider } }, settings.criterionByCriterion, undefined, configuration.smartZoom === true, shortcut);
+  return gradeDiagramImages(createProvider(), { ...request, multimodalPrefixMode: configuration.multimodalPrefixMode, inspectionConcurrency: configuration.inspectionConcurrency, smartZoomCopyBudget: configuration.smartZoomCopyBudget, smartZoomRejections: configuration.smartZoomRejections, execution: { level, granularity, createProvider } }, settings.criterionByCriterion, undefined, configuration.smartZoom === true, shortcut);
 }

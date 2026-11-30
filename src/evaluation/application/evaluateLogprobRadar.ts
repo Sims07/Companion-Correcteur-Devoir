@@ -1,3 +1,4 @@
+import { prepareVisionPages } from '../../shared/adapters/image/resizeVisionImage.ts';
 import type { ImageInput } from '../../shared/domain/imageInput.ts';
 import { diagramSubcriterionPlan, getRubricSubcriteria, gradeDiagramImages, createHybridDiagramShortcut, type Rubric, type GradingProposal, type GradingProvider, type OllamaSettings, type DiagramImageGradingInput } from '../../correction/api/index.ts';
 import { canUseHybridVisualLogprobs } from '../../shared/domain/hybridVisualLogprobs.ts';
@@ -22,7 +23,8 @@ export async function evaluateLogprobRadar(method: LogprobRadarMethod, settings:
     }
   };
   if (method === 'direct-image-logprobs') {
-    await evaluateClosedChoices(input.rubric, input.images, input.question, settings, signal, tracked, input.onCriterion);
+    const images = settings.multimodalPrefixMode ? await prepareVisionPages(input.images, signal) : input.images;
+    await evaluateClosedChoices(input.rubric, images, input.question, settings, signal, tracked, input.onCriterion);
     if (trace.unavailable) throw new Error('Logprobs indisponibles pour ce modèle.');
     return undefined;
   }
@@ -33,8 +35,8 @@ export async function evaluateLogprobRadar(method: LogprobRadarMethod, settings:
     trace.totalCriteria = diagramSubcriterionPlan(input.rubric).length;
   }
   const proposal = await gradeDiagramImages(provider, input, true, undefined, method === 'direct-image-hybrid-zoom',
-    async (criterion, activeSignal, onActivity, sourceCriterionId = criterion.id) => {
-      const result = await shortcut(criterion, activeSignal, onActivity, sourceCriterionId);
+    async (criterion, activeSignal, onActivity, sourceCriterionId = criterion.id, preparePages) => {
+      const result = await shortcut(criterion, activeSignal, onActivity, sourceCriterionId, preparePages);
       if (result) {
         trace.fastCriteria.push(criterion.id);
         fastTargets?.push(...getRubricSubcriteria(criterion).map(sub => sourceCriterionId + '::' + sub.id));
@@ -47,7 +49,7 @@ export async function evaluateLogprobRadar(method: LogprobRadarMethod, settings:
 async function evaluateClosedChoices(rubric: Rubric, images: ImageInput[], question: string, settings: OllamaSettings,
   signal: AbortSignal, probe: VisualLogprobProbe, progress?: DiagramImageGradingInput['onCriterion']) {
   const config = { endpoint: settings.endpoint, apiCompatible: true, apiKey: settings.apiKey ?? '',
-    analysisModel: settings.analysisModel!, correctionMethod: 'generative' as const, omitReasoningParameter: settings.omitReasoningParameter };
+    analysisModel: settings.analysisModel!, correctionMethod: 'generative' as const, omitReasoningParameter: settings.omitReasoningParameter, multimodalPrefixMode: settings.multimodalPrefixMode };
   for (const [index, criterion] of rubric.criteria.entries()) {
     signal.throwIfAborted();
     await progress?.(index, criterion.title);

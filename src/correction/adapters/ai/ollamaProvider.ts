@@ -9,7 +9,7 @@ import { MODEL_READINESS_PROBE_PROMPT } from '../../../shared/adapters/ai/prompt
 import { buildArbitrationPrompt, buildArbitrationRepairPrompt, buildIncrementalGradingRepairPrompt, buildGradingRepairPrompt } from './prompts/repairPrompts.ts';
 import { buildSubjectReferencePrompt, buildStudentIdentityFallbackPrompt, buildTeacherAnnotationRepairPrompt, buildRubricPageTranscriptionPrompt } from './prompts/visionPrompts.ts';
 import { buildFullGradingPrompt } from './prompts/fullGradingPrompt.ts';
-import { buildDirectDiagramPrompt, buildDirectDiagramPointRepairPrompt, buildDirectDiagramPointsRepairPrompt } from './prompts/directDiagramPrompt.ts';
+import { buildDirectDiagramPrompt, buildDirectDiagramPointRepairPrompt, buildDirectDiagramPointsRepairPrompt, directDiagramPrefix } from './prompts/directDiagramPrompt.ts';
 import { resizeVisionImage } from '../../../shared/adapters/image/resizeVisionImage.ts';
 import { directDiagramSchema, parseDirectDiagramOutput, findInvalidDiagramPoints, directDiagramPointRepairSchema, directDiagramPointsRepairSchema, applyDirectDiagramPointRepair, applyDirectDiagramPointsRepair, diagramInvalidPointMarkers, directDiagramGenerationTokenLimit } from './directDiagramOutput.ts';
 import { buildTranscriptionPrompt, buildStudentIdentityPrompt, buildTeacherAnnotationPrompt } from './prompts/visionPrompts.ts';
@@ -50,19 +50,21 @@ interface OllamaChatResponse {
   provider_status?: string;
   tokens_per_second?: number;
   prompt_eval_count?: number;
+  prompt_eval_cached_count?: number;
   eval_count?: number;
   total_duration?: number;
   load_duration?: number;
   prompt_eval_duration?: number;
   eval_duration?: number;
   /** Usage shape exposed by OpenAI-compatible streaming proxies, when enabled. */
-  usage?: { prompt_tokens?: number; completion_tokens?: number; total_tokens?: number };
+  usage?: { prompt_tokens?: number; prompt_tokens_details?: { cached_tokens?: number }; completion_tokens?: number; total_tokens?: number };
 }
 
 interface OllamaStreamResult {
   content: string;
   providerDurationMs?: number;
   promptTokens?: number;
+  cachedPromptTokens?: number;
   generatedTokens?: number;
   totalTokens?: number;
   promptEvaluationMs?: number;
@@ -125,6 +127,7 @@ export async function readOllamaStream(response: Response, onChunk?: (chunk: str
         ...finalEvent,
         ...event,
         prompt_eval_count: event.prompt_eval_count ?? finalEvent?.prompt_eval_count,
+        prompt_eval_cached_count: event.prompt_eval_cached_count ?? finalEvent?.prompt_eval_cached_count,
         eval_count: event.eval_count ?? finalEvent?.eval_count,
         usage: event.usage ?? finalEvent?.usage,
         eval_duration: event.eval_duration ?? finalEvent?.eval_duration,
@@ -159,6 +162,9 @@ export async function readOllamaStream(response: Response, onChunk?: (chunk: str
   const promptTokens = typeof finalEvent?.prompt_eval_count === 'number'
     ? finalEvent.prompt_eval_count
     : typeof finalEvent?.usage?.prompt_tokens === 'number' ? finalEvent.usage.prompt_tokens : undefined;
+  const reportedCache = finalEvent?.prompt_eval_cached_count ?? finalEvent?.usage?.prompt_tokens_details?.cached_tokens;
+  const cachedPromptTokens = typeof reportedCache === 'number' && Number.isSafeInteger(reportedCache) && reportedCache >= 0
+    ? reportedCache : undefined;
   const generatedTokens = typeof finalEvent?.eval_count === 'number'
     ? finalEvent.eval_count
     : typeof finalEvent?.usage?.completion_tokens === 'number' ? finalEvent.usage.completion_tokens : undefined;
@@ -173,6 +179,7 @@ export async function readOllamaStream(response: Response, onChunk?: (chunk: str
     ...(finalEvent?.provider_status ? { providerStatus: finalEvent.provider_status } : {}),
     ...(finalEvent?.done_reason ? { doneReason: finalEvent.done_reason } : {}),
     ...(promptTokens !== undefined ? { promptTokens } : {}),
+    ...(cachedPromptTokens !== undefined ? { cachedPromptTokens } : {}),
     ...(generatedTokens !== undefined ? { generatedTokens } : {}),
     ...(reportedTotalTokens !== undefined ? { totalTokens: reportedTotalTokens } : promptTokens !== undefined && generatedTokens !== undefined ? { totalTokens: promptTokens + generatedTokens } : {}),
     ...(typeof finalEvent?.prompt_eval_duration === 'number' ? { promptEvaluationMs: nanosecondsToMilliseconds(finalEvent.prompt_eval_duration) } : {}),
@@ -475,8 +482,10 @@ export function createOllamaProvider(
       const directGenerativeVision = !visionOnly && request.directGenerativeVision === true;
       const transport = aiTransport(settings.apiCompatible === true, endpoint);
       const responses = transport === 'lmstudio-responses';
+      const stablePrefix = directGenerativeVision && settings.multimodalPrefixMode ? directDiagramPrefix(request) : undefined;
       const chat = directGenerativeVision && (responses || transport === 'lmstudio-chat')
-        ? request.diagramConversation ?? (responses ? {} : undefined) : undefined;
+        ? request.diagramConversation ?? (responses || stablePrefix ? {} : undefined) : undefined;
+      const stableConversation: typeof chat = chat && stablePrefix ? { adaptive: chat.adaptive } : undefined;
       const usesResponses = Boolean(chat && (responses || settings.smartZoom === true));
       // Preserve the original photo before the transport-wide 1300px resize.
       // Only on-demand tool calls may inspect these bytes; never log or export them.
@@ -549,7 +558,7 @@ export function createOllamaProvider(
         };
         request = {
           ...request,
-          ...(request.images ? { images: chat?.responseId ? [] : await preparePages(request.images) } : {}),
+          ...(request.images ? { images: !stablePrefix && chat?.responseId ? [] : request.prepareDiagramPages ? await request.prepareDiagramPages() : await preparePages(request.images) } : {}),
           ...(request.subjectImages ? { subjectImages: await preparePages(request.subjectImages) } : {}),
           ...(request.teacherAnnotationImages ? { teacherAnnotationImages: await preparePages(request.teacherAnnotationImages) } : {}),
           ...(request.identityImage ? { identityImage: await prepareImage(request.identityImage) } : {}),
@@ -673,7 +682,12 @@ export function createOllamaProvider(
         tracking?: Pick<DiagnosticModelResult, 'kind' | 'stage' | 'purpose'> & { deferResult?: boolean; temperature?: number; contextTokenLimit?: number; generationTokenLimit?: number; stop?: string[]; repeatPenalty?: number; allowTruncated?: boolean; intent?: string; context?: string; onDoneReason?: (reason: string) => void; onSuspiciousStop?: () => void; pageIndex?: number; promptId?: PromptId; target?: GradingTarget; attempt?: number; generationRetry?: boolean },
       ): Promise<string> {
         const independentReview = tracking?.promptId === 'diagram.fact-review';
-        if (chat?.responseId && !independentReview) images = undefined;
+        const stableTurn = Boolean(stablePrefix && images?.length);
+        // Carry inspection limits within this criterion while starting each grading or repair afresh.
+        if (stableConversation) delete stableConversation.responseId;
+        const turnChat = chat && (independentReview ? {} : stableTurn ? stableConversation : chat);
+        const turnZoom = !independentReview && settings.smartZoom === true;
+        if (turnChat?.responseId && !independentReview) images = undefined;
         const startedAt = Date.now();
         if (gradingOutputTokens && (tracking?.stage === 'analysis' || tracking?.stage === 'arbitration')) {
           tracking = { ...tracking, generationTokenLimit: gradingOutputTokens };
@@ -789,12 +803,18 @@ export function createOllamaProvider(
                 ...(tracking?.repeatPenalty !== undefined ? { repeat_penalty: tracking.repeatPenalty } : {}),
               },
               ...(json ? { format: json === true ? 'json' : json } : {}),
-              messages: [{ role: 'user', content, ...(images?.length ? { images } : {}) }],
+              ...(stableTurn && settings.apiCompatible ? { multimodalPrefix: stablePrefix } : {}),
+              ...(stableTurn && chat ? { store: turnZoom } : {}),
+              messages: [...(stableTurn && !settings.apiCompatible ? [{ role: 'system', content: stablePrefix! }] : []), { role: 'user', content, ...(images?.length ? { images } : {}) }],
           };
-          if (!settings.apiCompatible) {
-            const preview = JSON.parse(JSON.stringify(requestBody)) as typeof requestBody;
-            if (preview.messages[0].images) preview.messages[0].images = preview.messages[0].images.map((image) => `[IMAGE REDACTED · ${image.startsWith('data:') ? image.slice(5, image.indexOf(';')) : 'base64'}]`);
-            activeRequestPayloads?.push(preview);
+          if (!settings.apiCompatible && activeRequestPayloads) {
+            const messages = requestBody.messages.map(message => ({
+              ...message,
+              ...(message.images ? { images: message.images.map(image =>
+                `[IMAGE REDACTED · ${image.startsWith('data:') ? image.slice(5, image.indexOf(';')) : 'base64'}]`,
+              ) } : {}),
+            }));
+            activeRequestPayloads.push({ ...requestBody, messages });
           }
           const intent = tracking?.intent ?? (tracking?.kind === 'vision' ? 'Lire et transcrire une page' : tracking?.kind === 'arbitrator' ? 'Arbitrer les propositions de correction' : tracking?.stage === 'analysis' ? 'Évaluer la copie selon le barème' : 'Analyser une demande de correction');
           const context = tracking?.context ?? (request.images?.length ? `Copie · ${request.images.map((image) => image.fileName).filter(Boolean).join(', ') || `${request.images.length} page(s)`}` : 'Analyse sans relecture des images');
@@ -807,12 +827,12 @@ export function createOllamaProvider(
           }, request.diagramCriterionLabel
             ? intent + ' · ' + request.diagramCriterionLabel + (request.diagramCriterionAttempt ? ` · tentative ${request.diagramCriterionAttempt}/${MAX_DIAGRAM_CRITERION_ATTEMPTS}` : '')
             : intent, `Modèle ${model} · ${context}`, call);
-          response = chat && usesResponses
-            ? await sendLmStudioZoomDiagramTurn(endpoint, settings.apiKey ?? '', independentReview ? {} : chat,
-                { ...requestBody, traceResponses: settings.traceResponses, criterionLabel: request.diagramCriterionLabel, zoomBudget: settings.smartZoomBudget, omitReasoningParameter: settings.omitReasoningParameter },
-                originalDiagramImages ?? [], init, fetchImpl, payload => activeRequestPayloads?.push(payload), undefined, !independentReview && settings.smartZoom === true)
-            : chat
-              ? await sendLmStudioDiagramTurn(endpoint, settings.apiKey ?? '', independentReview ? {} : chat, { ...requestBody, omitReasoningParameter: settings.omitReasoningParameter, contextLength: settings.contextLength }, init, fetchImpl, payload => activeRequestPayloads?.push(payload))
+          response = turnChat && usesResponses
+            ? await sendLmStudioZoomDiagramTurn(endpoint, settings.apiKey ?? '', turnChat,
+                { ...requestBody, traceResponses: settings.traceResponses || stableTurn, criterionLabel: request.diagramCriterionLabel, zoomBudget: settings.smartZoomBudget, omitReasoningParameter: settings.omitReasoningParameter },
+                originalDiagramImages ?? [], init, fetchImpl, payload => activeRequestPayloads?.push(payload), undefined, turnZoom)
+            : turnChat
+              ? await sendLmStudioDiagramTurn(endpoint, settings.apiKey ?? '', turnChat, { ...requestBody, omitReasoningParameter: settings.omitReasoningParameter, contextLength: settings.contextLength }, init, fetchImpl, payload => activeRequestPayloads?.push(payload))
               : await providerFetch(`${endpoint}/api/chat`, init);
           clearFirstResponseTimeout();
         } catch (cause) {
@@ -954,6 +974,7 @@ export function createOllamaProvider(
               },
               elapsedMs: Date.now() - startedAt,
               ...(result.promptTokens !== undefined ? { promptTokens: result.promptTokens } : {}),
+              ...(result.cachedPromptTokens !== undefined ? { cachedPromptTokens: result.cachedPromptTokens } : {}),
               ...(result.generatedTokens !== undefined ? { generatedTokens: result.generatedTokens } : {}),
               ...(result.totalTokens !== undefined ? { totalTokens: result.totalTokens } : {}),
               ...(result.promptEvaluationMs !== undefined ? { promptEvaluationMs: result.promptEvaluationMs } : {}),
@@ -984,11 +1005,14 @@ export function createOllamaProvider(
             throw new Error(`Analyse incomplète : ${providerName} a atteint la limite de génération (done_reason=length, num_predict=${tracking?.generationTokenLimit ?? 2048}). La réponse partielle n’est pas exploitable comme correction. Réduisez la longueur des données ou relancez avec un budget adapté.`);
           }
           if (!result.content.trim() && result.doneReason === 'length') {
-            if (request.retryDiagramGenerationLimit && (tracking?.promptId === 'diagram.direct-grading' || tracking?.promptId === 'diagram.fact-grading')) {
+            const id = tracking?.promptId;
+            const isDirectGrading = id === 'diagram.direct-grading' || id === 'diagram.fact-grading'
+              || id === 'diagram.direct-stable-prefix-grading' || id === 'diagram.fact-stable-prefix-grading';
+            if (request.retryDiagramGenerationLimit && isDirectGrading) {
               finishRequest();
               return ''; // The direct-image loop handles both empty and partial length stops.
             }
-            const isDirectDiagram = tracking?.promptId === 'diagram.direct-grading' || tracking?.promptId === 'diagram.direct-repair';
+            const isDirectDiagram = isDirectGrading || id === 'diagram.direct-repair' || id === 'diagram.direct-stable-prefix-repair';
             throw new Error(`Limite de génération atteinte sans réponse finale (done_reason=length, num_predict=${tracking?.generationTokenLimit ?? 2048}).${isDirectDiagram ? ' [diagram-output:generation-limit]' : ''} Réessayez avec un modèle plus rapide ou un barème plus court ; aucune note n’a été attribuée.`);
           }
           if (emptyResponseError) throw new Error(emptyResponseError);
@@ -1016,7 +1040,7 @@ export function createOllamaProvider(
       }
 
       if (directGenerativeVision) {
-        const hints = await arrowContext(request.images ?? [], request.pageNumbers, signal);
+        const hints = await (request.diagramImageHints?.() ?? arrowContext(request.images ?? [], request.pageNumbers, signal));
         // Experimental scientific-diagram route. No OCR, no implicit switch
         // to another model. A single full-rubric request may be retried once
         // for invalid JSON, just as in the classic grading path.
@@ -1043,11 +1067,11 @@ export function createOllamaProvider(
             const targeted = attempt === 1 ? pointRepair : null;
             const onlyOne = targeted?.issues.length === 1;
             const raw = await sendStream(analysisModel,
-              (targeted
+              (stablePrefix && hints ? hints.trimStart() + '\n\n' : '') + (targeted
                 ? onlyOne
-                  ? buildDirectDiagramPointRepairPrompt(request, targeted.issues[0]!)
-                  : buildDirectDiagramPointsRepairPrompt(request, targeted.issues)
-                : buildDirectDiagramPrompt(request, repairReason, rubricCriteriaForSchema)) + hints,
+                  ? buildDirectDiagramPointRepairPrompt(request, targeted.issues[0]!, Boolean(stablePrefix))
+                  : buildDirectDiagramPointsRepairPrompt(request, targeted.issues, Boolean(stablePrefix))
+                : buildDirectDiagramPrompt(request, repairReason, rubricCriteriaForSchema, Boolean(stablePrefix))) + (stablePrefix ? '' : hints),
               (request.images ?? []).map(providerImage), onChunk,
               targeted
                 ? onlyOne
@@ -1058,7 +1082,9 @@ export function createOllamaProvider(
               { kind: 'model', stage: 'analysis',
                 contextTokenLimit: directContextBudget,
                 generationTokenLimit: directGenerationBudget,
-                promptId: hasFacts ? 'diagram.fact-grading' : attempt === 0 || retryingLength ? 'diagram.direct-grading' : 'diagram.direct-repair',
+                promptId: stablePrefix
+                  ? targeted || repairReason ? 'diagram.direct-stable-prefix-repair' : hasFacts ? 'diagram.fact-stable-prefix-grading' : 'diagram.direct-stable-prefix-grading'
+                  : hasFacts ? 'diagram.fact-grading' : attempt === 0 || retryingLength ? 'diagram.direct-grading' : 'diagram.direct-repair',
                 generationRetry: retryingLength,
                 allowTruncated: true, onDoneReason: reason => { doneReason = reason; },
                 intent: retryingLength ? 'Reprendre la correction du schéma avec une limite de sortie accrue' : attempt === 0 ? 'Évaluer les attendus du schéma' : 'Réparer uniquement les notes invalides du schéma' });

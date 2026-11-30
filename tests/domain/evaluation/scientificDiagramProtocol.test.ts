@@ -251,7 +251,8 @@ describe('protocole de schémas scientifiques', () => {
     expect(single.summaries[0]?.correctEveryTime).toBeNull();
   });
 
-  it('diagnostique les réparations JSON coûteuses sans jamais exporter de secrets', () => {
+  it.each(['grading.full-repair', 'diagram.direct-stable-prefix-repair'])(
+    'diagnostique les réparations %s sans jamais exporter de secrets', promptId => {
     const base = result('failed');
     const first = { ...base.diagnosticRuns![0]!, promptId: 'grading.full',
       model: 'qwen3.5:4b', doneReason: 'length',
@@ -260,7 +261,7 @@ describe('protocole de schémas scientifiques', () => {
         options: { contextTokens: 8192, generationTokenLimit: 2048 } },
       generatedTokens: 2048, raw: 'CONTENU_CONFIDENTIEL',
     };
-    const repaired = { ...first, promptId: 'grading.full-repair', doneReason: 'stop',
+    const repaired = { ...first, promptId, doneReason: 'stop',
       generatedTokens: 712, raw: 'AUTRE_CONTENU_CONFIDENTIEL',
       error: 'ERREUR_INTERNE_SECRETE',
     };

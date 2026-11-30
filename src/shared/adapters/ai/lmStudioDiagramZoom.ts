@@ -2,7 +2,7 @@ import { normalizeModelJson } from '../../domain/modelJson.ts';
 import { inspectionVerdict, redundantInspection, requestedInspection, type AdaptiveInspection } from '../../domain/adaptiveDiagramZoom.ts';
 import { DEFAULT_ZOOM_BUDGET, parseZoomBudget } from '../../domain/smartZoomBudget.ts';
 import { responsesEndpoint } from '../../domain/lmStudioTransport.ts';
-import { ResponsesOutput, responsesAtLimit, responsesMessage, responsesReasoning, type ResponsesOutputItem, type ResponsesPayload } from '../../domain/responsesOutput.ts';
+import { isTokenCount, ResponsesOutput, responsesAtLimit, responsesMessage, responsesReasoning, type ResponsesOutputItem, type ResponsesPayload } from '../../domain/responsesOutput.ts';
 import { ServerSentEvents } from '../../domain/serverSentEvents.ts';
 import type { ImageInput } from '../../domain/imageInput.ts';
 import { cropOriginalDiagram, validateZoomRegion, type ZoomRegion, type ZoomEvidence } from '../image/cropOriginalDiagram.ts';
@@ -11,6 +11,7 @@ import { copyNetworkRequestMetadata, type SmartZoomRequestDiagnostics } from '..
 export interface ZoomDiagramTurn {
   model: string;
   store?: boolean;
+  multimodalPrefix?: string;
   stream?: boolean;
   traceResponses?: boolean;
   criterionLabel?: string;
@@ -115,12 +116,17 @@ export async function sendLmStudioZoomDiagramTurn(
     'Si plusieurs dessins sont proches et que l’attribution d’une légende est ambiguë, cadre ensemble le dessin, le libellé et le trait de rappel entier. ' +
     'Si le trait sort du cadre ou si la légende est partagée, vérifie sur la vue d’ensemble et signale toute attribution encore incertaine. ' +
     'Après un zoom, interprète la nouvelle image dans le contexte de la page entière.' : '');
-  let input: unknown[] = [{ role: 'user', content: [...firstImage, { type: 'input_text', text: prompt }] }];
+  let input: unknown[] = [{ role: 'user', content: [
+    ...(turn.multimodalPrefix ? [{ type: 'input_text', text: turn.multimodalPrefix }] : []),
+    ...firstImage,
+    { type: 'input_text', text: prompt },
+  ] }];
   let previousId = conversation.responseId;
   let inspections = adaptive?.leaf.used ?? attempts[criterion] ?? 0;
   // Number of prepared crops included in the next request, not the whole history.
   let pendingCrops = 0;
   let totalInput = 0;
+  let cachedInput: number | undefined = 0;
   let totalOutput = 0;
   let total = 0;
   let text = '';
@@ -184,6 +190,8 @@ export async function sendLmStudioZoomDiagramTurn(
     pendingCrops = 0;
     previousId = payload.id;
     totalInput += payload.usage?.input_tokens ?? 0;
+    const reportedCache = payload.usage?.input_tokens_details?.cached_tokens;
+    cachedInput = cachedInput !== undefined && isTokenCount(reportedCache) ? cachedInput + reportedCache : undefined;
     totalOutput += payload.usage?.output_tokens ?? 0;
     total += payload.usage?.total_tokens ?? 0;
     const calls = (payload.output ?? []).filter((item): item is Extract<ResponsesOutputItem, { type: 'function_call' }> => item.type === 'function_call');
@@ -230,7 +238,7 @@ export async function sendLmStudioZoomDiagramTurn(
         done: true, done_reason: atLimit ? 'length' : text.trim() ? 'stop' : 'no_verdict',
         provider_status: payload.status, reported_output_tokens: payload.usage?.output_tokens,
         reasoning_tokens: payload.usage?.output_tokens_details?.reasoning_tokens,
-        prompt_eval_count: totalInput, eval_count: totalOutput, usage: { prompt_tokens: totalInput,
+        prompt_eval_cached_count: cachedInput, prompt_eval_count: totalInput, eval_count: totalOutput, usage: { prompt_tokens: totalInput,
           completion_tokens: totalOutput, total_tokens: total || totalInput + totalOutput } };
       return new Response(JSON.stringify(last) + '\n', {
         status: response.status, headers: { 'Content-Type': 'application/x-ndjson' },

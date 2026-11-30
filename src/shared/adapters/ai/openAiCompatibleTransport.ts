@@ -22,16 +22,17 @@ function completionUrl(endpoint: string): string {
   return value.endsWith('/chat/completions') ? value : `${value}/v1/chat/completions`;
 }
 
-function openAiMessages(messages: Array<{ role: string; content: string; images?: string[]; imageDetail?: 'low' | 'high' }>) {
-  return messages.map(({ role, content, images, imageDetail }) => ({
-    role,
-    content: images?.length
-      ? [{ type: 'text', text: content }, ...images.map((image) => ({
-          type: 'image_url',
-          image_url: { url: image.startsWith('data:') ? image : `data:image/jpeg;base64,${image}`, detail: imageDetail ?? 'high' },
-        }))]
-      : content,
-  }));
+function openAiMessages(messages: Array<{ role: string; content: string; images?: string[]; imageDetail?: 'low' | 'high' }>, prefix?: string) {
+  const turns = messages.map(({ role, content, images, imageDetail }) => {
+    if (!images?.length) return { role, content };
+    const text = { type: 'text', text: content };
+    const photos = images.map(image => ({
+      type: 'image_url',
+      image_url: { url: image.startsWith('data:') ? image : `data:image/jpeg;base64,${image}`, detail: imageDetail ?? 'high' },
+    }));
+    return { role, content: prefix ? [...photos, text] : [text, ...photos] };
+  });
+  return prefix ? [{ role: 'system', content: prefix }, ...turns] : turns;
 }
 
 function streamAsOllama(response: Response): Response {
@@ -175,7 +176,7 @@ export function createOpenAiCompatibleFetch(settings: OpenAiCompatibleSettings, 
   return async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const requestUrl = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
     if (!requestUrl.endsWith('/api/chat')) return fetchImpl(input, init);
-    const source: { model?: string; stream?: boolean; messages?: Array<{ role: string; content: string; images?: string[]; imageDetail?: 'low' | 'high' }>; think?: boolean | string; options?: { temperature?: number; top_p?: number; top_k?: number; num_predict?: number; stop?: string[]; repeat_penalty?: number; frequency_penalty?: number }; generation_token_parameter?: 'max_tokens' | 'max_completion_tokens'; format?: unknown } =
+    const source: { multimodalPrefix?: string; model?: string; stream?: boolean; messages?: Array<{ role: string; content: string; images?: string[]; imageDetail?: 'low' | 'high' }>; think?: boolean | string; options?: { temperature?: number; top_p?: number; top_k?: number; num_predict?: number; stop?: string[]; repeat_penalty?: number; frequency_penalty?: number }; generation_token_parameter?: 'max_tokens' | 'max_completion_tokens'; format?: unknown } =
       typeof init?.body === 'string' ? JSON.parse(init.body) : {};
     const reasoningEffort = compatibleReasoningEffort(source.think);
     const body = {
@@ -184,7 +185,7 @@ export function createOpenAiCompatibleFetch(settings: OpenAiCompatibleSettings, 
       // Put the requested reasoning mode before the potentially huge image and
       // rubric prompt, so it remains immediately visible in local diagnostics.
       ...(reasoningEffort && !settings.omitReasoningParameter ? { reasoning_effort: reasoningEffort } : {}),
-      messages: openAiMessages(source.messages ?? []),
+      messages: openAiMessages(source.messages ?? [], source.multimodalPrefix),
       ...(source.options?.temperature !== undefined ? { temperature: source.options.temperature } : {}),
       ...(source.options?.top_p !== undefined ? { top_p: source.options.top_p } : {}),
       // top_k is not a standard Chat Completions parameter. Native LM Studio
