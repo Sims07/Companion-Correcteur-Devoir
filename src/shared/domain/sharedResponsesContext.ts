@@ -15,6 +15,7 @@ export type SharedResponsesRole = 'parent' | 'child' | 'continuation' | 'indepen
 
 export interface ResponsesRoundMetrics {
   role: SharedResponsesRole;
+  kind?: 'decision' | 'generation' | 'repair';
   originalImages: number;
   crops: number;
   requestBodyBytes: number;
@@ -29,3 +30,7 @@ export interface ResponsesRoundMetrics {
 }
 
 export class SharedResponsesContextLost extends Error {}
+
+export function rejectedResponsesContext(detail: string): boolean {
+  return /previous_response_id|(?:response|conversation).*(?:not found|expired|invalid|unknown)|(?:unknown|invalid).*(?:response|conversation)/i.test(detail);
+}

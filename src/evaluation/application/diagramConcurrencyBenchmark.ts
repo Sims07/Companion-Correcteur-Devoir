@@ -1,9 +1,11 @@
-import type { ResponsesRoundMetrics } from '../../shared/domain/sharedResponsesContext.ts';
+import { configurationCompatibility, configuredMethod } from '../../shared/domain/aiConfigurationCompatibility.ts';
+import type { AiModelConfiguration } from '../../shared/domain/aiModelProfiles.ts';
+import type { VisualChoiceProbe } from '../../shared/ports/visualChoiceProbe.ts';
+import { supportsSharedResponsesContext, type ResponsesRoundMetrics } from '../../shared/domain/sharedResponsesContext.ts';
 import { sharedParentPrefixMode, type MultimodalCampaignMode } from '../../shared/domain/multimodalPrefix.ts';
 import { sumGradeScores } from '../../shared/domain/scorePrecision.ts';
-import { gradeDiagramImages, getRubricSubcriteria, type GradingProvider, type GradingProposal, type SharedDiagramEvent } from '../../correction/api/index.ts';
+import { createDecisionDiagramShortcut, gradeDiagramImages, type DiagramDecisionRun, type OllamaSettings, getRubricSubcriteria, type GradingProvider, type GradingProposal, type SharedDiagramEvent } from '../../correction/api/index.ts';
 import { criterionLevels, type CriterionWorkerLevel } from '../../shared/domain/criterionConcurrency.ts';
-import type { AiModelConfiguration } from '../../shared/domain/aiModelProfiles.ts';
 import type { ImageInput } from '../../shared/domain/imageInput.ts';
 import { diagramTargetKey } from '../domain/scientificDiagramProtocol.ts';
 import { SCIENTIFIC_DIAGRAM_FIXTURE_CONTEXT, SCIENTIFIC_DIAGRAM_FIXTURE_RUBRIC, type ScientificDiagramFixtureCase } from '../domain/scientificDiagramFixtures.ts';
@@ -62,10 +64,47 @@ export function concurrencyBenchmarkRubric(groups: DiagramBenchmarkGroups) {
     }))) };
 }
 
+interface HybridBenchmark {
+  decision: OllamaSettings;
+  generation: OllamaSettings;
+  createDecisionProvider?: () => GradingProvider;
+  probe: VisualChoiceProbe;
+}
+
+export function sharedHybridBenchmarkIssue(configuration: AiModelConfiguration): string | undefined {
+  if (configuredMethod(configuration) !== 'hybrid-choice') return 'Sélectionnez un profil hybride décisionnel.';
+  const compatibility = configurationCompatibility(configuration, { path: 'laboratory' }).sharedContext;
+  return compatibility.status === 'experimental' ? undefined : compatibility.explanation;
+}
+
+function summarizeHybrid(run: DiagramDecisionRun, fallbacks: Set<string>, rounds: ResponsesRoundMetrics[], measured: number) {
+  const decisions = Object.values(run.decisions);
+  const accepted = decisions.filter(decision => decision.fast).length;
+  const invalid = decisions.filter(decision => decision.letter === null && !decision.technicalFailure).length;
+  const technical = decisions.filter(decision => decision.technicalFailure).length;
+  const indeterminate = decisions.filter(decision => decision.letter === 'D').length;
+  const requiresJustification = decisions.filter(decision => decision.letter === 'B' || decision.letter === 'C').length;
+  return {
+    eligible: run.eligible?.size ?? decisions.length,
+    decisionCalls: rounds.filter(round => round.kind === 'decision').length,
+    decisionContextErrors: rounds.filter(round => round.kind === 'decision' && round.error === 'Contexte Responses indisponible').length,
+    accepted, invalid, indeterminate, fallbacks: fallbacks.size,
+    fallbackReasons: { invalid, indeterminate, technical, requiresJustification,
+      ineligible: fallbacks.size - invalid - technical - indeterminate - requiresJustification },
+    repairCalls: rounds.filter(round => round.kind === 'repair').length,
+    unassessed: 19 - measured,
+    byCall: Object.fromEntries((['decision', 'generation', 'repair'] as const).map(kind => {
+      const selected = rounds.filter(round => round.kind === kind);
+      return [kind, { ...summarizeResponsesRounds(selected),
+        cumulativeMs: selected.reduce((total, round) => total + round.elapsedMs, 0) }];
+    })),
+  };
+}
+
 export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtureCase, images: ImageInput[],
   level: CriterionWorkerLevel, createProvider: () => GradingProvider, signal: AbortSignal, progress: (completed: number) => void, groups: DiagramBenchmarkGroups = 4,
   diagnostic?: { variant: DiagnosticVariant; repetition: number }, subcriterionMode = false, campaignMode?: MultimodalCampaignMode, smartZoom = false, onSharedContext?: (event: SharedDiagramEvent) => void,
-  zoomSettings?: Pick<AiModelConfiguration, 'smartZoomCopyBudget' | 'smartZoomRejections' | 'inspectionConcurrency'>) {
+  zoomSettings?: Pick<AiModelConfiguration, 'smartZoomCopyBudget' | 'smartZoomRejections' | 'inspectionConcurrency'>, hybrid?: HybridBenchmark) {
   const rubric = concurrencyBenchmarkRubric(subcriterionMode ? 4 : groups);
   const activeTasks = new Set<string>();
   const errors: string[] = [];
@@ -77,6 +116,20 @@ export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtur
   const shared = campaignMode === sharedParentPrefixMode;
   const concurrency = shared && level > 8 ? 8 : level;
   const multimodalPrefixMode = shared ? 'parallel' : campaignMode;
+  const decisionModel = hybrid?.decision.analysisModel?.trim();
+  const generationModel = hybrid?.generation.analysisModel?.trim();
+  const sameModel = decisionModel === generationModel && hybrid?.decision.apiKey === hybrid?.generation.apiKey &&
+    hybrid?.decision.endpoint.trim().replace(/\/+$/, '') === hybrid?.generation.endpoint.trim().replace(/\/+$/, '');
+  if (hybrid && (!shared || !subcriterionMode || smartZoom || level > 8 ||
+    !decisionModel || !generationModel || hybrid.decision.correctionMethod !== 'generative' ||
+    hybrid.generation.correctionMethod !== 'generative' ||
+    !supportsSharedResponsesContext(hybrid.decision) || !supportsSharedResponsesContext(hybrid.generation) ||
+    (!sameModel && !hybrid.createDecisionProvider))) {
+    throw new Error('La campagne hybride exige des routes Responses locales, des modèles visuels, le contexte mère, et huit workers au maximum sans zoom.');
+  }
+  const fallbacks = new Set<string>();
+  const decisionRun: DiagramDecisionRun = { decisions: Object.create(null), eligible: new Set(), peakConcurrency: 0 };
+  const shortcut = hybrid && createDecisionDiagramShortcut(hybrid.decision, images, SCIENTIFIC_DIAGRAM_FIXTURE_CONTEXT, hybrid.probe, decisionRun);
   let active = 0, peak = 0, completed = 0;
   let proposal: GradingProposal | undefined;
   const started = performance.now();
@@ -84,6 +137,8 @@ export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtur
     proposal = await gradeDiagramImages(createProvider(), {
       ...zoomSettings,
       images, rubric, question: SCIENTIFIC_DIAGRAM_FIXTURE_CONTEXT, signal, multimodalPrefixMode, syntheticSharedContext: shared,
+      sharedDecisionProvider: hybrid && !sameModel ? hybrid.createDecisionProvider!() : undefined,
+      onGenerativeDiagramLeaf: hybrid ? id => { fallbacks.add(id); } : undefined,
       onSharedContext: event => { sharedEvents.push(event); onSharedContext?.(event); },
       onResponsesRound: campaignMode ? round => responsesRounds.push(round) : undefined,
       execution: { level: concurrency, createProvider, contextMode: diagnostic?.variant.contextMode, granularity: subcriterionMode ? 'subcriterion' : 'criterion' },
@@ -118,7 +173,7 @@ export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtur
             generationTokenLimit: trace.generationTokenLimit });
         }
       },
-    }, true, undefined, smartZoom);
+    }, true, undefined, smartZoom, shortcut);
   } catch (error) {
     signal.throwIfAborted();
     if (!errors.length) errors.push(String(error));
@@ -140,10 +195,30 @@ export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtur
   const responses = responsesRounds.length ? summarizeResponsesRounds(responsesRounds) : undefined;
   const fallback = sharedEvents.find(event => event.phase === 'fallback');
   if (fallback) errors.push('Repli vers les requêtes indépendantes · ' + fallback.cause);
+  const hybridStats = hybrid && summarizeHybrid(decisionRun, fallbacks, responsesRounds, measured.length);
+  if (hybridStats && !hybridStats.decisionCalls) errors.push('Le moteur hybride n’a réalisé aucun appel décisionnel.');
+  const contextForRole = (role: 'decision' | 'generation') => {
+    const events = sharedEvents.filter(event => event.models === role || event.models === 'both');
+    if (events.some(event => event.phase === 'fallback')) return 'independent-fallback';
+    const used = responsesRounds.some(round => role === 'decision' ? round.kind === 'decision' : round.kind === 'generation' || round.kind === 'repair');
+    return used ? 'shared-parent' : 'unused';
+  };
+  const execution = shared && {
+    requestedMethod: hybrid ? 'hybrid-choice' : 'generative',
+    effectiveMethod: hybrid ? hybridStats?.decisionCalls ? 'hybrid-choice' : null : proposal ? 'generative' : null,
+    ...(hybrid ? { decisionModel, generationModel, decisionContext: contextForRole('decision') } : {}),
+    generationContext: contextForRole('generation'), requestedConcurrency: level, peakWorkers: peak,
+    contextCreations: sharedEvents.filter(event => event.phase === 'creating').length,
+    contextRebuilds: sharedEvents.filter(event => event.phase === 'rebuilding').length,
+  };
   const generated = responses ? responses.generatedTokens ?? null : tokens.length >= completed && tokens.length && tokens.every(Number.isFinite)
     ? tokens.reduce((a, b) => a + b, 0) : null;
   return { caseId: fixture.id,
     ...(campaignMode ? { prefixExperiment: { mode: campaignMode, calls, responsesRounds, responses, sharedEvents, attempts,
+      ...(execution ? { execution } : {}), ...(hybridStats ? { hybrid: hybridStats } : {}),
+      totalAbsoluteDeviation: measured.length === 19 ? sumGradeScores(measured) : null,
+      finalScoreDeviation: measured.length === 19 ? Math.abs(sumGradeScores(Object.values(observedPoints) as number[]) -
+        sumGradeScores(Object.values(fixture.referencePoints))) : null,
       successful: !errors.length && measured.length === 19, observedPoints, referencePoints: fixture.referencePoints } } : {}), groups: subcriterionMode ? 19 : groups, granularity: subcriterionMode ? 'subcriterion' as const : 'criterion' as const, level: concurrency, peak, durationMs, errors, deviations, measured: measured.length,
     exact: measured.filter(n => n < 0.001).length,
     diagnostic: diagnostic ? { variant: diagnostic.variant.id, contextMode: diagnostic.variant.contextMode ?? 'cumulative',
