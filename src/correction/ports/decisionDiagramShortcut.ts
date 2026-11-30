@@ -23,7 +23,7 @@ export function createDecisionDiagramShortcut(settings: OllamaSettings, images: 
   probe: VisualChoiceProbe | undefined, run?: DiagramDecisionRun): DiagramCriterionShortcut {
   if (!probe || !canUseHybridVisualLogprobs(settings))
     throw new Error('La correction hybride sans logprobs nécessite un profil génératif compatible Responses local.');
-  return async (criterion, signal, onActivity, sourceCriterionId = criterion.id, preparePages, shared) => {
+  return async (criterion, signal, onActivity, sourceCriterionId = criterion.id, preparePages, shared, schedule) => {
     const subs = getRubricSubcriteria(criterion);
     const sub = subs[0];
     // An indivisible correction contract must still be evaluated as a whole.
@@ -36,12 +36,18 @@ export function createDecisionDiagramShortcut(settings: OllamaSettings, images: 
     const started = performance.now();
     let measurement: VisualChoiceMeasurement;
     try {
-      measurement = await probe(settings, shared?.parent ? [] : preparePages ? await preparePages() : images, {
+      const photos = shared?.parent ? [] : preparePages ? await preparePages() : images;
+      const decide = (callSignal = activeSignal) => probe(settings, photos, {
         key, criterionTitle: criterion.title,
         criterionDescription: [criterion.description, ...(criterion.scientificExpectations ?? [])].join('\n'),
         title: sub.title,
         description: [sub.description, ...(sub.scientificExpectations ?? [])].join('\n'),
-      }, question, activeSignal, shared);
+      }, question, callSignal, shared);
+      measurement = schedule ? await schedule({ kind: 'decision', contextId: shared?.parent?.responseId, images: photos.length }, async timing => {
+        const result = await decide(AbortSignal.any([activeSignal, AbortSignal.timeout(120_000)]));
+        Object.assign(timing, { inputTokens: result.inputTokens, cachedTokens: result.cachedTokens, outputTokens: result.outputTokens });
+        return result;
+      }) : await decide();
     } catch (cause) {
       if (cause instanceof SharedResponsesContextLost) throw cause;
       measurement = { letter: null, technicalFailure: true };

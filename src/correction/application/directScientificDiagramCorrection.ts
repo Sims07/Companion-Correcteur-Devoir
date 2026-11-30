@@ -1,3 +1,4 @@
+import { supportsSharedResponsesContext } from '../../shared/domain/sharedResponsesContext.ts';
 import { resolveDiagramGranularity } from '../../shared/domain/criterionConcurrency.ts';
 import { resolveCriterionLevel } from '../../shared/domain/concurrencyCalibration.ts';
 import { createDecisionDiagramShortcut } from '../ports/decisionDiagramShortcut.ts';
@@ -63,6 +64,8 @@ export async function correctScientificDiagramDirect(
 
   const createProvider = () => gateway.createProvider(settings);
   const level = resolveCriterionLevel(configuration, rubric.criteria.length);
-  const granularity = configuration.hybridVisualChoice ? 'subcriterion' : resolveDiagramGranularity(configuration.diagramGranularity, level, rubric.criteria.length);
-  return gradeDiagramImages(createProvider(), { ...request, multimodalPrefixMode: configuration.multimodalPrefixMode, inspectionConcurrency: configuration.inspectionConcurrency, smartZoomCopyBudget: configuration.smartZoomCopyBudget, smartZoomRejections: configuration.smartZoomRejections, execution: { level, granularity, createProvider } }, settings.criterionByCriterion, undefined, configuration.smartZoom === true, shortcut);
+  const localSharedDiagramContext = configuration.sharedResponsesCorrection === true && !configuration.hybridVisualLogprobs &&
+    settings.criterionByCriterion && supportsSharedResponsesContext(settings);
+  const granularity = configuration.hybridVisualChoice || localSharedDiagramContext ? 'subcriterion' : resolveDiagramGranularity(configuration.diagramGranularity, level, rubric.criteria.length);
+  return gradeDiagramImages(createProvider(), { ...request, callScheduling: configuration.callScheduling, localSharedDiagramContext, multimodalPrefixMode: configuration.multimodalPrefixMode, inspectionConcurrency: configuration.inspectionConcurrency, smartZoomCopyBudget: configuration.smartZoomCopyBudget, smartZoomRejections: configuration.smartZoomRejections, execution: { level, granularity, createProvider } }, settings.criterionByCriterion, undefined, configuration.smartZoom === true, shortcut);
 }

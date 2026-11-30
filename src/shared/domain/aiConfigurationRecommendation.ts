@@ -9,7 +9,8 @@ export function recommendAiConfiguration(config: AiModelConfiguration,
   const generic = () => genericRecommendation(context.path, compatibility);
   if (criterionCount === undefined || (context.path !== 'diagram' && context.path !== 'laboratory')
     || config.correctionMethod !== 'generative' || !config.criterionByCriterion || !model
-    || config.hybridVisualChoice || config.hybridVisualLogprobs || config.sharedResponsesLab
+    || config.hybridVisualChoice || config.hybridVisualLogprobs || config.sharedResponsesLab || config.sharedResponsesCorrection
+    || config.callScheduling === 'synchronized-waves'
     || config.smartZoom || config.multimodalPrefixMode || config.diagramGranularity === 'subcriterion'
     || isRestricted(compatibility.methods.generative)) return generic();
 

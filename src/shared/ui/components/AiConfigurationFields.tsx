@@ -1,3 +1,4 @@
+import { supportsSharedResponsesContext } from '../../domain/sharedResponsesContext.ts';
 import { ConfigurationToggle as Toggle } from './ConfigurationToggle.tsx';
 import { useState, type ReactNode } from 'react';
 import type { AiModelConfiguration, AiModelOption } from '../../domain/aiModelProfiles.ts';
@@ -29,6 +30,7 @@ interface Props {
   profileFields: ReactNode;
   expertFields?: ReactNode;
   offerLaboratoryContext?: boolean;
+  offerScheduling?: boolean;
   hybridLogprobsThreshold?: number;
   disabled: boolean;
   connecting: boolean;
@@ -196,6 +198,19 @@ export function AiConfigurationFields(props: Props) {
         value={configuration.criterionConcurrency ?? 1} disabled={disabled || isRestricted(profileCompatibility.parallel)}
         options={[...criterionLevels.map(value => ({ value, label: '×' + value })), { value: 'auto' as const, label: 'Auto' }]}
         onChange={criterionConcurrency => onChange({ criterionConcurrency })} />
+      {props.offerScheduling !== false && <Choices<NonNullable<AiModelConfiguration['callScheduling']>> name={prefix + '-call-scheduling'} label="Ordonnancement des appels IA"
+        value={configuration.callScheduling ?? 'continuous'} disabled={disabled || !generative}
+        options={[
+          { value: 'continuous', label: 'Continu', description: 'Une nouvelle requête démarre dès qu’une place se libère.' },
+          { value: 'synchronized-waves', label: 'Vagues synchronisées (expérimental)',
+            description: 'Les appels suivent l’ordre du barème. La vague suivante attend la requête la plus longue.' },
+        ]} onChange={callScheduling => onChange({ callScheduling })} />}
+      {props.offerScheduling !== false && <Toggle id={prefix + '-local-shared-responses'} label="Contexte mère en correction de schémas"
+        checked={configuration.sharedResponsesCorrection === true}
+        disabled={disabled || !configuration.sharedResponsesCorrection &&
+          (!generative || !supportsSharedResponsesContext(configuration) || method === 'hybrid-logprobs' || granularity === 'global')}
+        description="Expérimental sur Responses local. L’image de la copie est conservée dans un contexte côté serveur pour ses seuls appels liés."
+        onChange={sharedResponsesCorrection => onChange({ sharedResponsesCorrection })} />}
       <p className="hint">{compatibility.parallel.explanation} Auto utilise les mesures du laboratoire.</p>
       {compatibility.parallel.resolution && <button type="button" className="secondary-button" disabled={disabled}
         onClick={() => resolveOption(compatibility.parallel)}>{resolutionLabels[compatibility.parallel.resolution]}</button>}

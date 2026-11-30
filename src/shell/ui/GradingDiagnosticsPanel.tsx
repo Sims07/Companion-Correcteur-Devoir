@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useState } from 'react';
 import { loadGradingHistory } from '../../shared/adapters/network/gradingHistory.ts';
-import { networkInspectorEvent } from '../../shared/adapters/network/networkInspector.ts';
+import { loadAiWaveHistory, networkInspectorEvent } from '../../shared/adapters/network/networkInspector.ts';
+import { AiWaveTimeline } from '../../shared/ui/components/AiWaveTimeline.tsx';
+import { downloadJson } from '../../shared/ui/downloadJson.ts';
 import { hasGradingAnomaly, summarizeGradingDiagnostics } from '../domain/gradingObservability.ts';
 
 export function GradingDiagnosticsPanel() {
+  const [waves, setWaves] = useState(loadAiWaveHistory);
   const [targets, setTargets] = useState(loadGradingHistory);
   const [filter, setFilter] = useState<'recovered' | 'failed'>('recovered');
   useEffect(() => {
-    const refresh = () => setTargets(loadGradingHistory());
+    const refresh = () => { setTargets(loadGradingHistory()); setWaves(loadAiWaveHistory()); };
     window.addEventListener(networkInspectorEvent, refresh);
     refresh();
     return () => window.removeEventListener(networkInspectorEvent, refresh);
@@ -39,6 +42,11 @@ export function GradingDiagnosticsPanel() {
       <button type="button" aria-pressed={filter === 'recovered'} onClick={() => setFilter('recovered')}>Récupérés ({summary.recovered})</button>
       <button type="button" aria-pressed={filter === 'failed'} onClick={() => setFilter('failed')}>Échecs définitifs ({summary.finalFailures})</button>
     </div>
+    {waves.length > 0 && <details>
+      <summary>Chronologie des vagues IA</summary>
+      <AiWaveTimeline waves={waves.filter(wave => wave.correctionId === waves[0]?.correctionId).reverse()} />
+      <button type="button" onClick={() => downloadJson({ schemaVersion: 1, waves }, 'companion-vagues-ia.json')}>Exporter les vagues JSON</button>
+    </details>}
     {visible.length ? <ul>{visible.slice(-10).reverse().map(entry => <li key={entry.target.targetId}>
       {entry.target.kind === 'subcriterion' ? 'Sous-critère' : entry.target.kind === 'criterion' ? 'Critère' : 'Correction complète'}
       {entry.target.index !== undefined && ' ' + entry.target.index + '/' + entry.target.total}

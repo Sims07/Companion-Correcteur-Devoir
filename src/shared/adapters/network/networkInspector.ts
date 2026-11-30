@@ -1,3 +1,4 @@
+import type { AiWave } from '../../domain/aiCallScheduling.ts';
 import { subscribeGradingDiagnostics, type GradingCallDiagnostic, type GradingTargetDiagnostic } from '../../ports/gradingDiagnostics.ts';
 import { clearGradingHistory, findGradingTarget, recordGradingCall, recordGradingTarget } from './gradingHistory.ts';
 import { isTokenCount, type ResponsesDiagnostics } from '../../domain/responsesOutput.ts';
@@ -198,7 +199,11 @@ export function getNetworkInspectorStatus(): { storageWarning: string | null; st
   return { storageWarning, storageBytes: storageBytes() };
 }
 
+let recentAiWaves: (AiWave & { correctionId: string; assignmentId?: string; copyId?: string })[] = [];
+export function loadAiWaveHistory() { return recentAiWaves; }
+
 export function clearNetworkHistory(): void {
+  recentAiWaves = [];
   clearGradingHistory();
   liveRecords = [];
   initialized = true;
@@ -223,7 +228,11 @@ export function installNetworkInspector(): () => void {
   initialize();
   const originalFetch = window.fetch.bind(window);
   const unsubscribe = subscribeGradingDiagnostics(event => {
-    if (event.type === 'call') {
+    if (event.type === 'wave') {
+      const row = { ...event.wave, correctionId: event.correctionId, assignmentId: event.assignmentId, copyId: event.copyId };
+      recentAiWaves = [row, ...recentAiWaves.filter(wave =>
+        wave.number !== row.number || wave.correctionId !== row.correctionId)].slice(0, MAX_RECORDS);
+    } else if (event.type === 'call') {
       recordGradingCall(event.call);
       if (event.normalized && event.call.networkId) {
         liveRecords = liveRecords.map(record => record.id === event.call.networkId

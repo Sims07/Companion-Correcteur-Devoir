@@ -1,3 +1,4 @@
+import type { AiWave } from '../domain/aiCallScheduling.ts';
 import type { ModelJsonDiagnosticRepair, ModelJsonSyntax } from '../domain/modelJson.ts';
 
 export interface GradingTarget {
@@ -36,6 +37,7 @@ export interface GradingTargetDiagnostic {
 }
 
 type GradingDiagnosticEvent =
+  | { type: 'wave'; correctionId: string; assignmentId?: string; copyId?: string; wave: AiWave }
   | { type: 'call'; call: GradingCallDiagnostic; normalized?: string }
   | { type: 'result'; target: GradingTarget; result: GradingResult; attempts: number };
 

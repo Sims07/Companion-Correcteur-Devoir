@@ -43,7 +43,8 @@ function prepareImages() {
   vi.stubGlobal('document', {});
 }
 
-it.each([4, 8] as const)('une mère suivie de 19 branches isolées à ×%i, sur deux exécutions', async level => {
+it.each([[4, 'continuous'], [8, 'continuous'], [8, 'synchronized-waves']] as const)(
+  'une mère suivie de 19 branches isolées à ×%i (%s), sur deux exécutions', async (level, callScheduling) => {
   prepareImages();
   let parent = 0, outstanding = 0, peak = 0;
   const ids: string[] = [];
@@ -80,12 +81,19 @@ it.each([4, 8] as const)('une mère suivie de 19 branches isolées à ×%i, sur 
   });
   for (let run = 1; run <= 2; run++) {
     const rounds: ResponsesRoundMetrics[] = [];
+    const waves: number[] = [];
+    let peakWorkers = 0;
     const result = await gradeDiagramImages(createProvider(), {
-      images, question, rubric, syntheticSharedContext: true,
+      images, question, rubric, syntheticSharedContext: callScheduling === 'continuous',
+      localSharedDiagramContext: callScheduling === 'synchronized-waves', callScheduling,
+      onAiWave: wave => { if (wave.finishedAt !== undefined) waves.push(wave.calls.length); },
+      onActiveDiagramWorkers: active => { peakWorkers = Math.max(peakWorkers, active); },
       execution: { level, granularity: 'subcriterion', createProvider },
       onResponsesRound: round => rounds.push(round),
     }, true);
     expect(result.finalScore).toBe(19);
+    expect(peakWorkers).toBe(level);
+    expect(waves).toEqual(callScheduling === 'synchronized-waves' ? [1, 8, 8, 3] : []);
     expect(ids.slice((run - 1) * 19)).toEqual(Array(19).fill('resp_parent' + run));
     expect(summarizeResponsesRounds(rounds)).toMatchObject({ requests: 20, originalImages: 1, crops: 0 });
     expect(summarizeResponsesRounds(rounds).cachedPromptTokens).toBeUndefined();
@@ -345,6 +353,29 @@ it('exécute les 19 décisions à ×8 avec une seule image, puis mesure les repl
   expect(new Set(run.requests.slice(1).map(request => request.previous))).toEqual(new Set(['resp_1_vision']));
 });
 
+it('décale les replis et la réparation de leurs branches à des vagues ultérieures', async () => {
+  const run = setupHybrid({ letter: index => index === 0 ? 'D' : 'A', repair: true, generationModel: 'vision-long' });
+  const result = await measureDiagramConcurrency(SCIENTIFIC_DIAGRAM_FIXTURES[0]!, images, 8, () => run.createProvider(),
+    run.abort.signal, () => {}, 4, undefined, true, 'shared-parent-parallel', false, undefined, undefined, run.hybrid,
+    false, { mode: 'synchronized-waves', repetition: 1 });
+  expect(result.prefixExperiment?.successful).toBe(true);
+  expect(result.scheduling?.waves.map(wave => wave.calls.map(call => call.kind))).toEqual([
+    ['parent'],
+    Array(8).fill('decision'),
+    ['parent'],
+    ['fallback', ...Array(7).fill('decision')],
+    ['repair', ...Array(4).fill('decision')],
+  ]);
+  expect(result.scheduling?.metrics).toMatchObject({ cacheRate: 0, imageCount: 2, repairs: 1 });
+  expect(result.scheduling?.criterionQuality?.map(criterion => criterion.measured)).toEqual([6, 6, 3, 4]);
+  expect(result.scheduling?.finalScoreDeviation).toEqual(result.prefixExperiment?.finalScoreDeviation);
+  const fallback = result.scheduling?.calls.find(call => call.kind === 'fallback');
+  const repair = result.scheduling?.calls.find(call => call.kind === 'repair');
+  expect(repair?.scope).toEqual(fallback?.scope);
+  expect(repair?.contextId).toBe(fallback?.contextId);
+  expect(run.getPeak()).toBe(8);
+});
+
 it.each([false, true])('isole la mère générative du second modèle et la crée au premier repli (%s)', async fallback => {
   const run = setupHybrid({ letter: () => fallback ? 'D' : 'A', generationModel: 'vision-long' });
   const row = await measureHybrid(run);
@@ -564,6 +595,35 @@ it('inspecte les branches différées à ×8, isole les images et répare les no
   expect(result.finalScore).toBe(19);
   expect(JSON.stringify(result)).not.toContain('"inspection":');
   expect(JSON.stringify(result)).toContain('La pointe est-elle visible ?');
+});
+
+it('planifie une inspection et le recadrage dans deux vagues postérieures à la réponse provisoire', async () => {
+  prepareHighResolutionImages();
+  let provisional = '';
+  const waves: import('../src/shared/domain/aiCallScheduling.ts').AiWave[] = [];
+  const createProvider = makeProvider(async (_url, init) => {
+    const body = JSON.parse(String(init?.body));
+    const ref = body.previous_response_id;
+    if (!ref) return Response.json(completed('OK', 'resp_parent'));
+    if (ref === 'resp_child') return Response.json(cropBody('resp_tool'));
+    if (ref === 'resp_tool') {
+      expect(body.input[1].content[1].image_url).toBe('data:image/png;base64,Y3JvcA==');
+      return Response.json(completed(provisional, 'resp_crop'));
+    }
+    const raw = answer(body.input[0].content.at(-1).text);
+    if (raw.includes('"leaf-0"')) {
+      provisional = raw;
+      return Response.json(completed(JSON.stringify({ ...JSON.parse(raw), inspection }), 'resp_child'));
+    }
+    return Response.json(completed(raw, 'resp_independent_child'));
+  }, true);
+  const result = await zoomCampaign(createProvider, { callScheduling: 'synchronized-waves',
+    onAiWave: wave => { if (wave.finishedAt !== undefined) waves.push(wave); } });
+  expect(result.finalScore).toBe(19);
+  const firstCall = waves[1]?.calls[0];
+  expect(firstCall).toMatchObject({ kind: 'generation', scope: { subcriterionId: 'leaf-0' } });
+  expect(waves[2]?.calls[0]).toMatchObject({ kind: 'zoom', scope: firstCall?.scope, contextId: 'resp_child', images: 0 });
+  expect(waves[3]?.calls[0]).toMatchObject({ kind: 'zoom', scope: firstCall?.scope, contextId: 'resp_tool', images: 1 });
 });
 
 it.each(['contexte expiré', 'annulation'] as const)('libère la file d’inspection après %s', async scenario => {

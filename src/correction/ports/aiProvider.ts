@@ -6,6 +6,8 @@ import type { ImageInput } from '../../shared/domain/imageInput.ts';
 export type { ImageInput } from '../../shared/domain/imageInput.ts';
 
 export interface GradingRequest {
+  scheduleAiCall?: import('../../shared/domain/aiCallScheduling.ts').ScheduleAiCall;
+  aiCallKind?: import('../../shared/domain/aiCallScheduling.ts').AiCallKind;
   gradingTarget?: import('../../shared/ports/gradingDiagnostics.ts').GradingTarget;
   question: string;
   rubric: string;
@@ -39,6 +41,7 @@ export interface GradingRequest {
   diagramConversation?: { responseId?: string; adaptive?: import("../../shared/domain/adaptiveDiagramZoom.ts").AdaptiveInspection };
   sharedDiagramParent?: SharedResponsesParent;
   syntheticDiagramExperiment?: boolean;
+  localSharedDiagramContext?: boolean;
   onResponsesRound?: (round: ResponsesRoundMetrics) => void;
   prepareDiagramPages?: () => Promise<ImageInput[]>;
   diagramImageHints?: () => Promise<string>;
@@ -130,6 +133,8 @@ export interface GradingProvider {
 }
 
 export interface OllamaSettings {
+  sharedResponsesCorrection?: boolean;
+  callScheduling?: import('../../shared/domain/aiCallScheduling.ts').AiCallScheduling;
   multimodalPrefixMode?: import('../../shared/domain/multimodalPrefix.ts').MultimodalPrefixMode;
   diagramGranularity?: import('../../shared/domain/criterionConcurrency.ts').DiagramGranularity;
   criterionConcurrency?: import('../../shared/domain/criterionConcurrency.ts').CriterionLevel | 'auto';
