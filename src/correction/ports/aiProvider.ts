@@ -37,6 +37,7 @@ export interface GradingRequest {
   retryDiagramGenerationLimit?: boolean;
   diagramConversation?: { responseId?: string; adaptive?: import("../../shared/domain/adaptiveDiagramZoom.ts").AdaptiveInspection };
   diagramCriterionLabel?: string;
+  reviewDiagramFacts?: boolean;
   /** Attempt ordinal for a criterion-local retry; included in local network diagnostics. */
   diagramCriterionAttempt?: number;
   /** Read only the reference subject with the dedicated subject prompt, without transcribing or grading a copy. */

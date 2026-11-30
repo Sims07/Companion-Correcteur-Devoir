@@ -6,7 +6,7 @@ import { runCriterionWorkers, type CriterionWorkerLevel } from '../../shared/dom
 import type { DiagnosticModelResult, GradingProvider, ImageInput } from './aiProvider.ts';
 import { parseGradingProposal, type GradingProposal } from '../domain/grading.ts';
 import { sumGradeScores } from '../../shared/domain/scorePrecision.ts';
-import type { Rubric, RubricCriterion } from '../domain/rubric.ts';
+import { getRubricSubcriteria, type Rubric, type RubricCriterion } from '../domain/rubric.ts';
 import { checkDiagramModelWithBackoff, diagramRetryDelayMs, isDiagramModelUnavailable, isRetryableDiagramFailure,
   MAX_DIAGRAM_CRITERION_ATTEMPTS, waitForDiagramRetry } from '../domain/diagramRetryPolicy.ts';
 
@@ -17,6 +17,7 @@ export interface DiagramImageGradingInput {
   inspectionCheckpoint?: import('../../shared/domain/adaptiveDiagramZoom.ts').InspectionCheckpoint;
   inspectionKey?: (index: number) => string;
   historicalZoom?: boolean;
+  reviewDiagramFacts?: boolean;
   onActiveDiagramWorkers?: (count: number) => void;
   inspectionConcurrency?: 1 | 2 | 4 | 8;
   smartZoomCopyBudget?: number;
@@ -102,7 +103,7 @@ export async function gradeDiagramImages(provider: GradingProvider,
           signal?.throwIfAborted();
           dispatched = true;
           attempts = attempt;
-          const fast = attempt === 1 && shortcut ? await shortcut(criteria[0]!, signal, onActivity) : null;
+          const fast = attempt === 1 && shortcut && !getRubricSubcriteria(criteria[0]!).some(sub => sub.diagramFacts?.length) ? await shortcut(criteria[0]!, signal, onActivity) : null;
           signal?.throwIfAborted();
           if (fast) {
             proposal = fast;
@@ -116,6 +117,7 @@ export async function gradeDiagramImages(provider: GradingProvider,
               directGenerativeVision: true,
               gradingTarget: target,
               retryDiagramGenerationLimit: true,
+              reviewDiagramFacts: request.reviewDiagramFacts,
               ...(split || allowSmartZoom ? { diagramConversation: adaptive ? { adaptive } : attempt > 1 ? {} : isolated ? (rootId ? { responseId: rootId } : {}) : diagramConversation } : {}),
               ...(split ? { diagramCriterionLabel: (index + 1) + '/' + groups.length + ' · ' + title } : {}),
               diagramCriterionAttempt: attempt,
@@ -189,7 +191,9 @@ export async function gradeDiagramImages(provider: GradingProvider,
   const resultWithScope = partial ? { ...proposal, scoreIncomplete: true } : proposal;
   return shortcut && resultWithScope.scoreIncomplete ? {
     ...resultWithScope,
-    finalScore: sumGradeScores(resultWithScope.criteria.filter(criterion => criterion.assessmentStatus !== 'not-evaluated').map(criterion => criterion.points)),
+    finalScore: sumGradeScores(resultWithScope.criteria.flatMap(criterion => criterion.assessmentStatus !== 'not-evaluated'
+      ? [criterion.points] : criterion.independentSubcriteria
+        ? (criterion.subcriteria ?? []).filter(sub => sub.assessmentStatus !== 'not-evaluated').map(sub => sub.points) : [])),
   } : resultWithScope;
 }
 

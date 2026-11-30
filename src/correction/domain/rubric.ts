@@ -1,3 +1,4 @@
+import { parseDiagramFacts, type DiagramFact } from './diagramFacts.ts';
 import { parseCorrectionContract, type CorrectionContract } from './questionContract.ts';
 import { sumGradeScores } from '../../shared/domain/scorePrecision.ts';
 
@@ -6,6 +7,7 @@ export interface RubricSubcriterion {
   title: string;
   description: string;
   maxPoints: number;
+  diagramFacts?: DiagramFact[];
   /** Scientific reference rules accepted by the teacher, separate from their original text. */
   scientificExpectations?: string[];
 }
@@ -58,8 +60,8 @@ export function rubricEvaluationSignature(rubric: Rubric): string {
       maxPoints: criterion.maxPoints,
       analysisMode: criterion.analysisMode ?? 'text',
       ...(criterion.correctionContract ? { correctionContract: criterion.correctionContract } : {}),
-      subcriteria: getRubricSubcriteria(criterion).map(({ id, title, description, maxPoints, scientificExpectations }) =>
-        ({ id, title, description, maxPoints, ...(scientificExpectations ? { scientificExpectations } : {}) })),
+      subcriteria: getRubricSubcriteria(criterion).map(({ id, title, description, maxPoints, scientificExpectations, diagramFacts }) =>
+        ({ id, title, description, maxPoints, ...(diagramFacts ? { diagramFacts } : {}), ...(scientificExpectations ? { scientificExpectations } : {}) })),
     })),
   });
 }
@@ -84,6 +86,11 @@ export function validateRubric(rubric: Rubric): RubricValidation {
     if (subcriteria.length > 0) {
       const subcriterionIds = new Set<string>(), titles = new Set<string>();
       for (const subcriterion of subcriteria) {
+        try { parseDiagramFacts(subcriterion.diagramFacts, subcriterion.maxPoints); }
+        catch (error) { errors.push(`« ${subcriterion.title} » : ${(error as Error).message}`); }
+        if (subcriterion.diagramFacts && criterion.analysisMode !== 'scientific-diagram') {
+          errors.push('Les attendus élémentaires sont réservés aux critères de schéma scientifique.');
+        }
         if (!validExpectations(subcriterion.scientificExpectations)) errors.push(`Références scientifiques invalides pour ${subcriterion.id}.`);
         if (!subcriterion.id.trim()) errors.push(`Chaque sous-critère du critère ${criterion.id} doit avoir un identifiant.`);
         else if (subcriterionIds.has(subcriterion.id)) errors.push(`Identifiant de sous-critère dupliqué dans le critère ${criterion.id} : ${subcriterion.id}.`);

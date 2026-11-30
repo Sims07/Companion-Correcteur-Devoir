@@ -49,3 +49,20 @@ test('a single unstructured statement does not generate speculative subcriteria'
   await expect(criterion.getByRole('status')).toContainText('Aucun nouvel attendu distinct');
   await expect(criterion.getByRole('region', { name: 'Proposition de sous-critères' })).toHaveCount(0);
 });
+
+test('teacher can define visible facts and validate their combined weight', async ({ page }) => {
+  const criterion = await openRubricCriterion(page);
+  await criterion.getByRole('checkbox', { name: /Analyse de schéma scientifique/ }).check();
+  await criterion.getByRole('button', { name: 'Ajouter un sous-critère', exact: true }).click();
+  await criterion.getByRole('textbox', { name: 'Sous-critère 1 — Connaissances scientifiques', exact: true }).fill('Sujet du titre');
+  await criterion.getByRole('button', { name: 'Répartir également' }).click();
+  await criterion.getByRole('button', { name: 'Décomposer « Sujet du titre »' }).click();
+  const facts = criterion.getByRole('group', { name: 'Attendus élémentaires' });
+  await facts.getByRole('textbox', { name: 'Attendu 1', exact: true }).fill('Organe dans le titre');
+  await facts.getByRole('textbox', { name: 'Attendu 2', exact: true }).fill('Organisme dans le titre');
+  await facts.getByRole('spinbutton', { name: 'Points de l’attendu 1' }).fill('5');
+  await facts.getByRole('spinbutton', { name: 'Points de l’attendu 2' }).fill('2');
+  await expect(page.getByText(/Le total des attendus élémentaires doit correspondre/)).toBeVisible();
+  await facts.getByRole('spinbutton', { name: 'Points de l’attendu 2' }).fill('3');
+  await expect(page.getByText('✓ Barème cohérent')).toBeVisible();
+});
