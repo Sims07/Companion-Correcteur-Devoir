@@ -142,7 +142,7 @@ it('préserve le zéro déclaré et limite le réglage profil à Responses local
   expect(summarizeResponsesRounds([{ ...emptyRound, cachedPromptTokens: 0 }]).cachedPromptTokens).toBe(0);
   for (const selectedEndpoint of [endpoint, 'https://api.example.com/v1/responses', 'http://localhost:1234/api/v1/chat']) {
     const raw = { endpoint: selectedEndpoint, apiCompatible: true, sharedResponsesLab: true };
-    expect(parseAiModelConfiguration(JSON.stringify(raw)).sharedResponsesLab).toBe(selectedEndpoint === endpoint ? true : undefined);
+    expect(parseAiModelConfiguration(JSON.stringify(raw)).sharedResponsesLab).toBe(true);
   }
 });
 

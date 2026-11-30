@@ -50,6 +50,7 @@ export async function correctScientificDiagramDirect(
     contextLength: configuration.contextLength,
     multimodalPrefixMode: configuration.multimodalPrefixMode,
     smartZoom: configuration.smartZoom,
+    detailedJustifications: configuration.detailedJustifications,
     smartZoomBudget: configuration.smartZoomBudget,
     correctionMethod: 'generative' as const,
     diagnosticStrategy: 'single' as const,

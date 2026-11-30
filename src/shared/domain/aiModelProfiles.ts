@@ -1,4 +1,3 @@
-import { supportsSharedResponsesContext } from './sharedResponsesContext.ts';
 import { parseMultimodalPrefixMode } from './multimodalPrefix.ts';
 import { parseZoomBudget } from './smartZoomBudget.ts';
 import { DEFAULT_CORRECTION_METHOD, parseCorrectionMethod, type CorrectionMethod } from './correctionMethod.ts';
@@ -45,6 +44,7 @@ export function analysisSamplingSettings(value: {
 
 export interface AiModelConfiguration {
   sharedResponsesLab?: boolean;
+  detailedJustifications?: boolean;
   multimodalPrefixMode?: import('./multimodalPrefix.ts').MultimodalPrefixMode;
   diagramGranularity?: import('./criterionConcurrency.ts').DiagramGranularity;
   criterionConcurrency?: import('./criterionConcurrency.ts').CriterionLevel | 'auto';
@@ -138,8 +138,9 @@ export function parseAiModelConfiguration(raw: string | null): AiModelConfigurat
       omitReasoningParameter: candidate.omitReasoningParameter === true,
       ...(parseModelContextLength(candidate.contextLength) !== undefined ? { contextLength: parseModelContextLength(candidate.contextLength) } : {}),
       ...(candidate.criterionConcurrency === 'auto' || candidate.criterionConcurrency === 2 || candidate.criterionConcurrency === 4 || candidate.criterionConcurrency === 8 ? { criterionConcurrency: candidate.criterionConcurrency } : {}),
-      ...(candidate.sharedResponsesLab === true && supportsSharedResponsesContext(candidate) ? { sharedResponsesLab: true } : {}),
+      ...(candidate.sharedResponsesLab === true ? { sharedResponsesLab: true } : {}),
       ...(multimodalPrefixMode ? { multimodalPrefixMode } : {}),
+      ...(candidate.detailedJustifications === true ? { detailedJustifications: true } : {}),
       ...(candidate.diagramGranularity === 'auto' || candidate.diagramGranularity === 'criterion' || candidate.diagramGranularity === 'subcriterion' ? { diagramGranularity: candidate.diagramGranularity } : {}),
       criterionByCriterion: candidate.criterionByCriterion !== false,
       ...(candidate.hybridVisualChoice === true ? { hybridVisualChoice: true }
@@ -191,7 +192,8 @@ export function parseAiModelProfiles(raw: string | null): AiModelProfile[] {
         delete rest.smartZoomRejections;
         delete rest.inspectionConcurrency;
         Object.assign(rest, adaptiveZoomLimits(legacyConfiguration));
-        if (!rest.sharedResponsesLab || !supportsSharedResponsesContext(rest)) delete rest.sharedResponsesLab;
+        if (rest.sharedResponsesLab !== true) delete rest.sharedResponsesLab;
+        if (rest.detailedJustifications !== true) delete rest.detailedJustifications;
         if (!parseMultimodalPrefixMode(rest.multimodalPrefixMode)) delete rest.multimodalPrefixMode;
         if (rest.diagramGranularity !== 'auto' && rest.diagramGranularity !== 'criterion' && rest.diagramGranularity !== 'subcriterion') delete rest.diagramGranularity;
         const configuration: AiModelConfiguration = { ...defaultAiModelConfiguration, ...rest, ...analysisSamplingSettings(legacyConfiguration), gradingOutputTokens: parseGradingOutputTokens(legacyConfiguration.gradingOutputTokens), analysisReasoningEffort: parseAnalysisReasoningEffort(legacyConfiguration.analysisReasoningEffort), correctionMethod: parseCorrectionMethod(legacyConfiguration.correctionMethod) };

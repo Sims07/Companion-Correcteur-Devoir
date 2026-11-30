@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { defaultAiModelConfiguration, parseAiModelConfiguration } from '../../src/shared/domain/aiModelProfiles.ts';
-import { configurationPresentation, methodSelection } from '../../src/shared/ui/components/aiConfigurationPresentation.ts';
+import { configurationPresentation, effectiveConfiguration, methodSelection, observedConfiguration } from '../../src/shared/ui/components/aiConfigurationPresentation.ts';
 
 describe('AI configuration presentation', () => {
   it('uses existing defaults for missing profile settings', () => {
@@ -20,7 +20,7 @@ describe('AI configuration presentation', () => {
     }));
     expect(configurationPresentation(config).summary).toMatchObject({
       'Modèle': 'qwen/qwen3.8-27b@4bit', 'Transcription': 'historical-ocr', 'API': 'Responses (schémas avec zoom)',
-      'Granularité': 'Par sous-critère', 'Parallélisme': '×8', 'Thinking': 'Défaut du modèle (schémas avec zoom)',
+      'Granularité': 'Par sous-critère', 'Parallélisme': '×8', 'Thinking': 'Désactivé',
     });
     const updated = { ...config, ...methodSelection(config, 'generative') };
     expect(updated).toMatchObject({
@@ -42,4 +42,23 @@ describe('AI configuration presentation', () => {
       'Méthode': 'Décisionnelle sur images · incompatible', 'Zoom': 'Non applicable', 'Transcription': 'Non applicable',
     });
   });
+});
+
+it('reports the transport captured for analysis and excludes reading and aggregate rows', () => {
+  expect(observedConfiguration([
+    { stage: 'reading', requestMetadata: { transport: 'ollama', reasoningControl: 'off', options: { generationTokenLimit: 1 } } },
+    { stage: 'analysis', requestCount: 3, requestMetadata: { transport: 'openai', options: { generationTokenLimit: 99 } } },
+    { stage: 'analysis', requestMetadata: { transport: 'lmstudio-responses', reasoningControl: 'off',
+      options: { generationTokenLimit: 4096, temperature: 0 } } },
+  ])).toMatchObject({ 'API observée': 'Responses', 'Appels d’analyse relevés': '1', 'Température rapportée': '0' });
+});
+
+
+it('shows System One as the scoring API and reports its restriction on direct scientific assignments', () => {
+  const config = { ...defaultAiModelConfiguration, correctionMethod: 'visual-decision' as const, analysisModel: 'decision' };
+  expect(effectiveConfiguration(config, 'copy').execution.API).toBe('System One');
+  expect(effectiveConfiguration(config, 'diagram').execution.Méthode).toBe('Indisponible');
+  expect(observedConfiguration([{ stage: 'analysis', requestMetadata: {
+    transport: 'system-one', options: { generationTokenLimit: 0 },
+  } }])).toMatchObject({ 'API observée': 'System One', 'Plafond de sortie rapporté': 'Non relevé' });
 });

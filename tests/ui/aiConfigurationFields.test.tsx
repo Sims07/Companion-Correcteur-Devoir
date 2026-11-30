@@ -52,6 +52,8 @@ describe('common AI configuration editor', () => {
       expect(experts.open).toBe(true);
       expect(experts.querySelector<HTMLInputElement>('[id$="-temperature"]')?.value).toBe('');
       if (prefix === 'evaluation') {
+        expect(field('Contexte mère partagé').disabled).toBe(true);
+        click('Générative');
         click('Contexte mère partagé');
         expect(summary()).toContain('Présélectionné au laboratoire');
       } else {
@@ -65,4 +67,50 @@ describe('common AI configuration editor', () => {
       node.remove();
     }
   });
+});
+
+it('applies a preset, explains an incompatible API and resolves it explicitly', async () => {
+  const node = document.createElement('div');
+  document.body.append(node);
+  const root = createRoot(node);
+  const noop = vi.fn();
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  const originalClipboard = Object.getOwnPropertyDescriptor(navigator, 'clipboard');
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText } });
+  const initial = {
+    ...defaultAiModelConfiguration, apiCompatible: true, endpoint: 'http://localhost:1234/api/v1/chat',
+    apiKey: 'secret-token', analysisModel: 'local-model', analysisThinking: true, criterionConcurrency: 2 as const,
+  };
+  function Editor() {
+    const [configuration, update] = useState(initial as typeof defaultAiModelConfiguration);
+    return <AiConfigurationFields prefix="evaluation" path="laboratory" configuration={configuration}
+      savedConfiguration={initial} offerLaboratoryContext models={[]} profileFields={null} disabled={false}
+      connecting={false} connectionMessage="" connectionTone="info"
+      onChange={patch => update(current => ({ ...current, ...patch }))}
+      onTransport={() => update(current => ({ ...current, endpoint: 'http://localhost:1234/v1/responses' }))}
+      onReasoning={noop} onEndpoint={noop} onApiKey={noop} onConnect={noop} onCancel={noop} />;
+  }
+  const button = (name: string) => node.querySelector<HTMLButtonElement>(`button[aria-label="${name}"]`)!;
+  const click = (element: HTMLElement) => act(() => element.click());
+  try {
+    act(() => root.render(<Editor />));
+    expect(button('Appliquer Cache multimodal').disabled).toBe(true);
+    expect(node.textContent).toContain('Ce profil utilise Chat natif LM Studio');
+    click(button('Appliquer Correction rapide'));
+    expect(button('Appliquer Correction rapide').getAttribute('aria-pressed')).toBe('true');
+    click(node.querySelector<HTMLInputElement>('input[aria-label="×8"]')!);
+    expect(button('Personnalisée').getAttribute('aria-pressed')).toBe('true');
+    click([...node.querySelectorAll('button')].find(item => item.textContent === 'Utiliser Responses sur ce serveur')!);
+    click(button('Appliquer Cache multimodal'));
+    expect(node.querySelector<HTMLInputElement>('input[aria-label="Contexte mère partagé"]')?.checked).toBe(true);
+    click(node.querySelector<HTMLElement>('.ai-config-summary-details > summary')!);
+    await act(async () => [...node.querySelectorAll('button')].find(item => item.textContent === 'Copier le résumé')!.click());
+    expect(writeText.mock.calls[0]?.[0]).toContain('Configuration enregistrée');
+    expect(writeText.mock.calls[0]?.[0]).not.toMatch(/secret-token|localhost/);
+  } finally {
+    act(() => root.unmount());
+    node.remove();
+    if (originalClipboard) Object.defineProperty(navigator, 'clipboard', originalClipboard);
+    else Reflect.deleteProperty(navigator, 'clipboard');
+  }
 });
