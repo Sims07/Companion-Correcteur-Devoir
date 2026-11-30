@@ -40,14 +40,15 @@ describe('LM Studio on-demand smart zoom (Responses API)', () => {
     };
     const conversation: ZoomConversation = {};
     const previews: string[] = [];
-    const response = await sendLmStudioZoomDiagramTurn(endpoint, '', conversation, turn, originals,
+    const response = await sendLmStudioZoomDiagramTurn(endpoint, '', conversation, { ...turn, multimodalPrefix: 'Consigne commune' }, originals,
       { signal: new AbortController().signal }, fetchMock, value => previews.push(JSON.stringify(value)));
     expect(response.ok).toBe(true);
     expect(JSON.parse((await response.text()).trim()).message.content).toBe('{"ok":true}');
     expect(calls).toHaveLength(2);
     expect(calls.every(call => call.stream === true)).toBe(true);
-    expect(calls[0].input[0].content[0].image_url).toContain('UFJFVklFVw==');
-    const prompt = calls[0].input[0].content.find((part: { type: string }) => part.type === 'input_text').text;
+    expect(calls[0].input[0].content[0]).toEqual({ type: 'input_text', text: 'Consigne commune' });
+    expect(calls[0].input[0].content[1].image_url).toContain('UFJFVklFVw==');
+    const prompt = calls[0].input[0].content.at(-1).text;
     expect(prompt).toContain('cadre la structure et les repères voisins utiles pour la distinguer, même sans légende');
     expect(prompt).toContain('indique que l’identification est incertaine');
     expect(prompt).toContain('cadre ensemble le dessin, le libellé et le trait de rappel entier');

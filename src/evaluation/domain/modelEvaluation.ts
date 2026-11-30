@@ -14,6 +14,7 @@ export interface ModelEvaluationConfiguration {
   smartZoomCopyBudget?: number;
   smartZoomRejections?: number;
   parallelLevel?: 1 | 2 | 4 | 8;
+  multimodalPrefixMode?: import('../../shared/domain/multimodalPrefix.ts').MultimodalPrefixMode;
   diagramGranularity?: 'criterion' | 'subcriterion';
   inspectionConcurrency?: 1 | 2 | 4 | 8;
   apiKey?: string;

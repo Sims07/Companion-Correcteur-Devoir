@@ -36,6 +36,8 @@ export interface GradingRequest {
   /** A teacher correction may repeat a capped generation once with more output space. */
   retryDiagramGenerationLimit?: boolean;
   diagramConversation?: { responseId?: string; adaptive?: import("../../shared/domain/adaptiveDiagramZoom.ts").AdaptiveInspection };
+  prepareDiagramPages?: () => Promise<ImageInput[]>;
+  diagramImageHints?: () => Promise<string>;
   diagramCriterionLabel?: string;
   reviewDiagramFacts?: boolean;
   /** Attempt ordinal for a criterion-local retry; included in local network diagnostics. */
@@ -74,6 +76,7 @@ export interface DiagnosticModelResult {
   providerDurationMs?: number;
   /** Usage reported by Ollama's final streaming event; absent when unsupported. */
   promptTokens?: number;
+  cachedPromptTokens?: number;
   generatedTokens?: number;
   totalTokens?: number;
   promptEvaluationMs?: number;
@@ -120,6 +123,7 @@ export interface GradingProvider {
 }
 
 export interface OllamaSettings {
+  multimodalPrefixMode?: import('../../shared/domain/multimodalPrefix.ts').MultimodalPrefixMode;
   diagramGranularity?: import('../../shared/domain/criterionConcurrency.ts').DiagramGranularity;
   criterionConcurrency?: import('../../shared/domain/criterionConcurrency.ts').CriterionLevel | 'auto';
   endpoint: string;

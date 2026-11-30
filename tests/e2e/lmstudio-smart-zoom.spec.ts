@@ -25,6 +25,7 @@ test('teacher enables local smart zoom and the configuration survives reload', a
   await panel.getByRole('checkbox', { name: /Correction hybride par logprobs/ }).check();
   await panel.locator('#ai-diagram-concurrency').selectOption('8');
   await panel.locator('#ai-diagram-granularity').selectOption('subcriterion');
+  await panel.locator('#ai-multimodal-prefix').selectOption('first-useful');
   await panel.getByLabel('Zooms maximum par copie').fill('9');
   await panel.getByLabel('Inspections simultanées').selectOption('4');
   await panel.getByLabel('Zooms maximum par critère').selectOption('8');
@@ -37,6 +38,7 @@ test('teacher enables local smart zoom and the configuration survives reload', a
   await expect(panel.getByRole('checkbox', { name: /Correction hybride par logprobs/ })).toBeChecked();
   await expect(panel.locator('#ai-diagram-concurrency')).toHaveValue('8');
   await expect(panel.locator('#ai-diagram-granularity')).toHaveValue('subcriterion');
+  await expect(panel.locator('#ai-multimodal-prefix')).toHaveValue('first-useful');
   await expect(page.locator('#teacher-ai-settings-panel').getByLabel('Zooms maximum par copie')).toHaveValue('9');
   await expect(page.locator('#teacher-ai-settings-panel').getByLabel('Inspections simultanées')).toHaveValue('4');
   await expect(page.locator('#teacher-ai-settings-panel').getByLabel('Zooms maximum par critère')).toHaveValue('8');

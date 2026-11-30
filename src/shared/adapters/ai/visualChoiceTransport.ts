@@ -1,7 +1,7 @@
 import { currentFetch } from './currentFetch.ts';
 import { localLogprobEndpoint } from '../../domain/hybridVisualLogprobs.ts';
 import { isTokenCount, responsesReasoning, type ResponsesPayload } from '../../domain/responsesOutput.ts';
-import { logprobQuestion } from '../../domain/visualLogprobDecision.ts';
+import { logprobQuestion, visualChoicePromptPrefix } from '../../domain/visualLogprobDecision.ts';
 import { annotateNetworkRequest } from '../../ports/networkRequestMetadata.ts';
 import type { VisualChoiceMeasurement, VisualChoiceProbe } from '../../ports/visualChoiceProbe.ts';
 
@@ -46,8 +46,9 @@ export const probeVisualChoice: VisualChoiceProbe = async (settings, images, tar
       temperature: settings.analysisTemperature, top_p: settings.analysisTopP, top_k: settings.analysisTopK,
       ...(!settings.omitReasoningParameter ? { reasoning: { effort: 'none' } } : {}),
       input: [{ role: 'user', content: [
+        ...(settings.multimodalPrefixMode ? [{ type: 'input_text', text: visualChoicePromptPrefix(context) }] : []),
         ...images.map(image => ({ type: 'input_image', image_url: 'data:' + image.mimeType + ';base64,' + image.base64 })),
-        { type: 'input_text', text: logprobQuestion(target, context) },
+        { type: 'input_text', text: logprobQuestion(target, context, Boolean(settings.multimodalPrefixMode)) },
       ] }],
     }),
   }, 'Correction hybride · décision visuelle sans logprobs', target.key));

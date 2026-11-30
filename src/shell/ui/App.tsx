@@ -1,3 +1,4 @@
+import { parseMultimodalPrefixMode } from '../../shared/domain/multimodalPrefix.ts';
 import { DiagramFactsEditor } from '../../correction/ui/components/DiagramFactsEditor.tsx';
 import { scientificDiagramFactTrialRubric } from '../../evaluation/domain/scientificDiagramFixtures.ts';
 import { CONTROLLED_DIAGRAM_CONCURRENCY } from '../../evaluation/domain/radarControlledBenchmark.ts';
@@ -553,7 +554,8 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
   const [analysisTopK, setAnalysisTopK] = useState(() => readAiModelConfiguration().analysisTopK);
   const [criterionConcurrency, setCriterionConcurrency] = useState<CriterionLevel | 'auto'>(() => readAiModelConfiguration().criterionConcurrency ?? 1);
   const [diagramGranularity, setDiagramGranularity] = useState<DiagramGranularity>(() => readAiModelConfiguration().diagramGranularity ?? 'auto');
-  const teacherThinking = { diagramGranularity, criterionConcurrency, hybridVisualLogprobs, hybridVisualChoice, gradingOutputTokens, omitReasoningParameter, contextLength, smartZoom, smartZoomBudget, inspectionConcurrency, smartZoomRejections, smartZoomCopyBudget, thinking: analysisThinking, analysisTemperature, analysisTopP, analysisTopK, ...(apiCompatible && analysisThinking ? { thinkingLevel: analysisReasoningEffort } : {}) };
+  const [multimodalPrefixMode, setMultimodalPrefixMode] = useState(() => readAiModelConfiguration().multimodalPrefixMode);
+  const teacherThinking = { multimodalPrefixMode, diagramGranularity, criterionConcurrency, hybridVisualLogprobs, hybridVisualChoice, gradingOutputTokens, omitReasoningParameter, contextLength, smartZoom, smartZoomBudget, inspectionConcurrency, smartZoomRejections, smartZoomCopyBudget, thinking: analysisThinking, analysisTemperature, analysisTopP, analysisTopK, ...(apiCompatible && analysisThinking ? { thinkingLevel: analysisReasoningEffort } : {}) };
   const [criterionByCriterion, setCriterionByCriterion] = useState(() => readAiModelConfiguration().criterionByCriterion);
   const [aiModelProfiles, setAiModelProfiles] = useState<AiModelProfile[]>(readAiModelProfiles);
   const [aiModelProfileName, setAiModelProfileName] = useState('');
@@ -1268,10 +1270,10 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
   ];
 
   useEffect(() => {
-    const configuration: AiModelConfiguration = { generativeModel, decisionModel, endpoint, apiCompatible, apiKey, visionModel, transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty, transcriptionPenaltyParameter, transcriptionFrequencyPenalty, analysisModel, secondAnalysisModel, arbitratorModel, diagnosticStrategy, analysisThinking, analysisReasoningEffort, omitReasoningParameter, contextLength, gradingOutputTokens, analysisTemperature, analysisTopP, analysisTopK, criterionConcurrency, diagramGranularity, criterionByCriterion, smartZoom, smartZoomBudget, inspectionConcurrency, smartZoomRejections, smartZoomCopyBudget, hybridVisualLogprobs, hybridVisualChoice, correctionMethod };
+    const configuration: AiModelConfiguration = { generativeModel, decisionModel, endpoint, apiCompatible, apiKey, visionModel, transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty, transcriptionPenaltyParameter, transcriptionFrequencyPenalty, analysisModel, secondAnalysisModel, arbitratorModel, diagnosticStrategy, analysisThinking, analysisReasoningEffort, omitReasoningParameter, contextLength, gradingOutputTokens, analysisTemperature, analysisTopP, analysisTopK, criterionConcurrency, diagramGranularity, multimodalPrefixMode, criterionByCriterion, smartZoom, smartZoomBudget, inspectionConcurrency, smartZoomRejections, smartZoomCopyBudget, hybridVisualLogprobs, hybridVisualChoice, correctionMethod };
     try { window.localStorage.setItem(aiModelConfigurationKey, JSON.stringify(configuration)); }
     catch { /* The current settings remain usable for this session if storage is unavailable. */ }
-  }, [generativeModel, decisionModel, endpoint, apiCompatible, apiKey, visionModel, transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty, transcriptionPenaltyParameter, transcriptionFrequencyPenalty, analysisModel, secondAnalysisModel, arbitratorModel, diagnosticStrategy, analysisThinking, analysisReasoningEffort, omitReasoningParameter, contextLength, gradingOutputTokens, analysisTemperature, analysisTopP, analysisTopK, criterionConcurrency, diagramGranularity, criterionByCriterion, smartZoom, smartZoomBudget, inspectionConcurrency, smartZoomRejections, smartZoomCopyBudget, hybridVisualLogprobs, hybridVisualChoice, correctionMethod]);
+  }, [generativeModel, decisionModel, endpoint, apiCompatible, apiKey, visionModel, transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty, transcriptionPenaltyParameter, transcriptionFrequencyPenalty, analysisModel, secondAnalysisModel, arbitratorModel, diagnosticStrategy, analysisThinking, analysisReasoningEffort, omitReasoningParameter, contextLength, gradingOutputTokens, analysisTemperature, analysisTopP, analysisTopK, criterionConcurrency, diagramGranularity, multimodalPrefixMode, criterionByCriterion, smartZoom, smartZoomBudget, inspectionConcurrency, smartZoomRejections, smartZoomCopyBudget, hybridVisualLogprobs, hybridVisualChoice, correctionMethod]);
 
   function applyAiModelProfile(profile: AiModelProfile) {
     setEndpoint(profile.configuration.endpoint);
@@ -1307,6 +1309,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
     setHybridVisualLogprobs(!profile.configuration.hybridVisualChoice && profile.configuration.hybridVisualLogprobs === true);
     setCriterionConcurrency(profile.configuration.criterionConcurrency ?? 1);
     setDiagramGranularity(profile.configuration.diagramGranularity ?? 'auto');
+    setMultimodalPrefixMode(profile.configuration.multimodalPrefixMode);
     setCriterionByCriterion(profile.configuration.criterionByCriterion);
     setSelectedAiModelProfileId(profile.id);
     setAiModelProfileMessage('Profil « ' + profile.name + ' » chargé.');
@@ -1370,7 +1373,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
   function saveAiModelProfile() {
     const name = aiModelProfileName.trim();
     if (!name) { setAiModelProfileTone('warning'); setAiModelProfileMessage('Donnez un nom à cette configuration avant de l’enregistrer.'); return; }
-    const configuration: AiModelConfiguration = { generativeModel, decisionModel, endpoint, apiCompatible, apiKey, visionModel, transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty, transcriptionPenaltyParameter, transcriptionFrequencyPenalty, analysisModel, secondAnalysisModel, arbitratorModel, diagnosticStrategy, analysisThinking, analysisReasoningEffort, omitReasoningParameter, contextLength, gradingOutputTokens, analysisTemperature, analysisTopP, analysisTopK, criterionConcurrency, diagramGranularity, criterionByCriterion, smartZoom, smartZoomBudget, inspectionConcurrency, smartZoomRejections, smartZoomCopyBudget, hybridVisualLogprobs, hybridVisualChoice, correctionMethod };
+    const configuration: AiModelConfiguration = { generativeModel, decisionModel, endpoint, apiCompatible, apiKey, visionModel, transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty, transcriptionPenaltyParameter, transcriptionFrequencyPenalty, analysisModel, secondAnalysisModel, arbitratorModel, diagnosticStrategy, analysisThinking, analysisReasoningEffort, omitReasoningParameter, contextLength, gradingOutputTokens, analysisTemperature, analysisTopP, analysisTopK, criterionConcurrency, diagramGranularity, multimodalPrefixMode, criterionByCriterion, smartZoom, smartZoomBudget, inspectionConcurrency, smartZoomRejections, smartZoomCopyBudget, hybridVisualLogprobs, hybridVisualChoice, correctionMethod };
     const profile: AiModelProfile = {
       id: selectedAiModelProfileId || 'ai-profile-' + Date.now(),
       name,
@@ -2006,7 +2009,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
           configuration: {
             ...defaultAiModelConfiguration,
             endpoint, apiCompatible, apiKey, visionModel, analysisModel,
-            analysisThinking, analysisReasoningEffort, omitReasoningParameter, contextLength, gradingOutputTokens, analysisTemperature, analysisTopP, analysisTopK, criterionConcurrency, diagramGranularity, criterionByCriterion, smartZoom, smartZoomBudget, inspectionConcurrency, smartZoomRejections, smartZoomCopyBudget, hybridVisualLogprobs, hybridVisualChoice, correctionMethod,
+            analysisThinking, analysisReasoningEffort, omitReasoningParameter, contextLength, gradingOutputTokens, analysisTemperature, analysisTopP, analysisTopK, criterionConcurrency, diagramGranularity, multimodalPrefixMode, criterionByCriterion, smartZoom, smartZoomBudget, inspectionConcurrency, smartZoomRejections, smartZoomCopyBudget, hybridVisualLogprobs, hybridVisualChoice, correctionMethod,
           },
           signal: abortController.signal,
           onDiagnosticResult: captureDiagramDiagnostic,
@@ -2278,7 +2281,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
     const hybridDiagram = decisionHybrid || diagramMethod === 'direct-image-hybrid' || diagramMethod === 'direct-image-hybrid-zoom';
     const diagramExecution = (profile: AiModelProfile): Pick<ModelEvaluationConfiguration, 'parallelLevel' | 'diagramGranularity'> => {
       if (diagramMethod === 'direct-image-batch') return { parallelLevel: CONTROLLED_DIAGRAM_CONCURRENCY, diagramGranularity: 'criterion' as const };
-      if (!inspectionStrategy && !hybridDiagram) return {};
+      if (!inspectionStrategy && !hybridDiagram && !(diagramMethod && profile.configuration.multimodalPrefixMode && profile.configuration.criterionByCriterion)) return {};
       const parallelLevel = controlledDiagram ? CONTROLLED_DIAGRAM_CONCURRENCY : resolveCriterionLevel(profile.configuration, runRubric.criteria.length);
       return { parallelLevel, diagramGranularity: inspectionStrategy || decisionHybrid ? 'subcriterion' as const
         : resolveDiagramGranularity(profile.configuration.diagramGranularity, parallelLevel, runRubric.criteria.length) };
@@ -2368,6 +2371,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
         smartZoom: controlledDiagram ? false : decisionHybrid ? true : inspectionStrategy ? inspectionStrategy !== 'parallel-no-zoom'
           : isLogprobRadarMethod(diagramMethod) ? diagramMethod === 'direct-image-hybrid-zoom' : profile.configuration.smartZoom,
         smartZoomBudget: profile.configuration.smartZoomBudget,
+        multimodalPrefixMode: diagramMethod ? profile.configuration.multimodalPrefixMode : undefined,
         ...diagramExecution(profile),
         inspectionConcurrency: profile.configuration.inspectionConcurrency,
         smartZoomRejections: profile.configuration.smartZoomRejections,
@@ -2446,6 +2450,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
           hybridVisualChoice: decisionHybrid,
           smartZoom: configuration.smartZoom,
           smartZoomBudget: configuration.smartZoomBudget,
+          multimodalPrefixMode: configuration.multimodalPrefixMode,
           smartZoomRejections: configuration.smartZoomRejections,
           smartZoomCopyBudget: configuration.smartZoomCopyBudget,
           correctionMethod: configuration.correctionMethod,
@@ -2501,6 +2506,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
               service.probeVisualChoice?.bind(service), trace);
             sequentialProposal = await awaitOrAbort(() => gradeDiagramImages(provider, {
               question: gradingContext, images: runImages, rubric: runRubric, signal: abortController.signal,
+              multimodalPrefixMode: configuration.multimodalPrefixMode,
               previousCriteria: previousDecisionRun?.proposal?.criteria, inspectionCheckpoint: options?.diagram?.inspectionCheckpoint,
               execution: { level: configuration.parallelLevel ?? 1, granularity: 'subcriterion',
                 createProvider: () => service.createProvider(providerSettings) },
@@ -2532,6 +2538,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
             setAnalysisStage('grading');
             sequentialProposal = await awaitOrAbort(() => evaluateLogprobRadar(diagramMethod, providerSettings, provider, {
               question: gradingContext, images: runImages, rubric: runRubric, signal: abortController.signal,
+              multimodalPrefixMode: configuration.multimodalPrefixMode,
               ...(hybridDiagram ? {
                 execution: { level: configuration.parallelLevel ?? 1, granularity: configuration.diagramGranularity,
                   createProvider: () => service.createProvider(providerSettings) },
@@ -2557,11 +2564,16 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
               }, true, undefined, providerSettings.smartZoom)
               : diagramMethod === 'direct-image-batch'
               ? (request: Parameters<typeof gradeDiagramImages>[1]) => gradeDiagramImagesBatch(() => service.createProvider(providerSettings), request, configuration.smartZoom)
-              : (request: Parameters<typeof gradeDiagramImages>[1]) => gradeDiagramImages(provider, request, true, undefined, configuration.smartZoom);
+              : (request: Parameters<typeof gradeDiagramImages>[1]) => gradeDiagramImages(provider, {
+                ...request,
+                ...(configuration.multimodalPrefixMode ? { execution: { level: configuration.parallelLevel ?? 1,
+                  granularity: configuration.diagramGranularity, createProvider: () => service.createProvider(providerSettings) } } : {}),
+              }, true, undefined, configuration.smartZoom);
             sequentialProposal = await awaitOrAbort(() => grade({
               question: gradingContext,
               images: structuredClone(runImages),
               rubric: runRubric,
+              multimodalPrefixMode: configuration.multimodalPrefixMode,
               reviewDiagramFacts: radarTrial.current?.diagramFacts === 'first-pass' ? false : undefined,
               signal: abortController.signal,
               onCriterion: (index, title, proposal) => {
@@ -2737,6 +2749,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
         smartZoom: outputs.find(output => output.configuration.id === profile.id)?.configuration.smartZoom
           ?? (controlledDiagram ? false : profile.configuration.smartZoom),
         smartZoomBudget: profile.configuration.smartZoomBudget,
+        multimodalPrefixMode: diagramMethod ? profile.configuration.multimodalPrefixMode : undefined,
         ...diagramExecution(profile),
         inspectionConcurrency: profile.configuration.inspectionConcurrency,
         smartZoomRejections: profile.configuration.smartZoomRejections,
@@ -5172,6 +5185,14 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
             <option value="criterion">Par critère principal</option>
             <option value="subcriterion">Par sous-critère</option>
           </DesignSystemSelect><small className="hint">Les sous-critères sont évalués séparément puis regroupés dans le barème original.</small></label>
+        <label>Préfixe multimodal expérimental
+          <DesignSystemSelect id={prefix + '-multimodal-prefix'} value={multimodalPrefixMode ?? ''} disabled={busy || pilotBusy}
+            onChange={e => setMultimodalPrefixMode(parseMultimodalPrefixMode(e.target.value))}>
+            <option value="">Désactivé</option>
+            <option value="parallel">Départ parallèle immédiat</option>
+            <option value="first-useful">Première unité seule, puis parallèle</option>
+            <option value="sequential">Séquentiel avec préfixe stable</option>
+          </DesignSystemSelect><small className="hint">Pour les schémas évalués directement sur les images. La réutilisation du cache dépend du serveur.</small></label>
   </>;
 
   return (

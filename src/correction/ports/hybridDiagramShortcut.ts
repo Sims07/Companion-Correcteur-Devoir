@@ -46,9 +46,10 @@ export function createHybridDiagramShortcut(settings: OllamaSettings, images: Im
     endpoint: settings.endpoint, apiCompatible: true, apiKey: settings.apiKey ?? '',
     analysisModel: settings.analysisModel!, correctionMethod: 'generative',
     omitReasoningParameter: settings.omitReasoningParameter,
+    multimodalPrefixMode: settings.multimodalPrefixMode,
   };
   let unavailable = false;
-  return async (criterion, signal, onActivity, sourceCriterionId = criterion.id) => {
+  return async (criterion, signal, onActivity, sourceCriterionId = criterion.id, preparePages) => {
     const activeSignal = signal ?? new AbortController().signal;
     activeSignal.throwIfAborted();
     // Negative/zero weights and unstructured global criteria are never
@@ -60,7 +61,7 @@ export function createHybridDiagramShortcut(settings: OllamaSettings, images: Im
       activeSignal.throwIfAborted();
       let decision: LogprobDecision;
       try {
-        decision = await probe(config, images, {
+        decision = await probe(config, preparePages ? await preparePages() : images, {
           key: sourceCriterionId + '::' + sub.id,
           criterionTitle: criterion.title,
           criterionDescription: [criterion.description, ...(criterion.scientificExpectations ?? [])].join('\n'),
