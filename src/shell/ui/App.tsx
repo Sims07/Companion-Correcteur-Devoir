@@ -1,3 +1,4 @@
+import { supportsSharedResponsesContext } from '../../shared/domain/sharedResponsesContext.ts';
 import { parseMultimodalPrefixMode } from '../../shared/domain/multimodalPrefix.ts';
 import { DiagramFactsEditor } from '../../correction/ui/components/DiagramFactsEditor.tsx';
 import { scientificDiagramFactTrialRubric } from '../../evaluation/domain/scientificDiagramFixtures.ts';
@@ -554,6 +555,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
   const [analysisTopK, setAnalysisTopK] = useState(() => readAiModelConfiguration().analysisTopK);
   const [criterionConcurrency, setCriterionConcurrency] = useState<CriterionLevel | 'auto'>(() => readAiModelConfiguration().criterionConcurrency ?? 1);
   const [diagramGranularity, setDiagramGranularity] = useState<DiagramGranularity>(() => readAiModelConfiguration().diagramGranularity ?? 'auto');
+  const [sharedResponsesLab, setSharedResponsesLab] = useState(() => readAiModelConfiguration().sharedResponsesLab === true);
   const [multimodalPrefixMode, setMultimodalPrefixMode] = useState(() => readAiModelConfiguration().multimodalPrefixMode);
   const teacherThinking = { multimodalPrefixMode, diagramGranularity, criterionConcurrency, hybridVisualLogprobs, hybridVisualChoice, gradingOutputTokens, omitReasoningParameter, contextLength, smartZoom, smartZoomBudget, inspectionConcurrency, smartZoomRejections, smartZoomCopyBudget, thinking: analysisThinking, analysisTemperature, analysisTopP, analysisTopK, ...(apiCompatible && analysisThinking ? { thinkingLevel: analysisReasoningEffort } : {}) };
   const [criterionByCriterion, setCriterionByCriterion] = useState(() => readAiModelConfiguration().criterionByCriterion);
@@ -1270,10 +1272,10 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
   ];
 
   useEffect(() => {
-    const configuration: AiModelConfiguration = { generativeModel, decisionModel, endpoint, apiCompatible, apiKey, visionModel, transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty, transcriptionPenaltyParameter, transcriptionFrequencyPenalty, analysisModel, secondAnalysisModel, arbitratorModel, diagnosticStrategy, analysisThinking, analysisReasoningEffort, omitReasoningParameter, contextLength, gradingOutputTokens, analysisTemperature, analysisTopP, analysisTopK, criterionConcurrency, diagramGranularity, multimodalPrefixMode, criterionByCriterion, smartZoom, smartZoomBudget, inspectionConcurrency, smartZoomRejections, smartZoomCopyBudget, hybridVisualLogprobs, hybridVisualChoice, correctionMethod };
+    const configuration: AiModelConfiguration = { generativeModel, decisionModel, endpoint, apiCompatible, apiKey, visionModel, transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty, transcriptionPenaltyParameter, transcriptionFrequencyPenalty, analysisModel, secondAnalysisModel, arbitratorModel, diagnosticStrategy, analysisThinking, analysisReasoningEffort, omitReasoningParameter, contextLength, gradingOutputTokens, analysisTemperature, analysisTopP, analysisTopK, criterionConcurrency, diagramGranularity, multimodalPrefixMode, sharedResponsesLab, criterionByCriterion, smartZoom, smartZoomBudget, inspectionConcurrency, smartZoomRejections, smartZoomCopyBudget, hybridVisualLogprobs, hybridVisualChoice, correctionMethod };
     try { window.localStorage.setItem(aiModelConfigurationKey, JSON.stringify(configuration)); }
     catch { /* The current settings remain usable for this session if storage is unavailable. */ }
-  }, [generativeModel, decisionModel, endpoint, apiCompatible, apiKey, visionModel, transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty, transcriptionPenaltyParameter, transcriptionFrequencyPenalty, analysisModel, secondAnalysisModel, arbitratorModel, diagnosticStrategy, analysisThinking, analysisReasoningEffort, omitReasoningParameter, contextLength, gradingOutputTokens, analysisTemperature, analysisTopP, analysisTopK, criterionConcurrency, diagramGranularity, multimodalPrefixMode, criterionByCriterion, smartZoom, smartZoomBudget, inspectionConcurrency, smartZoomRejections, smartZoomCopyBudget, hybridVisualLogprobs, hybridVisualChoice, correctionMethod]);
+  }, [generativeModel, decisionModel, endpoint, apiCompatible, apiKey, visionModel, transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty, transcriptionPenaltyParameter, transcriptionFrequencyPenalty, analysisModel, secondAnalysisModel, arbitratorModel, diagnosticStrategy, analysisThinking, analysisReasoningEffort, omitReasoningParameter, contextLength, gradingOutputTokens, analysisTemperature, analysisTopP, analysisTopK, criterionConcurrency, diagramGranularity, multimodalPrefixMode, sharedResponsesLab, criterionByCriterion, smartZoom, smartZoomBudget, inspectionConcurrency, smartZoomRejections, smartZoomCopyBudget, hybridVisualLogprobs, hybridVisualChoice, correctionMethod]);
 
   function applyAiModelProfile(profile: AiModelProfile) {
     setEndpoint(profile.configuration.endpoint);
@@ -1310,6 +1312,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
     setCriterionConcurrency(profile.configuration.criterionConcurrency ?? 1);
     setDiagramGranularity(profile.configuration.diagramGranularity ?? 'auto');
     setMultimodalPrefixMode(profile.configuration.multimodalPrefixMode);
+    setSharedResponsesLab(profile.configuration.sharedResponsesLab === true);
     setCriterionByCriterion(profile.configuration.criterionByCriterion);
     setSelectedAiModelProfileId(profile.id);
     setAiModelProfileMessage('Profil « ' + profile.name + ' » chargé.');
@@ -1373,7 +1376,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
   function saveAiModelProfile() {
     const name = aiModelProfileName.trim();
     if (!name) { setAiModelProfileTone('warning'); setAiModelProfileMessage('Donnez un nom à cette configuration avant de l’enregistrer.'); return; }
-    const configuration: AiModelConfiguration = { generativeModel, decisionModel, endpoint, apiCompatible, apiKey, visionModel, transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty, transcriptionPenaltyParameter, transcriptionFrequencyPenalty, analysisModel, secondAnalysisModel, arbitratorModel, diagnosticStrategy, analysisThinking, analysisReasoningEffort, omitReasoningParameter, contextLength, gradingOutputTokens, analysisTemperature, analysisTopP, analysisTopK, criterionConcurrency, diagramGranularity, multimodalPrefixMode, criterionByCriterion, smartZoom, smartZoomBudget, inspectionConcurrency, smartZoomRejections, smartZoomCopyBudget, hybridVisualLogprobs, hybridVisualChoice, correctionMethod };
+    const configuration: AiModelConfiguration = { generativeModel, decisionModel, endpoint, apiCompatible, apiKey, visionModel, transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty, transcriptionPenaltyParameter, transcriptionFrequencyPenalty, analysisModel, secondAnalysisModel, arbitratorModel, diagnosticStrategy, analysisThinking, analysisReasoningEffort, omitReasoningParameter, contextLength, gradingOutputTokens, analysisTemperature, analysisTopP, analysisTopK, criterionConcurrency, diagramGranularity, multimodalPrefixMode, sharedResponsesLab, criterionByCriterion, smartZoom, smartZoomBudget, inspectionConcurrency, smartZoomRejections, smartZoomCopyBudget, hybridVisualLogprobs, hybridVisualChoice, correctionMethod };
     const profile: AiModelProfile = {
       id: selectedAiModelProfileId || 'ai-profile-' + Date.now(),
       name,
@@ -2009,7 +2012,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
           configuration: {
             ...defaultAiModelConfiguration,
             endpoint, apiCompatible, apiKey, visionModel, analysisModel,
-            analysisThinking, analysisReasoningEffort, omitReasoningParameter, contextLength, gradingOutputTokens, analysisTemperature, analysisTopP, analysisTopK, criterionConcurrency, diagramGranularity, multimodalPrefixMode, criterionByCriterion, smartZoom, smartZoomBudget, inspectionConcurrency, smartZoomRejections, smartZoomCopyBudget, hybridVisualLogprobs, hybridVisualChoice, correctionMethod,
+            analysisThinking, analysisReasoningEffort, omitReasoningParameter, contextLength, gradingOutputTokens, analysisTemperature, analysisTopP, analysisTopK, criterionConcurrency, diagramGranularity, multimodalPrefixMode, sharedResponsesLab, criterionByCriterion, smartZoom, smartZoomBudget, inspectionConcurrency, smartZoomRejections, smartZoomCopyBudget, hybridVisualLogprobs, hybridVisualChoice, correctionMethod,
           },
           signal: abortController.signal,
           onDiagnosticResult: captureDiagramDiagnostic,
@@ -5175,6 +5178,10 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
     proposal, isFinalized, currentBackgroundJobId, foregroundDraft.ready, images.length, archivedCorrections]);
 
   const diagramExecutionFields = (prefix: 'ai' | 'evaluation') => <>
+        {supportsSharedResponsesContext({ apiCompatible, endpoint }) && <label className="analysis-thinking-option">
+          <input type="checkbox" checked={sharedResponsesLab} disabled={busy || pilotBusy} onChange={e => setSharedResponsesLab(e.target.checked)} />
+          <span><strong>Utiliser un contexte mère partagé — Responses</strong><small>Présélectionne le test expérimental dans le laboratoire des schémas synthétiques.</small></span>
+        </label>}
         <label>Exécution des critères de schéma
           <DesignSystemSelect id={prefix + '-diagram-concurrency'} value={criterionConcurrency} onChange={e => setCriterionConcurrency(e.target.value === 'auto' ? 'auto' : Number(e.target.value) as CriterionLevel)}>
             <option value="auto">Automatique · mesures du laboratoire</option>
@@ -5363,6 +5370,9 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
         <button type="button" hidden={evaluationJourney !== 'custom' || (!modelEvaluationResults.length && evaluationWorkspaceStep !== 'results')} className={evaluationWorkspaceStep === 'results' ? 'is-active' : ''} aria-current={evaluationWorkspaceStep === 'results' ? 'page' : undefined} onClick={() => setEvaluationWorkspaceStep('results')}><strong>Résultats</strong></button>
         <button type="button" className={campaignsOpen ? 'is-active' : ''} aria-current={campaignsOpen ? 'page' : undefined} onClick={() => showCampaigns({})}><strong>Campagnes</strong></button>
       </nav>}
+      <DiagramConcurrencyPanel setRunning={setBenchmarkRunning} profiles={aiModelProfiles} busy={busy || pilotBusy || radarAutoBusy}
+        provider={settings => service.createProvider(settings)} prepare={files => service.prepareFiles(files)}
+        visible={interfaceMode === 'diagnostic' && evaluationJourney === 'diagrams' && diagramLabView === 'protocols' && evaluationWorkspaceStep === 'configuration'} />
       <ResponsesCompatibilityPanel profiles={aiModelProfiles} evaluationOpen={interfaceMode === 'diagnostic'} busy={busy || pilotBusy || radarAutoBusy}
         current={{ endpoint, apiCompatible, apiKey, analysisModel, gradingOutputTokens, analysisTemperature, analysisTopP }}
         visible={interfaceMode === 'diagnostic' && evaluationJourney === 'diagrams' && diagramLabView === 'protocols' && evaluationWorkspaceStep === 'configuration'} />
@@ -5423,6 +5433,12 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
         </div>
         </div>}
         <div id="evaluation-diagram-workspace" hidden={evaluationJourney !== 'diagrams'}>
+        <a href="#diagram-multimodal-cache" onClick={event => {
+          event.preventDefault();
+          const panel = document.getElementById('diagram-multimodal-cache');
+          panel?.focus({ preventScroll: true });
+          panel?.scrollIntoView({ block: 'start' });
+        }}>Cache multimodal et contexte partagé</a>
         {methodBatchProgress?.domain === 'diagrams' && <div className="diagram-radar-return-note" role="status">
           <strong>Méthodes restantes : {methodBatchProgress.current}/{methodBatchProgress.total}</strong>
           <span> · {methodBatchProgress.label} · exécution séquentielle, résultats conservés après chaque batterie.</span>
@@ -6281,9 +6297,6 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
             setEvaluationBiologyScenario(scenario);
             setBiologyRadarOpen(false);
           }} /></div>}
-      <DiagramConcurrencyPanel setRunning={setBenchmarkRunning} profiles={aiModelProfiles} busy={busy || pilotBusy || radarAutoBusy}
-        provider={settings => service.createProvider(settings)} prepare={files => service.prepareFiles(files)}
-        visible={interfaceMode === 'diagnostic' && evaluationJourney === 'diagrams' && diagramLabView === 'protocols' && evaluationWorkspaceStep === 'configuration'} />
       <ZoomWitnessPanel profiles={aiModelProfiles} busy={busy || pilotBusy || radarAutoBusy}
         current={{ endpoint, apiCompatible, apiKey, analysisModel, analysisThinking, analysisReasoningEffort, omitReasoningParameter, gradingOutputTokens, analysisTemperature, analysisTopP, smartZoomBudget }}
         visible={interfaceMode === 'diagnostic' && evaluationJourney === 'diagrams' && diagramLabView === 'protocols' && evaluationWorkspaceStep === 'configuration'} />

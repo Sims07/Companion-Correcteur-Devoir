@@ -1,0 +1,31 @@
+import { aiTransport, supportsLocalSystemOne } from './lmStudioTransport.ts';
+
+export function supportsSharedResponsesContext(config: { apiCompatible?: boolean; endpoint?: string }) {
+  return config.apiCompatible === true && aiTransport(true, config.endpoint ?? '') === 'lmstudio-responses'
+    && supportsLocalSystemOne(config);
+}
+
+export interface SharedResponsesParent {
+  responseId: string;
+  endpoint: string;
+  model: string;
+}
+
+export type SharedResponsesRole = 'parent' | 'child' | 'continuation' | 'independent' | 'readiness';
+
+export interface ResponsesRoundMetrics {
+  role: SharedResponsesRole;
+  originalImages: number;
+  crops: number;
+  requestBodyBytes: number;
+  elapsedMs: number;
+  status?: number;
+  ttftMs?: number;
+  promptEvaluationMs?: number;
+  promptTokens?: number;
+  cachedPromptTokens?: number;
+  generatedTokens?: number;
+  error?: string;
+}
+
+export class SharedResponsesContextLost extends Error {}

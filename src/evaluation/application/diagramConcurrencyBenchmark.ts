@@ -1,6 +1,7 @@
-import type { MultimodalPrefixMode } from '../../shared/domain/multimodalPrefix.ts';
+import type { ResponsesRoundMetrics } from '../../shared/domain/sharedResponsesContext.ts';
+import { sharedParentPrefixMode, type MultimodalCampaignMode } from '../../shared/domain/multimodalPrefix.ts';
 import { sumGradeScores } from '../../shared/domain/scorePrecision.ts';
-import { gradeDiagramImages, getRubricSubcriteria, type GradingProvider, type GradingProposal } from '../../correction/api/index.ts';
+import { gradeDiagramImages, getRubricSubcriteria, type GradingProvider, type GradingProposal, type SharedDiagramEvent } from '../../correction/api/index.ts';
 import { criterionLevels, type CriterionWorkerLevel } from '../../shared/domain/criterionConcurrency.ts';
 import type { ImageInput } from '../../shared/domain/imageInput.ts';
 import { diagramTargetKey } from '../domain/scientificDiagramProtocol.ts';
@@ -62,18 +63,26 @@ export function concurrencyBenchmarkRubric(groups: DiagramBenchmarkGroups) {
 
 export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtureCase, images: ImageInput[],
   level: CriterionWorkerLevel, createProvider: () => GradingProvider, signal: AbortSignal, progress: (completed: number) => void, groups: DiagramBenchmarkGroups = 4,
-  diagnostic?: { variant: DiagnosticVariant; repetition: number }, subcriterionMode = false, multimodalPrefixMode?: MultimodalPrefixMode) {
+  diagnostic?: { variant: DiagnosticVariant; repetition: number }, subcriterionMode = false, campaignMode?: MultimodalCampaignMode, smartZoom = false, onSharedContext?: (event: SharedDiagramEvent) => void) {
   const rubric = concurrencyBenchmarkRubric(subcriterionMode ? 4 : groups);
   const activeTasks = new Set<string>();
   const errors: string[] = [];
   const tokens: number[] = [];
   const calls: { promptTokens?: number; cachedPromptTokens?: number; promptEvaluationMs?: number; generatedTokens?: number; elapsedMs: number; doneReason?: string; imageCount?: number; promptId?: string; promptVersion?: number; contextTokens?: number; generationTokenLimit?: number; requestCount?: number }[] = [];
+  const responsesRounds: ResponsesRoundMetrics[] = [];
+  const sharedEvents: SharedDiagramEvent[] = [];
+  const attempts: { criterionId: string; subcriterionId?: string; attempt: number; cause: string }[] = [];
+  const shared = campaignMode === sharedParentPrefixMode;
+  const multimodalPrefixMode = shared ? 'parallel' : campaignMode;
   let active = 0, peak = 0, completed = 0;
   let proposal: GradingProposal | undefined;
   const started = performance.now();
   try {
     proposal = await gradeDiagramImages(createProvider(), {
-      images, rubric, question: SCIENTIFIC_DIAGRAM_FIXTURE_CONTEXT, signal, multimodalPrefixMode, execution: { level, createProvider, contextMode: diagnostic?.variant.contextMode, granularity: subcriterionMode ? 'subcriterion' : 'criterion' },
+      images, rubric, question: SCIENTIFIC_DIAGRAM_FIXTURE_CONTEXT, signal, multimodalPrefixMode, syntheticSharedContext: shared,
+      onSharedContext: event => { sharedEvents.push(event); onSharedContext?.(event); },
+      onResponsesRound: campaignMode ? round => responsesRounds.push(round) : undefined,
+      execution: { level, createProvider, contextMode: diagnostic?.variant.contextMode, granularity: subcriterionMode ? 'subcriterion' : 'criterion' },
       onCriterion: (_index, _title, result) => {
         if (subcriterionMode) return;
         if (result) { active--; progress(++completed); }
@@ -85,6 +94,8 @@ export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtur
         const key = JSON.stringify([event.criterionId, event.subcriterionId]);
         if (event.status === 'started') { activeTasks.add(key); peak = Math.max(peak, activeTasks.size); }
         if (event.status === 'completed' || event.status === 'failed') activeTasks.delete(key);
+        if (event.cause) attempts.push({ criterionId: event.criterionId, subcriterionId: event.subcriterionId,
+          attempt: event.attempt, cause: event.cause });
         if (event.status === 'failed') errors.push(rubric.criteria[event.index]!.title + ' · ' + (event.subcriterionId ?? '') + ' · ' + (event.cause ?? 'Échec'));
       },
       onCriterionFailure: (index, cause) => {
@@ -102,7 +113,7 @@ export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtur
             generationTokenLimit: trace.generationTokenLimit });
         }
       },
-    }, true);
+    }, true, undefined, smartZoom);
   } catch (error) {
     signal.throwIfAborted();
     if (!errors.length) errors.push(String(error));
@@ -121,13 +132,35 @@ export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtur
     }
   }
   const measured = Object.values(deviations).filter((n): n is number => n !== null);
-  const generated = tokens.length >= completed && tokens.length && tokens.every(Number.isFinite)
+  const responses = responsesRounds.length ? summarizeResponsesRounds(responsesRounds) : undefined;
+  const fallback = sharedEvents.find(event => event.phase === 'fallback');
+  if (fallback) errors.push('Repli vers les requêtes indépendantes · ' + fallback.cause);
+  const generated = responses ? responses.generatedTokens ?? null : tokens.length >= completed && tokens.length && tokens.every(Number.isFinite)
     ? tokens.reduce((a, b) => a + b, 0) : null;
   return { caseId: fixture.id,
-    ...(multimodalPrefixMode ? { prefixExperiment: { mode: multimodalPrefixMode, calls, observedPoints, referencePoints: fixture.referencePoints } } : {}), groups: subcriterionMode ? 19 : groups, granularity: subcriterionMode ? 'subcriterion' as const : 'criterion' as const, level, peak, durationMs, errors, deviations, measured: measured.length,
+    ...(campaignMode ? { prefixExperiment: { mode: campaignMode, calls, responsesRounds, responses, sharedEvents, attempts,
+      successful: !errors.length && measured.length === 19, observedPoints, referencePoints: fixture.referencePoints } } : {}), groups: subcriterionMode ? 19 : groups, granularity: subcriterionMode ? 'subcriterion' as const : 'criterion' as const, level, peak, durationMs, errors, deviations, measured: measured.length,
     exact: measured.filter(n => n < 0.001).length,
     diagnostic: diagnostic ? { variant: diagnostic.variant.id, contextMode: diagnostic.variant.contextMode ?? 'cumulative',
       repetition: diagnostic.repetition, observedPoints, referencePoints: fixture.referencePoints, calls } : undefined,
     tokensPerSecond: generated !== null && durationMs > 0 ? generated * 1000 / durationMs : null };
 }
 export type DiagramConcurrencySample = Awaited<ReturnType<typeof measureDiagramConcurrency>>;
+
+export function summarizeResponsesRounds(rounds: readonly ResponsesRoundMetrics[]) {
+  const sum = (key: 'promptTokens' | 'cachedPromptTokens' | 'generatedTokens' | 'promptEvaluationMs') => {
+    const values = rounds.map(round => round[key]);
+    return values.length && values.every((value): value is number => value !== undefined)
+      ? values.reduce((total, value) => total + value, 0) : undefined;
+  };
+  const parents = rounds.filter(round => round.role === 'parent');
+  return {
+    requests: rounds.length,
+    originalImages: rounds.reduce((total, round) => total + round.originalImages, 0),
+    crops: rounds.reduce((total, round) => total + round.crops, 0),
+    requestBodyBytes: rounds.reduce((total, round) => total + round.requestBodyBytes, 0),
+    parentMs: parents.length ? parents.reduce((total, round) => total + round.elapsedMs, 0) : undefined,
+    promptEvaluationMs: sum('promptEvaluationMs'),
+    promptTokens: sum('promptTokens'), cachedPromptTokens: sum('cachedPromptTokens'), generatedTokens: sum('generatedTokens'),
+  };
+}

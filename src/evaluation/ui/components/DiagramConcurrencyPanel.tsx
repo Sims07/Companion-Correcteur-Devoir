@@ -1,4 +1,6 @@
-import { multimodalPrefixModes, type MultimodalPrefixMode } from '../../../shared/domain/multimodalPrefix.ts';
+import { runSharedResponsesMicrotest } from '../../application/sharedResponsesMicrotest.ts';
+import { supportsSharedResponsesContext, type ResponsesRoundMetrics } from '../../../shared/domain/sharedResponsesContext.ts';
+import { multimodalCampaignModes, multimodalPrefixModes, sharedParentPrefixMode, type MultimodalCampaignMode } from '../../../shared/domain/multimodalPrefix.ts';
 import { DesignSystemSelect } from '../../../shared/ui/components/DesignSystemSelect.tsx';
 import { chooseCriterionLevel, concurrencyBenchmarkProfileKey, concurrencyProfileKey } from '../../../shared/domain/concurrencyCalibration.ts';
 import { useEffect, useRef, useState } from 'react';
@@ -11,11 +13,20 @@ import { SCIENTIFIC_DIAGRAM_FIXTURES } from '../../domain/scientificDiagramFixtu
 import { measureDiagramConcurrency, orderedDiagnosticVariants, diagnosticVariants, diagramBenchmarkLevels, diagramBenchmarkPlan, type DiagramConcurrencySample } from '../../application/diagramConcurrencyBenchmark.ts';
 import { prepareBundledDiagramFile } from './ScientificDiagramProtocolPanel.tsx';
 
-const prefixModeLabels: Record<MultimodalPrefixMode, string> = {
+const prefixModeLabels: Record<MultimodalCampaignMode, string> = {
   parallel: 'Parallèle immédiat',
   'first-useful': 'Première unité seule, puis parallèle',
   sequential: 'Séquentiel à préfixe stable',
+  'shared-parent-parallel': 'Parallèle avec contexte mère partagé — Responses',
 };
+
+const engineFields = {
+  version: 'Version de LM Studio', runtime: 'Moteur (Metal, MLX…)', speculative: 'Décodage spéculatif',
+  assistant: 'Modèle assistant', unifiedKv: 'Unified KV Cache', checkpoints: 'Context Checkpoints',
+  kvQuantization: 'Quantification K/V', engineContext: 'Taille de contexte effective', engineThinking: 'Thinking effectif',
+  peakMemory: 'Pic mémoire serveur (Go)',
+} as const;
+type EngineNotes = Partial<Record<keyof typeof engineFields, string>>;
 
 interface Props {
   visible: boolean; busy: boolean; setRunning: (active: boolean) => void; profiles: AiModelProfile[];
@@ -25,15 +36,18 @@ interface Props {
 
 export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, provider, setRunning }: Props) {
   const [selected, select] = useState('');
-  const [prefixMode, setPrefixMode] = useState(false);
-  const [diagnosticMode, setDiagnosticMode] = useState(false);
+  const [campaign, setCampaign] = useState<string>();
+  const [selectedCase, setSelectedCase] = useState('all');
+  const [zoom, setZoom] = useState(false);
+  const [engineNotes, setEngineNotes] = useState<EngineNotes>({});
+  const [prefixRun, setPrefixRun] = useState<{ planned: number; configuration: object; outcome: string }>();
+  const order = useRef(0);
   const [repetitions, setRepetitions] = useState(3);
   const [engine, setEngine] = useState('');
   const [runMetadata, setRunMetadata] = useState({ engine: '', repetitions: 3 });
   const [limit, setLimit] = useState<CriterionWorkerLevel>(4);
-  const [targeted, setTargeted] = useState(false);
   const [subcriterionMode, setSubcriterionMode] = useState(false);
-  const plan = diagramBenchmarkPlan(limit, targeted);
+  const [microtest, setMicrotest] = useState<{ model: string; passed: boolean; rounds: ResponsesRoundMetrics[] }>();
   const [status, setStatus] = useState('');
   const [started, setStarted] = useState<number | null>(null);
   const [seconds, setSeconds] = useState(0);
@@ -44,6 +58,13 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
   const controller = useRef<AbortController | null>(null);
   const eligible = profiles.filter(p => p.configuration.correctionMethod === 'generative' && !p.configuration.hybridVisualLogprobs && p.configuration.analysisModel);
   const profile = eligible.find(p => p.id === selected) ?? eligible[0];
+  const compatible = profile && supportsSharedResponsesContext(profile.configuration);
+  const selectedCampaign = campaign ?? (profile?.configuration.sharedResponsesLab && compatible ? 'shared' : 'calibration');
+  const diagnosticMode = selectedCampaign === 'diagnostic';
+  const targeted = selectedCampaign === 'targeted';
+  const plan = diagramBenchmarkPlan(limit, targeted);
+  const sharedOnly = selectedCampaign === 'shared';
+  const prefixMode = selectedCampaign === 'prefix' || sharedOnly;
   useEffect(() => () => controller.current?.abort(), []);
   useEffect(() => {
     if (started === null) return;
@@ -51,41 +72,79 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
     return () => clearInterval(timer);
   }, [started]);
 
+  async function preflight() {
+    if (!profile || !compatible || busy || controller.current) return;
+    const task = new AbortController();
+    controller.current = task;
+    const rounds: ResponsesRoundMetrics[] = [];
+    const model = profile.configuration.analysisModel;
+    setRunning(true); setStarted(Date.now()); setSeconds(0); setMicrotest(undefined);
+    try {
+      await runSharedResponsesMicrotest(profile.configuration, task.signal, setStatus, round => rounds.push(round));
+      setMicrotest({ model, passed: true, rounds });
+      setStatus('Microtest réussi. L’image et les branches ont été vérifiées.');
+    } catch (error) {
+      setMicrotest({ model, passed: false, rounds });
+      setStatus(task.signal.aborted ? 'Microtest arrêté.' : 'Échec du microtest · ' + (error instanceof Error ? error.message : String(error)));
+    } finally {
+      controller.current = null; setStarted(null); setRunning(false);
+    }
+  }
+
   async function run() {
-    if (!profile || busy || controller.current) return;
+    if (!profile || busy || controller.current || (sharedOnly && !compatible)) return;
     const task = new AbortController();
     controller.current = task;
     const config = profile.configuration;
     const groups = diagnosticMode ? 4 : plan.groups;
-    const leafMode = !diagnosticMode && subcriterionMode;
+    const leafMode = prefixMode || (!diagnosticMode && subcriterionMode);
+    const modesForRun: readonly MultimodalCampaignMode[] = sharedOnly ? [sharedParentPrefixMode] : compatible ? multimodalCampaignModes : multimodalPrefixModes;
+    const caseIds = sharedOnly && selectedCase !== 'all' ? [selectedCase] : ['A', 'B', 'C'];
+    const planned = caseIds.length * modesForRun.length;
+    const offset = order.current;
+    if (prefixMode) {
+      order.current++;
+      setPrefixRun({ planned, outcome: 'running', configuration: {
+        ...Object.fromEntries(Object.entries(engineNotes).filter(([key, value]) => key !== 'peakMemory' && value.trim())),
+        thinking: config.omitReasoningParameter ? 'provider-default' : config.analysisThinking ? config.analysisReasoningEffort : 'none',
+        contextLength: config.contextLength, concurrency: limit, zoom: sharedOnly && zoom, caseIds, modes: modesForRun,
+      } });
+    }
+    const setPrefixOutcome = (outcome: string) => setPrefixRun(previous => previous && { ...previous, outcome });
     const settings = { ...config, multimodalPrefixMode: undefined, criterionConcurrency: undefined, thinking: config.analysisThinking, thinkingLevel: config.analysisThinking ? config.analysisReasoningEffort : undefined,
       diagnosticStrategy: 'single' as const, criterionByCriterion: true };
     setRunning(true); setStarted(Date.now()); setSeconds(0); setStatus('Préparation des images de référence…');
     setSamples([]); setMemory({}); setModel(config.analysisModel);
+    if (prefixMode) setEngineNotes(previous => ({ ...previous, peakMemory: undefined }));
     setRunMetadata({ engine: engine.trim(), repetitions });
     const rows: DiagramConcurrencySample[] = [];
     try {
       setProfileKey(concurrencyBenchmarkProfileKey(config, groups) + (leafMode ? ':subcriterion' : ''));
       const cases = [];
-      for (const fixture of SCIENTIFIC_DIAGRAM_FIXTURES.filter(f => ['A', 'B', 'C'].includes(f.id))) {
+      for (const fixture of SCIENTIFIC_DIAGRAM_FIXTURES.filter(f => caseIds.includes(f.id))) {
         task.signal.throwIfAborted();
         cases.push({ fixture, images: await prepare([await prepareBundledDiagramFile(fixture.id)]) });
       }
       if (prefixMode) {
         for (const [index, { fixture, images }] of cases.entries()) {
-          const modes = [...multimodalPrefixModes.slice(index), ...multimodalPrefixModes.slice(0, index)];
+          const start = (index + offset) % modesForRun.length;
+          const modes = [...modesForRun.slice(start), ...modesForRun.slice(0, start)];
           for (const mode of modes) {
             task.signal.throwIfAborted();
             const progress = (n: number) => setStatus('Cas ' + fixture.id + ' · ' + prefixModeLabels[mode] + ' · ' + n + '/19 unités traitées');
             progress(0);
             const row = await measureDiagramConcurrency(fixture, images, mode === 'sequential' ? 1 : limit,
-              () => provider({ ...settings, multimodalPrefixMode: mode, smartZoom: false }),
-              task.signal, progress, groups, undefined, true, mode);
+              () => provider({ ...settings, multimodalPrefixMode: mode === sharedParentPrefixMode ? 'parallel' : mode, smartZoom: sharedOnly && zoom }),
+              task.signal, progress, groups, undefined, true, mode, sharedOnly && zoom,
+              event => setStatus('Cas ' + fixture.id + ' · ' + (event.phase === 'creating' ? 'Création du contexte mère…' :
+                event.phase === 'rebuilding' ? 'Reconstruction du contexte mère…' : 'Repli vers les requêtes indépendantes')));
             task.signal.throwIfAborted();
             rows.push(row); setSamples([...rows]);
           }
         }
-        setStatus('Comparaison des préfixes terminée.');
+        const successful = rows.every(row => row.prefixExperiment?.successful);
+        setPrefixOutcome(successful ? 'completed' : 'failed');
+        setStatus(successful ? 'Comparaison des préfixes terminée.' : 'Comparaison terminée avec des échecs ou des replis. Les résultats disponibles peuvent être exportés.');
         return;
       }
       if (diagnosticMode || plan.warmup) {
@@ -132,19 +191,25 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
         setStatus('Comparaison terminée. Mode automatique pour ce profil · ' + recommendation + ' critère(s) simultané(s).');
       } catch { setStatus('Comparaison terminée. Enregistrement local du niveau automatique indisponible.'); }
     } catch (error) {
+      if (prefixMode) setPrefixOutcome(task.signal.aborted ? 'cancelled' : 'failed');
       setStatus(task.signal.aborted ? 'Comparaison arrêtée.' : 'Échec de la comparaison · ' + String(error));
     } finally { controller.current = null; setStarted(null); setRunning(false); }
   }
   if (!visible) return null;
-  return <section className="panel" aria-label="Parallélisme des schémas">
-    <h3>Comparer la concurrence sur les schémas</h3>
-    <p>Cas A, B et C · 19 sous-critères par copie. {!diagnosticMode && subcriterionMode ? 'Le vrai moteur de correction traite chaque sous-critère indépendamment.' : !diagnosticMode && plan.groups > 4 ? 'Les 19 sous-critères sont répartis en ' + plan.groups + ' groupes identiques à tous les niveaux de cette campagne.' : 'Chaque niveau traite les quatre critères du barème de référence.'}</p>
+  return <section id="diagram-multimodal-cache" tabIndex={-1} className="panel" aria-label="Parallélisme des schémas">
+    <h3>Cache multimodal et contexte partagé</h3>
+    {!prefixMode && <p>Cas A, B et C · 19 sous-critères par copie. {!diagnosticMode && subcriterionMode ? 'Le vrai moteur de correction traite chaque sous-critère indépendamment.' : !diagnosticMode && plan.groups > 4 ? 'Les 19 sous-critères sont répartis en ' + plan.groups + ' groupes identiques à tous les niveaux de cette campagne.' : 'Chaque niveau traite les quatre critères du barème de référence.'}</p>}
     <label>Profil génératif <DesignSystemSelect value={profile?.id ?? ''} disabled={started !== null} onChange={e => select(e.target.value)}>
       {eligible.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</DesignSystemSelect></label>
-    <label>Campagne <DesignSystemSelect value={prefixMode ? 'prefix' : diagnosticMode ? 'diagnostic' : targeted ? 'targeted' : 'calibration'} disabled={started !== null} onChange={e => { setPrefixMode(e.target.value === 'prefix'); if (e.target.value === 'prefix' && (limit === 1 || limit > 8)) setLimit(4); setDiagnosticMode(e.target.value === 'diagnostic'); setTargeted(e.target.value === 'targeted'); setSamples([]); setStatus(''); }}>
+    <label>Campagne <DesignSystemSelect value={selectedCampaign} disabled={started !== null} onChange={e => {
+      const value = e.target.value;
+      setCampaign(value);
+      setSamples([]); setStatus('');
+    }}>
       <option value="calibration">Comparer les niveaux (calibration)</option>
       <option value="targeted">Tester un seul niveau</option>
       <option value="prefix">Comparer les préfixes multimodaux</option>
+      <option value="shared" disabled={!compatible}>Tester le contexte mère partagé</option>
       <option value="diagnostic">Diagnostic qualité du parallélisme</option>
     </DesignSystemSelect></label>
     {!diagnosticMode && !prefixMode && <label>Granularité du benchmark <DesignSystemSelect value={subcriterionMode ? 'subcriterion' : 'groups'} disabled={started !== null} onChange={e => { setSubcriterionMode(e.target.value === 'subcriterion'); setSamples([]); setStatus(''); }}>
@@ -152,7 +217,20 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
       <option value="subcriterion">Moteur de correction · 19 sous-critères</option>
     </DesignSystemSelect></label>}
     {!diagnosticMode && !prefixMode && <p>{subcriterionMode ? 'Chaque appel reçoit toutes les images, même à ×1. Les mesures ne remplacent pas les calibrations historiques.' : 'Le niveau 1 conserve la conversation séquentielle ; les niveaux parallèles renvoient les images à chaque groupe, sans contexte partagé. Les anciennes calibrations ne sont pas réutilisées.'} {targeted ? 'Test direct sans préchauffage ni calibration automatique.' : !plan.calibrate && !subcriterionMode ? 'Campagne expérimentale à 16 groupes, sans calibration automatique.' : ''}</p>}
-    {prefixMode && <p>19 sous-critères par cas, sans zoom. La durée inclut la première unité utile. L’ordre des stratégies tourne entre les cas.</p>}
+    {prefixMode && <p>19 sous-critères par cas synthétique. La durée inclut la préparation du contexte mère ou la première unité utile. L’ordre tourne entre les cas et les relances.</p>}
+    {!compatible && <p>Le contexte mère nécessite un profil génératif Responses sur une adresse locale. Les trois stratégies historiques restent disponibles.</p>}
+    {sharedOnly && <>
+      <label>Schéma <DesignSystemSelect aria-label="Schéma" value={selectedCase} disabled={started !== null} onChange={e => setSelectedCase(e.target.value)}>
+        <option value="all">A, B et C</option>{['A', 'B', 'C'].map(id => <option key={id} value={id}>Schéma {id}</option>)}
+      </DesignSystemSelect></label>
+      <label><input type="checkbox" checked={zoom} disabled={started !== null} onChange={e => setZoom(e.target.checked)} /> Activer le zoom intelligent</label>
+    </>}
+    {prefixMode && <details><summary>Configuration et mesures du moteur</summary>
+      {Object.entries(engineFields).map(([key, label]) => <label key={key}>{label}
+        <input value={engineNotes[key as keyof EngineNotes] ?? ''} disabled={started !== null}
+          onChange={e => setEngineNotes(previous => ({ ...previous, [key]: e.target.value }))} />
+      </label>)}
+    </details>}
     {diagnosticMode ? <>
       <p>Diagnostic uniquement : mêmes images, barème et profil. Aucun changement du niveau automatique. Ordre des variantes alterné.</p>
       <p>{diagnosticVariants.map(v => v.id + ' : ' + v.label).join(' · ')}</p>
@@ -161,16 +239,23 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
       </DesignSystemSelect></label>
       <label>Moteur d’exécution (déclaration manuelle) <input value={engine} disabled={started !== null} onChange={e => setEngine(e.target.value)} placeholder="Ex. oMLX, version…" /></label>
     </> : <label>{targeted ? 'Niveau à tester' : 'Concurrence maximale'} <DesignSystemSelect value={limit} disabled={started !== null} onChange={e => setLimit(Number(e.target.value) as CriterionWorkerLevel)}>
-      {(prefixMode ? criterionLevels.filter(n => n > 1) : diagramBenchmarkLevels).map(n => <option key={n}>{n}</option>)}</DesignSystemSelect></label>}
-    <button className="primary-button" disabled={!profile || busy || started !== null} onClick={() => void run()}>{prefixMode ? 'Comparer les préfixes' : diagnosticMode ? 'Lancer le diagnostic qualité' : targeted ? 'Lancer le test ciblé' : 'Comparer les niveaux de concurrence'}</button>
+      {diagramBenchmarkLevels.map(n => <option key={n}>{n}</option>)}</DesignSystemSelect></label>}
+    <button className="primary-button" disabled={!profile || busy || started !== null || (sharedOnly && !compatible)} onClick={() => void run()}>{sharedOnly ? 'Lancer le test du contexte mère' : prefixMode ? 'Comparer les préfixes' : diagnosticMode ? 'Lancer le diagnostic qualité' : targeted ? 'Lancer le test ciblé' : 'Comparer les niveaux de concurrence'}</button>
+    {prefixMode && compatible && <button className="secondary-button" disabled={busy || started !== null}
+      onClick={() => void preflight()}>Vérifier les branches et le zoom</button>}
+    {microtest && prefixMode && <button onClick={() => downloadJson(microtest, 'companion-microtest-contexte-partage.json')}>Exporter le microtest JSON</button>}
     {started !== null && <button onClick={() => controller.current?.abort()}>Arrêter la comparaison</button>}
     <p role="status">{status} {started !== null && seconds + ' s'}</p>
-    {!!samples.length && <><h4>{model}</h4><table><thead><tr>{[...(diagnosticMode ? ['Variante / répétition'] : prefixMode ? ['Stratégie'] : []), 'Cas', 'Plafond / pic client', 'Durée', 'Tokens/s cumulés', 'Décisions exactes / 19', 'Erreurs'].map(h => <th key={h}>{h}</th>)}</tr></thead>
+    {!!samples.length && <><h4>{model}</h4><table><thead><tr>{[...(diagnosticMode ? ['Variante / répétition'] : prefixMode ? ['Stratégie'] : []), 'Cas', 'Plafond / pic client', 'Durée', 'Tokens/s cumulés', 'Décisions exactes / 19', ...(prefixMode ? ['Requêtes / images originales', 'Cache déclaré'] : []), 'Erreurs'].map(h => <th key={h}>{h}</th>)}</tr></thead>
       <tbody>{samples.map(s => <tr key={s.caseId + ':' + (s.diagnostic?.variant ?? s.prefixExperiment?.mode ?? s.level) + ':' + (s.diagnostic?.repetition ?? 0)}>{diagnosticMode && <td>{s.diagnostic?.variant} / {s.diagnostic?.repetition}</td>}{s.prefixExperiment && <td>{prefixModeLabels[s.prefixExperiment.mode]}</td>}<td>{s.caseId}</td><td>{s.level} / {s.peak}</td><td>{(s.durationMs / 1000).toFixed(1)} s</td>
-      <td>{s.tokensPerSecond?.toFixed(1) ?? 'Indisponible'}</td><td>{s.exact} ({s.measured} évaluées)</td><td>{s.errors.join(' · ') || '0'}</td></tr>)}</tbody></table>
+      <td>{s.tokensPerSecond?.toFixed(1) ?? 'Indisponible'}</td><td>{s.exact} ({s.measured} évaluées)</td>{prefixMode && <>
+        <td>{s.prefixExperiment?.responses ? s.prefixExperiment.responses.requests + ' / ' + s.prefixExperiment.responses.originalImages : 'Indisponible'}</td>
+        <td>{s.prefixExperiment?.responses?.cachedPromptTokens ?? 'Indisponible'}</td>
+      </>}<td>{s.errors.join(' · ') || '0'}</td></tr>)}</tbody></table>
       {!diagnosticMode && !prefixMode && <><p>Pic mémoire du processus modèle, à relever sur le serveur pendant chaque série.</p>
       {Array.from(new Set(samples.map(s => s.level))).map(n => <label key={n}>Niveau {n} (Go) <input type="number" min="0" step="any" value={memory[n] ?? ''} onChange={e => setMemory({ ...memory, [n]: e.target.value })}/></label>)}
       </>}
-      <button onClick={() => downloadJson(prefixMode ? { schemaVersion: 1, model, profileKey, complete: samples.length === 9, samples } : diagnosticMode ? { schemaVersion: 1, model, profileKey, engine: runMetadata.engine || null, repetitions: runMetadata.repetitions, complete: samples.length === runMetadata.repetitions * 15, samples } : { schemaVersion: 2, model, profileKey, parallelContextMode: 'independent', sequentialContextMode: samples[0]?.granularity === 'subcriterion' ? 'independent' : 'cumulative', samples, peakMemoryGB: memory }, prefixMode ? 'companion-prefixes-multimodaux.json' : diagnosticMode ? 'companion-parallelisme-diagnostic.json' : 'companion-parallelisme.json')}>Exporter la comparaison JSON</button></>}
+      <button onClick={() => downloadJson(prefixMode ? { schemaVersion: 2, model, profileKey, ...prefixRun, complete: samples.length === prefixRun?.planned,
+        ...(engineNotes.peakMemory?.trim() ? { peakMemoryGB: engineNotes.peakMemory.trim() } : {}), samples } : diagnosticMode ? { schemaVersion: 1, model, profileKey, engine: runMetadata.engine || null, repetitions: runMetadata.repetitions, complete: samples.length === runMetadata.repetitions * 15, samples } : { schemaVersion: 2, model, profileKey, parallelContextMode: 'independent', sequentialContextMode: samples[0]?.granularity === 'subcriterion' ? 'independent' : 'cumulative', samples, peakMemoryGB: memory }, prefixMode ? 'companion-prefixes-multimodaux.json' : diagnosticMode ? 'companion-parallelisme-diagnostic.json' : 'companion-parallelisme.json')}>Exporter la comparaison JSON</button></>}
   </section>;
 }
