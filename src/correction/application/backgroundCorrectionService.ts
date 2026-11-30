@@ -1,3 +1,4 @@
+import { supportsSharedResponsesContext } from '../../shared/domain/sharedResponsesContext.ts';
 import { resolveDiagramGranularity } from '../../shared/domain/criterionConcurrency.ts';
 import { resolveCriterionLevel } from '../../shared/domain/concurrencyCalibration.ts';
 import { placeAnnotationsAfterRotation, restoreCopyAnnotations } from '../domain/copyAnnotationFeature.ts';
@@ -359,13 +360,17 @@ export function createBackgroundCorrectionService(
               ...jobSettings, analysisModel: model, apiCompatible: !!jobSettings.apiCompatible,
               analysisThinking: !!current.thinking, analysisReasoningEffort: jobSettings.thinkingLevel,
             }, current.rubric.criteria.length);
-            const granularity = jobSettings.hybridVisualChoice ? 'subcriterion' : resolveDiagramGranularity(jobSettings.diagramGranularity, level, current.rubric.criteria.length);
+            const localSharedDiagramContext = split && jobSettings.sharedResponsesCorrection === true &&
+              !jobSettings.hybridVisualLogprobs && supportsSharedResponsesContext(jobSettings);
+            const granularity = jobSettings.hybridVisualChoice || localSharedDiagramContext ? 'subcriterion' : resolveDiagramGranularity(jobSettings.diagramGranularity, level, current.rubric.criteria.length);
             if (jobSettings.smartZoom && !current.inspectionCheckpoint) {
               current = { ...current, inspectionCheckpoint: { copy: { used: 0, limit: jobSettings.smartZoomCopyBudget ?? 12 }, leaves: {} } };
             }
             const assessment = requested.criteria.length > 0
               ? await withModelInactivityTimeout(requestAbortController, markActivity => gradeDiagramImages(createProvider(), {
                 execution: { level, granularity, createProvider },
+                callScheduling: jobSettings.callScheduling, localSharedDiagramContext,
+                assignmentId: current.assignmentId, copyId: current.id,
                 multimodalPrefixMode: jobSettings.multimodalPrefixMode,
                 previousCriteria: previous, inspectionCheckpoint: current.inspectionCheckpoint,
                 inspectionConcurrency: jobSettings.inspectionConcurrency,

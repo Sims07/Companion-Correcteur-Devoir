@@ -1,3 +1,7 @@
+import { aiSchedulingLabels, aiSchedulingModes, aiSchedulingPlan, summarizeAiScheduling } from '../../domain/aiSchedulingCampaign.ts';
+import type { AiCallScheduling } from '../../../shared/domain/aiCallScheduling.ts';
+import type { VisualLogprobProbe } from '../../../shared/ports/visualLogprobProbe.ts';
+import { AiCallTimeline, AiWaveTimeline } from '../../../shared/ui/components/AiWaveTimeline.tsx';
 import { compareHybridLeaves, compareSharedMeasurements, comparisonStrategies, sharedComparisonPlan, type CacheProtocol, type ComparisonStrategy, type SharedComparisonJob } from '../../domain/sharedResponsesCampaign.ts';
 import { SharedResponsesBenchmarkDetails } from './SharedResponsesBenchmarkDetails.tsx';
 import { runSharedResponsesMicrotest } from '../../application/sharedResponsesMicrotest.ts';
@@ -15,6 +19,7 @@ import type { GradingProvider, OllamaSettings } from '../../../correction/api/in
 import type { ImageInput } from '../../../shared/domain/imageInput.ts';
 import { SCIENTIFIC_DIAGRAM_FIXTURES } from '../../domain/scientificDiagramFixtures.ts';
 import { measureDiagramConcurrency, orderedDiagnosticVariants, diagnosticVariants, diagramBenchmarkLevels, diagramBenchmarkPlan, sharedHybridBenchmarkIssue, type DiagramConcurrencySample } from '../../application/diagramConcurrencyBenchmark.ts';
+import { aiTransport } from '../../../shared/domain/lmStudioTransport.ts';
 import { prepareBundledDiagramFile } from './ScientificDiagramProtocolPanel.tsx';
 
 const prefixModeLabels: Record<MultimodalCampaignMode, string> = {
@@ -25,7 +30,7 @@ const prefixModeLabels: Record<MultimodalCampaignMode, string> = {
 };
 
 const engineFields = {
-  version: 'Version de LM Studio', runtime: 'Moteur (Metal, MLX…)', speculative: 'Décodage spéculatif',
+  version: 'Version du serveur', quantization: 'Quantification des poids', runtime: 'Moteur (Metal, MLX…)', speculative: 'Décodage spéculatif',
   assistant: 'Modèle assistant', unifiedKv: 'Unified KV Cache', checkpoints: 'Context Checkpoints',
   kvQuantization: 'Quantification K/V', engineContext: 'Taille de contexte effective', engineThinking: 'Thinking effectif',
   peakMemory: 'Pic mémoire serveur (Go)',
@@ -37,15 +42,24 @@ interface Props {
   onSharedContextVerification?: (configuration: AiModelConfiguration, passed: boolean) => void;
   prepare: (files: File[]) => Promise<ImageInput[]>;
   probeVisualChoice?: VisualChoiceProbe;
+  probeVisualLogprobs?: VisualLogprobProbe;
   provider: (settings: OllamaSettings) => GradingProvider;
 }
 
-export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, provider, probeVisualChoice, setRunning, onSharedContextVerification }: Props) {
+export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, provider, probeVisualChoice, probeVisualLogprobs, setRunning, onSharedContextVerification }: Props) {
   const [selected, select] = useState('');
   const [decisionProfileId, setDecisionProfileId] = useState('');
   const [campaign, setCampaign] = useState<string>();
   const [selectedCase, setSelectedCase] = useState('all');
   const [zoom, setZoom] = useState(false);
+  const [schedulingModes, setSchedulingModes] = useState<AiCallScheduling[]>([...aiSchedulingModes]);
+  const [schedulingLevels, setSchedulingLevels] = useState<CriterionWorkerLevel[]>([1, 2, 4, 8]);
+  const [schedulingCache, setSchedulingCache] = useState<CacheProtocol>('unknown');
+  const [schedulingContext, setSchedulingContext] = useState<'independent' | 'shared'>('independent');
+  const [schedulingLeaves, setSchedulingLeaves] = useState(true);
+  const [extendedLimit, setExtendedLimit] = useState(false);
+  const [schedulingRows, setSchedulingRows] = useState<(ReturnType<typeof aiSchedulingPlan>[number] & { sample: DiagramConcurrencySample })[]>([]);
+  const [schedulingSnapshot, setSchedulingSnapshot] = useState<{ plan: ReturnType<typeof aiSchedulingPlan>; settings: object }>();
   const [comparisonCases, setComparisonCases] = useState<string[]>(['A', 'B', 'C']);
   const [strategies, setStrategies] = useState<ComparisonStrategy['id'][]>(['A', 'B', 'C', 'D']);
   const [comparisonLevels, setComparisonLevels] = useState<CriterionWorkerLevel[]>([8]);
@@ -87,8 +101,23 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
   const diagnosticMode = selectedCampaign === 'diagnostic';
   const targeted = selectedCampaign === 'targeted';
   const comparative = selectedCampaign === 'shared-comparison';
+  const schedulingCampaign = selectedCampaign === 'scheduling';
+  const schedulingShared = schedulingCampaign && schedulingContext === 'shared' && Boolean(compatible);
+  const logprobs = profile && configuredMethod(profile.configuration) === 'hybrid-logprobs';
+  const extendedAvailable = extendedLimit && !profile?.configuration.apiCompatible && !hybrid && !logprobs;
+  const schedulingOptions: readonly CriterionWorkerLevel[] = extendedAvailable ? diagramBenchmarkLevels : criterionLevels;
+  const schedulingCap = decisionProfile?.configuration.criterionConcurrency;
+  const schedulingPlan = schedulingCampaign ? aiSchedulingPlan(comparisonCases,
+    schedulingLevels.filter(level => schedulingOptions.includes(level) &&
+      (!hybrid || level <= (schedulingCap === 'auto' ? 4 : schedulingCap ?? 8))),
+    schedulingModes, repetitions, order.current) : [];
   const sharedOnly = selectedCampaign === 'shared' || comparative;
-  const runnable = profile && (sharedOnly ? compatible && (!comparative || Boolean(hybrid)) : canBenchmark(profile));
+  const runnable = profile && (schedulingCampaign
+    ? (hybrid ? Boolean(compatible) : logprobs ? Boolean(probeVisualLogprobs) : canBenchmark(profile)) && schedulingPlan.length > 0
+    : sharedOnly ? compatible && (!comparative || Boolean(hybrid)) : canBenchmark(profile));
+  const schedulingIssue = schedulingCampaign && schedulingCache === 'cold-confirmed' &&
+    (schedulingPlan.length !== 1 || !coldConfirmed)
+    ? 'Pour mesurer à froid, sélectionnez un seul essai et confirmez la réinitialisation du cache.' : undefined;
   const requestedLevel = profile?.configuration.criterionConcurrency;
   const profileLevel = requestedLevel === 'auto' ? 4 : requestedLevel ?? 4;
   const requestedLimit = limitOverride ?? (sharedOnly && (hybrid || profile?.configuration.sharedResponsesLab) ? profileLevel : 4);
@@ -144,14 +173,14 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
   }
 
   async function run() {
-    if (!profile || !runnable || comparisonIssue || busy || controller.current || (sharedOnly && !compatible)) return;
+    if (!profile || !runnable || comparisonIssue || schedulingIssue || busy || controller.current || (sharedOnly && !compatible)) return;
     const task = new AbortController();
     controller.current = task;
     const config = profile.configuration;
     const groups = diagnosticMode ? 4 : plan.groups;
-    const leafMode = prefixMode || (!diagnosticMode && subcriterionMode);
+    const leafMode = schedulingCampaign ? schedulingLeaves || schedulingShared || !!hybrid : prefixMode || (!diagnosticMode && subcriterionMode);
     const modesForRun: readonly MultimodalCampaignMode[] = sharedOnly ? [sharedParentPrefixMode] : compatible ? multimodalCampaignModes : multimodalPrefixModes;
-    const caseIds = comparative ? comparisonCases : sharedOnly && selectedCase !== 'all' ? [selectedCase] : casesAvailable.slice(0, 3);
+    const caseIds = comparative || schedulingCampaign ? comparisonCases : sharedOnly && selectedCase !== 'all' ? [selectedCase] : casesAvailable.slice(0, 3);
     const generationModel = modelOf(config);
     const decisionModel = decisionSettings ? modelOf(decisionSettings) : generationModel;
     const zoomSettings = { smartZoomCopyBudget: config.smartZoomCopyBudget, smartZoomRejections: config.smartZoomRejections,
@@ -200,7 +229,50 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
       const cases = [];
       for (const fixture of SCIENTIFIC_DIAGRAM_FIXTURES.filter(f => caseIds.includes(f.id))) {
         task.signal.throwIfAborted();
-        cases.push({ fixture, images: await prepare([await prepareBundledDiagramFile(fixture.id, sharedOnly && fixture.id === 'D' ? 1800 : undefined)]) });
+        cases.push({ fixture, images: await prepare([await prepareBundledDiagramFile(fixture.id, (sharedOnly || schedulingShared) && fixture.id === 'D' ? 1800 : undefined)]) });
+      }
+      if (schedulingCampaign) {
+        order.current++;
+        const context = schedulingShared ? sharedParentPrefixMode : 'parallel';
+        setSchedulingRows([]);
+        setSchedulingSnapshot({ plan: schedulingPlan, settings: {
+          context, method: configuredMethod(config), zoom, granularity: leafMode ? 'subcriterion' : 'criterion',
+          cache: schedulingCache, repetitions, provider: config.apiCompatible ? 'API compatible OpenAI' : 'Ollama',
+          transport: aiTransport(config.apiCompatible, config.endpoint), model: generationModel,
+          ...(hybrid ? { decisionModel } : {}),
+          thinking: config.omitReasoningParameter ? 'provider-default' : config.analysisThinking ? config.analysisReasoningEffort : 'none',
+          temperature: config.analysisTemperature, topP: config.analysisTopP, topK: config.analysisTopK,
+          generationTokenLimit: config.gradingOutputTokens, contextLength: config.contextLength, engineNotes,
+        } });
+        const measured: typeof schedulingRows = [];
+        const casesById = new Map(cases.map(item => [item.fixture.id as string, item]));
+        for (const job of schedulingPlan) {
+          task.signal.throwIfAborted();
+          const item = casesById.get(job.caseId)!;
+          const label = aiSchedulingLabels[job.mode] + ' · ×' + job.level + ' · schéma ' + job.caseId + ' · répétition ' + job.repetition;
+          const runJob = (warmup: boolean) => measureDiagramConcurrency(item.fixture, item.images, job.level,
+            () => provider({ ...settings, multimodalPrefixMode: 'parallel', smartZoom: zoom }),
+            task.signal, n => { if (!warmup) setStatus(label + ' · ' + n + '/' + (leafMode ? 19 : 4) + ' unités traitées'); },
+            4, undefined, leafMode, context, zoom, undefined, zoomSettings, hybridSettings, !warmup, {
+              mode: job.mode, repetition: job.repetition,
+              onWave: warmup ? undefined : wave => {
+                if (wave.finishedAt === undefined) setStatus(label + ' · vague ' + wave.number + ' · ' + wave.calls.length + ' appels actifs');
+              },
+              logprobs: logprobs && probeVisualLogprobs ? { settings, probe: probeVisualLogprobs } : undefined,
+            });
+          if (schedulingCache === 'warm') {
+            setStatus('Préchauffage · ' + label);
+            const warmup = await runJob(true);
+            if (warmup.errors.length) throw new Error('Le préchauffage a échoué · ' + label);
+          }
+          setStatus(label);
+          const sample = await runJob(false);
+          measured.push({ ...job, sample });
+          setSchedulingRows([...measured]);
+          task.signal.throwIfAborted();
+        }
+        setStatus('Comparaison des ordonnancements terminée.');
+        return;
       }
       if (comparative) {
         const compared: typeof comparisonRows = [];
@@ -310,7 +382,7 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
   if (!visible) return null;
   return <section id="diagram-multimodal-cache" tabIndex={-1} className="panel" aria-label="Parallélisme des schémas">
     <h3>Cache multimodal et contexte partagé</h3>
-    {!prefixMode && <p>Cas A, B et C · 19 sous-critères par copie. {!diagnosticMode && subcriterionMode ? 'Le vrai moteur de correction traite chaque sous-critère indépendamment.' : !diagnosticMode && plan.groups > 4 ? 'Les 19 sous-critères sont répartis en ' + plan.groups + ' groupes identiques à tous les niveaux de cette campagne.' : 'Chaque niveau traite les quatre critères du barème de référence.'}</p>}
+    {!prefixMode && !schedulingCampaign && <p>Cas A, B et C · 19 sous-critères par copie. {!diagnosticMode && subcriterionMode ? 'Le vrai moteur de correction traite chaque sous-critère indépendamment.' : !diagnosticMode && plan.groups > 4 ? 'Les 19 sous-critères sont répartis en ' + plan.groups + ' groupes identiques à tous les niveaux de cette campagne.' : 'Chaque niveau traite les quatre critères du barème de référence.'}</p>}
     <label>Profil de correction <DesignSystemSelect value={profile?.id ?? ''} disabled={started !== null} onChange={e => {
       const next = profiles.find(p => p.id === e.target.value);
       select(e.target.value); setDecisionProfileId(''); setSamples([]); setStatus('');
@@ -323,6 +395,7 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
       setCampaign(value);
       setSamples([]); setStatus('');
     }}>
+      <option value="scheduling">Comparer les stratégies d’ordonnancement IA</option>
       <option value="calibration" disabled={hybrid}>Comparer les niveaux (calibration)</option>
       <option value="targeted" disabled={hybrid}>Tester un seul niveau</option>
       <option value="prefix" disabled={hybrid}>Comparer les préfixes multimodaux</option>
@@ -330,11 +403,11 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
       <option value="shared-comparison" disabled={!compatible || !hybrid}>Comparer les stratégies du contexte mère</option>
       <option value="diagnostic" disabled={hybrid}>Diagnostic qualité du parallélisme</option>
     </DesignSystemSelect></label>
-    {!diagnosticMode && !prefixMode && <label>Granularité du benchmark <DesignSystemSelect value={subcriterionMode ? 'subcriterion' : 'groups'} disabled={started !== null} onChange={e => { setSubcriterionMode(e.target.value === 'subcriterion'); setSamples([]); setStatus(''); }}>
+    {!schedulingCampaign && !diagnosticMode && !prefixMode && <label>Granularité du benchmark <DesignSystemSelect value={subcriterionMode ? 'subcriterion' : 'groups'} disabled={started !== null} onChange={e => { setSubcriterionMode(e.target.value === 'subcriterion'); setSamples([]); setStatus(''); }}>
       <option value="groups">Groupes historiques (4, 8 ou 16)</option>
       <option value="subcriterion">Moteur de correction · 19 sous-critères</option>
     </DesignSystemSelect></label>}
-    {!diagnosticMode && !prefixMode && <p>{subcriterionMode ? 'Chaque appel reçoit toutes les images, même à ×1. Les mesures ne remplacent pas les calibrations historiques.' : 'Le niveau 1 conserve la conversation séquentielle ; les niveaux parallèles renvoient les images à chaque groupe, sans contexte partagé. Les anciennes calibrations ne sont pas réutilisées.'} {targeted ? 'Test direct sans préchauffage ni calibration automatique.' : !plan.calibrate && !subcriterionMode ? 'Campagne expérimentale à 16 groupes, sans calibration automatique.' : ''}</p>}
+    {!schedulingCampaign && !diagnosticMode && !prefixMode && <p>{subcriterionMode ? 'Chaque appel reçoit toutes les images, même à ×1. Les mesures ne remplacent pas les calibrations historiques.' : 'Le niveau 1 conserve la conversation séquentielle ; les niveaux parallèles renvoient les images à chaque groupe, sans contexte partagé. Les anciennes calibrations ne sont pas réutilisées.'} {targeted ? 'Test direct sans préchauffage ni calibration automatique.' : !plan.calibrate && !subcriterionMode ? 'Campagne expérimentale à 16 groupes, sans calibration automatique.' : ''}</p>}
     {prefixMode && <p>19 sous-critères par cas synthétique. La durée inclut la préparation du contexte mère ou la première unité utile. L’ordre tourne entre les cas et les relances.</p>}
     {profile && !runnable && <p>{hybridIssue ?? (hybrid ? 'Sélectionnez la campagne du contexte mère partagé.' : 'Ce benchmark nécessite un modèle génératif renseigné sans sonde logprobs.')}</p>}
     {sharedContext && isRestricted(sharedContext) && <p>{sharedContext.explanation}</p>}
@@ -354,7 +427,7 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
       {!comparative && <label><input type="checkbox" checked={zoom} disabled={started !== null} onChange={e => setZoom(e.target.checked)} /> Activer le zoom intelligent</label>}
 
     </>}
-    {prefixMode && <details><summary>Configuration et mesures du moteur</summary>
+    {(prefixMode || schedulingCampaign) && <details><summary>Configuration et mesures du moteur</summary>
       {Object.entries(engineFields).map(([key, label]) => <label key={key}>{label}
         <input value={engineNotes[key as keyof EngineNotes] ?? ''} disabled={started !== null}
           onChange={e => setEngineNotes(previous => ({ ...previous, [key]: e.target.value }))} />
@@ -367,7 +440,7 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
         <option value={1}>1 (exploratoire)</option><option value={3}>3</option><option value={5}>5</option>
       </DesignSystemSelect></label>
       <label>Moteur d’exécution (déclaration manuelle) <input value={engine} disabled={started !== null} onChange={e => setEngine(e.target.value)} placeholder="Ex. oMLX, version…" /></label>
-    </> : !comparative && <label>{targeted ? 'Niveau à tester' : 'Concurrence maximale'} <DesignSystemSelect value={limit} disabled={started !== null} onChange={e => setLimit(Number(e.target.value) as CriterionWorkerLevel)}>
+    </> : !comparative && !schedulingCampaign && <label>{targeted ? 'Niveau à tester' : 'Concurrence maximale'} <DesignSystemSelect value={limit} disabled={started !== null} onChange={e => setLimit(Number(e.target.value) as CriterionWorkerLevel)}>
       {(sharedOnly ? criterionLevels : diagramBenchmarkLevels).map(n => <option key={n}>{n}</option>)}</DesignSystemSelect></label>}
     {comparative && <p>Le budget et la concurrence des inspections suivent les réglages du profil de correction.</p>}
     {comparative && <fieldset disabled={started !== null}>
@@ -395,7 +468,39 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
         onChange={e => setColdConfirmed(e.target.checked)} /> J’ai réinitialisé le cache de ce modèle dans LM Studio.</label>}
       {comparisonIssue && <p>{comparisonIssue}</p>}
     </fieldset>}
-    <button className="primary-button" disabled={Boolean(comparisonIssue) || !runnable || busy || started !== null || (sharedOnly && !compatible)} onClick={() => void run()}>{comparative ? 'Comparer les stratégies' : sharedOnly ? 'Lancer le test du contexte mère' : prefixMode ? 'Comparer les préfixes' : diagnosticMode ? 'Lancer le diagnostic qualité' : targeted ? 'Lancer le test ciblé' : 'Comparer les niveaux de concurrence'}</button>
+    {schedulingCampaign && <fieldset disabled={started !== null}>
+      <legend>Configurations à mesurer</legend>
+      <div>{aiSchedulingModes.map(mode => <label key={mode}><input type="checkbox" checked={schedulingModes.includes(mode)}
+        onChange={e => setSchedulingModes(previous => e.target.checked ? [...previous, mode] : previous.filter(item => item !== mode))} />
+        {aiSchedulingLabels[mode]}</label>)}</div>
+      <div>{casesAvailable.map(id => <label key={id}><input type="checkbox" checked={comparisonCases.includes(id)}
+        onChange={e => setComparisonCases(previous => e.target.checked ? [...previous, id] : previous.filter(item => item !== id))} /> Schéma {id}</label>)}</div>
+      <div>{schedulingOptions.map(level => <label key={level}><input type="checkbox" checked={schedulingLevels.includes(level)}
+        onChange={e => setSchedulingLevels(previous => e.target.checked ? [...previous, level] : previous.filter(item => item !== level))} /> Concurrence ×{level}</label>)}</div>
+      {!profile?.configuration.apiCompatible && <label><input type="checkbox" checked={extendedLimit} onChange={e => setExtendedLimit(e.target.checked)} />
+        Mon serveur Ollama accepte les niveaux expérimentaux ×12 et ×16</label>}
+      <label>Contexte des requêtes <DesignSystemSelect value={schedulingShared ? 'shared' : 'independent'}
+        onChange={e => setSchedulingContext(e.target.value === 'shared' ? 'shared' : 'independent')}>
+        <option value="independent">Requêtes indépendantes</option>
+        <option value="shared" disabled={!compatible}>Contexte mère partagé</option>
+      </DesignSystemSelect></label>
+      <label><input type="checkbox" checked={schedulingLeaves || schedulingShared || !!hybrid} disabled={schedulingShared || !!hybrid}
+        onChange={e => setSchedulingLeaves(e.target.checked)} /> Corriger par sous-critère</label>
+      <label><input type="checkbox" checked={zoom} onChange={e => setZoom(e.target.checked)} /> Activer le zoom intelligent</label>
+      <label>Répétitions <DesignSystemSelect value={repetitions} onChange={e => setRepetitions(Number(e.target.value))}>
+        <option value={1}>1</option><option value={3}>3</option><option value={5}>5</option>
+      </DesignSystemSelect></label>
+      <label>État initial du cache <DesignSystemSelect value={schedulingCache} onChange={e => {
+        setSchedulingCache(e.target.value as CacheProtocol); setColdConfirmed(false);
+      }}>
+        <option value="unknown">État du cache non vérifié</option><option value="warm">Préchauffer chaque configuration</option>
+        <option value="cold-confirmed">Cache réinitialisé manuellement</option>
+      </DesignSystemSelect></label>
+      {schedulingCache === 'cold-confirmed' && <label><input type="checkbox" checked={coldConfirmed}
+        onChange={e => setColdConfirmed(e.target.checked)} /> J’ai réinitialisé le cache du modèle sur le serveur.</label>}
+      {schedulingIssue && <p>{schedulingIssue}</p>}
+    </fieldset>}
+    <button className="primary-button" disabled={Boolean(comparisonIssue || schedulingIssue) || !runnable || busy || started !== null || (sharedOnly && !compatible)} onClick={() => void run()}>{schedulingCampaign ? 'Comparer les ordonnancements' : comparative ? 'Comparer les stratégies' : sharedOnly ? 'Lancer le test du contexte mère' : prefixMode ? 'Comparer les préfixes' : diagnosticMode ? 'Lancer le diagnostic qualité' : targeted ? 'Lancer le test ciblé' : 'Comparer les niveaux de concurrence'}</button>
     {prefixMode && compatible && <button className="secondary-button" disabled={busy || started !== null}
       onClick={() => void preflight()}>{hybrid ? 'Vérifier l’hybride et le zoom (microtest forcé)' : 'Vérifier les branches et le zoom'}</button>}
     {microtest && prefixMode && <button onClick={() => downloadJson(microtest, 'companion-microtest-contexte-partage.json')}>Exporter le microtest JSON</button>}
@@ -404,14 +509,16 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
     {comparative && !!comparisonRows.length && comparisonMeta && <SharedResponsesComparison rows={comparisonRows} plan={comparisonMeta.plan}
       onExport={summary => downloadJson({ schemaVersion: 3, model, ...prefixRun, protocol: comparisonMeta, summary,
         complete: comparisonRows.length === comparisonMeta.plan.length && !comparisonRows.some(row => row.sample.prefixExperiment?.cancelled), samples: comparisonRows }, 'companion-strategies-contexte-mere.json')} />}
-    {!comparative && !!samples.length && <><h4>{model}</h4><table><thead><tr>{[...(diagnosticMode ? ['Variante / répétition'] : prefixMode ? ['Stratégie'] : []), 'Cas', 'Plafond / pic client', 'Durée', 'Tokens/s cumulés', 'Décisions exactes / 19', ...(prefixMode ? ['Requêtes / images originales', 'Cache déclaré'] : []), ...(samples.some(s => s.prefixExperiment?.hybrid) ? ['Décisionnel'] : []), 'Erreurs'].map(h => <th key={h}>{h}</th>)}</tr></thead>
+    {schedulingCampaign && schedulingSnapshot && schedulingRows.length > 0 &&
+      <AiSchedulingResults rows={schedulingRows} snapshot={schedulingSnapshot} />}
+    {!schedulingCampaign && !comparative && !!samples.length && <><h4>{model}</h4><table><thead><tr>{[...(diagnosticMode ? ['Variante / répétition'] : prefixMode ? ['Stratégie'] : []), 'Cas', 'Plafond / pic client', 'Durée', 'Tokens/s cumulés', 'Décisions exactes / 19', ...(prefixMode ? ['Requêtes / images originales', 'Cache déclaré'] : []), ...(samples.some(s => s.prefixExperiment?.hybrid) ? ['Décisionnel'] : []), 'Erreurs'].map(h => <th key={h}>{h}</th>)}</tr></thead>
       <tbody>{samples.map(s => <tr key={s.caseId + ':' + (s.diagnostic?.variant ?? s.prefixExperiment?.mode ?? s.level) + ':' + (s.diagnostic?.repetition ?? 0)}>{diagnosticMode && <td>{s.diagnostic?.variant} / {s.diagnostic?.repetition}</td>}{s.prefixExperiment && <td>{prefixModeLabels[s.prefixExperiment.mode]}</td>}<td>{s.caseId}</td><td>{s.level} / {s.peak}</td><td>{(s.durationMs / 1000).toFixed(1)} s</td>
       <td>{s.tokensPerSecond?.toFixed(1) ?? 'Indisponible'}</td><td>{s.exact} ({s.measured} évaluées)</td>{prefixMode && <>
         <td>{s.prefixExperiment?.responses ? s.prefixExperiment.responses.requests + ' / ' + s.prefixExperiment.responses.originalImages : 'Indisponible'}</td>
         <td>{s.prefixExperiment?.responses?.cachedPromptTokens ?? 'Indisponible'}</td>
       </>}{s.prefixExperiment?.hybrid && <td>{s.prefixExperiment.hybrid.decisionCalls} appels · {s.prefixExperiment.hybrid.accepted} décisions acceptées · {s.prefixExperiment.hybrid.fallbacks} replis</td>}<td>{s.errors.join(' · ') || '0'}</td></tr>)}</tbody></table>
       {samples.map((sample, index) => <SharedResponsesBenchmarkDetails key={index} sample={sample} />)}
-      {!diagnosticMode && !prefixMode && <><p>Pic mémoire du processus modèle, à relever sur le serveur pendant chaque série.</p>
+      {!schedulingCampaign && !diagnosticMode && !prefixMode && <><p>Pic mémoire du processus modèle, à relever sur le serveur pendant chaque série.</p>
       {Array.from(new Set(samples.map(s => s.level))).map(n => <label key={n}>Niveau {n} (Go) <input type="number" min="0" step="any" value={memory[n] ?? ''} onChange={e => setMemory({ ...memory, [n]: e.target.value })}/></label>)}
       </>}
       <button onClick={() => downloadJson(prefixMode ? { schemaVersion: 3, model, ...prefixRun, complete: samples.length === prefixRun?.planned && !samples.some(sample => sample.prefixExperiment?.cancelled),
@@ -463,5 +570,41 @@ function SharedResponsesComparison({ rows, plan, onExport }: {
     {rows.map(({ job, sample }) => <SharedResponsesBenchmarkDetails
       key={job.strategy.id + ':' + job.caseId + ':' + job.level + ':' + job.repetition} sample={sample} />)}
     <button onClick={() => onExport({ ...summary, hybridComparison })}>Exporter les stratégies JSON</button>
+  </>;
+}
+
+function AiSchedulingResults({ rows, snapshot }: {
+  rows: (ReturnType<typeof aiSchedulingPlan>[number] & { sample: DiagramConcurrencySample })[];
+  snapshot: { plan: ReturnType<typeof aiSchedulingPlan>; settings: object };
+}) {
+  const summary = summarizeAiScheduling(snapshot.plan, rows);
+  const seconds = (ms: number | null) => ms === null ? '—' : (ms / 1000).toFixed(2);
+  return <>
+    <h4>Résultats d’ordonnancement</h4>
+    <table><thead><tr><th>Mode</th><th>Niveau</th><th>Essais valides / prévus</th><th>Moyenne / médiane (s)</th>
+      <th>Min / max (s)</th><th>Exactes / 19</th><th>Écart cumulé</th><th>Échecs</th></tr></thead>
+      <tbody>{summary.map(row => <tr key={row.mode + row.level}>
+        <td>{aiSchedulingLabels[row.mode]}</td><td>×{row.level}</td><td>{row.valid} / {row.planned}</td>
+        <td>{seconds(row.meanMs)} / {seconds(row.medianMs)}</td><td>{seconds(row.minMs)} / {seconds(row.maxMs)}</td>
+        <td>{row.exact?.toFixed(1) ?? '—'}</td><td>{row.absoluteDeviation?.toFixed(2) ?? '—'}</td><td>{row.failures}</td>
+      </tr>)}</tbody>
+    </table>
+    {rows.map(row => {
+      const trace = row.sample.scheduling;
+      if (!trace?.calls.length) return null;
+      const { metrics } = trace;
+      return <details key={row.mode + row.caseId + row.level + row.repetition}>
+        <summary>{aiSchedulingLabels[row.mode]} · schéma {row.caseId} · ×{row.level} · essai {row.repetition}</summary>
+        <p>{trace.calls.length} appels · {metrics.imageCount} images · {row.sample.exact}/19 exactes
+          {' · ' + (metrics.tokensPerSecond?.toFixed(1) ?? '—') + ' tokens/s'}
+          {' · ' + metrics.repairs + ' réparations · ' + metrics.retries + ' reprises · ' + metrics.zooms + ' recadrages transmis'}</p>
+        {row.sample.errors.length > 0 && <p>{row.sample.errors.join(' · ')}</p>}
+        {trace.waves.length ? <AiWaveTimeline waves={trace.waves} />
+          : <AiCallTimeline calls={[...trace.calls].sort((a, b) => a.enqueuedAt - b.enqueuedAt)} />}
+      </details>;
+    })}
+    <button type="button" onClick={() => downloadJson({ schemaVersion: 1, ...snapshot, summary,
+      complete: rows.length === snapshot.plan.length && rows.every(row => !row.sample.scheduling?.cancelled), samples: rows },
+    'companion-ordonnancement-ia.json')}>Exporter l’ordonnancement JSON</button>
   </>;
 }

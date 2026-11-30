@@ -1,3 +1,4 @@
+import type { AiCallTiming } from '../../../shared/domain/aiCallScheduling.ts';
 import { SharedResponsesContextLost, supportsSharedResponsesContext } from '../../../shared/domain/sharedResponsesContext.ts';
 import { createDiagramFactReview } from './diagramFactReview.ts';
 import { gradingTarget, publishGradingDiagnostic, type GradingCallDiagnostic, type GradingTarget } from '../../../shared/ports/gradingDiagnostics.ts';
@@ -507,7 +508,7 @@ export function createOllamaProvider(
       const transport = aiTransport(settings.apiCompatible === true, endpoint);
       const responses = transport === 'lmstudio-responses';
       const sharedParent = request.sharedDiagramParent;
-      if (sharedParent && (!request.syntheticDiagramExperiment || !directGenerativeVision || !supportsSharedResponsesContext(settings) ||
+      if (sharedParent && (!(request.syntheticDiagramExperiment || request.localSharedDiagramContext) || !directGenerativeVision || !supportsSharedResponsesContext(settings) ||
         sharedParent.endpoint !== endpoint || sharedParent.model !== (settings.analysisModel?.trim() || settings.model?.trim()))) {
         throw new Error('Le contexte mère exige un serveur Responses local et une correction générative directe.');
       }
@@ -710,10 +711,16 @@ export function createOllamaProvider(
         json: boolean | Record<string, unknown> = false,
         think: boolean | string = false,
         tracking?: Pick<DiagnosticModelResult, 'kind' | 'stage' | 'purpose'> & { deferResult?: boolean; temperature?: number; contextTokenLimit?: number; generationTokenLimit?: number; stop?: string[]; repeatPenalty?: number; allowTruncated?: boolean; intent?: string; context?: string; onDoneReason?: (reason: string) => void; onSuspiciousStop?: () => void; pageIndex?: number; promptId?: PromptId; target?: GradingTarget; attempt?: number; generationRetry?: boolean; repairDiagramOutput?: 'full' | 'points' },
+        timing?: AiCallTiming,
       ): Promise<string> {
         const independentReview = tracking?.promptId === 'diagram.fact-review';
         const stableTurn = Boolean(stablePrefix && images?.length);
         const baseConversation = sharedConversation ?? (stableTurn ? stableConversation : chat);
+        const kind = tracking?.generationRetry ? 'retry' : tracking?.promptId?.endsWith('-repair') ? 'repair' : request.aiCallKind ?? 'generation';
+        if (request.scheduleAiCall && !timing && !(usesResponses && (baseConversation || independentReview && chat))) {
+          return request.scheduleAiCall({ kind, attempt: request.diagramCriterionAttempt, images: images?.length ?? 0 },
+            metrics => sendStream(model, content, images, streamChunk, json, think, tracking, metrics));
+        }
         const inspectedResponseId = tracking?.repairDiagramOutput ? baseConversation?.inspectedResponseId : undefined;
         // A repair after inspection can still see the crop on its own branch.
         if (baseConversation && (sharedParent || stableTurn)) baseConversation.responseId = inspectedResponseId ?? sharedParent?.responseId;
@@ -759,7 +766,7 @@ export function createOllamaProvider(
         const relayAbort = () => requestAbortController.abort();
         if (signal?.aborted) relayAbort();
         else signal?.addEventListener('abort', relayAbort, { once: true });
-        const timeoutId = !settings.apiCompatible
+        const timeoutId = !settings.apiCompatible || timing
           ? setTimeout(() => {
             timedOut = true;
             // Expose the reason to the network inspector. An unlabeled
@@ -859,19 +866,20 @@ export function createOllamaProvider(
             headers: { 'Content-Type': 'application/json' },
             body: chat ? undefined : JSON.stringify(requestBody),
             signal: requestAbortController.signal,
-            ...(settings.hybridVisualChoice || request.syntheticDiagramExperiment ? { redirect: 'error' as const, credentials: 'omit' as const } : {}),
+            ...(settings.hybridVisualChoice || request.syntheticDiagramExperiment || request.localSharedDiagramContext ? { redirect: 'error' as const, credentials: 'omit' as const } : {}),
           }, request.diagramCriterionLabel
             ? (sharedParent ? 'Branche fille · ' : '') + intent + ' · ' + request.diagramCriterionLabel + (request.diagramCriterionAttempt ? ` · tentative ${request.diagramCriterionAttempt}/${MAX_DIAGRAM_CRITERION_ATTEMPTS}` : '')
             : intent, `Modèle ${model} · ${context}`, call);
           response = turnChat && usesResponses
             ? await sendLmStudioZoomDiagramTurn(endpoint, settings.apiKey ?? '', turnChat,
                 { ...requestBody, contextRole: sharedParent ? inspectedResponseId ? 'continuation' : 'child' : undefined, onRound: request.onResponsesRound,
+                  schedule: request.scheduleAiCall, scheduledKind: kind, scheduledAttempt: request.diagramCriterionAttempt,
                   roundKind: tracking?.promptId?.includes('repair') ? 'repair' : 'generation', traceResponses: settings.traceResponses || stableTurn, criterionLabel: request.diagramCriterionLabel, zoomBudget: settings.smartZoomBudget, omitReasoningParameter: settings.omitReasoningParameter },
                 originalDiagramImages ?? [], init, fetchImpl, payload => activeRequestPayloads?.push(payload), undefined, turnZoom)
             : turnChat
               ? await sendLmStudioDiagramTurn(endpoint, settings.apiKey ?? '', turnChat, { ...requestBody, omitReasoningParameter: settings.omitReasoningParameter, contextLength: settings.contextLength }, init, fetchImpl, payload => activeRequestPayloads?.push(payload))
               : await providerFetch(`${endpoint}/api/chat`, init);
-          clearFirstResponseTimeout();
+          if (!timing) clearFirstResponseTimeout();
         } catch (cause) {
           finishRequest();
           if (timedOut) {
@@ -885,6 +893,7 @@ export function createOllamaProvider(
           const detail = cause instanceof Error ? cause.message : 'erreur réseau inconnue';
           throw new Error(`Connexion à ${providerName} interrompue pendant le traitement (modèle « ${model} », ${request.images?.length ?? 0} image(s)). Vérifiez l’adresse du fournisseur, le token et la disponibilité du modèle. Détail réseau : ${detail}`);
         }
+        if (timing) timing.httpStatus = response.status;
         if (!response.ok) {
           finishRequest();
           if (response.status === 404 && coldStartRequest && !settings.apiCompatible) {
@@ -900,16 +909,25 @@ export function createOllamaProvider(
           const serverError = response.status === 400 && settings.apiCompatible && isLmStudioChat(endpoint)
             ? explainLmStudioContextLoadError(await response.clone().text().catch(() => '')) : null;
           const error = new Error(serverError ?? `${providerName} a répondu avec le statut HTTP ${response.status} pour le modèle « ${model} ».${modelUnavailable ? ' Model does not exist.' : ''}`);
+          if (timing) requestAbortController.abort();
           publishFailedCall(error);
           throw error;
         }
         if (!settings.apiCompatible) requestedModels.add(model);
         try {
           let firstTokenReported = false;
+          let lastTokenAt: number | undefined;
           const result = await readOllamaStream(response, (chunk) => {
             partialContent += chunk;
+            if (chunk && timing) {
+              const now = performance.now();
+              const gaps = timing.interruptionMs ??= [];
+              if (lastTokenAt !== undefined && now - lastTokenAt >= 500 && gaps.length < 50) gaps.push(now - lastTokenAt);
+              lastTokenAt = now;
+            }
             if (chunk && !firstTokenReported) {
               firstTokenReported = true;
+              if (timing) timing.ttftMs = Date.now() - startedAt;
               onProgress?.({
                 type: 'first-token',
                 role: tracking?.kind === 'vision' ? 'reading' : 'analysis',
@@ -922,6 +940,11 @@ export function createOllamaProvider(
               : tracking?.stage === 'analysis' && hasRepetitiveAnswerTail(partialContent);
           });
           signal?.throwIfAborted();
+          if (timing) Object.assign(timing, {
+            prefillMs: result.promptEvaluationMs, generationMs: result.generationMs,
+            inputTokens: result.promptTokens, cachedTokens: result.cachedPromptTokens, outputTokens: result.generatedTokens,
+            providerStatus: result.providerStatus,
+          });
           if (result.suspiciousStop) tracking?.onSuspiciousStop?.();
           // The network inspector keeps a clone of the HTTP response. Cancel
           // the request itself as well, otherwise that clone can keep the model
@@ -1060,6 +1083,7 @@ export function createOllamaProvider(
           return gradingContent;
         } catch (cause) {
           finishRequest();
+          if (timing) requestAbortController.abort();
           if (timedOut) {
             const timeoutError = new Error(firstResponseTimeoutMessage);
             if (!diagnosticResultEmitted) publishFailedCall(timeoutError);

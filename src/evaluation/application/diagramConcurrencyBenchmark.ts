@@ -1,3 +1,6 @@
+import type { AiCallScheduling, AiWave, ScheduledAiCall } from '../../shared/domain/aiCallScheduling.ts';
+import type { VisualLogprobProbe } from '../../shared/ports/visualLogprobProbe.ts';
+import { createHybridDiagramShortcut } from '../../correction/api/index.ts';
 import { configurationCompatibility, configuredMethod } from '../../shared/domain/aiConfigurationCompatibility.ts';
 import type { AiModelConfiguration } from '../../shared/domain/aiModelProfiles.ts';
 import type { VisualChoiceProbe } from '../../shared/ports/visualChoiceProbe.ts';
@@ -106,7 +109,11 @@ function summarizeHybrid(run: DiagramDecisionRun, fallbacks: Set<string>, rounds
 export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtureCase, images: ImageInput[],
   level: CriterionWorkerLevel, createProvider: () => GradingProvider, signal: AbortSignal, progress: (completed: number) => void, groups: DiagramBenchmarkGroups = 4,
   diagnostic?: { variant: DiagnosticVariant; repetition: number }, subcriterionMode = false, campaignMode?: MultimodalCampaignMode, smartZoom = false, onSharedContext?: (event: SharedDiagramEvent) => void,
-  zoomSettings?: Pick<AiModelConfiguration, 'smartZoomCopyBudget' | 'smartZoomRejections' | 'inspectionConcurrency'>, hybrid?: HybridBenchmark, retainPartialOnCancel = false) {
+  zoomSettings?: Pick<AiModelConfiguration, 'smartZoomCopyBudget' | 'smartZoomRejections' | 'inspectionConcurrency'>, hybrid?: HybridBenchmark,
+  retainPartialOnCancel = false, scheduling?: {
+    mode: AiCallScheduling; repetition: number; onWave?: (wave: AiWave) => void;
+    logprobs?: { settings: OllamaSettings; probe: VisualLogprobProbe };
+  }) {
   const rubric = concurrencyBenchmarkRubric(subcriterionMode ? 4 : groups);
   const taskPlan = diagramSubcriterionPlan(rubric);
   const taskRubric = { ...rubric, criteria: taskPlan.map(task => task.criterion) };
@@ -115,6 +122,8 @@ export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtur
   const tokens: number[] = [];
   const calls: { promptTokens?: number; cachedPromptTokens?: number; promptEvaluationMs?: number; generatedTokens?: number; elapsedMs: number; doneReason?: string; imageCount?: number; promptId?: string; promptVersion?: number; contextTokens?: number; generationTokenLimit?: number; requestCount?: number }[] = [];
   const responsesRounds: ResponsesRoundMetrics[] = [];
+  const waves: AiWave[] = [];
+  const scheduledCalls: ScheduledAiCall[] = [];
   const sharedEvents: (SharedDiagramEvent & { offsetMs: number })[] = [];
   const zoomByIndex = new Map<number, NonNullable<ReturnType<typeof exportedZoomDiagnostics>>[]>();
   const unresolved = new Set<string>();
@@ -127,7 +136,7 @@ export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtur
   const generationModel = hybrid?.generation.analysisModel?.trim();
   const sameModel = decisionModel === generationModel && hybrid?.decision.apiKey === hybrid?.generation.apiKey &&
     hybrid?.decision.endpoint.trim().replace(/\/+$/, '') === hybrid?.generation.endpoint.trim().replace(/\/+$/, '');
-  if (hybrid && (!shared || !subcriterionMode || level > 8 ||
+  if (hybrid && ((!shared && !scheduling) || !subcriterionMode || level > 8 ||
     !decisionModel || !generationModel || hybrid.decision.correctionMethod !== 'generative' ||
     hybrid.generation.correctionMethod !== 'generative' ||
     !supportsSharedResponsesContext(hybrid.decision) || !supportsSharedResponsesContext(hybrid.generation) ||
@@ -136,16 +145,26 @@ export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtur
   }
   const fallbacks = new Set<string>();
   const decisionRun: DiagramDecisionRun = { decisions: Object.create(null), eligible: new Set(), peakConcurrency: 0 };
-  const shortcut = hybrid && createDecisionDiagramShortcut(hybrid.decision, images, SCIENTIFIC_DIAGRAM_FIXTURE_CONTEXT, hybrid.probe, decisionRun);
+  const shortcut = hybrid
+    ? createDecisionDiagramShortcut(hybrid.decision, images, SCIENTIFIC_DIAGRAM_FIXTURE_CONTEXT, hybrid.probe, decisionRun)
+    : scheduling?.logprobs && createHybridDiagramShortcut(scheduling.logprobs.settings, images,
+      SCIENTIFIC_DIAGRAM_FIXTURE_CONTEXT, scheduling.logprobs.probe);
   let active = 0, peak = 0, completed = 0;
   let proposal: GradingProposal | undefined;
   const started = performance.now();
   try {
     proposal = await gradeDiagramImages(createProvider(), {
       ...zoomSettings,
+      callScheduling: scheduling?.mode,
+      onAiCall: scheduling ? call => scheduledCalls.push(call) : undefined,
+      onAiWave: scheduling ? wave => {
+        if (wave.finishedAt !== undefined) waves.push(wave);
+        peak = Math.max(peak, wave.calls.length);
+        scheduling.onWave?.(wave);
+      } : undefined,
       images, rubric, question: SCIENTIFIC_DIAGRAM_FIXTURE_CONTEXT, signal, multimodalPrefixMode, syntheticSharedContext: shared,
-      sharedDecisionProvider: hybrid && !sameModel ? hybrid.createDecisionProvider!() : undefined,
-      onGenerativeDiagramLeaf: hybrid ? id => { fallbacks.add(id); } : undefined,
+      sharedDecisionProvider: shared && hybrid && !sameModel ? hybrid.createDecisionProvider!() : undefined,
+      onGenerativeDiagramLeaf: shortcut ? id => { fallbacks.add(id); } : undefined,
       onSharedContext: event => {
         sharedEvents.push({ ...event, offsetMs: performance.now() - started,
           ...(event.cause ? { cause: benchmarkError(event.cause) } : {}) });
@@ -153,11 +172,11 @@ export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtur
       },
       onResponsesRound: campaignMode ? round => responsesRounds.push(round) : undefined,
       execution: { level: concurrency, createProvider, contextMode: diagnostic?.variant.contextMode, granularity: subcriterionMode ? 'subcriterion' : 'criterion' },
-      onActiveDiagramWorkers: smartZoom && subcriterionMode ? count => { peak = Math.max(peak, count); } : undefined,
+      onActiveDiagramWorkers: scheduling?.mode !== 'synchronized-waves' && smartZoom && subcriterionMode ? count => { peak = Math.max(peak, count); } : undefined,
       onCriterion: (_index, _title, result) => {
         if (subcriterionMode) return;
         if (result) { active--; progress(++completed); }
-        else peak = Math.max(peak, ++active);
+        else if (scheduling?.mode !== 'synchronized-waves') peak = Math.max(peak, ++active);
       },
       onSubcriterion: event => {
         if (retainPartialOnCancel && event.proposal) assessedParents.set(event.parentIndex, event.proposal);
@@ -166,7 +185,7 @@ export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtur
       onCriterionAttempt: event => {
         if (!subcriterionMode) return;
         const key = JSON.stringify([event.criterionId, event.subcriterionId]);
-        if (!smartZoom && event.status === 'started') { activeTasks.add(key); peak = Math.max(peak, activeTasks.size); }
+        if (scheduling?.mode !== 'synchronized-waves' && !smartZoom && event.status === 'started') { activeTasks.add(key); peak = Math.max(peak, activeTasks.size); }
         if (event.status === 'completed' || event.status === 'failed') activeTasks.delete(key);
         if (event.cause) attempts.push({ criterionId: event.criterionId, subcriterionId: event.subcriterionId,
           attempt: event.attempt, cause: shared ? benchmarkError(event.cause) : event.cause });
@@ -277,7 +296,38 @@ export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtur
   };
   const generated = responses ? responses.generatedTokens ?? null : tokens.length >= completed && tokens.length && tokens.every(Number.isFinite)
     ? tokens.reduce((a, b) => a + b, 0) : null;
+  const callTotal = (key: 'inputTokens' | 'cachedTokens' | 'outputTokens' | 'prefillMs') =>
+    scheduledCalls.length && scheduledCalls.every(call => call[key] !== undefined)
+      ? scheduledCalls.reduce((sum, call) => sum + call[key]!, 0) : null;
+  const cacheInput = callTotal('inputTokens');
+  const cacheHits = callTotal('cachedTokens');
+  const summedOutput = callTotal('outputTokens');
+  const validDeltas = Object.entries(observedPoints).flatMap(([key, points]) =>
+    points === null ? [] : [points - fixture.referencePoints[key]!]);
   return { caseId: fixture.id,
+    ...(scheduling ? { scheduling: {
+      mode: scheduling.mode, repetition: scheduling.repetition, waves, calls: scheduledCalls, fallbacks: fallbacks.size,
+      metrics: {
+        imageCount: scheduledCalls.reduce((sum, call) => sum + (call.images ?? 0), 0),
+        cacheRate: cacheInput && cacheHits !== null ? cacheHits / cacheInput : null,
+        prefillMs: callTotal('prefillMs'),
+        tokensPerSecond: summedOutput !== null && durationMs > 0 ? summedOutput * 1000 / durationMs : null,
+        barrierMs: waves.length ? waves.reduce((sum, wave) => sum + (wave.barrierWaitMs ?? 0), 0) : null,
+        slotsUsed: waves.length ? waves.reduce((sum, wave) => sum + wave.effective, 0) /
+          waves.reduce((sum, wave) => sum + wave.capacity, 0) : null,
+        queueMs: scheduledCalls.reduce((sum, call) => sum + (call.startedAt ?? call.enqueuedAt) - call.enqueuedAt, 0),
+        interruptionCount: scheduledCalls.some(call => call.interruptionMs !== undefined)
+          ? scheduledCalls.reduce((sum, call) => sum + (call.interruptionMs?.length ?? 0), 0) : null,
+        repairs: scheduledCalls.filter(call => call.kind === 'repair').length,
+        retries: scheduledCalls.filter(call => call.kind === 'retry').length,
+        zooms: scheduledCalls.filter(call => call.kind === 'zoom' && call.images).length,
+        overScore: sumGradeScores(validDeltas.filter(value => value > 0)),
+        underScore: Math.abs(sumGradeScores(validDeltas.filter(value => value < 0))),
+      },
+      absoluteDeviation: measured.length === 19 ? sumGradeScores(measured) : null,
+      observedPoints, referencePoints: fixture.referencePoints,
+      cancelled: signal.aborted, incomplete: measured.length !== 19 || Boolean(proposal?.scoreIncomplete),
+    } } : {}),
     ...(campaignMode ? { prefixExperiment: { mode: campaignMode, calls, responsesRounds: responsesRounds.map(round => campaignRound(round, started)), responses, sharedEvents, attempts,
       ...(execution ? { execution } : {}), ...(leaves ? { leaves } : {}), ...(hybridStats ? { hybrid: { ...hybridStats, ...(leaves ? { byFamily: summarizeDecisionFamilies(leaves) } : {}) } } : {}),
       ...(signal.aborted ? { cancelled: true } : {}),

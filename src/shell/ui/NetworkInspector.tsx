@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { clearNetworkHistory, getNetworkInspectorStatus, loadNetworkHistory, networkInspectorEvent, type NetworkRequestRecord } from '../../shared/adapters/network/networkInspector.ts';
+import { clearNetworkHistory, getNetworkInspectorStatus, loadAiWaveHistory, loadNetworkHistory, networkInspectorEvent, type NetworkRequestRecord } from '../../shared/adapters/network/networkInspector.ts';
 import '../../shared/ui/networkInspector.css';
 import { isOllamaInferenceRequest } from '../../shared/domain/ollamaTimings.ts';
 import { extractOllamaMessage, extractOllamaThinking } from '../../shared/domain/ollamaThinkingStream.ts';
@@ -128,12 +128,12 @@ export function NetworkInspector({ initialFilter = 'all', hasRunningCorrections 
   const errors = records.filter(isExportableNetworkError).length;
   const recovered = records.filter(isRecoveredNetworkAnomaly).length;
   const gradingHistory = loadGradingHistory();
-  const hasGradingDiagnostics = gradingHistory.some(target => target.result === 'failed' || hasGradingAnomaly(target));
+  const hasGradingDiagnostics = loadAiWaveHistory().length > 0 || gradingHistory.some(target => target.result === 'failed' || hasGradingAnomaly(target));
   const tab = requestedTab === 'normalized' && !selected?.normalizedBody ? 'message' : requestedTab;
   function exportErrors() {
     const now = new Date();
     const report = buildNetworkErrorExport(loadNetworkHistory(), now.toISOString(), Boolean(getNetworkInspectorStatus().storageWarning), includeDetailedMessages, gradingHistory);
-    const url = URL.createObjectURL(new Blob([JSON.stringify(report, null, 2)], { type: 'application/json' }));
+    const url = URL.createObjectURL(new Blob([JSON.stringify({ ...report, waves: loadAiWaveHistory() }, null, 2)], { type: 'application/json' }));
     const link = document.createElement('a');
     link.href = url;
     link.download = 'companion-erreurs-reseau-' + now.toISOString().replace(/[:.]/g, '-') + '.json';

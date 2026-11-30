@@ -35,8 +35,8 @@ export async function evaluateLogprobRadar(method: LogprobRadarMethod, settings:
     trace.totalCriteria = diagramSubcriterionPlan(input.rubric).length;
   }
   const proposal = await gradeDiagramImages(provider, input, true, undefined, method === 'direct-image-hybrid-zoom',
-    async (criterion, activeSignal, onActivity, sourceCriterionId = criterion.id, preparePages) => {
-      const result = await shortcut(criterion, activeSignal, onActivity, sourceCriterionId, preparePages);
+    async (criterion, activeSignal, onActivity, sourceCriterionId = criterion.id, preparePages, shared, schedule) => {
+      const result = await shortcut(criterion, activeSignal, onActivity, sourceCriterionId, preparePages, shared, schedule);
       if (result) {
         trace.fastCriteria.push(criterion.id);
         fastTargets?.push(...getRubricSubcriteria(criterion).map(sub => sourceCriterionId + '::' + sub.id));

@@ -48,12 +48,16 @@ test('applies and personalizes a preset, resolves the API explicitly and only sa
   await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? '[]'), profilesKey)).toEqual([profile]);
   await editor.getByRole('button', { name: 'Retirer le contexte mère demandé' }).click();
   await editor.getByRole('radio', { name: '×8', exact: true }).check();
+  await expect(editor.getByRole('radio', { name: 'Continu', exact: true })).toBeChecked();
+  await editor.getByRole('radio', { name: 'Vagues synchronisées (expérimental)' }).check();
   await editor.getByRole('button', { name: 'Enregistrer la configuration' }).click();
   await page.reload();
   editor = await openEditor(page);
   await editor.getByLabel('Charger un profil existant').selectOption(profile.id);
   await expect(editor.getByRole('radio', { name: '×8', exact: true })).toBeChecked();
+  await expect(editor.getByRole('radio', { name: 'Vagues synchronisées (expérimental)' })).toBeChecked();
   await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? '{}'), currentKey)).toMatchObject({
+    callScheduling: 'synchronized-waves',
     endpoint: profile.configuration.endpoint, apiKey: profile.configuration.apiKey, analysisModel: 'qwen-demo',
     contextLength: 20_000, analysisTemperature: .4, sharedResponsesLab: false, criterionConcurrency: 8,
   });

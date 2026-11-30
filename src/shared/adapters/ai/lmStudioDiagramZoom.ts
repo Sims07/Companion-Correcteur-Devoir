@@ -1,3 +1,4 @@
+import type { AiCallKind, AiCallTiming, ScheduleAiCall } from '../../domain/aiCallScheduling.ts';
 import { rejectedResponsesContext, SharedResponsesContextLost, type ResponsesRoundMetrics, type SharedResponsesRole } from '../../domain/sharedResponsesContext.ts';
 import { normalizeModelJson } from '../../domain/modelJson.ts';
 import { inspectionQuestion, inspectionVerdict, redundantInspection, requestedInspection, withVisualInspectionSchema, type AdaptiveInspection } from '../../domain/adaptiveDiagramZoom.ts';
@@ -12,6 +13,9 @@ import { copyNetworkRequestMetadata, type SmartZoomRequestDiagnostics } from '..
 
 export interface ZoomDiagramTurn {
   model: string;
+  schedule?: ScheduleAiCall;
+  scheduledKind?: AiCallKind;
+  scheduledAttempt?: number;
   contextRole?: SharedResponsesRole;
   onRound?: (round: ResponsesRoundMetrics) => void;
   store?: boolean;
@@ -51,7 +55,7 @@ const TOOL = {
   },
 } as const;
 
-async function readResponsesPayload(response: Response, onFirstToken?: () => void): Promise<ResponsesPayload & { streamedReasoning?: string }> {
+async function readResponsesPayload(response: Response, onToken?: () => void): Promise<ResponsesPayload & { streamedReasoning?: string }> {
   if (!/text\/event-stream/i.test(response.headers.get('content-type') ?? '')) {
     return await response.json() as ResponsesPayload;
   }
@@ -61,7 +65,7 @@ async function readResponsesPayload(response: Response, onFirstToken?: () => voi
   const output = new ResponsesOutput();
   const events = new ServerSentEvents(data => {
     const event = JSON.parse(data);
-    if (event.type === 'response.output_text.delta' && event.delta) onFirstToken?.();
+    if (event.type === 'response.output_text.delta' && event.delta) onToken?.();
     output.consume(event);
     if (output.error) throw new Error(output.error);
   }, () => { throw new Error('Événement SSE LM Studio Responses trop volumineux.'); });
@@ -167,7 +171,7 @@ export async function sendLmStudioZoomDiagramTurn(
     };
     // Never persist copies or crops in the network request inspector.
     preview({ ...body, input: '[TEXT / IMAGE REDACTED]', tools: toolsAllowed ? ['inspect_region'] : [] });
-    const responseStartedAt = performance.now();
+    let responseStartedAt = performance.now();
     const serialized = JSON.stringify(body);
     const role = previousId && turnIndex > 0 && turn.contextRole === 'child' ? 'continuation' : turn.contextRole ?? 'independent';
     const sharedBranch = role === 'child' || role === 'continuation';
@@ -182,11 +186,19 @@ export async function sendLmStudioZoomDiagramTurn(
       role, kind: turn.roundKind, originalImages: turnIndex === 0 ? firstImage.length : 0, crops: pendingCrops,
       requestBodyBytes: new TextEncoder().encode(serialized).length, elapsedMs: 0, startedAt: responseStartedAt,
     } : undefined;
-    let response: Response;
-    let payload: Awaited<ReturnType<typeof readResponsesPayload>>;
-    try {
-      response = await fetchImpl(url, requestInit);
-      if (round) round.status = response.status;
+    let responseStatus = 200;
+    const receive = async (timing?: AiCallTiming) => {
+      responseStartedAt = performance.now();
+      if (round) round.startedAt = responseStartedAt;
+      const abortRead = timing ? new AbortController() : undefined;
+      const roundSignal = abortRead
+        ? AbortSignal.any([...(signal ? [signal] : []), abortRead.signal, AbortSignal.timeout(20 * 60_000)])
+        : signal;
+      let previousToken: number | undefined;
+      const response = await fetchImpl(url, roundSignal === signal ? requestInit : copyNetworkRequestMetadata(requestInit, { ...requestInit, signal: roundSignal }));
+      responseStatus = response.status;
+      if (round) round.status = responseStatus;
+      if (timing) timing.httpStatus = responseStatus;
       if (!response.ok) {
         if (round) round.error = 'HTTP ' + response.status;
         if (sharedBranch && [400, 404, 410, 422].includes(response.status)) {
@@ -195,9 +207,51 @@ export async function sendLmStudioZoomDiagramTurn(
             throw new SharedResponsesContextLost('Contexte Responses indisponible ou rejeté · HTTP ' + response.status);
           }
         }
+        if (timing) {
+          // Downstream classification may still read the error payload.
+          const text = await response.text();
+          return new Response(text || null, { status: response.status, headers: response.headers });
+        }
         return response;
       }
-      payload = await readResponsesPayload(response, round && (() => { round.ttftMs ??= performance.now() - responseStartedAt; }));
+      const result = await readResponsesPayload(response, (round || timing) ? () => {
+        const now = performance.now();
+        if (round) round.ttftMs ??= now - responseStartedAt;
+        if (timing) {
+          timing.ttftMs ??= now - responseStartedAt;
+          timing.interruptionMs ??= [];
+          if (previousToken !== undefined && now - previousToken >= 500) {
+            const gaps = timing.interruptionMs ??= [];
+            if (gaps.length < 50) gaps.push(now - previousToken);
+          }
+          previousToken = now;
+        }
+      } : undefined).catch(cause => {
+        abortRead?.abort(cause);
+        throw cause;
+      });
+      if (timing) {
+        const { usage } = result;
+        timing.providerStatus = result.status;
+        Object.assign(timing, {
+          prefillMs: result.timings?.prompt_ms,
+          inputTokens: usage?.input_tokens, outputTokens: usage?.output_tokens,
+          cachedTokens: usage?.input_tokens_details?.cached_tokens,
+          observedOutputSpanMs: previousToken !== undefined && timing.ttftMs !== undefined
+            ? previousToken - responseStartedAt - timing.ttftMs : undefined,
+        });
+      }
+      return result;
+    };
+    let payload: Awaited<ReturnType<typeof readResponsesPayload>>;
+    try {
+      const result = turn.schedule ? await turn.schedule({
+        kind: turnIndex > 0 && enableZoom ? 'zoom' : turn.scheduledKind ?? 'generation',
+        attempt: turn.scheduledAttempt, contextId: previousId,
+        images: pendingCrops + (turnIndex === 0 ? firstImage.length : 0),
+      }, receive) : await receive();
+      if (result instanceof Response) return result;
+      payload = result;
       signal?.throwIfAborted();
       if (round) {
         const { usage } = payload;
@@ -300,7 +354,7 @@ export async function sendLmStudioZoomDiagramTurn(
         prompt_eval_cached_count: cachedInput, prompt_eval_count: totalInput, eval_count: totalOutput, usage: { prompt_tokens: totalInput,
           completion_tokens: totalOutput, total_tokens: total || totalInput + totalOutput } };
       return new Response(JSON.stringify(last) + '\n', {
-        status: response.status, headers: { 'Content-Type': 'application/x-ndjson' },
+        status: responseStatus, headers: { 'Content-Type': 'application/x-ndjson' },
       });
     }
     const next: unknown[] = [];

@@ -72,13 +72,15 @@ export function requestedConfiguration(config: AiModelConfiguration) {
     'Transcription': summary.Transcription,
     'Méthode': correctionChoices[configuredMethod(config)].label,
     'Granularité': config.criterionByCriterion ? granularityLabels[config.diagramGranularity ?? 'auto'] : granularityLabels.global,
+    'Ordonnancement': config.callScheduling === 'synchronized-waves' ? 'Vagues synchronisées' : 'Continu',
     'Parallélisme': config.criterionConcurrency === 'auto' ? 'Automatique' : '×' + (config.criterionConcurrency ?? 1),
     'Zoom': config.smartZoom ? 'Activé' : 'Désactivé',
     'Thinking': config.apiCompatible && config.omitReasoningParameter ? 'Défaut du modèle'
       : config.analysisThinking ? 'Activé' + (config.apiCompatible ? ' · ' + (config.analysisReasoningEffort ?? 'medium') : '') : 'Désactivé',
     'Justifications': config.detailedJustifications ? 'Détaillées' : 'Standard',
     'Contexte': config.multimodalPrefixMode ? prefixLabels[config.multimodalPrefixMode] : 'Requêtes indépendantes',
-    'Contexte mère': config.sharedResponsesLab ? 'Demandé pour le laboratoire' : 'Désactivé',
+    'Contexte mère': config.sharedResponsesCorrection ? 'Demandé pour la correction locale'
+      : config.sharedResponsesLab ? 'Demandé pour le laboratoire' : 'Désactivé',
     'Température': String(config.analysisTemperature ?? 'Défaut du modèle'),
     'Top P': String(config.analysisTopP ?? 'Défaut du modèle'),
     'Top K': String(config.analysisTopK ?? 'Défaut du modèle'),

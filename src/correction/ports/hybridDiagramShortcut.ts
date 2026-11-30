@@ -49,7 +49,7 @@ export function createHybridDiagramShortcut(settings: OllamaSettings, images: Im
     multimodalPrefixMode: settings.multimodalPrefixMode,
   };
   let unavailable = false;
-  return async (criterion, signal, onActivity, sourceCriterionId = criterion.id, preparePages) => {
+  return async (criterion, signal, onActivity, sourceCriterionId = criterion.id, preparePages, _shared, schedule) => {
     const activeSignal = signal ?? new AbortController().signal;
     activeSignal.throwIfAborted();
     // Negative/zero weights and unstructured global criteria are never
@@ -61,13 +61,16 @@ export function createHybridDiagramShortcut(settings: OllamaSettings, images: Im
       activeSignal.throwIfAborted();
       let decision: LogprobDecision;
       try {
-        decision = await probe(config, preparePages ? await preparePages() : images, {
+        const photos = preparePages ? await preparePages() : images;
+        const decide = (callSignal = activeSignal) => probe(config, photos, {
           key: sourceCriterionId + '::' + sub.id,
           criterionTitle: criterion.title,
           criterionDescription: [criterion.description, ...(criterion.scientificExpectations ?? [])].join('\n'),
           title: sub.title,
           description: [sub.description, ...(sub.scientificExpectations ?? [])].join('\n'),
-        }, question, activeSignal);
+        }, question, callSignal);
+        decision = schedule ? await schedule({ kind: 'decision', images: photos.length }, () =>
+          decide(AbortSignal.any([activeSignal, AbortSignal.timeout(120_000)]))) : await decide();
       } catch {
         activeSignal.throwIfAborted();
         unavailable = true;

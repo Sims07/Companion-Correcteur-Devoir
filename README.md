@@ -115,3 +115,5 @@ New forms should use `Field`, `TextInput`, `TextArea`, `Checkbox` and `Button`. 
 ## Safari HTTPS et Ollama local (macOS)
 
 Le [lanceur macOS prêt à double-cliquer](tools/ollama-https-mac/README.md) permet à la PWA HTTPS d'utiliser un Ollama local avec un certificat de confiance et un CORS limité, sans envoyer les copies à un service cloud.
+
+Pour mesurer le parallélisme local des schémas, voir [Ordonnancement des appels IA](docs/ai-call-scheduling.md).

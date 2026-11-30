@@ -44,6 +44,8 @@ export function analysisSamplingSettings(value: {
 
 export interface AiModelConfiguration {
   sharedResponsesLab?: boolean;
+  sharedResponsesCorrection?: boolean;
+  callScheduling?: import('./aiCallScheduling.ts').AiCallScheduling;
   detailedJustifications?: boolean;
   multimodalPrefixMode?: import('./multimodalPrefix.ts').MultimodalPrefixMode;
   diagramGranularity?: import('./criterionConcurrency.ts').DiagramGranularity;
@@ -138,6 +140,8 @@ export function parseAiModelConfiguration(raw: string | null): AiModelConfigurat
       omitReasoningParameter: candidate.omitReasoningParameter === true,
       ...(parseModelContextLength(candidate.contextLength) !== undefined ? { contextLength: parseModelContextLength(candidate.contextLength) } : {}),
       ...(candidate.criterionConcurrency === 'auto' || candidate.criterionConcurrency === 2 || candidate.criterionConcurrency === 4 || candidate.criterionConcurrency === 8 ? { criterionConcurrency: candidate.criterionConcurrency } : {}),
+      ...(candidate.callScheduling === 'synchronized-waves' ? { callScheduling: 'synchronized-waves' as const } : {}),
+      ...(candidate.sharedResponsesCorrection === true ? { sharedResponsesCorrection: true } : {}),
       ...(candidate.sharedResponsesLab === true ? { sharedResponsesLab: true } : {}),
       ...(multimodalPrefixMode ? { multimodalPrefixMode } : {}),
       ...(candidate.detailedJustifications === true ? { detailedJustifications: true } : {}),
@@ -192,6 +196,8 @@ export function parseAiModelProfiles(raw: string | null): AiModelProfile[] {
         delete rest.smartZoomRejections;
         delete rest.inspectionConcurrency;
         Object.assign(rest, adaptiveZoomLimits(legacyConfiguration));
+        if (rest.callScheduling !== 'synchronized-waves') delete rest.callScheduling;
+        if (rest.sharedResponsesCorrection !== true) delete rest.sharedResponsesCorrection;
         if (rest.sharedResponsesLab !== true) delete rest.sharedResponsesLab;
         if (rest.detailedJustifications !== true) delete rest.detailedJustifications;
         if (!parseMultimodalPrefixMode(rest.multimodalPrefixMode)) delete rest.multimodalPrefixMode;
