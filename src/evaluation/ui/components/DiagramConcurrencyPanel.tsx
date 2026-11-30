@@ -23,7 +23,8 @@ const prefixModeLabels: Record<MultimodalCampaignMode, string> = {
 const engineFields = {
   version: 'Version de LM Studio', runtime: 'Moteur (Metal, MLX…)', speculative: 'Décodage spéculatif',
   assistant: 'Modèle assistant', unifiedKv: 'Unified KV Cache', checkpoints: 'Context Checkpoints',
-  kvQuantization: 'Quantification K/V', peakMemory: 'Pic mémoire serveur (Go)',
+  kvQuantization: 'Quantification K/V', engineContext: 'Taille de contexte effective', engineThinking: 'Thinking effectif',
+  peakMemory: 'Pic mémoire serveur (Go)',
 } as const;
 type EngineNotes = Partial<Record<keyof typeof engineFields, string>>;
 
@@ -104,7 +105,7 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
     if (prefixMode) {
       order.current++;
       setPrefixRun({ planned, outcome: 'running', configuration: {
-        ...Object.fromEntries(Object.entries(engineNotes).filter(([, value]) => value.trim())),
+        ...Object.fromEntries(Object.entries(engineNotes).filter(([key, value]) => key !== 'peakMemory' && value.trim())),
         thinking: config.omitReasoningParameter ? 'provider-default' : config.analysisThinking ? config.analysisReasoningEffort : 'none',
         contextLength: config.contextLength, concurrency: limit, zoom: sharedOnly && zoom, caseIds, modes: modesForRun,
       } });
@@ -114,6 +115,7 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
       diagnosticStrategy: 'single' as const, criterionByCriterion: true };
     setRunning(true); setStarted(Date.now()); setSeconds(0); setStatus('Préparation des images de référence…');
     setSamples([]); setMemory({}); setModel(config.analysisModel);
+    if (prefixMode) setEngineNotes(previous => ({ ...previous, peakMemory: undefined }));
     setRunMetadata({ engine: engine.trim(), repetitions });
     const rows: DiagramConcurrencySample[] = [];
     try {
@@ -253,6 +255,7 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
       {!diagnosticMode && !prefixMode && <><p>Pic mémoire du processus modèle, à relever sur le serveur pendant chaque série.</p>
       {Array.from(new Set(samples.map(s => s.level))).map(n => <label key={n}>Niveau {n} (Go) <input type="number" min="0" step="any" value={memory[n] ?? ''} onChange={e => setMemory({ ...memory, [n]: e.target.value })}/></label>)}
       </>}
-      <button onClick={() => downloadJson(prefixMode ? { schemaVersion: 2, model, profileKey, ...prefixRun, complete: samples.length === prefixRun?.planned, samples } : diagnosticMode ? { schemaVersion: 1, model, profileKey, engine: runMetadata.engine || null, repetitions: runMetadata.repetitions, complete: samples.length === runMetadata.repetitions * 15, samples } : { schemaVersion: 2, model, profileKey, parallelContextMode: 'independent', sequentialContextMode: samples[0]?.granularity === 'subcriterion' ? 'independent' : 'cumulative', samples, peakMemoryGB: memory }, prefixMode ? 'companion-prefixes-multimodaux.json' : diagnosticMode ? 'companion-parallelisme-diagnostic.json' : 'companion-parallelisme.json')}>Exporter la comparaison JSON</button></>}
+      <button onClick={() => downloadJson(prefixMode ? { schemaVersion: 2, model, profileKey, ...prefixRun, complete: samples.length === prefixRun?.planned,
+        ...(engineNotes.peakMemory?.trim() ? { peakMemoryGB: engineNotes.peakMemory.trim() } : {}), samples } : diagnosticMode ? { schemaVersion: 1, model, profileKey, engine: runMetadata.engine || null, repetitions: runMetadata.repetitions, complete: samples.length === runMetadata.repetitions * 15, samples } : { schemaVersion: 2, model, profileKey, parallelContextMode: 'independent', sequentialContextMode: samples[0]?.granularity === 'subcriterion' ? 'independent' : 'cumulative', samples, peakMemoryGB: memory }, prefixMode ? 'companion-prefixes-multimodaux.json' : diagnosticMode ? 'companion-parallelisme-diagnostic.json' : 'companion-parallelisme.json')}>Exporter la comparaison JSON</button></>}
   </section>;
 }

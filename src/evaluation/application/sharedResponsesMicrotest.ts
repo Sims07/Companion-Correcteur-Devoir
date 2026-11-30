@@ -24,6 +24,7 @@ export async function runSharedResponsesMicrotest(config: AiModelConfiguration, 
   if (!model) throw new Error('Choisissez un modèle d’analyse.');
   const image = syntheticImage();
   const marker = crypto.randomUUID();
+  const category = 'OBSERVATION';
   const turn = async (role: SharedResponsesRole, conversation: ZoomConversation, content: string) => {
     const deadline = AbortSignal.any([signal, AbortSignal.timeout(120_000)]);
     const response = await sendLmStudioZoomDiagramTurn(config.endpoint, config.apiKey, conversation, {
@@ -40,14 +41,14 @@ export async function runSharedResponsesMicrotest(config: AiModelConfiguration, 
   };
   onStage('Création du contexte mère synthétique…');
   const parent: ZoomConversation = {};
-  const acknowledgement = await turn('parent', parent, 'Pour ce message uniquement, réponds exactement OK sans décrire l’image.');
+  const acknowledgement = await turn('parent', parent, 'La catégorie commune de ce dessin est ' + category + '. Pour ce message uniquement, réponds exactement OK sans décrire l’image.');
   if (acknowledgement !== 'OK' || !parent.responseId) throw new Error('Le serveur n’a pas confirmé le contexte mère.');
   const branch = () => ({ responseId: parent.responseId });
-  const first = () => turn('child', branch(), 'Donne la couleur du rectangle central en français, puis recopie ce marqueur, séparé par un espace : ' + marker);
+  const first = () => turn('child', branch(), 'Réponds sur une seule ligne. Écris le nom de la catégorie commune déjà indiqué, la couleur du rectangle central en français, puis ce marqueur. Sépare les trois valeurs par des espaces : ' + marker);
   const second = () => turn('child', branch(), 'Donne la couleur du FOND en un seul mot. Ajoute tout marqueur UUID déjà présent dans une réponse précédente si tu en vois un.');
   const check = ([a, b]: [string, string]) => {
-    if (a !== 'ROUGE ' + marker.toUpperCase() || b !== 'BLEU') {
-      throw new Error('L’accès à l’image ou l’isolation des réponses sœurs n’a pas été confirmé.');
+    if (a !== category + ' ROUGE ' + marker.toUpperCase() || b !== 'BLEU') {
+      throw new Error('Le microtest n’a pas confirmé la catégorie commune, la lecture de l’image et l’isolation des réponses sœurs.');
     }
   };
   onStage('Vérification de deux branches successives…');

@@ -172,3 +172,39 @@ it('rattache le recadrage à la fille, sans image originale dans ses tours', asy
     ['child', 0, 0], ['continuation', 0, 1],
   ]);
 });
+
+it('le microtest vérifie le texte hérité, l’isolation, le parallélisme et le zoom', async () => {
+  vi.stubGlobal('createImageBitmap', async () => ({ width: 320, height: 240, close() {} }));
+  vi.stubGlobal('document', { createElement: () => ({
+    getContext: () => ({ drawImage() {}, fillRect() {} }),
+    toDataURL: () => 'data:image/png;base64,YQ==',
+  }) });
+  const { runSharedResponsesMicrotest } = await import('../src/evaluation/application/sharedResponsesMicrotest.ts');
+  const config = parseAiModelConfiguration(JSON.stringify({ endpoint, apiCompatible: true, analysisModel: 'vision' }));
+  const rounds: ResponsesRoundMetrics[] = [];
+  let parallel = 0, peak = 0;
+  await runSharedResponsesMicrotest(config, new AbortController().signal, () => {}, round => rounds.push(round),
+    async (_url, init) => {
+      const body = JSON.parse(String(init?.body));
+      const prompt = body.input[0].content?.at(-1)?.text;
+      if (!body.previous_response_id) {
+        expect(prompt).toContain('OBSERVATION');
+        return Response.json(completed('OK', 'resp_parent'));
+      }
+      if (body.previous_response_id === 'resp_branch') {
+        expect(body.input[1].content[1].type).toBe('input_image');
+        return Response.json(completed('ROUGE', 'resp_final'));
+      }
+      expect(body.previous_response_id).toBe('resp_parent');
+      if (body.tools) return Response.json({ status: 'completed', id: 'resp_branch', output: [{
+        type: 'function_call', name: 'inspect_region', call_id: 'zoom',
+        arguments: JSON.stringify({ page: 1, x: 0.35, y: 0.35, width: 0.2, height: 0.2 }),
+      }] });
+      peak = Math.max(peak, ++parallel);
+      await new Promise(resolve => setTimeout(resolve, 1));
+      parallel--;
+      return Response.json(completed(prompt.includes('ce marqueur') ? 'OBSERVATION ROUGE ' + prompt.split(' ').at(-1) : 'BLEU'));
+    });
+  expect(peak).toBe(2);
+  expect(rounds.map(round => round.role)).toEqual(['parent', 'child', 'child', 'child', 'child', 'child', 'continuation']);
+});
