@@ -594,7 +594,7 @@ export function createOllamaProvider(
         };
       }
 
-      const buildPrompt = (transcription?: string, subjectTranscription?: string) => buildFullGradingPrompt(request, transcription, subjectTranscription);
+      const buildPrompt = (transcription?: string, subjectTranscription?: string) => buildFullGradingPrompt(request, transcription, subjectTranscription, settings.detailedJustifications);
 
       const diagnosticTracking = settings.diagnosticStrategy !== undefined || Boolean(onDiagnosticResult);
       let lastDiagnosticMetrics: Omit<DiagnosticModelResult, 'raw'> | null = null;
@@ -740,7 +740,9 @@ export function createOllamaProvider(
         };
         const temperature = analysisSampling ? settings.analysisTemperature : tracking?.temperature;
         const topP = analysisSampling ? settings.analysisTopP : undefined;
-        const topK = analysisSampling && (!settings.apiCompatible || chat) ? settings.analysisTopK : undefined;
+        const requestTransport = turnChat ? (usesResponses ? 'lmstudio-responses' : 'lmstudio-chat') : (settings.apiCompatible ? 'openai' : 'ollama');
+        const reasoningControl = settings.apiCompatible && settings.omitReasoningParameter ? 'default' : think ? 'on' : 'off';
+        const topK = analysisSampling && (requestTransport === 'ollama' || requestTransport === 'lmstudio-chat') ? settings.analysisTopK : undefined;
         activeRequestPayloads = [];
         // Model metadata probes (/api/tags, /api/show) do not generate answers.
         // Each new correction can also create a fresh provider, resetting its
@@ -783,6 +785,7 @@ export function createOllamaProvider(
             requestMetadata: {
               provider: settings.apiCompatible ? 'openai-compatible' : 'ollama',
               endpoint: diagnosticEndpoint(settings.endpoint),
+              transport: requestTransport, reasoningControl,
               stream: true,
               think: Boolean(think),
               ...(typeof think === 'string' ? { thinkLevel: think } : {}),
@@ -985,6 +988,7 @@ export function createOllamaProvider(
               requestMetadata: {
                 provider: settings.apiCompatible ? 'openai-compatible' : 'ollama',
                 endpoint: diagnosticEndpoint(settings.endpoint),
+                transport: requestTransport, reasoningControl,
                 stream: true,
                 think: Boolean(think),
                 ...(typeof think === 'string' ? { thinkLevel: think } : {}),
@@ -1102,7 +1106,7 @@ export function createOllamaProvider(
                 ? onlyOne
                   ? buildDirectDiagramPointRepairPrompt(request, targeted.issues[0]!, Boolean(stablePrefix))
                   : buildDirectDiagramPointsRepairPrompt(request, targeted.issues, Boolean(stablePrefix))
-                : buildDirectDiagramPrompt(request, repairReason, rubricCriteriaForSchema, Boolean(stablePrefix))) + (stablePrefix ? '' : hints),
+                : buildDirectDiagramPrompt(request, repairReason, rubricCriteriaForSchema, Boolean(stablePrefix), settings.detailedJustifications)) + (stablePrefix ? '' : hints),
               (request.images ?? []).map(providerImage), onChunk,
               targeted
                 ? onlyOne
@@ -1612,9 +1616,9 @@ export function createOllamaProvider(
           };
           const scoped = scopedCriterionInput(criterion, transcription ?? '', request.question);
           const criterionContext = criterion.correctionContract
-            ? buildFullGradingPrompt({ ...request, question: scoped.question, rubric: JSON.stringify({ title: parsedRubric.title, criteria: [criterion] }) }, scoped.transcription, criterion.correctionContract.question ? undefined : subjectTranscription)
+            ? buildFullGradingPrompt({ ...request, question: scoped.question, rubric: JSON.stringify({ title: parsedRubric.title, criteria: [criterion] }) }, scoped.transcription, criterion.correctionContract.question ? undefined : subjectTranscription, settings.detailedJustifications)
             : gradingPrompt;
-          const criterionPrompt = buildIncrementalCriterionPrompt(criterionContext, { ...criterion, subcriteria: getRubricSubcriteria(criterion) });
+          const criterionPrompt = buildIncrementalCriterionPrompt(criterionContext, { ...criterion, subcriteria: getRubricSubcriteria(criterion) }, settings.detailedJustifications);
           const expectedSubcriteria = getRubricSubcriteria(criterion);
           const currentCriterionSchema = {
             ...criterionSchema,

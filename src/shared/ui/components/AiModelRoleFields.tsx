@@ -1,7 +1,9 @@
 import './AiModelRoleFields.css';
 import { useState } from 'react';
-import type { AiModelConfiguration, AiModelOption, AnalysisReasoningEffort } from '../../domain/aiModelProfiles.ts';
+import type { AiModelConfiguration, AiModelOption } from '../../domain/aiModelProfiles.ts';
 import { aiModelRoles } from '../../domain/aiModelProfiles.ts';
+import { reasoningOptions, type ReasoningMode } from '../../domain/aiConfigurationCompatibility.ts';
+export type { ReasoningMode } from '../../domain/aiConfigurationCompatibility.ts';
 import { configurationPresentation } from './aiConfigurationPresentation.ts';
 import { isVisualDecisionModel } from '../../domain/decisionModelCapabilities.ts';
 import { DesignSystemSelect } from './DesignSystemSelect.tsx';
@@ -14,8 +16,6 @@ interface Props {
   disabled?: boolean;
   onChange: (patch: Partial<AiModelConfiguration>) => void;
 }
-
-export type ReasoningMode = 'default' | 'off' | AnalysisReasoningEffort;
 
 export function AiModelRoleFields({ prefix, models, configuration, disabled, onChange }: Props) {
   const { generativeModel, decisionModel } = aiModelRoles(configuration);
@@ -67,19 +67,6 @@ export function AiModelRoleFields({ prefix, models, configuration, disabled, onC
       {decisionFields}
     </details>}
   </>;
-}
-
-export function reasoningOptions(configuration: AiModelConfiguration, models: AiModelOption[]) {
-  const { transport, zoom, reasoningDefault } = configurationPresentation(configuration);
-  const { apiCompatible, analysisThinking, analysisReasoningEffort } = configuration;
-  const mode: ReasoningMode = reasoningDefault ? 'default'
-    : analysisThinking ? apiCompatible ? analysisReasoningEffort ?? 'medium' : 'on' : 'off';
-  const nativeOptions = transport === 'lmstudio-chat' && !zoom
-    ? models.find(model => model.name === aiModelRoles(configuration).generativeModel)?.reasoningOptions : undefined;
-  const enabledModes = (['on', 'low', 'medium', 'high'] as const).filter(effort =>
-    effort === 'on' ? !apiCompatible || nativeOptions?.includes(effort) || mode === effort
-      : apiCompatible && (!nativeOptions || nativeOptions.includes(effort) || mode === effort));
-  return { mode, enabledModes, canDisable: !nativeOptions || nativeOptions.includes('off') || mode === 'off' };
 }
 
 export function AiModelExpertFields({ prefix, models, configuration, disabled, onChange, onReasoning }: Props & {

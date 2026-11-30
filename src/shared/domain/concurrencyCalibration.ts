@@ -54,8 +54,15 @@ export function chooseCriterionLevel(samples: readonly CalibrationSample[]): Cri
 export function resolveCriterionLevel(config: Configuration, criterionCount = 4): CriterionLevel {
   const mode = config.criterionConcurrency;
   if (mode !== 'auto') return mode === 2 || mode === 4 || mode === 8 ? mode : 1;
+  return readMeasuredCriterionLevel(config, criterionCount) ?? 1;
+}
+
+
+/** Historical ×1 can also mean an incomplete or invalid calibration. */
+export function readMeasuredCriterionLevel(config: Configuration, criterionCount = 4,
+  read: (key: string) => string | null = key => localStorage.getItem(key)): CriterionLevel | undefined {
   try {
-    const level = Number(localStorage.getItem(concurrencyProfileKey(config, criterionCount)));
-    return level === 2 || level === 4 || level === 8 ? level : 1;
-  } catch { return 1; }
+    const level = Number(read(concurrencyProfileKey(config, criterionCount)));
+    if (level === 2 || level === 4 || level === 8) return level;
+  } catch { /* Storage and invalid endpoints are handled like missing measurements. */ }
 }

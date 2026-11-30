@@ -10,6 +10,7 @@ export interface ModelEvaluationConfiguration {
   omitReasoningParameter?: boolean;
   contextLength?: number;
   smartZoom?: boolean;
+  detailedJustifications?: boolean;
   smartZoomBudget?: number;
   smartZoomCopyBudget?: number;
   smartZoomRejections?: number;

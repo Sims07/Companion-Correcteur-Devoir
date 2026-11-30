@@ -1,11 +1,12 @@
 import { runSharedResponsesMicrotest } from '../../application/sharedResponsesMicrotest.ts';
-import { supportsSharedResponsesContext, type ResponsesRoundMetrics } from '../../../shared/domain/sharedResponsesContext.ts';
+import type { ResponsesRoundMetrics } from '../../../shared/domain/sharedResponsesContext.ts';
+import { configurationCompatibility, isRestricted } from '../../../shared/domain/aiConfigurationCompatibility.ts';
 import { multimodalCampaignModes, multimodalPrefixModes, sharedParentPrefixMode, type MultimodalCampaignMode } from '../../../shared/domain/multimodalPrefix.ts';
 import { DesignSystemSelect } from '../../../shared/ui/components/DesignSystemSelect.tsx';
 import { chooseCriterionLevel, concurrencyBenchmarkProfileKey, concurrencyProfileKey } from '../../../shared/domain/concurrencyCalibration.ts';
 import { useEffect, useRef, useState } from 'react';
 import { criterionLevels, type CriterionWorkerLevel } from '../../../shared/domain/criterionConcurrency.ts';
-import type { AiModelProfile } from '../../../shared/domain/aiModelProfiles.ts';
+import type { AiModelConfiguration, AiModelProfile } from '../../../shared/domain/aiModelProfiles.ts';
 import { downloadJson } from '../../../shared/ui/downloadJson.ts';
 import type { GradingProvider, OllamaSettings } from '../../../correction/api/index.ts';
 import type { ImageInput } from '../../../shared/domain/imageInput.ts';
@@ -30,11 +31,12 @@ type EngineNotes = Partial<Record<keyof typeof engineFields, string>>;
 
 interface Props {
   visible: boolean; busy: boolean; setRunning: (active: boolean) => void; profiles: AiModelProfile[];
+  onSharedContextVerification?: (configuration: AiModelConfiguration, passed: boolean) => void;
   prepare: (files: File[]) => Promise<ImageInput[]>;
   provider: (settings: OllamaSettings) => GradingProvider;
 }
 
-export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, provider, setRunning }: Props) {
+export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, provider, setRunning, onSharedContextVerification }: Props) {
   const [selected, select] = useState('');
   const [campaign, setCampaign] = useState<string>();
   const [selectedCase, setSelectedCase] = useState('all');
@@ -45,7 +47,7 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
   const [repetitions, setRepetitions] = useState(3);
   const [engine, setEngine] = useState('');
   const [runMetadata, setRunMetadata] = useState({ engine: '', repetitions: 3 });
-  const [limit, setLimit] = useState<CriterionWorkerLevel>(4);
+  const [limitOverride, setLimit] = useState<CriterionWorkerLevel>();
   const [subcriterionMode, setSubcriterionMode] = useState(false);
   const [microtest, setMicrotest] = useState<{ model: string; passed: boolean; rounds: ResponsesRoundMetrics[] }>();
   const [status, setStatus] = useState('');
@@ -56,14 +58,19 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
   const [profileKey, setProfileKey] = useState('');
   const [memory, setMemory] = useState<Record<number, string>>({});
   const controller = useRef<AbortController | null>(null);
-  const eligible = profiles.filter(p => p.configuration.correctionMethod === 'generative' && !p.configuration.hybridVisualLogprobs && p.configuration.analysisModel);
-  const profile = eligible.find(p => p.id === selected) ?? eligible[0];
-  const compatible = profile && supportsSharedResponsesContext(profile.configuration);
+  const canBenchmark = (p: AiModelProfile) => p.configuration.correctionMethod === 'generative'
+    && !p.configuration.hybridVisualLogprobs && Boolean(p.configuration.analysisModel.trim());
+  const profile = profiles.find(p => p.id === selected) ?? profiles.find(canBenchmark) ?? profiles[0];
+  const sharedContext = profile && configurationCompatibility(profile.configuration, { path: 'laboratory' }).sharedContext;
+  const compatible = sharedContext?.status === 'experimental' && profile && canBenchmark(profile);
+  const runnable = profile && canBenchmark(profile);
   const selectedCampaign = campaign ?? (profile?.configuration.sharedResponsesLab && compatible ? 'shared' : 'calibration');
   const diagnosticMode = selectedCampaign === 'diagnostic';
   const targeted = selectedCampaign === 'targeted';
-  const plan = diagramBenchmarkPlan(limit, targeted);
   const sharedOnly = selectedCampaign === 'shared';
+  const requestedLevel = profile?.configuration.criterionConcurrency;
+  const limit = limitOverride ?? (sharedOnly && profile?.configuration.sharedResponsesLab && requestedLevel !== 'auto' ? requestedLevel ?? 4 : 4);
+  const plan = diagramBenchmarkPlan(limit, targeted);
   const prefixMode = selectedCampaign === 'prefix' || sharedOnly;
   useEffect(() => () => controller.current?.abort(), []);
   useEffect(() => {
@@ -82,9 +89,11 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
     try {
       await runSharedResponsesMicrotest(profile.configuration, task.signal, setStatus, round => rounds.push(round));
       setMicrotest({ model, passed: true, rounds });
+      onSharedContextVerification?.(profile.configuration, true);
       setStatus('Microtest réussi. L’image et les branches ont été vérifiées.');
     } catch (error) {
       setMicrotest({ model, passed: false, rounds });
+      if (!task.signal.aborted) onSharedContextVerification?.(profile.configuration, false);
       setStatus(task.signal.aborted ? 'Microtest arrêté.' : 'Échec du microtest · ' + (error instanceof Error ? error.message : String(error)));
     } finally {
       controller.current = null; setStarted(null); setRunning(false);
@@ -92,7 +101,7 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
   }
 
   async function run() {
-    if (!profile || busy || controller.current || (sharedOnly && !compatible)) return;
+    if (!profile || !runnable || busy || controller.current || (sharedOnly && !compatible)) return;
     const task = new AbortController();
     controller.current = task;
     const config = profile.configuration;
@@ -200,7 +209,8 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
     <h3>Cache multimodal et contexte partagé</h3>
     {!prefixMode && <p>Cas A, B et C · 19 sous-critères par copie. {!diagnosticMode && subcriterionMode ? 'Le vrai moteur de correction traite chaque sous-critère indépendamment.' : !diagnosticMode && plan.groups > 4 ? 'Les 19 sous-critères sont répartis en ' + plan.groups + ' groupes identiques à tous les niveaux de cette campagne.' : 'Chaque niveau traite les quatre critères du barème de référence.'}</p>}
     <label>Profil génératif <DesignSystemSelect value={profile?.id ?? ''} disabled={started !== null} onChange={e => select(e.target.value)}>
-      {eligible.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</DesignSystemSelect></label>
+      {profiles.length === 0 && <option value="">Aucun profil enregistré</option>}
+      {profiles.map(p => <option key={p.id} value={p.id}>{p.name}{canBenchmark(p) ? '' : ' · incompatible'}</option>)}</DesignSystemSelect></label>
     <label>Campagne <DesignSystemSelect value={selectedCampaign} disabled={started !== null} onChange={e => {
       const value = e.target.value;
       setCampaign(value);
@@ -218,7 +228,8 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
     </DesignSystemSelect></label>}
     {!diagnosticMode && !prefixMode && <p>{subcriterionMode ? 'Chaque appel reçoit toutes les images, même à ×1. Les mesures ne remplacent pas les calibrations historiques.' : 'Le niveau 1 conserve la conversation séquentielle ; les niveaux parallèles renvoient les images à chaque groupe, sans contexte partagé. Les anciennes calibrations ne sont pas réutilisées.'} {targeted ? 'Test direct sans préchauffage ni calibration automatique.' : !plan.calibrate && !subcriterionMode ? 'Campagne expérimentale à 16 groupes, sans calibration automatique.' : ''}</p>}
     {prefixMode && <p>19 sous-critères par cas synthétique. La durée inclut la préparation du contexte mère ou la première unité utile. L’ordre tourne entre les cas et les relances.</p>}
-    {!compatible && <p>Le contexte mère nécessite un profil génératif Responses sur une adresse locale. Les trois stratégies historiques restent disponibles.</p>}
+    {profile && !runnable && <p>Ce benchmark nécessite un modèle génératif renseigné sans sonde logprobs. Modifiez le profil enregistré ou choisissez-en un autre.</p>}
+    {sharedContext && isRestricted(sharedContext) && <p>{sharedContext.explanation}</p>}
     {sharedOnly && <>
       <label>Schéma <DesignSystemSelect aria-label="Schéma" value={selectedCase} disabled={started !== null} onChange={e => setSelectedCase(e.target.value)}>
         <option value="all">A, B et C</option>{['A', 'B', 'C'].map(id => <option key={id} value={id}>Schéma {id}</option>)}
@@ -240,7 +251,7 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
       <label>Moteur d’exécution (déclaration manuelle) <input value={engine} disabled={started !== null} onChange={e => setEngine(e.target.value)} placeholder="Ex. oMLX, version…" /></label>
     </> : <label>{targeted ? 'Niveau à tester' : 'Concurrence maximale'} <DesignSystemSelect value={limit} disabled={started !== null} onChange={e => setLimit(Number(e.target.value) as CriterionWorkerLevel)}>
       {diagramBenchmarkLevels.map(n => <option key={n}>{n}</option>)}</DesignSystemSelect></label>}
-    <button className="primary-button" disabled={!profile || busy || started !== null || (sharedOnly && !compatible)} onClick={() => void run()}>{sharedOnly ? 'Lancer le test du contexte mère' : prefixMode ? 'Comparer les préfixes' : diagnosticMode ? 'Lancer le diagnostic qualité' : targeted ? 'Lancer le test ciblé' : 'Comparer les niveaux de concurrence'}</button>
+    <button className="primary-button" disabled={!runnable || busy || started !== null || (sharedOnly && !compatible)} onClick={() => void run()}>{sharedOnly ? 'Lancer le test du contexte mère' : prefixMode ? 'Comparer les préfixes' : diagnosticMode ? 'Lancer le diagnostic qualité' : targeted ? 'Lancer le test ciblé' : 'Comparer les niveaux de concurrence'}</button>
     {prefixMode && compatible && <button className="secondary-button" disabled={busy || started !== null}
       onClick={() => void preflight()}>Vérifier les branches et le zoom</button>}
     {microtest && prefixMode && <button onClick={() => downloadJson(microtest, 'companion-microtest-contexte-partage.json')}>Exporter le microtest JSON</button>}

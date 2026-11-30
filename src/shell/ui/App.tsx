@@ -84,6 +84,7 @@ import { autoRotateScientificPages } from '../../correction/application/autoRota
 import type { BackgroundCorrectionService } from '../../correction/application/backgroundCorrectionService.ts';
 import { aiModelRoles, correctionModelFor, defaultAiModelConfiguration, parseAiModelConfiguration, parseAiModelProfiles, removeAiModelProfiles, upsertAiModelProfile, type AiModelConfiguration, type AiModelProfile, type AnalysisReasoningEffort } from '../../shared/domain/aiModelProfiles.ts';
 import { AiConfigurationFields } from '../../shared/ui/components/AiConfigurationFields.tsx';
+import { observedConfiguration } from '../../shared/ui/components/aiConfigurationPresentation.ts';
 import { experimentalPositiveThreshold } from '../../correction/ports/hybridDiagramShortcut.ts';
 import { gradeDiagramImages, gradeDiagramImagesBatch } from '../../correction/ports/gradeDiagramImages.ts';
 import type { ReasoningMode } from '../../shared/ui/components/AiModelRoleFields.tsx';
@@ -553,9 +554,12 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
   const [analysisTopK, setAnalysisTopK] = useState(() => readAiModelConfiguration().analysisTopK);
   const [criterionConcurrency, setCriterionConcurrency] = useState<CriterionLevel | 'auto'>(() => readAiModelConfiguration().criterionConcurrency ?? 1);
   const [diagramGranularity, setDiagramGranularity] = useState<DiagramGranularity>(() => readAiModelConfiguration().diagramGranularity ?? 'auto');
+  const [detailedJustifications, setDetailedJustifications] = useState(() => readAiModelConfiguration().detailedJustifications === true);
+  const [observedAiCorrection, setObservedAiCorrection] = useState<{ assignmentId: string; rows: Record<string, string> }>();
+  const [verifiedSharedContext, setVerifiedSharedContext] = useState<Pick<AiModelConfiguration, 'endpoint' | 'apiKey' | 'analysisModel'>>();
   const [sharedResponsesLab, setSharedResponsesLab] = useState(() => readAiModelConfiguration().sharedResponsesLab === true);
   const [multimodalPrefixMode, setMultimodalPrefixMode] = useState(() => readAiModelConfiguration().multimodalPrefixMode);
-  const teacherThinking = { multimodalPrefixMode, diagramGranularity, criterionConcurrency, hybridVisualLogprobs, hybridVisualChoice, gradingOutputTokens, omitReasoningParameter, contextLength, smartZoom, smartZoomBudget, inspectionConcurrency, smartZoomRejections, smartZoomCopyBudget, thinking: analysisThinking, analysisTemperature, analysisTopP, analysisTopK, ...(apiCompatible && analysisThinking ? { thinkingLevel: analysisReasoningEffort } : {}) };
+  const teacherThinking = { detailedJustifications, multimodalPrefixMode, diagramGranularity, criterionConcurrency, hybridVisualLogprobs, hybridVisualChoice, gradingOutputTokens, omitReasoningParameter, contextLength, smartZoom, smartZoomBudget, inspectionConcurrency, smartZoomRejections, smartZoomCopyBudget, thinking: analysisThinking, analysisTemperature, analysisTopP, analysisTopK, ...(apiCompatible && analysisThinking ? { thinkingLevel: analysisReasoningEffort } : {}) };
   const [criterionByCriterion, setCriterionByCriterion] = useState(() => readAiModelConfiguration().criterionByCriterion);
   const [aiModelProfiles, setAiModelProfiles] = useState<AiModelProfile[]>(readAiModelProfiles);
   const [aiModelProfileName, setAiModelProfileName] = useState('');
@@ -1269,7 +1273,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
       : 'Choisissez les modèles IA', ready: gradingModelsReady },
   ];
 
-  const currentAiConfiguration = useMemo<AiModelConfiguration>(() => ({ generativeModel, decisionModel, endpoint, apiCompatible, apiKey, visionModel, transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty, transcriptionPenaltyParameter, transcriptionFrequencyPenalty, analysisModel, secondAnalysisModel, arbitratorModel, diagnosticStrategy, analysisThinking, analysisReasoningEffort, omitReasoningParameter, contextLength, gradingOutputTokens, analysisTemperature, analysisTopP, analysisTopK, criterionConcurrency, diagramGranularity, multimodalPrefixMode, sharedResponsesLab, criterionByCriterion, smartZoom, smartZoomBudget, inspectionConcurrency, smartZoomRejections, smartZoomCopyBudget, hybridVisualLogprobs, hybridVisualChoice, correctionMethod }), [generativeModel, decisionModel, endpoint, apiCompatible, apiKey, visionModel, transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty, transcriptionPenaltyParameter, transcriptionFrequencyPenalty, analysisModel, secondAnalysisModel, arbitratorModel, diagnosticStrategy, analysisThinking, analysisReasoningEffort, omitReasoningParameter, contextLength, gradingOutputTokens, analysisTemperature, analysisTopP, analysisTopK, criterionConcurrency, diagramGranularity, multimodalPrefixMode, sharedResponsesLab, criterionByCriterion, smartZoom, smartZoomBudget, inspectionConcurrency, smartZoomRejections, smartZoomCopyBudget, hybridVisualLogprobs, hybridVisualChoice, correctionMethod]);
+  const currentAiConfiguration = useMemo<AiModelConfiguration>(() => ({ generativeModel, decisionModel, endpoint, apiCompatible, apiKey, visionModel, transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty, transcriptionPenaltyParameter, transcriptionFrequencyPenalty, analysisModel, secondAnalysisModel, arbitratorModel, diagnosticStrategy, analysisThinking, analysisReasoningEffort, omitReasoningParameter, contextLength, gradingOutputTokens, analysisTemperature, analysisTopP, analysisTopK, criterionConcurrency, diagramGranularity, multimodalPrefixMode, sharedResponsesLab, detailedJustifications, criterionByCriterion, smartZoom, smartZoomBudget, inspectionConcurrency, smartZoomRejections, smartZoomCopyBudget, hybridVisualLogprobs, hybridVisualChoice, correctionMethod }), [generativeModel, decisionModel, endpoint, apiCompatible, apiKey, visionModel, transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty, transcriptionPenaltyParameter, transcriptionFrequencyPenalty, analysisModel, secondAnalysisModel, arbitratorModel, diagnosticStrategy, analysisThinking, analysisReasoningEffort, omitReasoningParameter, contextLength, gradingOutputTokens, analysisTemperature, analysisTopP, analysisTopK, criterionConcurrency, diagramGranularity, multimodalPrefixMode, sharedResponsesLab, detailedJustifications, criterionByCriterion, smartZoom, smartZoomBudget, inspectionConcurrency, smartZoomRejections, smartZoomCopyBudget, hybridVisualLogprobs, hybridVisualChoice, correctionMethod]);
   useEffect(() => {
     try { window.localStorage.setItem(aiModelConfigurationKey, JSON.stringify(currentAiConfiguration)); }
     catch { /* The current settings remain usable for this session if storage is unavailable. */ }
@@ -1311,6 +1315,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
     setDiagramGranularity(profile.configuration.diagramGranularity ?? 'auto');
     setMultimodalPrefixMode(profile.configuration.multimodalPrefixMode);
     setSharedResponsesLab(profile.configuration.sharedResponsesLab === true);
+    setDetailedJustifications(profile.configuration.detailedJustifications === true);
     setCriterionByCriterion(profile.configuration.criterionByCriterion);
     setSelectedAiModelProfileId(profile.id);
     setAiModelProfileMessage('Profil « ' + profile.name + ' » chargé.');
@@ -1341,6 +1346,8 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
     setOmitReasoningParameter(false);
     setContextLength(undefined);
     setSmartZoom(false);
+    setDetailedJustifications(false);
+    setSharedResponsesLab(false);
     setHybridVisualLogprobs(false);
     setCriterionByCriterion(true);
     resetAiConnectionResult();
@@ -2009,7 +2016,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
           configuration: {
             ...defaultAiModelConfiguration,
             endpoint, apiCompatible, apiKey, visionModel, analysisModel,
-            analysisThinking, analysisReasoningEffort, omitReasoningParameter, contextLength, gradingOutputTokens, analysisTemperature, analysisTopP, analysisTopK, criterionConcurrency, diagramGranularity, multimodalPrefixMode, sharedResponsesLab, criterionByCriterion, smartZoom, smartZoomBudget, inspectionConcurrency, smartZoomRejections, smartZoomCopyBudget, hybridVisualLogprobs, hybridVisualChoice, correctionMethod,
+            analysisThinking, analysisReasoningEffort, omitReasoningParameter, contextLength, gradingOutputTokens, analysisTemperature, analysisTopP, analysisTopK, criterionConcurrency, diagramGranularity, multimodalPrefixMode, sharedResponsesLab, detailedJustifications, criterionByCriterion, smartZoom, smartZoomBudget, inspectionConcurrency, smartZoomRejections, smartZoomCopyBudget, hybridVisualLogprobs, hybridVisualChoice, correctionMethod,
           },
           signal: abortController.signal,
           onDiagnosticResult: captureDiagramDiagnostic,
@@ -2168,6 +2175,10 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
       else setError(cause instanceof Error ? cause.message : 'La correction a échoué.');
     } finally {
       const finishedAt = Date.now();
+      if (interfaceMode === 'teacher') {
+        const rows = observedConfiguration(diagnosticResultsForHistory);
+        if (rows) setObservedAiCorrection({ assignmentId: activeAssignmentId, rows });
+      }
       if (readingDurationMs !== null) setReadingElapsedMs(readingDurationMs);
       if (analysisStartedAt !== null) setAnalysisElapsedMs(analysisDurationMs ?? Math.max(0, finishedAt - analysisStartedAt));
       const diagnosticScore = diagnosticProposal ? buildDiagnosticScore(diagnosticProposal, rubric) : null;
@@ -2371,6 +2382,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
         smartZoom: controlledDiagram ? false : decisionHybrid ? true : inspectionStrategy ? inspectionStrategy !== 'parallel-no-zoom'
           : isLogprobRadarMethod(diagramMethod) ? diagramMethod === 'direct-image-hybrid-zoom' : profile.configuration.smartZoom,
         smartZoomBudget: profile.configuration.smartZoomBudget,
+        detailedJustifications: profile.configuration.detailedJustifications,
         multimodalPrefixMode: diagramMethod ? profile.configuration.multimodalPrefixMode : undefined,
         ...diagramExecution(profile),
         inspectionConcurrency: profile.configuration.inspectionConcurrency,
@@ -2450,6 +2462,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
           hybridVisualChoice: decisionHybrid,
           smartZoom: configuration.smartZoom,
           smartZoomBudget: configuration.smartZoomBudget,
+          detailedJustifications: configuration.detailedJustifications,
           multimodalPrefixMode: configuration.multimodalPrefixMode,
           smartZoomRejections: configuration.smartZoomRejections,
           smartZoomCopyBudget: configuration.smartZoomCopyBudget,
@@ -2749,6 +2762,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
         smartZoom: outputs.find(output => output.configuration.id === profile.id)?.configuration.smartZoom
           ?? (controlledDiagram ? false : profile.configuration.smartZoom),
         smartZoomBudget: profile.configuration.smartZoomBudget,
+        detailedJustifications: profile.configuration.detailedJustifications,
         multimodalPrefixMode: diagramMethod ? profile.configuration.multimodalPrefixMode : undefined,
         ...diagramExecution(profile),
         inspectionConcurrency: profile.configuration.inspectionConcurrency,
@@ -5183,6 +5197,9 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
     if (patch.diagramGranularity !== undefined) setDiagramGranularity(patch.diagramGranularity);
     if (patch.criterionConcurrency !== undefined) setCriterionConcurrency(patch.criterionConcurrency);
     if (patch.sharedResponsesLab !== undefined) setSharedResponsesLab(patch.sharedResponsesLab);
+    if (patch.analysisThinking !== undefined) setAnalysisThinking(patch.analysisThinking);
+    if (patch.omitReasoningParameter !== undefined) setOmitReasoningParameter(patch.omitReasoningParameter);
+    if (patch.detailedJustifications !== undefined) setDetailedJustifications(patch.detailedJustifications);
     if (patch.smartZoom !== undefined) setSmartZoom(patch.smartZoom);
     if (patch.hybridVisualChoice !== undefined) setHybridVisualChoice(patch.hybridVisualChoice);
     if (patch.hybridVisualLogprobs !== undefined) setHybridVisualLogprobs(patch.hybridVisualLogprobs);
@@ -5206,11 +5223,15 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
       || patch.transcriptionFrequencyPenalty !== undefined) setTranscription(null);
   }
 
+  const selectedAiProfile = aiModelProfiles.find(profile => profile.id === selectedAiModelProfileId);
   const aiConfigurationFieldsProps = {
     configuration: currentAiConfiguration,
     hybridLogprobsThreshold: experimentalPositiveThreshold,
     models: detectedModels,
-    profileName: aiModelProfiles.find(profile => profile.id === selectedAiModelProfileId)?.name,
+    profileName: selectedAiProfile?.name,
+    savedConfiguration: selectedAiProfile?.configuration,
+    sharedContextVerified: verifiedSharedContext?.endpoint === endpoint && verifiedSharedContext.apiKey === apiKey
+      && verifiedSharedContext.analysisModel === generativeModel,
     disabled: busy || pilotBusy,
     connecting: connectingAi,
     connectionMessage,
@@ -5337,7 +5358,9 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
       />}
       {interfaceMode === 'teacher' && showAiSettings && <section id="teacher-ai-settings-panel" className={`panel ollama-panel teacher-model-panel ai-settings-view ${gradingModelsReady ? 'setup-complete' : 'setup-needed'}`} aria-labelledby="teacher-model-title">
         <div className="workspace-heading"><h2 id="teacher-model-title">Paramètres IA</h2></div>
-        <AiConfigurationFields prefix="ai" {...aiConfigurationFieldsProps} profileFields={<div className="ai-profile-controls" aria-label="Profils de configuration IA">
+        <AiConfigurationFields prefix="ai" {...aiConfigurationFieldsProps}
+          path={isScientificDiagramAssignment ? "diagram" : "copy"} criterionCount={rubric.criteria.length}
+          observed={observedAiCorrection?.assignmentId === activeAssignmentId ? observedAiCorrection.rows : undefined} profileFields={<div className="ai-profile-controls" aria-label="Profils de configuration IA">
           <label className="field-label" htmlFor="ai-model-profile">Configuration enregistrée</label>
           <div className="ai-profile-row">
             <DesignSystemSelect id="ai-model-profile" disabled={connectingAi} value={selectedAiModelProfileId} onChange={(event) => { const profile = aiModelProfiles.find((item) => item.id === event.target.value); if (profile) { setAiModelProfileName(profile.name); applyAiModelProfile(profile); } else setSelectedAiModelProfileId(''); }}>
@@ -5360,7 +5383,10 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
         <button type="button" hidden={evaluationJourney !== 'custom' || (!modelEvaluationResults.length && evaluationWorkspaceStep !== 'results')} className={evaluationWorkspaceStep === 'results' ? 'is-active' : ''} aria-current={evaluationWorkspaceStep === 'results' ? 'page' : undefined} onClick={() => setEvaluationWorkspaceStep('results')}><strong>Résultats</strong></button>
         <button type="button" className={campaignsOpen ? 'is-active' : ''} aria-current={campaignsOpen ? 'page' : undefined} onClick={() => showCampaigns({})}><strong>Campagnes</strong></button>
       </nav>}
-      <DiagramConcurrencyPanel setRunning={setBenchmarkRunning} profiles={aiModelProfiles} busy={busy || pilotBusy || radarAutoBusy}
+      <DiagramConcurrencyPanel setRunning={setBenchmarkRunning} profiles={aiModelProfiles}
+        onSharedContextVerification={(configuration, passed) => setVerifiedSharedContext(passed ? {
+          endpoint: configuration.endpoint, apiKey: configuration.apiKey, analysisModel: configuration.analysisModel,
+        } : undefined)} busy={busy || pilotBusy || radarAutoBusy}
         provider={settings => service.createProvider(settings)} prepare={files => service.prepareFiles(files)}
         visible={interfaceMode === 'diagnostic' && evaluationJourney === 'diagrams' && diagramLabView === 'protocols' && evaluationWorkspaceStep === 'configuration'} />
       <ResponsesCompatibilityPanel profiles={aiModelProfiles} evaluationOpen={interfaceMode === 'diagnostic'} busy={busy || pilotBusy || radarAutoBusy}
@@ -6898,7 +6924,8 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
         <div className="evaluation-config-editor">
 
           <div className="evaluation-config-editor-heading"><div><h3>Paramètres du modèle</h3><p>Les réglages de cette configuration s’appliqueront aux prochains tests. Les copies restent sur le serveur sélectionné.</p></div><button type="button" className="secondary-button" disabled={busy} onClick={createNewAiModelProfile}>＋ Nouvelle configuration</button></div>
-          <AiConfigurationFields prefix="evaluation" offerLaboratoryContext {...aiConfigurationFieldsProps} profileFields={<div className="evaluation-config-fields">
+          <AiConfigurationFields prefix="evaluation" offerLaboratoryContext {...aiConfigurationFieldsProps}
+            path={evaluationJourney === "diagrams" ? "laboratory" : "evaluation"} criterionCount={evaluationJourney === "diagrams" ? 4 : undefined} profileFields={<div className="evaluation-config-fields">
             <div className="evaluation-config-field"><label className="field-label" htmlFor="evaluation-profile-select">Charger un profil existant</label><DesignSystemSelect id="evaluation-profile-select" disabled={connectingAi} value={selectedAiModelProfileId} onChange={(event) => { const profile = aiModelProfiles.find((item) => item.id === event.target.value); if (profile) { setAiModelProfileName(profile.name); applyAiModelProfile(profile); } else { setSelectedAiModelProfileId(''); } }}><option value="">Nouvelle configuration / réglages courants</option>{aiModelProfiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name} · {profile.configuration.correctionMethod === 'visual-decision' ? 'vision + décisionnel direct' : profile.configuration.correctionMethod === 'decision' ? 'décisionnelle' : 'classique'}</option>)}</DesignSystemSelect></div>
             <div className="evaluation-config-field"><label className="field-label" htmlFor="evaluation-profile-name">Nom de la configuration</label><input id="evaluation-profile-name" value={aiModelProfileName} onChange={(event) => setAiModelProfileName(event.target.value)} placeholder="Ex. Gemma rapide, Qwen raisonnement…" /></div>
           </div>} expertFields={<div className="evaluation-config-fields">
