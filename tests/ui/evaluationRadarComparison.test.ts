@@ -467,3 +467,64 @@ it('launches independent image batch from the ordinary scientific radar even if 
     }));
   } finally { await act(async () => root.unmount()); }
 });
+
+it('retries a complete image batch as a fresh trial using the selected configuration', async () => {
+  window.localStorage.clear();
+  const node = document.createElement('div');
+  document.body.append(node);
+  const root = createRoot(node);
+  const runScience = vi.fn();
+  const { RADAR_PRESETS } = await import('../../src/evaluation/domain/diagramLabRadar.ts');
+  const { scienceMethods } = await import('../../src/evaluation/domain/radarTimeline.ts');
+  const profile = profiles[0]!;
+  const otherProfile = {...profile, id: 'same-model-other-profile'};
+  const trial = {id: 'previous-batch', method: 'direct-image-batch' as const, weights: RADAR_PRESETS.balanced};
+  const completed = [radarSample('reference', 3, profile.configuration.analysisModel, profile.id),
+    radarSample('arrows', 1, profile.configuration.analysisModel, profile.id)]
+    .map(entry => ({...entry, trial}));
+  const original = JSON.stringify(completed);
+  const render = async (busy: boolean, availableProfiles = [otherProfile, profile]) => {
+    await act(async () => root.render(createElement(EvaluationRadarHome, {
+      entries: completed, history: [], profiles: availableProfiles, model: profile.id,
+      choose: vi.fn(), busy, manage: vi.fn(), details: vi.fn(), campaigns: vi.fn(),
+      runScience, runBiology: vi.fn(), initialLab: 'diagrams',
+    })));
+  };
+  const row = () => [...node.querySelectorAll<HTMLTableRowElement>('.radar-method-audit tbody tr')]
+    .find(tr => tr.textContent?.includes(scienceMethods['direct-image-batch'].label))!;
+  const retry = () => [...row().querySelectorAll<HTMLButtonElement>('button')]
+    .find(button => button.textContent?.trim() === 'Réessayer')!;
+  try {
+    await render(false);
+    expect(row().textContent).toContain('Complet');
+    expect(row().textContent).toContain('11/11');
+    expect(row().textContent).not.toContain('Relancer les manquants');
+    expect(retry().disabled).toBe(false);
+    await act(async () => retry().click());
+    const first = runScience.mock.calls[0]![0];
+    expect(first).toMatchObject({
+      profileId: profile.id, modelId: profile.configuration.analysisModel,
+      trial: {id: expect.any(String), method: 'direct-image-batch'},
+      steps: [
+        {protocol: 'reference', method: 'direct-image-batch', repetitions: 3},
+        {protocol: 'arrows', method: 'direct-image-batch', repetitions: 1},
+      ],
+    });
+    expect(first.trial.id).not.toBe(trial.id);
+    expect(first.steps.every((step: {resume?: unknown}) => !step.resume)).toBe(true);
+    await render(true);
+    expect(retry().disabled).toBe(true);
+    await act(async () => retry().click());
+    expect(runScience).toHaveBeenCalledTimes(1);
+    await render(false);
+    await act(async () => retry().click());
+    expect(runScience.mock.calls[1]![0].trial.id).not.toBe(first.trial.id);
+    expect(JSON.stringify(completed)).toBe(original);
+    await render(false, [otherProfile]);
+    expect(retry().disabled).toBe(true);
+  } finally {
+    await act(async () => root.unmount());
+    node.remove();
+    window.localStorage.clear();
+  }
+});
