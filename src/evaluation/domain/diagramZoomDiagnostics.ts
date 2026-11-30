@@ -33,6 +33,10 @@ export function exportedZoomDiagnostics(payload: string | undefined, rubric?: Ru
       ...(typeof zoom.rejectionReason === 'string' && ['Arguments JSON invalides.', 'Budget atteint ou outil indisponible.', 'Zone déjà inspectée : ajuste ou élargis le cadre', 'Zone déjà inspectée ou très similaire.', 'La vue globale contient déjà tous les pixels disponibles.', 'Région de zoom invalide.', 'Page de zoom inconnue.', 'Coordonnées de zoom invalides.', 'Zone de zoom hors limites (minimum 4 %, maximum 80 % par axe).'].includes(zoom.rejectionReason) ? { rejectionReason: zoom.rejectionReason } : {}),
       ...(zoom.globalUsed !== undefined ? { globalUsed: measured(zoom.globalUsed, 100), used: measured(zoom.used, 10) } : {}),
       region: validRegion ? { page, x, y, width, height } : null,
+      ...(zoom.sourceWidth !== undefined ? {
+        sourceWidth: measured(zoom.sourceWidth, 100000), sourceHeight: measured(zoom.sourceHeight, 100000),
+        viewWidth: measured(zoom.viewWidth, 100000), viewHeight: measured(zoom.viewHeight, 100000),
+      } : {}),
       cropWidth: measured(zoom.cropWidth, 1600),
       cropHeight: measured(zoom.cropHeight, 1600),
       cropMs: measured(zoom.cropMs, 24 * 3600 * 1000),
@@ -57,7 +61,11 @@ export function exportedZoomDiagnostics(payload: string | undefined, rubric?: Ru
     return value?.input === '[TEXT / IMAGE REDACTED]' &&
       Array.isArray(value.tools) && value.tools.includes('inspect_region');
   });
-  if (!offered && events.length === 0 && rounds.length === 0) return undefined;
+  const waits = attempts.flatMap((attempt: unknown) => {
+    const ms = measured(object(attempt)?.inspectionWaitMs, 24 * 3600 * 1000);
+    return ms === null ? [] : [ms];
+  });
+  if (!offered && events.length === 0 && rounds.length === 0 && !waits.length) return undefined;
   const comparisons = attempts.flatMap((attempt: unknown) => {
     const item = object(object(attempt)?.inspectionComparison);
     if (item?.reason !== 'visual') return [];
@@ -76,6 +84,7 @@ export function exportedZoomDiagnostics(payload: string | undefined, rubric?: Ru
     ...(comparisons.length ? { comparisons } : {}),
     ...(rounds.some(round => round.attachedImages !== undefined) ? { requestsSent: attempts.filter((attempt: unknown) => object(attempt)?.input === '[TEXT / IMAGE REDACTED]').length } : {}),
     offered,
+    ...(waits.length ? { inspectionWaitMs: waits.reduce((total, ms) => total + ms, 0) } : {}),
     observedRequests: events.length,
     cropsPrepared: events.filter(event => event.status === 'inspected').length,
     rejected: events.filter(event => event.status === 'rejected').length,

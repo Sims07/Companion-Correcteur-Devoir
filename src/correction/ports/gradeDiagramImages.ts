@@ -122,6 +122,8 @@ export async function gradeDiagramImages(provider: GradingProvider,
     const target = gradingTarget(correctionId, request.diagnosticTargetKind ?? (split ? 'criterion' : 'copy'),
       split ? (request.diagnosticPositions?.indices[index] ?? index + 1) : undefined,
       split ? (request.diagnosticPositions?.total ?? groups.length) : undefined);
+    const reportRound = (attempt: number) => request.onResponsesRound && ((round: ResponsesRoundMetrics) =>
+      request.onResponsesRound?.({ ...round, targetIndex: target.index, attempt }));
     let lastCause: unknown;
     let attempts = 0;
     let result: GradingResult = 'failed';
@@ -148,7 +150,7 @@ export async function gradeDiagramImages(provider: GradingProvider,
             parentOwner = decisionParent;
             parentAttempt = parentOwner?.current();
             fast = await shortcut(criteria[0]!, signal, onActivity, undefined, prepareDiagramPages, parentAttempt
-              ? { parent: await parentAttempt, onRound: request.onResponsesRound } : undefined);
+              ? { parent: await parentAttempt, onRound: reportRound(attempt) } : undefined);
           }
           decisionResolved = true;
           signal?.throwIfAborted();
@@ -167,14 +169,15 @@ export async function gradeDiagramImages(provider: GradingProvider,
               images: request.images,
               directGenerativeVision: true,
               prepareDiagramPages, diagramImageHints,
-              sharedDiagramParent: parent, syntheticDiagramExperiment: request.syntheticSharedContext, onResponsesRound: request.onResponsesRound,
+              sharedDiagramParent: parent, syntheticDiagramExperiment: request.syntheticSharedContext, onResponsesRound: reportRound(attempt),
               gradingTarget: target,
               retryDiagramGenerationLimit: true,
               reviewDiagramFacts: request.reviewDiagramFacts,
               ...(split || allowSmartZoom ? { diagramConversation: adaptive ? { adaptive } : attempt > 1 ? {} : isolated ? (rootId ? { responseId: rootId } : {}) : diagramConversation } : {}),
               ...(split ? { diagramCriterionLabel: (index + 1) + '/' + groups.length + ' · ' + title } : {}),
               diagramCriterionAttempt: attempt,
-            }, onActivity, undefined, undefined, request.onDiagnosticResult, undefined, undefined, undefined, signal);
+            }, onActivity, undefined, undefined, request.onDiagnosticResult && (trace =>
+              request.onDiagnosticResult?.({ ...trace, targetIndex: target.index })), undefined, undefined, undefined, signal);
             signal?.throwIfAborted();
             proposal = parseGradingProposal(raw, part);
           }

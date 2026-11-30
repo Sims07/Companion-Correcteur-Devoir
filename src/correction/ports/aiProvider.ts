@@ -64,6 +64,7 @@ export interface DiagnosticModelResult {
   /** Stable versioned prompt identity for reproducible local evaluations. */
   promptId?: string;
   promptVersion?: number;
+  targetIndex?: number;
   /** Legacy standalone prompt preview. New traces keep the full sanitized request in requestPayload. */
   requestPrompt?: string;
   /** Effective non-sensitive provider settings; never contains image bytes or endpoint credentials. */

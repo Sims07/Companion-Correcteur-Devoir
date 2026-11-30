@@ -4,10 +4,12 @@ import type { VisualChoiceProbe } from '../../shared/ports/visualChoiceProbe.ts'
 import { supportsSharedResponsesContext, type ResponsesRoundMetrics } from '../../shared/domain/sharedResponsesContext.ts';
 import { sharedParentPrefixMode, type MultimodalCampaignMode } from '../../shared/domain/multimodalPrefix.ts';
 import { sumGradeScores } from '../../shared/domain/scorePrecision.ts';
-import { createDecisionDiagramShortcut, gradeDiagramImages, type DiagramDecisionRun, type OllamaSettings, getRubricSubcriteria, type GradingProvider, type GradingProposal, type SharedDiagramEvent } from '../../correction/api/index.ts';
+import { createDecisionDiagramShortcut, diagramSubcriterionPlan, gradeDiagramImages, type DiagramDecisionRun, type OllamaSettings, getRubricSubcriteria, type GradingProvider, type GradingProposal, type SharedDiagramEvent } from '../../correction/api/index.ts';
 import { criterionLevels, type CriterionWorkerLevel } from '../../shared/domain/criterionConcurrency.ts';
 import type { ImageInput } from '../../shared/domain/imageInput.ts';
 import { diagramTargetKey } from '../domain/scientificDiagramProtocol.ts';
+import { exportedZoomDiagnostics } from '../domain/diagramZoomDiagnostics.ts';
+import { benchmarkError, campaignRound, inspectionBenefit } from '../domain/sharedResponsesBenchmarkMetrics.ts';
 import { SCIENTIFIC_DIAGRAM_FIXTURE_CONTEXT, SCIENTIFIC_DIAGRAM_FIXTURE_RUBRIC, type ScientificDiagramFixtureCase } from '../domain/scientificDiagramFixtures.ts';
 
 export const diagnosticVariants = [
@@ -106,12 +108,16 @@ export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtur
   diagnostic?: { variant: DiagnosticVariant; repetition: number }, subcriterionMode = false, campaignMode?: MultimodalCampaignMode, smartZoom = false, onSharedContext?: (event: SharedDiagramEvent) => void,
   zoomSettings?: Pick<AiModelConfiguration, 'smartZoomCopyBudget' | 'smartZoomRejections' | 'inspectionConcurrency'>, hybrid?: HybridBenchmark) {
   const rubric = concurrencyBenchmarkRubric(subcriterionMode ? 4 : groups);
+  const taskPlan = diagramSubcriterionPlan(rubric);
+  const taskRubric = { ...rubric, criteria: taskPlan.map(task => task.criterion) };
   const activeTasks = new Set<string>();
   const errors: string[] = [];
   const tokens: number[] = [];
   const calls: { promptTokens?: number; cachedPromptTokens?: number; promptEvaluationMs?: number; generatedTokens?: number; elapsedMs: number; doneReason?: string; imageCount?: number; promptId?: string; promptVersion?: number; contextTokens?: number; generationTokenLimit?: number; requestCount?: number }[] = [];
   const responsesRounds: ResponsesRoundMetrics[] = [];
-  const sharedEvents: SharedDiagramEvent[] = [];
+  const sharedEvents: (SharedDiagramEvent & { offsetMs: number })[] = [];
+  const zoomByIndex = new Map<number, NonNullable<ReturnType<typeof exportedZoomDiagnostics>>[]>();
+  const unresolved = new Set<string>();
   const attempts: { criterionId: string; subcriterionId?: string; attempt: number; cause: string }[] = [];
   const shared = campaignMode === sharedParentPrefixMode;
   const concurrency = shared && level > 8 ? 8 : level;
@@ -139,7 +145,11 @@ export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtur
       images, rubric, question: SCIENTIFIC_DIAGRAM_FIXTURE_CONTEXT, signal, multimodalPrefixMode, syntheticSharedContext: shared,
       sharedDecisionProvider: hybrid && !sameModel ? hybrid.createDecisionProvider!() : undefined,
       onGenerativeDiagramLeaf: hybrid ? id => { fallbacks.add(id); } : undefined,
-      onSharedContext: event => { sharedEvents.push(event); onSharedContext?.(event); },
+      onSharedContext: event => {
+        sharedEvents.push({ ...event, offsetMs: performance.now() - started,
+          ...(event.cause ? { cause: benchmarkError(event.cause) } : {}) });
+        onSharedContext?.(event);
+      },
       onResponsesRound: campaignMode ? round => responsesRounds.push(round) : undefined,
       execution: { level: concurrency, createProvider, contextMode: diagnostic?.variant.contextMode, granularity: subcriterionMode ? 'subcriterion' : 'criterion' },
       onActiveDiagramWorkers: smartZoom && subcriterionMode ? count => { peak = Math.max(peak, count); } : undefined,
@@ -155,8 +165,8 @@ export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtur
         if (!smartZoom && event.status === 'started') { activeTasks.add(key); peak = Math.max(peak, activeTasks.size); }
         if (event.status === 'completed' || event.status === 'failed') activeTasks.delete(key);
         if (event.cause) attempts.push({ criterionId: event.criterionId, subcriterionId: event.subcriterionId,
-          attempt: event.attempt, cause: event.cause });
-        if (event.status === 'failed') errors.push(rubric.criteria[event.index]!.title + ' · ' + (event.subcriterionId ?? '') + ' · ' + (event.cause ?? 'Échec'));
+          attempt: event.attempt, cause: shared ? benchmarkError(event.cause) : event.cause });
+        if (event.status === 'failed') errors.push(rubric.criteria[event.index]!.title + ' · ' + (event.subcriterionId ?? '') + ' · ' + (event.cause ? shared ? benchmarkError(event.cause) : event.cause : 'Échec'));
       },
       onCriterionFailure: (index, cause) => {
         if (subcriterionMode) return;
@@ -164,6 +174,11 @@ export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtur
         active--; progress(++completed);
       },
       onDiagnosticResult: trace => {
+        if (shared && smartZoom && trace.targetIndex !== undefined && !trace.requestCount) {
+          const zoomTrace = exportedZoomDiagnostics(trace.requestPayload, taskRubric);
+          const index = trace.targetIndex;
+          if (zoomTrace) zoomByIndex.set(index, [...(zoomByIndex.get(index) ?? []), zoomTrace]);
+        }
         if (trace.stage === 'analysis' && !trace.requestCount) {
           tokens.push(trace.generatedTokens ?? NaN);
           if (diagnostic || multimodalPrefixMode) calls.push({ promptTokens: trace.promptTokens, generatedTokens: trace.generatedTokens,
@@ -176,7 +191,7 @@ export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtur
     }, true, undefined, smartZoom, shortcut);
   } catch (error) {
     signal.throwIfAborted();
-    if (!errors.length) errors.push(String(error));
+    if (!errors.length) errors.push(shared ? benchmarkError(String(error)) : String(error));
   }
   const durationMs = performance.now() - started;
   const deviations: Record<string, number | null> = { ...fixture.referencePoints };
@@ -188,6 +203,7 @@ export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtur
       if (key in deviations && (criterion.assessmentStatus !== 'not-evaluated' || criterion.independentSubcriteria) && sub.assessmentStatus !== 'not-evaluated') {
         deviations[key] = Math.abs(sub.points - fixture.referencePoints[key]!);
         observedPoints[key] = sub.points;
+        if (sub.questionForTeacher || sub.diagramAssessment?.questionForTeacher) unresolved.add(key);
       }
     }
   }
@@ -197,6 +213,47 @@ export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtur
   if (fallback) errors.push('Repli vers les requêtes indépendantes · ' + fallback.cause);
   const hybridStats = hybrid && summarizeHybrid(decisionRun, fallbacks, responsesRounds, measured.length);
   if (hybridStats && !hybridStats.decisionCalls) errors.push('Le moteur hybride n’a réalisé aucun appel décisionnel.');
+  const leaves = shared && taskPlan.map((task, index) => {
+    const criterionId = rubric.criteria[task.parentIndex]!.id;
+    const subcriterionId = task.subcriterionId ?? task.criterion.subcriteria?.[0]?.id;
+    const key = diagramTargetKey(criterionId, subcriterionId ?? '');
+    const points = observedPoints[key] ?? null;
+    const reference = fixture.referencePoints[key] ?? null;
+    const decision = decisionRun.decisions[key];
+    const traces = zoomByIndex.get(index + 1) ?? [];
+    const rounds = responsesRounds.filter(round => round.targetIndex === index + 1);
+    const comparisons = traces.flatMap(trace => trace.comparisons ?? []);
+    const comparison = comparisons.at(-1);
+    const inspections = traces.flatMap(trace => trace.events);
+    const waiting = traces.flatMap(trace => trace.inspectionWaitMs ?? []);
+    const transmitted = rounds.reduce((sum, round) => sum + round.crops, 0);
+    const requested = waiting.length > 0;
+    return {
+      targetIndex: index + 1, criterionId, subcriterionId, points, reference,
+      ...(hybrid ? { decision: {
+        eligible: decisionRun.eligible?.has(key) ?? false,
+        letter: decision?.letter ?? null, accepted: decision?.fast ?? false,
+        technicalFailure: decision?.technicalFailure ?? false, durationMs: decision?.durationMs ?? null,
+        fallback: fallbacks.has(task.criterion.id),
+        fallbackReason: !fallbacks.has(task.criterion.id) ? null : decision?.technicalFailure ? 'technical'
+          : decision?.letter === 'D' ? 'indeterminate' : decision?.letter ? 'requiresJustification' : decision ? 'invalid' : 'ineligible',
+        correct: decision?.fast && reference !== null && points !== null ? Math.abs(points - reference) < .001 : null,
+      } } : {}),
+      zoom: {
+        enabled: smartZoom && !decision?.fast, requested,
+        invalid: attempts.some(attempt => attempt.criterionId === criterionId && attempt.subcriterionId === subcriterionId &&
+          attempt.cause === 'Demande d’inspection invalide ou non résolue'),
+        offered: traces.some(trace => trace.offered),
+        toolCalls: inspections.length, inspections, transmitted,
+        readableCrops: traces.reduce((sum, trace) => sum + (trace.cropsInReadableResponses ?? 0), 0),
+        waitMs: requested ? waiting.reduce((sum, ms) => sum + ms, 0) : null,
+        comparison: comparison ?? null,
+        benefit: requested && reference !== null
+          ? inspectionBenefit(comparison?.before.points ?? null, transmitted ? points : null, reference, unresolved.has(key) || points === null)
+          : null,
+      },
+    };
+  });
   const contextForRole = (role: 'decision' | 'generation') => {
     const events = sharedEvents.filter(event => event.models === role || event.models === 'both');
     if (events.some(event => event.phase === 'fallback')) return 'independent-fallback';
@@ -215,8 +272,8 @@ export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtur
   const generated = responses ? responses.generatedTokens ?? null : tokens.length >= completed && tokens.length && tokens.every(Number.isFinite)
     ? tokens.reduce((a, b) => a + b, 0) : null;
   return { caseId: fixture.id,
-    ...(campaignMode ? { prefixExperiment: { mode: campaignMode, calls, responsesRounds, responses, sharedEvents, attempts,
-      ...(execution ? { execution } : {}), ...(hybridStats ? { hybrid: hybridStats } : {}),
+    ...(campaignMode ? { prefixExperiment: { mode: campaignMode, calls, responsesRounds: responsesRounds.map(round => campaignRound(round, started)), responses, sharedEvents, attempts,
+      ...(execution ? { execution } : {}), ...(leaves ? { leaves } : {}), ...(hybridStats ? { hybrid: hybridStats } : {}),
       totalAbsoluteDeviation: measured.length === 19 ? sumGradeScores(measured) : null,
       finalScoreDeviation: measured.length === 19 ? Math.abs(sumGradeScores(Object.values(observedPoints) as number[]) -
         sumGradeScores(Object.values(fixture.referencePoints))) : null,
@@ -235,6 +292,9 @@ export function summarizeResponsesRounds(rounds: readonly ResponsesRoundMetrics[
       ? values.reduce((total, value) => total + value, 0) : undefined;
   };
   const parents = rounds.filter(round => round.role === 'parent');
+  const promptTokens = sum('promptTokens');
+  const cachedPromptTokens = sum('cachedPromptTokens');
+  const cacheComparable = promptTokens !== undefined && cachedPromptTokens !== undefined && cachedPromptTokens <= promptTokens;
   return {
     requests: rounds.length,
     originalImages: rounds.reduce((total, round) => total + round.originalImages, 0),
@@ -242,6 +302,11 @@ export function summarizeResponsesRounds(rounds: readonly ResponsesRoundMetrics[
     requestBodyBytes: rounds.reduce((total, round) => total + round.requestBodyBytes, 0),
     parentMs: parents.length ? parents.reduce((total, round) => total + round.elapsedMs, 0) : undefined,
     promptEvaluationMs: sum('promptEvaluationMs'),
-    promptTokens: sum('promptTokens'), cachedPromptTokens: sum('cachedPromptTokens'), generatedTokens: sum('generatedTokens'),
+    promptTokens, cachedPromptTokens, generatedTokens: sum('generatedTokens'),
+    uncachedPromptTokens: cacheComparable ? promptTokens - cachedPromptTokens : undefined,
+    cacheRatio: cacheComparable && promptTokens > 0 ? cachedPromptTokens / promptTokens : undefined,
+    cumulativeMs: rounds.reduce((sum, round) => sum + round.elapsedMs, 0),
+    branches: rounds.filter(round => round.role === 'child').length,
+    continuations: rounds.filter(round => round.role === 'continuation').length,
   };
 }
