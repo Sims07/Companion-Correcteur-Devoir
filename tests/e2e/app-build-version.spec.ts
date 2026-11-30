@@ -1,5 +1,7 @@
 import { expect, test } from '@playwright/test';
-import appPackage from '../../package.json';
+import { readFileSync } from 'node:fs';
+
+const appPackage = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8')) as { version: string };
 
 test('shows the app version in the header and offers reload for another published build', async ({ page }) => {
   await page.route('**/version.json', async (route) => {

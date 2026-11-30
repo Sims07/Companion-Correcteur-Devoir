@@ -39,7 +39,9 @@ jobs:
         run: npm run build
       - name: Read version from the actual production manifest
         id: published-version
-        run: echo "version=$(node -p \"require('./dist/version.json').version\")" >> "$GITHUB_OUTPUT"
+        run: |
+          version="$(node -p "require('./dist/version.json').version")"
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - name: Build the public Atelier B Storybook catalogue
         run: npm run build-storybook -- --output-dir dist/storybook
       - name: Verify published catalogue exists
