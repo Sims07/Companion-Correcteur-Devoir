@@ -73,7 +73,7 @@ export function buildDiagramBenchmarkRows(entries: readonly DiagramLabArchiveEnt
       const group = groups.get(key) ?? { model, profileId, profileName, method, execution: execution ?? null,
         settings: benchmarkSettings ?? null, samples: [] };
       const scored = run.status === 'success' && Number.isFinite(run.score) && Number.isFinite(testCase.referenceScore);
-      const partialKeys = run.status === 'success' ? Object.keys(testCase.gold).filter(key => testCase.gold[key] === 'partial') : [];
+      const partialKeys = run.status === 'success' ? Object.entries(testCase.gold ?? {}).filter(([, choice]) => choice === 'partial').map(([key]) => key) : [];
       const observations = Array.isArray(run.observations) ? run.observations : [];
       group.samples.push({
         caseId: testCase.caseId, status: run.status,
