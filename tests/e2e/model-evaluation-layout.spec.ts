@@ -82,6 +82,7 @@ test('model evaluation uses one aligned, non-floating canvas from profiles to la
   for (const width of [1440, 1100, 900, 768, 390]) {
     await page.setViewportSize({ width, height: 900 });
     await expectUnifiedEvaluationCanvas(page);
+    await expect(page.getByRole('button', { name: 'Paramètres généraux' })).toBeInViewport();
   }
 
   await navigation.getByRole('button', { name: /Campagnes/ }).click();
