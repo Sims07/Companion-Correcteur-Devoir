@@ -35,7 +35,7 @@ export function configurationPresentation(config: AiModelConfiguration) {
   const granularity: GranularityChoice = method === 'hybrid-choice' ? 'subcriterion'
     : split ? config.diagramGranularity ?? 'auto' : 'global';
   const provider = transport === 'ollama' ? 'Ollama local' : transport === 'openai' ? 'Serveur compatible OpenAI' : 'LM Studio';
-  const api = transport === 'ollama' ? 'Ollama' : transport === 'openai' ? 'Chat Completions'
+  const api = !generative ? 'System One' : transport === 'ollama' ? 'Ollama' : transport === 'openai' ? 'Chat Completions'
     : transport === 'lmstudio-responses' ? 'Responses (schémas)' : zoom ? 'Responses (schémas avec zoom)' : 'Chat natif (schémas)';
   const reasoningDefault = config.apiCompatible && config.omitReasoningParameter === true;
   const thinking = reasoningDefault ? 'Défaut du modèle'
@@ -63,7 +63,8 @@ export function configurationPresentation(config: AiModelConfiguration) {
 
 export function requestedConfiguration(config: AiModelConfiguration) {
   const { summary, transport } = configurationPresentation(config);
-  const api = transport === 'lmstudio-chat' ? 'Chat natif LM Studio' : transport === 'lmstudio-responses' ? 'Responses' : summary.API;
+  const api = transport === 'lmstudio-chat' ? 'Chat natif LM Studio' : transport === 'lmstudio-responses' ? 'Responses'
+    : transport === 'ollama' ? 'Ollama' : 'Chat Completions';
   return {
     'Fournisseur': summary.Fournisseur,
     'API': api,
@@ -92,8 +93,8 @@ export function effectiveConfiguration(config: AiModelConfiguration, path: Confi
   const adaptations: string[] = [];
   const execution: Record<string, string> = { ...summary, Justifications: generative ? requestedConfiguration(config).Justifications : 'Non applicable' };
   if (path === 'copy') {
-    execution.API = config.apiCompatible ? 'Chat Completions' : 'Ollama';
     if (generative) {
+      execution.API = config.apiCompatible ? 'Chat Completions' : 'Ollama';
       execution.Granularité = 'Par critère pour le barème structuré';
       execution.Parallélisme = '×1';
       execution.Zoom = 'Non applicable';
@@ -106,7 +107,11 @@ export function effectiveConfiguration(config: AiModelConfiguration, path: Confi
       if (config.smartZoom || config.multimodalPrefixMode || config.diagramGranularity === 'subcriterion')
         adaptations.push('La copie transcrite utilise les critères et la route textuelle du fournisseur.');
     }
-  } else if (path === 'diagram' && generative && split && criterionCount && !isRestricted(compatibility.methods[method])) {
+  } else if (path === 'diagram' && !generative) {
+    execution.Méthode = 'Indisponible';
+    execution.API = 'Non applicable';
+    adaptations.push(compatibility.methods[method].explanation);
+  } else if (path === 'diagram' && split && criterionCount && !isRestricted(compatibility.methods[method])) {
     const level = resolveCriterionLevel(config, criterionCount);
     const granularity = method === 'hybrid-choice' ? 'subcriterion'
       : resolveDiagramGranularity(config.diagramGranularity, level, criterionCount);
@@ -130,7 +135,7 @@ type ObservedAnalysis = {
   stage?: string;
   requestCount?: number;
   requestMetadata?: {
-    transport?: 'ollama' | 'openai' | 'lmstudio-chat' | 'lmstudio-responses';
+    transport?: 'ollama' | 'openai' | 'lmstudio-chat' | 'lmstudio-responses' | 'system-one';
     reasoningControl?: 'default' | 'on' | 'off';
     options: { generationTokenLimit: number; temperature?: number; topP?: number; topK?: number };
   };
@@ -141,7 +146,7 @@ export function observedConfiguration(calls: readonly ObservedAnalysis[]): Recor
   const requests = calls.flatMap(call => call.stage === 'analysis' && !call.requestCount && call.requestMetadata ? [call.requestMetadata] : []);
   if (!requests.length) return undefined;
   const apiLabels = { 'lmstudio-responses': 'Responses', 'lmstudio-chat': 'Chat natif LM Studio',
-    openai: 'Chat Completions', ollama: 'Ollama' };
+    openai: 'Chat Completions', ollama: 'Ollama', 'system-one': 'System One' };
   const reasoningLabels = { default: 'Défaut du fournisseur', on: 'Activé', off: 'Désactivé' };
   const observed = (values: (string | number | undefined)[]) =>
     Array.from(new Set(values.filter(value => value !== undefined))).join(' / ') || 'Non relevé';
@@ -149,7 +154,7 @@ export function observedConfiguration(calls: readonly ObservedAnalysis[]): Recor
     'Appels d’analyse relevés': String(requests.length),
     'API observée': observed(requests.map(request => request.transport && apiLabels[request.transport])),
     'Thinking demandé dans les appels': observed(requests.map(request => request.reasoningControl && reasoningLabels[request.reasoningControl])),
-    'Plafond de sortie rapporté': observed(requests.map(request => request.options.generationTokenLimit)),
+    'Plafond de sortie rapporté': observed(requests.map(request => request.transport === 'system-one' ? undefined : request.options.generationTokenLimit)),
     'Température rapportée': observed(requests.map(request => request.options.temperature)),
     'Top P rapporté': observed(requests.map(request => request.options.topP)),
     'Top K rapporté': observed(requests.map(request => request.options.topK)),

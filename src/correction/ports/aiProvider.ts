@@ -67,7 +67,7 @@ export interface DiagnosticModelResult {
   /** Legacy standalone prompt preview. New traces keep the full sanitized request in requestPayload. */
   requestPrompt?: string;
   /** Effective non-sensitive provider settings; never contains image bytes or endpoint credentials. */
-  requestMetadata?: { provider?: 'ollama' | 'openai-compatible'; endpoint?: string; transport?: import('../../shared/domain/lmStudioTransport.ts').AiTransport; reasoningControl?: 'default' | 'on' | 'off'; stream: boolean; think: boolean; thinkLevel?: string; format?: 'json' | 'json-schema'; imageCount: number; keepAlive: string | number; options: { contextTokens: number; generationTokenLimit: number; temperature?: number; topP?: number; topK?: number; stop?: string[]; repeatPenalty?: number; frequencyPenalty?: number } };
+  requestMetadata?: { provider?: 'ollama' | 'openai-compatible'; endpoint?: string; transport?: import('../../shared/domain/lmStudioTransport.ts').AiTransport | 'system-one'; reasoningControl?: 'default' | 'on' | 'off'; stream: boolean; think: boolean; thinkLevel?: string; format?: 'json' | 'json-schema'; imageCount: number; keepAlive: string | number; options: { contextTokens: number; generationTokenLimit: number; temperature?: number; topP?: number; topK?: number; stop?: string[]; repeatPenalty?: number; frequencyPenalty?: number } };
   /** Sanitized JSON preview of the exact provider request; image bytes and credentials are always redacted. */
   requestPayload?: string;
   /** Raw response content returned by the model, including partial output when available. */

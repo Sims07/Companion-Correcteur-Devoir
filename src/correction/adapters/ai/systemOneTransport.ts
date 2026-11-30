@@ -35,7 +35,7 @@ export async function requestSystemOneDecision(input: {
       model,
       requestPayload: JSON.stringify(safePayload, null, 2),
       requestMetadata: {
-        provider: input.lmStudio ? 'openai-compatible' : 'ollama', endpoint: url,
+        provider: input.lmStudio ? 'openai-compatible' : 'ollama', endpoint: url, transport: 'system-one',
         stream: false, think: false, imageCount: images?.length ?? 0,
         keepAlive: input.lmStudio ? 'non applicable' : 'Ollama default',
         // This API does not accept generation controls or a stream token budget.
