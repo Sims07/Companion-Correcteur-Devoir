@@ -1,4 +1,5 @@
 import { BIOLOGY_RADAR_AXES, buildBiologyRadar, type BiologyRadarObservation } from './biologyTeacherRadar.ts';
+import { buildDiagramBenchmarkRows } from './radarControlledBenchmark.ts';
 import type { DiagramLabArchiveEntry } from './diagramLabHistory.ts';
 import { buildDiagramLabRadar, observedRadarScore, radarAxesFor, rankDiagramLabRadar, type RadarWeights } from './diagramLabRadar.ts';
 import { ALL_QUESTION_CONTRACT_CASES, questionContractRubric } from './questionContractPilot.ts';
@@ -24,6 +25,7 @@ export function buildRadarAnalysisExport(entries: readonly DiagramLabArchiveEntr
     format: 'companion-radar-analysis', version: 1, exportedAt,
     excludedMethods: exclusions,
     diagrams: {
+      benchmark: buildDiagramBenchmarkRows(campaigns),
       weights, axes: radarAxesFor({ observationOnly }),
       candidates: science.map(candidate => ({
         ...candidate, observedScore: observedRadarScore(candidate, weights),

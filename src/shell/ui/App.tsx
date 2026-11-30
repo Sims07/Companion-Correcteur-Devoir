@@ -1,3 +1,4 @@
+import { CONTROLLED_DIAGRAM_CONCURRENCY } from '../../evaluation/domain/radarControlledBenchmark.ts';
 import { isInspectionStrategy } from '../../evaluation/domain/inspectionStrategies.ts';
 import { resolveCriterionLevel } from '../../shared/domain/concurrencyCalibration.ts';
 import { criterionLevels, resolveDiagramGranularity, type CriterionLevel, type DiagramGranularity } from '../../shared/domain/criterionConcurrency.ts';
@@ -2271,17 +2272,20 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
     const diagramMethod = options?.diagram?.method;
     const inspectionStrategy = isInspectionStrategy(diagramMethod) ? diagramMethod : undefined;
     const decisionHybrid = diagramMethod === decisionHybridDiagramMethod;
+    const controlledDiagram = Boolean(options?.diagram && radarTrial.current?.comparisonId);
     const hybridDiagram = decisionHybrid || diagramMethod === 'direct-image-hybrid' || diagramMethod === 'direct-image-hybrid-zoom';
-    const diagramExecution = (profile: AiModelProfile) => {
+    const diagramExecution = (profile: AiModelProfile): Pick<ModelEvaluationConfiguration, 'parallelLevel' | 'diagramGranularity'> => {
+      if (diagramMethod === 'direct-image-batch') return { parallelLevel: CONTROLLED_DIAGRAM_CONCURRENCY, diagramGranularity: 'criterion' as const };
       if (!inspectionStrategy && !hybridDiagram) return {};
-      const parallelLevel = resolveCriterionLevel(profile.configuration, runRubric.criteria.length);
+      const parallelLevel = controlledDiagram ? CONTROLLED_DIAGRAM_CONCURRENCY : resolveCriterionLevel(profile.configuration, runRubric.criteria.length);
       return { parallelLevel, diagramGranularity: inspectionStrategy || decisionHybrid ? 'subcriterion' as const
         : resolveDiagramGranularity(profile.configuration.diagramGranularity, parallelLevel, runRubric.criteria.length) };
     };
     const evaluationEndpoint = (profile: AiModelProfile) => {
       const { endpoint, apiCompatible } = profile.configuration;
       const transport = aiTransport(apiCompatible, endpoint);
-      return (inspectionStrategy || decisionHybrid) && transport === 'lmstudio-chat' ? endpointForTransport(endpoint, transport, 'lmstudio-responses') : endpoint;
+      return (controlledDiagram || (inspectionStrategy || decisionHybrid) && transport === 'lmstudio-chat')
+        ? endpointForTransport(endpoint, transport, 'lmstudio-responses') : endpoint;
     };
     const runVisualDirect = diagramMethod ? diagramMethod === 'direct-image-systemone' : (options ? false : evaluationVisualDirect);
     const runAssignmentId = options?.diagram ? 'pilot-' + SCIENTIFIC_DIAGRAM_PROTOCOL_ID : options?.contractVariant ? 'pilot-' + QUESTION_CONTRACT_PROTOCOL_ID : options ? 'pilot-' + PILOT_PROTOCOL_ID : activeAssignmentId;
@@ -2359,7 +2363,8 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
         analysisTopP: profile.configuration.analysisTopP,
         analysisTopK: profile.configuration.analysisTopK,
         criterionByCriterion: profile.configuration.criterionByCriterion,
-        smartZoom: profile.configuration.smartZoom,
+        smartZoom: controlledDiagram ? false : decisionHybrid ? true : inspectionStrategy ? inspectionStrategy !== 'parallel-no-zoom'
+          : isLogprobRadarMethod(diagramMethod) ? diagramMethod === 'direct-image-hybrid-zoom' : profile.configuration.smartZoom,
         smartZoomBudget: profile.configuration.smartZoomBudget,
         ...diagramExecution(profile),
         inspectionConcurrency: profile.configuration.inspectionConcurrency,
@@ -2437,7 +2442,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
           criterionByCriterion: configuration.criterionByCriterion,
           traceResponses: Boolean(inspectionStrategy || decisionHybrid),
           hybridVisualChoice: decisionHybrid,
-          smartZoom: decisionHybrid ? true : inspectionStrategy ? inspectionStrategy !== 'parallel-no-zoom' : isLogprobRadarMethod(diagramMethod) ? diagramMethod === 'direct-image-hybrid-zoom' : configuration.smartZoom,
+          smartZoom: configuration.smartZoom,
           smartZoomBudget: configuration.smartZoomBudget,
           smartZoomRejections: configuration.smartZoomRejections,
           smartZoomCopyBudget: configuration.smartZoomCopyBudget,
@@ -2514,7 +2519,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
                 setEvaluationCriterion(completed + '/' + total + ' terminés · ' + title);
               },
               onDiagnosticResult: result => { if (!abortController.signal.aborted) measuredRuns.push(result); },
-            }, true, undefined, true, shortcut), abortController.signal);
+            }, true, undefined, configuration.smartZoom, shortcut), abortController.signal);
             raw = JSON.stringify(sequentialProposal);
           } else if (isLogprobRadarMethod(diagramMethod)) {
             const trace: LogprobRadarTrace = { decisions: {}, fastCriteria: [], totalCriteria: runRubric.criteria.length, probes: 0, unavailable: false };
@@ -3363,7 +3368,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
       : request.cases.every(item => ['D', 'E'].includes(item.id)) ? 'arrows' : 'classroom';
     const caseIds = request.cases.map(item => item.id).sort();
     const canonicalCaseIds = radarProtocolCases[protocol].filter(id => ['A', 'B', 'C', 'D', 'E', 'R1', 'R2', 'R3'].includes(id)).sort();
-    const resumableScope = JSON.stringify(caseIds) === JSON.stringify(canonicalCaseIds);
+    const resumableScope = !radarTrial.current?.comparisonId && JSON.stringify(caseIds) === JSON.stringify(canonicalCaseIds);
     if (request.resume) {
       sourceEntry = (await diagramArchive.list()).find(entry => entry.id === request.resume!.reportId);
       if (!sourceEntry || sourceEntry.report.format !== 'companion-scientific-diagram-fixture-report' || !profile) {

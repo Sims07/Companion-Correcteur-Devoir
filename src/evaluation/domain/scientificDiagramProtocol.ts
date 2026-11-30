@@ -1,3 +1,4 @@
+import { aiTransport } from '../../shared/domain/lmStudioTransport.ts';
 import { decisionHybridDiagramLabel, decisionHybridDiagramMethod } from '../../correction/api/index.ts';
 import { inspectionStrategies, isInspectionStrategy, supportsInspectionStrategy, type InspectionStrategy } from './inspectionStrategies.ts';
 import { exportedZoomDiagnostics } from './diagramZoomDiagnostics.ts';
@@ -422,6 +423,16 @@ export function buildScientificDiagramProtocolReport(
     ...(configuration?.parallelLevel !== undefined && configuration.diagramGranularity ? {
       execution: { concurrency: configuration.parallelLevel, granularity: configuration.diagramGranularity },
     } : {}),
+    ...(configuration ? { benchmarkSettings: {
+      transport: aiTransport(configuration.apiCompatible === true, configuration.endpoint),
+      thinking: configuration.thinkingLevel ?? configuration.thinking,
+      contextLength: configuration.contextLength ?? null,
+      temperature: configuration.analysisTemperature ?? null,
+      topP: configuration.analysisTopP ?? null,
+      topK: configuration.analysisTopK ?? null,
+      zoom: configuration.smartZoom ?? null,
+      cache: 'server-managed' as const,
+    } } : {}),
     ...(result.decisionHybrid ? { decisionHybrid: summarizeDiagramDecisions(result, rubric, gold, diagnostics) } : {}),
     ...(result.logprobRadar ? { logprobRouting: { probes: result.logprobRadar.probes, fastCriteria: result.logprobRadar.fastCriteria.length, totalCriteria: result.logprobRadar.totalCriteria, unavailable: result.logprobRadar.unavailable } } : {}),
     // The V2 graph may contain literal text copied from an arbitrary student's

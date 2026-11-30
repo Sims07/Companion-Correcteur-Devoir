@@ -355,3 +355,12 @@
 
 /* The method handbook layout lives in RadarMethodGuide.css. */
 .lab-launch .radar-method-guide-link { margin:.2rem 0; font-size:.86rem; }
+
+.radar-benchmark-table {
+  overflow-x: auto;
+}
+
+.radar-benchmark-table :is(th, td) {
+  padding: .4rem .6rem;
+  text-align: start;
+}

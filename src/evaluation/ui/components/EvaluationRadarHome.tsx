@@ -1,3 +1,6 @@
+import { ControlledDiagramBenchmark } from './ControlledDiagramBenchmark.tsx';
+import { planControlledDiagramBenchmark } from '../../domain/radarControlledBenchmark.ts';
+import { canUseHybridVisualLogprobs } from '../../../shared/domain/hybridVisualLogprobs.ts';
 import { decisionHybridDiagramMethod } from '../../../correction/api/index.ts';
 import { hybridVisualLogprobIssue } from '../../../shared/domain/hybridVisualLogprobs.ts';
 import { isLogprobRadarMethod } from '../../domain/logprobRadar.ts';
@@ -222,6 +225,7 @@ export function EvaluationRadarHome({
   function markChosen(domain: RadarDomain) {
     setExplicitMethod(previous => ({...previous, [domain]:true}));
   }
+  const scienceProfile = profiles.find(item => item.id === selected);
   if (lab) {
     const scientific = lab === 'diagrams';
     return <RadarTimeline key={lab + selected} domain={lab} exclusions={excluded}
@@ -254,6 +258,11 @@ export function EvaluationRadarHome({
         </select>}
       </label>
       {scientific && <p className="radar-method-help">« Évaluer avec cette méthode » utilise le choix ci-dessus. « Évaluer toutes les méthodes restantes » lance séparément les méthodes non exclues, dans l'ordre de la file, quel que soit le choix affiché. La stratégie de chaque campagne peut différer du moteur exécuté pour une batterie : le suivi indique les deux informations. « Comparer Think OFF / ON » dans Tests lance deux parcours déjà disponibles séparément ici, et non une troisième méthode.</p>}
+      {scientific && scienceProfile && runScienceBatch && <ControlledDiagramBenchmark entries={selectedScienceEntries}
+        disabled={busy || !canUseHybridVisualLogprobs(scienceProfile.configuration, true)}
+        onRun={() => runScienceBatch(planControlledDiagramBenchmark({
+          id: scienceProfile.id, name: scienceProfile.name, model: scienceProfile.configuration.analysisModel,
+        }, weights, crypto.randomUUID()))} />}
       <p className="radar-method-guide-link"><a href="#method-science-guide">Lire les fiches scientifiques des méthodes{scientific ? ' (petites pointes, longs traits…)' : ''}</a></p>
       <div className="radar-method-launch-actions">
         <Button disabled={busy || !(scientific ? activeScienceMethod && canLaunchScience(fullPlan) : profile && activeBioMethod)}
