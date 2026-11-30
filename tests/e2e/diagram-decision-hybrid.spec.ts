@@ -90,17 +90,15 @@ test('Correction mémorise le choix expérimental et applique l’exclusivité d
   await page.goto('/');
   await openActiveAssignment(page);
   await page.getByRole('button', { name: 'Configurer l’IA' }).click();
-  await page.getByText('Options avancées de lecture et de correction', { exact: true }).click();
-  const decision = page.locator('#ai-hybrid-visual-choice');
-  const logprobs = page.locator('#ai-hybrid-logprobs');
+  const decision = page.getByRole('radio', { name: 'Hybride décisionnelle' });
+  const logprobs = page.getByRole('radio', { name: 'Hybride logprobs' });
   await expect(decision).not.toBeChecked();
   await logprobs.check();
   await decision.check();
   await expect(logprobs).not.toBeChecked();
   await page.getByRole('button', { name: 'Terminé, revenir au devoir' }).click();
   await page.reload();
-  await openActiveAssignment(page);
-  await page.getByRole('button', { name: 'Configurer l’IA' }).click();
+  await page.getByRole('button', { name: /Réglages IA|Configurer l’IA/ }).click();
   await expect(decision).toBeChecked();
 });
 

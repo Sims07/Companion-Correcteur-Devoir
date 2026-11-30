@@ -1,0 +1,45 @@
+import { describe, expect, it } from 'vitest';
+import { defaultAiModelConfiguration, parseAiModelConfiguration } from '../../src/shared/domain/aiModelProfiles.ts';
+import { configurationPresentation, methodSelection } from '../../src/shared/ui/components/aiConfigurationPresentation.ts';
+
+describe('AI configuration presentation', () => {
+  it('uses existing defaults for missing profile settings', () => {
+    const { summary } = configurationPresentation(defaultAiModelConfiguration);
+    expect(summary).toMatchObject({
+      'Modèle': 'À choisir', 'API': 'Ollama', 'Méthode': 'Générative', 'Granularité': 'Automatique',
+      'Parallélisme': '×1', 'Thinking': 'Désactivé', 'Contexte': 'Requêtes indépendantes',
+    });
+  });
+
+  it('honors historical identifiers, expert overrides and saved choices across method changes', () => {
+    const config = parseAiModelConfiguration(JSON.stringify({
+      analysisModel: 'qwen/qwen3.8-27b@4bit', visionModel: 'historical-ocr',
+      criterionByCriterion: false, diagramGranularity: 'criterion', criterionConcurrency: 8,
+      analysisTemperature: 0, analysisTopK: 64, multimodalPrefixMode: 'first-useful', hybridVisualChoice: true,
+      apiCompatible: true, endpoint: 'http://localhost:1234/api/v1/chat', smartZoom: true,
+    }));
+    expect(configurationPresentation(config).summary).toMatchObject({
+      'Modèle': 'qwen/qwen3.8-27b@4bit', 'Transcription': 'historical-ocr', 'API': 'Responses (schémas avec zoom)',
+      'Granularité': 'Par sous-critère', 'Parallélisme': '×8', 'Thinking': 'Défaut du modèle (schémas avec zoom)',
+    });
+    const updated = { ...config, ...methodSelection(config, 'generative') };
+    expect(updated).toMatchObject({
+      analysisTemperature: 0, analysisTopK: 64, visionModel: 'historical-ocr', hybridVisualChoice: false,
+      criterionByCriterion: false, diagramGranularity: 'criterion', criterionConcurrency: 8,
+    });
+    expect(configurationPresentation(updated).summary.Granularité).toBe('Correction globale');
+  });
+
+  it('distinguishes provider defaults, incompatibility and non-applicability', () => {
+    const config = {
+      ...defaultAiModelConfiguration, apiCompatible: true, endpoint: 'https://example.com/v1/chat/completions',
+      omitReasoningParameter: true, smartZoom: true, hybridVisualLogprobs: true, analysisModel: 'model-id',
+    };
+    expect(configurationPresentation(config).summary).toMatchObject({
+      'Méthode': 'Hybride logprobs · incompatible', 'Zoom': 'Incompatible', 'Thinking': 'Défaut du modèle',
+    });
+    expect(configurationPresentation({ ...config, correctionMethod: 'visual-decision' }).summary).toMatchObject({
+      'Méthode': 'Décisionnelle sur images · incompatible', 'Zoom': 'Non applicable', 'Transcription': 'Non applicable',
+    });
+  });
+});

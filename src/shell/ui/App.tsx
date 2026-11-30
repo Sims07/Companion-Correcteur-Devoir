@@ -1,11 +1,9 @@
-import { supportsSharedResponsesContext } from '../../shared/domain/sharedResponsesContext.ts';
-import { parseMultimodalPrefixMode } from '../../shared/domain/multimodalPrefix.ts';
 import { DiagramFactsEditor } from '../../correction/ui/components/DiagramFactsEditor.tsx';
 import { scientificDiagramFactTrialRubric } from '../../evaluation/domain/scientificDiagramFixtures.ts';
 import { CONTROLLED_DIAGRAM_CONCURRENCY } from '../../evaluation/domain/radarControlledBenchmark.ts';
 import { isInspectionStrategy } from '../../evaluation/domain/inspectionStrategies.ts';
 import { resolveCriterionLevel } from '../../shared/domain/concurrencyCalibration.ts';
-import { criterionLevels, resolveDiagramGranularity, type CriterionLevel, type DiagramGranularity } from '../../shared/domain/criterionConcurrency.ts';
+import { resolveDiagramGranularity, type CriterionLevel, type DiagramGranularity } from '../../shared/domain/criterionConcurrency.ts';
 import { DiagramConcurrencyPanel } from '../../evaluation/ui/components/DiagramConcurrencyPanel.tsx';
 import { canTryVisualDecision } from '../../shared/domain/decisionModelCapabilities.ts';
 import { supportsLocalSystemOne, aiTransport, endpointForTransport, type AiTransport } from '../../shared/domain/lmStudioTransport.ts';
@@ -85,9 +83,10 @@ import { prepareBatchCopies } from '../../correction/application/prepareBatchCop
 import { autoRotateScientificPages } from '../../correction/application/autoRotateScientificPages.ts';
 import type { BackgroundCorrectionService } from '../../correction/application/backgroundCorrectionService.ts';
 import { aiModelRoles, correctionModelFor, defaultAiModelConfiguration, parseAiModelConfiguration, parseAiModelProfiles, removeAiModelProfiles, upsertAiModelProfile, type AiModelConfiguration, type AiModelProfile, type AnalysisReasoningEffort } from '../../shared/domain/aiModelProfiles.ts';
-import { AiConnectionFields } from '../../shared/ui/components/AiConnectionFields.tsx';
+import { AiConfigurationFields } from '../../shared/ui/components/AiConfigurationFields.tsx';
+import { experimentalPositiveThreshold } from '../../correction/ports/hybridDiagramShortcut.ts';
 import { gradeDiagramImages, gradeDiagramImagesBatch } from '../../correction/ports/gradeDiagramImages.ts';
-import { AiModelRoleFields, type ReasoningMode } from '../../shared/ui/components/AiModelRoleFields.tsx';
+import type { ReasoningMode } from '../../shared/ui/components/AiModelRoleFields.tsx';
 import { AiProfileManager } from '../../shared/ui/components/AiProfileManager.tsx';
 import { EvaluationProfilesDialog } from '../../evaluation/ui/components/EvaluationProfilesDialog.tsx';
 import type { CorrectionMethod } from '../../shared/domain/correctionMethod.ts';
@@ -121,7 +120,6 @@ import { DiagramRubricQuickAccess } from '../../correction/ui/components/Diagram
 import { evaluateLogprobRadar } from '../../evaluation/application/evaluateLogprobRadar.ts';
 import { createDecisionDiagramShortcut, decisionHybridDiagramMethod, type DiagramDecisionRun } from '../../correction/api/index.ts';
 import { isLogprobRadarMethod, type LogprobRadarTrace } from '../../evaluation/domain/logprobRadar.ts';
-import { canUseHybridVisualLogprobs } from '../../correction/ports/hybridDiagramShortcut.ts';
 import { correctScientificDiagramDirect, directDiagramAssignmentIssue } from '../../correction/application/directScientificDiagramCorrection.ts';
 import { SCIENTIFIC_DIAGRAM_PROTOCOL_ID, buildScientificDiagramProtocolReport, diagramMethodIssue, diagramMethodLabels, selectDiagramMethods, usesDirectDiagramVision, type DiagramMethod, type DiagramMethodSelection, type DiagramProtocolCount } from '../../evaluation/domain/scientificDiagramProtocol.ts';
 import { SCIENTIFIC_DIAGRAM_FIXTURE_CONTEXT, SCIENTIFIC_DIAGRAM_FIXTURE_RUBRIC, buildScientificDiagramFixtureReport, mergeScientificDiagramFixtureReports, type ScientificDiagramFixtureId, type ScientificDiagramFixtureRun } from '../../evaluation/domain/scientificDiagramFixtures.ts';
@@ -1271,11 +1269,11 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
       : 'Choisissez les modèles IA', ready: gradingModelsReady },
   ];
 
+  const currentAiConfiguration = useMemo<AiModelConfiguration>(() => ({ generativeModel, decisionModel, endpoint, apiCompatible, apiKey, visionModel, transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty, transcriptionPenaltyParameter, transcriptionFrequencyPenalty, analysisModel, secondAnalysisModel, arbitratorModel, diagnosticStrategy, analysisThinking, analysisReasoningEffort, omitReasoningParameter, contextLength, gradingOutputTokens, analysisTemperature, analysisTopP, analysisTopK, criterionConcurrency, diagramGranularity, multimodalPrefixMode, sharedResponsesLab, criterionByCriterion, smartZoom, smartZoomBudget, inspectionConcurrency, smartZoomRejections, smartZoomCopyBudget, hybridVisualLogprobs, hybridVisualChoice, correctionMethod }), [generativeModel, decisionModel, endpoint, apiCompatible, apiKey, visionModel, transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty, transcriptionPenaltyParameter, transcriptionFrequencyPenalty, analysisModel, secondAnalysisModel, arbitratorModel, diagnosticStrategy, analysisThinking, analysisReasoningEffort, omitReasoningParameter, contextLength, gradingOutputTokens, analysisTemperature, analysisTopP, analysisTopK, criterionConcurrency, diagramGranularity, multimodalPrefixMode, sharedResponsesLab, criterionByCriterion, smartZoom, smartZoomBudget, inspectionConcurrency, smartZoomRejections, smartZoomCopyBudget, hybridVisualLogprobs, hybridVisualChoice, correctionMethod]);
   useEffect(() => {
-    const configuration: AiModelConfiguration = { generativeModel, decisionModel, endpoint, apiCompatible, apiKey, visionModel, transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty, transcriptionPenaltyParameter, transcriptionFrequencyPenalty, analysisModel, secondAnalysisModel, arbitratorModel, diagnosticStrategy, analysisThinking, analysisReasoningEffort, omitReasoningParameter, contextLength, gradingOutputTokens, analysisTemperature, analysisTopP, analysisTopK, criterionConcurrency, diagramGranularity, multimodalPrefixMode, sharedResponsesLab, criterionByCriterion, smartZoom, smartZoomBudget, inspectionConcurrency, smartZoomRejections, smartZoomCopyBudget, hybridVisualLogprobs, hybridVisualChoice, correctionMethod };
-    try { window.localStorage.setItem(aiModelConfigurationKey, JSON.stringify(configuration)); }
+    try { window.localStorage.setItem(aiModelConfigurationKey, JSON.stringify(currentAiConfiguration)); }
     catch { /* The current settings remain usable for this session if storage is unavailable. */ }
-  }, [generativeModel, decisionModel, endpoint, apiCompatible, apiKey, visionModel, transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty, transcriptionPenaltyParameter, transcriptionFrequencyPenalty, analysisModel, secondAnalysisModel, arbitratorModel, diagnosticStrategy, analysisThinking, analysisReasoningEffort, omitReasoningParameter, contextLength, gradingOutputTokens, analysisTemperature, analysisTopP, analysisTopK, criterionConcurrency, diagramGranularity, multimodalPrefixMode, sharedResponsesLab, criterionByCriterion, smartZoom, smartZoomBudget, inspectionConcurrency, smartZoomRejections, smartZoomCopyBudget, hybridVisualLogprobs, hybridVisualChoice, correctionMethod]);
+  }, [currentAiConfiguration]);
 
   function applyAiModelProfile(profile: AiModelProfile) {
     setEndpoint(profile.configuration.endpoint);
@@ -1376,12 +1374,11 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
   function saveAiModelProfile() {
     const name = aiModelProfileName.trim();
     if (!name) { setAiModelProfileTone('warning'); setAiModelProfileMessage('Donnez un nom à cette configuration avant de l’enregistrer.'); return; }
-    const configuration: AiModelConfiguration = { generativeModel, decisionModel, endpoint, apiCompatible, apiKey, visionModel, transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty, transcriptionPenaltyParameter, transcriptionFrequencyPenalty, analysisModel, secondAnalysisModel, arbitratorModel, diagnosticStrategy, analysisThinking, analysisReasoningEffort, omitReasoningParameter, contextLength, gradingOutputTokens, analysisTemperature, analysisTopP, analysisTopK, criterionConcurrency, diagramGranularity, multimodalPrefixMode, sharedResponsesLab, criterionByCriterion, smartZoom, smartZoomBudget, inspectionConcurrency, smartZoomRejections, smartZoomCopyBudget, hybridVisualLogprobs, hybridVisualChoice, correctionMethod };
     const profile: AiModelProfile = {
       id: selectedAiModelProfileId || 'ai-profile-' + Date.now(),
       name,
       mode: diagnosticStrategy,
-      configuration,
+      configuration: currentAiConfiguration,
       updatedAt: new Date().toISOString(),
     };
     const next = upsertAiModelProfile(aiModelProfiles, profile);
@@ -5177,30 +5174,55 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
     activeAssignmentId, assignmentProfiles, isAnalyzing, showAiSettings, currentCopyId,
     proposal, isFinalized, currentBackgroundJobId, foregroundDraft.ready, images.length, archivedCorrections]);
 
-  const diagramExecutionFields = (prefix: 'ai' | 'evaluation') => <>
-        {supportsSharedResponsesContext({ apiCompatible, endpoint }) && <label className="analysis-thinking-option">
-          <input type="checkbox" checked={sharedResponsesLab} disabled={busy || pilotBusy} onChange={e => setSharedResponsesLab(e.target.checked)} />
-          <span><strong>Utiliser un contexte mère partagé — Responses</strong><small>Présélectionne le test expérimental dans le laboratoire des schémas synthétiques.</small></span>
-        </label>}
-        <label>Exécution des critères de schéma
-          <DesignSystemSelect id={prefix + '-diagram-concurrency'} value={criterionConcurrency} onChange={e => setCriterionConcurrency(e.target.value === 'auto' ? 'auto' : Number(e.target.value) as CriterionLevel)}>
-            <option value="auto">Automatique · mesures du laboratoire</option>
-            {criterionLevels.map(n => <option key={n} value={n}>{n === 1 ? 'Séquentiel · 1 requête' : 'Parallèle · ' + n + ' requêtes'}</option>)}</DesignSystemSelect><small className="hint">En parallèle, chaque unité reçoit toutes les images de la copie dans une conversation indépendante. Le niveau automatique utilise les mesures existantes du laboratoire.</small></label>
-        <label>Granularité des schémas
-          <DesignSystemSelect id={prefix + '-diagram-granularity'} value={diagramGranularity} onChange={e => setDiagramGranularity(e.target.value as DiagramGranularity)}>
-            <option value="auto">Automatique · remplir les requêtes disponibles</option>
-            <option value="criterion">Par critère principal</option>
-            <option value="subcriterion">Par sous-critère</option>
-          </DesignSystemSelect><small className="hint">Les sous-critères sont évalués séparément puis regroupés dans le barème original.</small></label>
-        <label>Préfixe multimodal expérimental
-          <DesignSystemSelect id={prefix + '-multimodal-prefix'} value={multimodalPrefixMode ?? ''} disabled={busy || pilotBusy}
-            onChange={e => setMultimodalPrefixMode(parseMultimodalPrefixMode(e.target.value))}>
-            <option value="">Désactivé</option>
-            <option value="parallel">Départ parallèle immédiat</option>
-            <option value="first-useful">Première unité seule, puis parallèle</option>
-            <option value="sequential">Séquentiel avec préfixe stable</option>
-          </DesignSystemSelect><small className="hint">Pour les schémas évalués directement sur les images. La réutilisation du cache dépend du serveur.</small></label>
-  </>;
+  function updateAiConfiguration(patch: Partial<AiModelConfiguration>) {
+    if (patch.generativeModel !== undefined) changeGenerativeModel(patch.generativeModel);
+    if (patch.decisionModel !== undefined) setDecisionModel(patch.decisionModel);
+    if (patch.visionModel !== undefined) setVisionModel(patch.visionModel);
+    if (patch.correctionMethod !== undefined) setCorrectionMethod(patch.correctionMethod);
+    if (patch.criterionByCriterion !== undefined) setCriterionByCriterion(patch.criterionByCriterion);
+    if (patch.diagramGranularity !== undefined) setDiagramGranularity(patch.diagramGranularity);
+    if (patch.criterionConcurrency !== undefined) setCriterionConcurrency(patch.criterionConcurrency);
+    if (patch.sharedResponsesLab !== undefined) setSharedResponsesLab(patch.sharedResponsesLab);
+    if (patch.smartZoom !== undefined) setSmartZoom(patch.smartZoom);
+    if (patch.hybridVisualChoice !== undefined) setHybridVisualChoice(patch.hybridVisualChoice);
+    if (patch.hybridVisualLogprobs !== undefined) setHybridVisualLogprobs(patch.hybridVisualLogprobs);
+    if (patch.transcriptionTokenLimit !== undefined) setTranscriptionTokenLimit(patch.transcriptionTokenLimit);
+    if (patch.transcriptionPromptMode !== undefined) setTranscriptionPromptMode(patch.transcriptionPromptMode);
+    if (patch.transcriptionRepeatPenalty !== undefined) setTranscriptionRepeatPenalty(patch.transcriptionRepeatPenalty);
+    if (patch.transcriptionPenaltyParameter !== undefined) setTranscriptionPenaltyParameter(patch.transcriptionPenaltyParameter);
+    if (patch.transcriptionFrequencyPenalty !== undefined) setTranscriptionFrequencyPenalty(patch.transcriptionFrequencyPenalty);
+    if (patch.smartZoomBudget !== undefined) setSmartZoomBudget(patch.smartZoomBudget);
+    if (patch.smartZoomCopyBudget !== undefined) setSmartZoomCopyBudget(patch.smartZoomCopyBudget);
+    if (patch.inspectionConcurrency !== undefined) setInspectionConcurrency(patch.inspectionConcurrency);
+    if (patch.smartZoomRejections !== undefined) setSmartZoomRejections(patch.smartZoomRejections);
+    if ('multimodalPrefixMode' in patch) setMultimodalPrefixMode(patch.multimodalPrefixMode);
+    if ('contextLength' in patch) setContextLength(patch.contextLength);
+    if ('gradingOutputTokens' in patch) setGradingOutputTokens(patch.gradingOutputTokens);
+    if ('analysisTemperature' in patch) setAnalysisTemperature(patch.analysisTemperature);
+    if ('analysisTopP' in patch) setAnalysisTopP(patch.analysisTopP);
+    if ('analysisTopK' in patch) setAnalysisTopK(patch.analysisTopK);
+    if (patch.visionModel !== undefined || patch.transcriptionTokenLimit !== undefined || patch.transcriptionPromptMode !== undefined
+      || patch.transcriptionRepeatPenalty !== undefined || patch.transcriptionPenaltyParameter !== undefined
+      || patch.transcriptionFrequencyPenalty !== undefined) setTranscription(null);
+  }
+
+  const aiConfigurationFieldsProps = {
+    configuration: currentAiConfiguration,
+    hybridLogprobsThreshold: experimentalPositiveThreshold,
+    models: detectedModels,
+    profileName: aiModelProfiles.find(profile => profile.id === selectedAiModelProfileId)?.name,
+    disabled: busy || pilotBusy,
+    connecting: connectingAi,
+    connectionMessage,
+    connectionTone,
+    onChange: updateAiConfiguration,
+    onReasoning: updateReasoning,
+    onTransport: updateAiTransport,
+    onEndpoint: updateAiEndpoint,
+    onApiKey: updateAiKey,
+    onConnect: () => { void testAiConnection(); },
+    onCancel: stopAiConnection,
+  };
 
   return (
     <main className={interfaceMode === 'teacher' ? `app-shell teacher-flow-shell${showAssignmentsHome ? ' teacher-assignments-home' : ''}` : interfaceMode === 'diagnostic' ? 'app-shell evaluation-workspace-shell ai-tools-view' : 'app-shell ai-tools-view'}>
@@ -5314,9 +5336,8 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
         onEdit={() => { restoreCurrentAssignmentSettings(); setShowAiSettings(false); setTeacherStep('rubric'); }}
       />}
       {interfaceMode === 'teacher' && showAiSettings && <section id="teacher-ai-settings-panel" className={`panel ollama-panel teacher-model-panel ai-settings-view ${gradingModelsReady ? 'setup-complete' : 'setup-needed'}`} aria-labelledby="teacher-model-title">
-        <div className="workspace-heading"><div><p className="eyebrow">CONFIGURATION DE L’IA</p><h2 id="teacher-model-title">Paramètres IA</h2></div></div>
-        <p className="settings-intro">Configurez les modèles utilisés par le parcours de correction.</p>
-        <div className="ai-profile-controls" aria-label="Profils de configuration IA">
+        <div className="workspace-heading"><h2 id="teacher-model-title">Paramètres IA</h2></div>
+        <AiConfigurationFields prefix="ai" {...aiConfigurationFieldsProps} profileFields={<div className="ai-profile-controls" aria-label="Profils de configuration IA">
           <label className="field-label" htmlFor="ai-model-profile">Configuration enregistrée</label>
           <div className="ai-profile-row">
             <DesignSystemSelect id="ai-model-profile" disabled={connectingAi} value={selectedAiModelProfileId} onChange={(event) => { const profile = aiModelProfiles.find((item) => item.id === event.target.value); if (profile) { setAiModelProfileName(profile.name); applyAiModelProfile(profile); } else setSelectedAiModelProfileId(''); }}>
@@ -5327,38 +5348,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
           </div>
           <div className="ai-profile-actions"><Button variant="secondary" onClick={saveAiModelProfile}>Enregistrer cette configuration</Button><Button variant="secondary" disabled={!selectedAiModelProfileId || busy || pilotBusy} onClick={() => setPendingAiProfileRemoval(aiModelProfiles.find((profile) => profile.id === selectedAiModelProfileId) ?? null)}>Supprimer cette configuration</Button><Button variant="secondary" disabled={busy || pilotBusy || aiModelProfiles.length === 0} onClick={() => setManagingAiProfiles(true)}>Gérer les configurations ({aiModelProfiles.length})</Button></div>
           {aiModelProfileMessage && <StatusNotice tone={aiModelProfileTone}>{aiModelProfileMessage}</StatusNotice>}
-        </div>
-        <AiConnectionFields prefix="ai" endpoint={endpoint} apiCompatible={apiCompatible} apiKey={apiKey} connecting={connectingAi} disabled={busy || pilotBusy} onTransport={updateAiTransport} onEndpoint={updateAiEndpoint} onApiKey={updateAiKey} onConnect={() => void testAiConnection()} onCancel={stopAiConnection} />
-        {connectionMessage && <StatusNotice tone={connectionTone}>{connectionMessage}</StatusNotice>}
-        <AiModelRoleFields prefix="ai" models={detectedModels} generativeModel={generativeModel} decisionModel={decisionModel} method={correctionMethod} apiCompatible={apiCompatible} visionModel={visionModel} analysisThinking={analysisThinking} analysisReasoningEffort={analysisReasoningEffort} omitReasoningParameter={omitReasoningParameter} onReasoning={updateReasoning} nativeChat={aiTransport(apiCompatible, endpoint) === 'lmstudio-chat'} responses={aiTransport(apiCompatible, endpoint) === 'lmstudio-responses'} smartZoom={smartZoom} onSmartZoom={setSmartZoom} smartZoomBudget={smartZoomBudget} onSmartZoomBudget={setSmartZoomBudget} inspectionConcurrency={inspectionConcurrency} onInspectionConcurrency={setInspectionConcurrency} smartZoomRejections={smartZoomRejections} onSmartZoomRejections={setSmartZoomRejections} smartZoomCopyBudget={smartZoomCopyBudget} onSmartZoomCopyBudget={setSmartZoomCopyBudget} contextLength={contextLength} onContextLength={setContextLength} gradingOutputTokens={gradingOutputTokens} onGradingOutputTokens={setGradingOutputTokens} analysisTemperature={analysisTemperature} analysisTopP={analysisTopP} analysisTopK={analysisTopK} onAnalysisTemperature={setAnalysisTemperature} onAnalysisTopP={setAnalysisTopP} onAnalysisTopK={setAnalysisTopK} onGenerativeModel={changeGenerativeModel} onDecisionModel={setDecisionModel} onMethod={setCorrectionMethod} disabled={busy || pilotBusy} />
-        <details className="ai-model-advanced"><summary>Options avancées de lecture et de correction</summary>
-        <label className="field-label" htmlFor="ollama-vision-model">Modèle de lecture des copies</label>
-        {availableModels.length > 0 ? <DesignSystemSelect id="ollama-vision-model" value={visionModel} onChange={(event) => { setVisionModel(event.target.value); setTranscription(null); }}>{availableModels.map((item) => <option key={item} value={item}>{item}</option>)}</DesignSystemSelect> : <input id="ollama-vision-model" value={visionModel} onChange={(event) => { setVisionModel(event.target.value); setTranscription(null); }} placeholder="Ex. gemma3:4b ou qwen2.5vl" />}
-        <p className="hint">Modèle de vision utilisé pour transcrire chaque page. La transcription est réutilisée lors d’une nouvelle analyse si la copie n’a pas changé.</p>
-        <label className="field-label" htmlFor="ai-transcription-token-limit">Limite de tokens de transcription (maximum 2048)</label>
-        <input id="ai-transcription-token-limit" type="number" min="128" max="2048" step="128" value={transcriptionTokenLimit} onChange={(event) => { setTranscriptionTokenLimit(Math.min(2048, Math.max(128, Number(event.target.value) || 2048))); setTranscription(null); }} />
-        <p className="hint">La transcription utilise du texte brut, sans sortie JSON. La limite est plafonnée à 2048 tokens.</p>
-        <label className="field-label" htmlFor="ai-transcription-prompt-mode">Consignes de lecture</label>
-        <DesignSystemSelect id="ai-transcription-prompt-mode" value={transcriptionPromptMode} onChange={(event) => { setTranscriptionPromptMode(event.target.value as 'auto' | 'ocr' | 'general'); setTranscription(null); }}>
-          <option value="auto">Automatique selon le modèle</option><option value="ocr">OCR dédié (Text Recognition)</option><option value="general">Modèle généraliste (consignes détaillées)</option>
-        </DesignSystemSelect>
-        <p className="hint">En automatique, GLM-OCR et les modèles OCR dédiés utilisent « Text Recognition: » ; Qwen et Gemma reçoivent des consignes complètes avec [illisible] et conservation de l’ordre.</p>
-        <label className="field-label" htmlFor="ai-transcription-repeat-penalty">Pénalité de répétition</label>
-        <input id="ai-transcription-repeat-penalty" type="number" min="1" max="2" step="0.01" value={transcriptionRepeatPenalty} onChange={(event) => { setTranscriptionRepeatPenalty(Math.min(2, Math.max(1, Number(event.target.value) || 1.05))); setTranscription(null); }} />
-        <label className="field-label" htmlFor="ai-transcription-penalty-parameter">Paramètre de pénalité (API compatible)</label>
-        <DesignSystemSelect id="ai-transcription-penalty-parameter" value={transcriptionPenaltyParameter} onChange={(event) => { setTranscriptionPenaltyParameter(event.target.value as 'none' | 'frequency_penalty' | 'repeat_penalty'); setTranscription(null); }}>
-          <option value="none">Aucune pénalité (recommandé)</option><option value="frequency_penalty">frequency_penalty (standard OpenAI)</option><option value="repeat_penalty">repeat_penalty (serveur compatible Ollama)</option>
-        </DesignSystemSelect>
-        {apiCompatible && transcriptionPenaltyParameter === 'frequency_penalty' && <>
-          <label className="field-label" htmlFor="ai-transcription-frequency-penalty">Valeur frequency_penalty (API compatible)</label>
-          <input id="ai-transcription-frequency-penalty" type="number" min="0" max="2" step="0.05" value={transcriptionFrequencyPenalty} onChange={(event) => { setTranscriptionFrequencyPenalty(Math.min(2, Math.max(0, Number(event.target.value) || 0))); setTranscription(null); }} />
-          <p className="hint">Cette pénalité est différente de repeat_penalty. Pour une transcription fidèle, la valeur neutre 0 est recommandée ; n’augmentez-la que si vous avez validé son effet avec votre fournisseur.</p>
-        </>}
-        <label className="analysis-thinking-option" htmlFor="ai-hybrid-logprobs"><input id="ai-hybrid-logprobs" type="checkbox" checked={hybridVisualLogprobs} disabled={busy || pilotBusy || (!hybridVisualLogprobs && !canUseHybridVisualLogprobs({ endpoint, apiCompatible, analysisModel, correctionMethod }))} onChange={event => { setHybridVisualLogprobs(event.target.checked); if (event.target.checked) setHybridVisualChoice(false); }} /><span><strong>Correction hybride par logprobs (expérimental)</strong><small>Schémas scientifiques uniquement · Responses local. Un attendu déclaré présent avec une probabilité élevée est proposé pour confirmation du professeur. Les autres unités passent en analyse générative avec justification et zoom si activé. Désactivé par défaut.</small></span></label>
-        <label className="analysis-thinking-option" htmlFor="ai-criterion-by-criterion"><input id="ai-criterion-by-criterion" type="checkbox" checked={criterionByCriterion} disabled={correctionMethod !== 'generative'} onChange={(event) => setCriterionByCriterion(event.target.checked)} /><span><strong>Analyser critère par critère</strong><small>Découpe le barème en unités de correction. Pour les schémas, choisissez la granularité ci-dessous. Désactivez pour envoyer tout le barème dans un seul appel.</small></span></label>
-        <label className="analysis-thinking-option" htmlFor="ai-hybrid-visual-choice"><input id="ai-hybrid-visual-choice" type="checkbox" checked={hybridVisualChoice} disabled={busy || pilotBusy || (!hybridVisualChoice && !canUseHybridVisualLogprobs({ endpoint, apiCompatible, analysisModel, correctionMethod }))} onChange={event => { setHybridVisualChoice(event.target.checked); if (event.target.checked) setHybridVisualLogprobs(false); }} /><span><strong>Correction hybride décisionnelle sans logprobs (expérimental)</strong><small>Pour les schémas scientifiques, une décision A valide l’attendu en un token. Les autres réponses passent en analyse générative, avec zoom si activé. La confiance probabiliste est indisponible.</small></span></label>
-        {(criterionByCriterion || hybridVisualLogprobs || hybridVisualChoice) && correctionMethod === 'generative' && diagramExecutionFields('ai')}
-        </details>
+        </div>} />
         <div className="settings-actions"><button type="button" className="primary-button" onClick={() => setShowAiSettings(false)}>Terminé, revenir au devoir</button></div>
       </section>}
       {interfaceMode === 'observability' && <ObservabilityDashboard records={observabilityRecords} storageDiagnosticsService={storageDiagnosticsService} onManageEvaluations={() => { setInterfaceMode('diagnostic'); setEvaluationWorkspaceStep('history'); }} onInspectNetworkErrors={() => { setNetworkInitialFilter('error'); setInterfaceMode('debug'); }} benchmarkRows={buildLocalDecisionBenchmark(timingHistory)} />}
@@ -6908,24 +6898,14 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
         <div className="evaluation-config-editor">
 
           <div className="evaluation-config-editor-heading"><div><h3>Paramètres du modèle</h3><p>Les réglages de cette configuration s’appliqueront aux prochains tests. Les copies restent sur le serveur sélectionné.</p></div><button type="button" className="secondary-button" disabled={busy} onClick={createNewAiModelProfile}>＋ Nouvelle configuration</button></div>
-          <div className="evaluation-config-fields">
+          <AiConfigurationFields prefix="evaluation" offerLaboratoryContext {...aiConfigurationFieldsProps} profileFields={<div className="evaluation-config-fields">
             <div className="evaluation-config-field"><label className="field-label" htmlFor="evaluation-profile-select">Charger un profil existant</label><DesignSystemSelect id="evaluation-profile-select" disabled={connectingAi} value={selectedAiModelProfileId} onChange={(event) => { const profile = aiModelProfiles.find((item) => item.id === event.target.value); if (profile) { setAiModelProfileName(profile.name); applyAiModelProfile(profile); } else { setSelectedAiModelProfileId(''); } }}><option value="">Nouvelle configuration / réglages courants</option>{aiModelProfiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name} · {profile.configuration.correctionMethod === 'visual-decision' ? 'vision + décisionnel direct' : profile.configuration.correctionMethod === 'decision' ? 'décisionnelle' : 'classique'}</option>)}</DesignSystemSelect></div>
             <div className="evaluation-config-field"><label className="field-label" htmlFor="evaluation-profile-name">Nom de la configuration</label><input id="evaluation-profile-name" value={aiModelProfileName} onChange={(event) => setAiModelProfileName(event.target.value)} placeholder="Ex. Gemma rapide, Qwen raisonnement…" /></div>
-            <AiConnectionFields prefix="evaluation" endpoint={endpoint} apiCompatible={apiCompatible} apiKey={apiKey} connecting={connectingAi} disabled={busy || pilotBusy} onTransport={updateAiTransport} onEndpoint={updateAiEndpoint} onApiKey={updateAiKey} onConnect={() => void testAiConnection()} onCancel={stopAiConnection} />
-            {connectionMessage && <StatusNotice tone={connectionTone}>{connectionMessage}</StatusNotice>}
-            <AiModelRoleFields prefix="evaluation" models={detectedModels} generativeModel={generativeModel} decisionModel={decisionModel} method={correctionMethod} apiCompatible={apiCompatible} visionModel={visionModel} analysisThinking={analysisThinking} analysisReasoningEffort={analysisReasoningEffort} omitReasoningParameter={omitReasoningParameter} onReasoning={updateReasoning} nativeChat={aiTransport(apiCompatible, endpoint) === 'lmstudio-chat'} responses={aiTransport(apiCompatible, endpoint) === 'lmstudio-responses'} smartZoom={smartZoom} onSmartZoom={setSmartZoom} smartZoomBudget={smartZoomBudget} onSmartZoomBudget={setSmartZoomBudget} inspectionConcurrency={inspectionConcurrency} onInspectionConcurrency={setInspectionConcurrency} smartZoomRejections={smartZoomRejections} onSmartZoomRejections={setSmartZoomRejections} smartZoomCopyBudget={smartZoomCopyBudget} onSmartZoomCopyBudget={setSmartZoomCopyBudget} contextLength={contextLength} onContextLength={setContextLength} gradingOutputTokens={gradingOutputTokens} onGradingOutputTokens={setGradingOutputTokens} analysisTemperature={analysisTemperature} analysisTopP={analysisTopP} analysisTopK={analysisTopK} onAnalysisTemperature={setAnalysisTemperature} onAnalysisTopP={setAnalysisTopP} onAnalysisTopK={setAnalysisTopK} onGenerativeModel={changeGenerativeModel} onDecisionModel={setDecisionModel} onMethod={setCorrectionMethod} disabled={busy || pilotBusy} />
-          </div>
-          <details className="ai-model-advanced"><summary>Options avancées du test</summary>
-          <div className="evaluation-config-fields">
-            <div className="evaluation-config-field"><label className="field-label" htmlFor="evaluation-vision-model">Modèle de lecture des images</label>{availableModels.length ? <DesignSystemSelect id="evaluation-vision-model" value={visionModel} onChange={(event) => setVisionModel(event.target.value)}><option value="">Choisir un modèle vision</option>{availableModels.map((model) => <option key={model} value={model}>{model}</option>)}</DesignSystemSelect> : <input id="evaluation-vision-model" value={visionModel} onChange={(event) => setVisionModel(event.target.value)} placeholder="Ex. gemma3:4b" />}</div>
+          </div>} expertFields={<div className="evaluation-config-fields">
             <div className="evaluation-config-field"><label className="field-label" htmlFor="evaluation-strategy">Stratégie d’analyse</label><DesignSystemSelect id="evaluation-strategy" value={diagnosticStrategy} onChange={(event) => setDiagnosticStrategy(event.target.value as DiagnosticStrategy)}><option value="single">Un modèle d’analyse</option><option value="compare">Comparer deux avis</option><option value="arbitrate">Deux avis + arbitre</option></DesignSystemSelect></div>
             {diagnosticStrategy !== 'single' && <div className="evaluation-config-field"><label className="field-label" htmlFor="evaluation-second-model">Second modèle d’analyse</label>{availableModels.length ? <DesignSystemSelect id="evaluation-second-model" value={secondAnalysisModel} onChange={(event) => setSecondAnalysisModel(event.target.value)}><option value="">Choisir un modèle</option>{availableModels.map((model) => <option key={model} value={model}>{model}</option>)}</DesignSystemSelect> : <input id="evaluation-second-model" value={secondAnalysisModel} onChange={(event) => setSecondAnalysisModel(event.target.value)} placeholder="Nom du second modèle" />}</div>}
             {diagnosticStrategy === 'arbitrate' && <div className="evaluation-config-field"><label className="field-label" htmlFor="evaluation-arbitrator-model">Modèle arbitre</label>{availableModels.length ? <DesignSystemSelect id="evaluation-arbitrator-model" value={arbitratorModel} onChange={(event) => setArbitratorModel(event.target.value)}><option value="">Choisir un arbitre</option>{availableModels.map((model) => <option key={model} value={model}>{model}</option>)}</DesignSystemSelect> : <input id="evaluation-arbitrator-model" value={arbitratorModel} onChange={(event) => setArbitratorModel(event.target.value)} placeholder="Nom du modèle arbitre" />}</div>}
-          </div>
-          <label className="analysis-thinking-option" htmlFor="evaluation-hybrid-logprobs"><input id="evaluation-hybrid-logprobs" type="checkbox" checked={hybridVisualLogprobs} disabled={busy || pilotBusy || (!hybridVisualLogprobs && !canUseHybridVisualLogprobs({ endpoint, apiCompatible, analysisModel, correctionMethod }))} onChange={event => { setHybridVisualLogprobs(event.target.checked); if (event.target.checked) setHybridVisualChoice(false); }} /><span><strong>Correction hybride par logprobs (expérimental)</strong><small>Schémas scientifiques uniquement · Responses local. Un attendu déclaré présent avec une probabilité élevée est proposé pour confirmation du professeur. Les autres unités passent en analyse générative avec justification et zoom si activé. Désactivé par défaut.</small></span></label>
-          <label className="analysis-thinking-option evaluation-thinking-option" htmlFor="evaluation-criterion-by-criterion"><input id="evaluation-criterion-by-criterion" type="checkbox" checked={criterionByCriterion} disabled={correctionMethod !== 'generative'} onChange={(event) => setCriterionByCriterion(event.target.checked)} /><span><strong>Analyser critère par critère</strong><small>Activez le découpage du barème pour les corrections de schémas.</small></span></label>
-          {correctionMethod === 'generative' && diagramExecutionFields('evaluation')}
-          </details>
+          </div>} />
           <div className="evaluation-config-actions"><Button variant="primary" disabled={busy || pilotBusy} onClick={saveAiModelProfile}>Enregistrer la configuration</Button></div>
           {aiModelProfileMessage && <StatusNotice tone={aiModelProfileTone}>{aiModelProfileMessage}</StatusNotice>}
         </div>
