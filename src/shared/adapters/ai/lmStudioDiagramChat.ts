@@ -7,6 +7,7 @@ export function compatibleEndpoint(endpoint: string): string {
 interface DiagramTurn {
   model: string;
   store?: boolean;
+  multimodalPrefix?: string;
   messages: { content: string; images?: string[] }[];
   think: boolean | string;
   omitReasoningParameter?: boolean;
@@ -32,6 +33,7 @@ export async function sendLmStudioDiagramTurn(endpoint: string, apiKey: string, 
     ...(turn.options.top_k !== undefined ? { top_k: turn.options.top_k } : {}),
     ...(turn.options.num_predict === undefined ? {} : { max_output_tokens: turn.options.num_predict }),
     ...(conversation.responseId ? { previous_response_id: conversation.responseId } : {}),
+    ...(turn.multimodalPrefix ? { system_prompt: turn.multimodalPrefix } : {}),
     input: [...photos.map(data_url => ({ type: 'image', data_url })), textInput],
   };
   preview({ ...body, input: [...photos.map(() => ({ type: 'image', data_url: '[IMAGE REDACTED]' })), textInput] });

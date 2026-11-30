@@ -1,3 +1,7 @@
+import { ControlledDiagramBenchmark } from './ControlledDiagramBenchmark.tsx';
+import { planControlledDiagramBenchmark } from '../../domain/radarControlledBenchmark.ts';
+import { canUseHybridVisualLogprobs } from '../../../shared/domain/hybridVisualLogprobs.ts';
+import { decisionHybridDiagramMethod } from '../../../correction/api/index.ts';
 import { hybridVisualLogprobIssue } from '../../../shared/domain/hybridVisualLogprobs.ts';
 import { isLogprobRadarMethod } from '../../domain/logprobRadar.ts';
 import { canTryVisualDecision } from '../../../shared/domain/decisionModelCapabilities.ts';
@@ -51,6 +55,7 @@ export function EvaluationRadarHome({
   runScience,
   runBiology,
   runScienceBatch,
+  openSharedContext,
   runBiologyBatch,
   initialLab = null,
   ...selection
@@ -66,6 +71,7 @@ export function EvaluationRadarHome({
   campaigns: (domain: RadarDomain, model: string, ids: string[]) => void;
   runScience: (request: Omit<RadarMissingTestRequest, 'id'>) => void;
   runBiology: (profile: string, baseline: boolean, traps: boolean, variant?: 'standard' | 'contract') => void;
+  openSharedContext?: () => void;
   runScienceBatch?: (requests: Array<Omit<RadarMissingTestRequest, 'id'>>) => void;
   runBiologyBatch?: (profileId: string, methods: BiologyMethod[]) => void;
   initialLab?: RadarDomain | null;
@@ -207,8 +213,8 @@ export function EvaluationRadarHome({
   const scienceLaunchIssue = busy ? 'Une évaluation est déjà en cours.'
     : !activeScienceMethod ? 'Aucune méthode scientifique active.'
     : !profiles.some(p => p.id === selected) ? 'Le profil IA de ce radar n’est plus enregistré.'
-    : !canLaunchScience(fullPlan) ? (profile && isLogprobRadarMethod(activeScienceMethod)
-      ? hybridVisualLogprobIssue(profile.configuration, activeScienceMethod === 'direct-image-hybrid-zoom')
+    : !canLaunchScience(fullPlan) ? (profile && (isLogprobRadarMethod(activeScienceMethod) || activeScienceMethod === decisionHybridDiagramMethod)
+      ? hybridVisualLogprobIssue(profile.configuration, activeScienceMethod === 'direct-image-hybrid-zoom' || activeScienceMethod === decisionHybridDiagramMethod)
         ?? 'Aucun parcours compatible avec ce profil IA.'
       : 'Aucun parcours compatible avec ce profil IA.') : undefined;
   function launchChosen(domain: RadarDomain) {
@@ -221,6 +227,7 @@ export function EvaluationRadarHome({
   function markChosen(domain: RadarDomain) {
     setExplicitMethod(previous => ({...previous, [domain]:true}));
   }
+  const scienceProfile = profiles.find(item => item.id === selected);
   if (lab) {
     const scientific = lab === 'diagrams';
     return <RadarTimeline key={lab + selected} domain={lab} exclusions={excluded}
@@ -253,6 +260,14 @@ export function EvaluationRadarHome({
         </select>}
       </label>
       {scientific && <p className="radar-method-help">« Évaluer avec cette méthode » utilise le choix ci-dessus. « Évaluer toutes les méthodes restantes » lance séparément les méthodes non exclues, dans l'ordre de la file, quel que soit le choix affiché. La stratégie de chaque campagne peut différer du moteur exécuté pour une batterie : le suivi indique les deux informations. « Comparer Think OFF / ON » dans Tests lance deux parcours déjà disponibles séparément ici, et non une troisième méthode.</p>}
+      {scientific && openSharedContext && <Button variant="secondary" onClick={openSharedContext}>
+        Tester le contexte mère au laboratoire
+      </Button>}
+      {scientific && scienceProfile && runScienceBatch && <ControlledDiagramBenchmark entries={selectedScienceEntries}
+        disabled={busy || !canUseHybridVisualLogprobs(scienceProfile.configuration, true)}
+        onRun={compareFacts => runScienceBatch(planControlledDiagramBenchmark({
+          id: scienceProfile.id, name: scienceProfile.name, model: scienceProfile.configuration.analysisModel,
+        }, weights, crypto.randomUUID(), compareFacts))} />}
       <p className="radar-method-guide-link"><a href="#method-science-guide">Lire les fiches scientifiques des méthodes{scientific ? ' (petites pointes, longs traits…)' : ''}</a></p>
       <div className="radar-method-launch-actions">
         <Button disabled={busy || !(scientific ? activeScienceMethod && canLaunchScience(fullPlan) : profile && activeBioMethod)}
@@ -269,12 +284,16 @@ export function EvaluationRadarHome({
       {scientific && <section className="radar-method-audit" aria-label={'État des ' + OBSERVATION_SCIENCE_METHOD_IDS.length + ' méthodes scientifiques'}>
         <h3>Bilan de complétude par méthode</h3>
         <p>Une campagne terminée n'est pas forcément un radar complet. Les relances ciblées
-          conservent le même essai et ne refont pas les batteries déjà exploitables.</p>
+          conservent le même essai et ne refont pas les batteries déjà exploitables.
+          « Réessayer » lance une nouvelle campagne complète avec la configuration IA actuelle, sans effacer les résultats précédents.</p>
         <div className="radar-method-audit-scroll"><table>
           <thead><tr><th>Méthode</th><th>Passages réussis</th><th>Axes mesurés</th><th>État et diagnostic</th><th>Action</th></tr></thead>
           <tbody>{scientificProgress.map(progress => {
             const excludedMethod = !enabled('diagrams', progress.method);
             const next = scienceBatchPlans.find(item => item.method === progress.method);
+            const retry = !excludedMethod && progress.trial && sci ? configuredRadarPlan(sci, eligibleEntries, profiles, {
+              axis: 'graphics', steps: trialSteps(progress.method, true), strategy: progress.method,
+            }) : null;
             return <tr key={progress.method} data-excluded={excludedMethod}>
               <th scope="row">{progress.label}{excludedMethod && <small> · Exclue</small>}</th>
               <td>{progress.successful}/{progress.planned}{progress.failed > 0 ? ' · ' + progress.failed + ' échec(s)' : ''}</td>
@@ -288,12 +307,18 @@ export function EvaluationRadarHome({
                     {' · '}{battery.successful}/{battery.planned} passages réussis{battery.failed > 0 && ' · ' + battery.failed + ' en échec'}
                   </li>)}</ul></details>}
               </td>
-              <td><Button variant="secondary" disabled={busy || excludedMethod || !runScience || !next}
+              <td>{!progress.complete && <Button variant="secondary" disabled={busy || excludedMethod || !runScience || !next}
                 onClick={() => {
                   if (!next) return;
                   runScience({...next.request, trial: next.trial ??
                     {id: crypto.randomUUID(), method: next.method, weights}});
-                }}>Relancer les manquants</Button></td>
+                }}>Relancer les manquants</Button>}
+                {(progress.complete || progress.trial) && <Button variant="secondary"
+                  disabled={busy || excludedMethod || !runScience || !canLaunchScience(retry)}
+                  onClick={() => {
+                    if (busy || excludedMethod || !retry || !canLaunchScience(retry)) return;
+                    runScience({...retry, trial: {id: crypto.randomUUID(), method: progress.method, weights}});
+                  }}>Réessayer</Button>}</td>
             </tr>;
           })}</tbody>
         </table></div>

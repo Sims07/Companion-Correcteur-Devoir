@@ -31,16 +31,22 @@ describe('Responses output reconciliation', () => {
   });
 });
 
+it('classifies recoverable syntax only after confirmation of generation completion', () => {
+  const malformed = '{"criteria":{"x":{"points":0}}';
+  expect(responsesOutcome({ status: 'completed' }, malformed, true)).toBe('json-repairable');
+  expect(responsesOutcome({ status: 'completed' }, '{"criteria":[1,]}', true)).toBe('json-repairable');
+  expect(responsesOutcome({ status: 'completed' }, '{"criteria":[1}', true)).toBe('json-invalid');
+  expect(responsesOutcome({}, malformed, true)).toBe('json-invalid');
+  // Scalars have valid JSON syntax. The grading validator rejects incompatible values.
+  expect(responsesOutcome({ status: 'completed' }, 'null', true)).toBe('json-valid');
+  expect(responsesOutcome({ status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' } }, malformed, true)).toBe('length');
+});
 
-describe('Responses syntax repair diagnostics', () => {
+it('recognizes the completed nested rubric incident without asserting business validity', () => {
   const raw = '{"criteria":{"task-2-0":{"evidence":"Libellés visibles","confidence":"high","questionForTeacher":"","subcriteria":{"legends-horizontal":{"points":0.5,"evidence":"Écriture horizontale"}}}}';
   const completed = { status: 'completed', usage: { output_tokens: 132 } };
-  it('distinguishes a missing root brace from an irrecoverable response', () => {
-    expect(responsesOutcome(completed, raw, true, 2048)).toBe('json-repairable');
-    expect(responsesOutcome(completed, raw + '}', true, 2048)).toBe('json-valid');
-    expect(responsesOutcome(completed, raw.slice(0, -1), true, 2048)).toBe('json-invalid');
-    expect(responsesOutcome(completed, raw, true, 132)).toBe('json-invalid');
-    expect(responsesOutcome({ status: 'completed' }, raw, true, 2048)).toBe('json-invalid');
-    expect(responsesOutcome({ ...completed, status: 'incomplete' }, raw, true, 2048)).toBe('incomplete');
-  });
+  expect(responsesOutcome(completed, raw, true, 2048)).toBe('json-repairable');
+  expect(responsesOutcome(completed, raw + '}', true, 2048)).toBe('json-valid');
+  expect(responsesOutcome(completed, raw, true, 2048)).not.toBe('json-valid');
+  expect(responsesOutcome({ ...completed, status: 'incomplete' }, raw, true, 2048)).toBe('incomplete');
 });

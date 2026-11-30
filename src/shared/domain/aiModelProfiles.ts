@@ -1,3 +1,4 @@
+import { parseMultimodalPrefixMode } from './multimodalPrefix.ts';
 import { parseZoomBudget } from './smartZoomBudget.ts';
 import { DEFAULT_CORRECTION_METHOD, parseCorrectionMethod, type CorrectionMethod } from './correctionMethod.ts';
 
@@ -42,6 +43,11 @@ export function analysisSamplingSettings(value: {
 }
 
 export interface AiModelConfiguration {
+  sharedResponsesLab?: boolean;
+  sharedResponsesCorrection?: boolean;
+  callScheduling?: import('./aiCallScheduling.ts').AiCallScheduling;
+  detailedJustifications?: boolean;
+  multimodalPrefixMode?: import('./multimodalPrefix.ts').MultimodalPrefixMode;
   diagramGranularity?: import('./criterionConcurrency.ts').DiagramGranularity;
   criterionConcurrency?: import('./criterionConcurrency.ts').CriterionLevel | 'auto';
   endpoint: string;
@@ -77,8 +83,12 @@ export interface AiModelConfiguration {
   /** Allow a vision LLM to request local high-resolution crops per rubric criterion. */
   smartZoom?: boolean;
   smartZoomBudget?: number;
+  smartZoomCopyBudget?: number;
+  smartZoomRejections?: number;
+  inspectionConcurrency?: 1 | 2 | 4 | 8;
   /** Opt-in experimental shortcut for direct scientific diagram grading only. */
   hybridVisualLogprobs?: boolean;
+  hybridVisualChoice?: boolean;
   /** Copy assessment policy, independent of the diagnostic comparison strategy. */
   correctionMethod: CorrectionMethod;
 }
@@ -103,6 +113,8 @@ export function parseAiModelConfiguration(raw: string | null): AiModelConfigurat
     const value: unknown = JSON.parse(raw);
     if (!value || typeof value !== 'object') return { ...defaultAiModelConfiguration };
     const candidate = value as Partial<AiModelConfiguration>;
+    const gradingOutputTokens = parseGradingOutputTokens(candidate.gradingOutputTokens);
+    const multimodalPrefixMode = parseMultimodalPrefixMode(candidate.multimodalPrefixMode);
     // Migrate the former application default (frequency_penalty=0.5) to a neutral setting.
     const migrateLegacyPenaltyDefault = candidate.transcriptionPenaltyParameter === 'frequency_penalty' && candidate.transcriptionFrequencyPenalty === 0.5;
     return {
@@ -121,17 +133,24 @@ export function parseAiModelConfiguration(raw: string | null): AiModelConfigurat
       secondAnalysisModel: typeof candidate.secondAnalysisModel === 'string' ? candidate.secondAnalysisModel : '',
       arbitratorModel: typeof candidate.arbitratorModel === 'string' ? candidate.arbitratorModel : '',
       diagnosticStrategy: isStrategy(candidate.diagnosticStrategy) ? candidate.diagnosticStrategy : 'single',
-      gradingOutputTokens: parseGradingOutputTokens(candidate.gradingOutputTokens),
+      ...(gradingOutputTokens !== undefined ? { gradingOutputTokens } : {}),
       ...analysisSamplingSettings(candidate),
       analysisThinking: candidate.analysisThinking === true,
       analysisReasoningEffort: parseAnalysisReasoningEffort(candidate.analysisReasoningEffort),
       omitReasoningParameter: candidate.omitReasoningParameter === true,
       ...(parseModelContextLength(candidate.contextLength) !== undefined ? { contextLength: parseModelContextLength(candidate.contextLength) } : {}),
       ...(candidate.criterionConcurrency === 'auto' || candidate.criterionConcurrency === 2 || candidate.criterionConcurrency === 4 || candidate.criterionConcurrency === 8 ? { criterionConcurrency: candidate.criterionConcurrency } : {}),
+      ...(candidate.callScheduling === 'synchronized-waves' ? { callScheduling: 'synchronized-waves' as const } : {}),
+      ...(candidate.sharedResponsesCorrection === true ? { sharedResponsesCorrection: true } : {}),
+      ...(candidate.sharedResponsesLab === true ? { sharedResponsesLab: true } : {}),
+      ...(multimodalPrefixMode ? { multimodalPrefixMode } : {}),
+      ...(candidate.detailedJustifications === true ? { detailedJustifications: true } : {}),
       ...(candidate.diagramGranularity === 'auto' || candidate.diagramGranularity === 'criterion' || candidate.diagramGranularity === 'subcriterion' ? { diagramGranularity: candidate.diagramGranularity } : {}),
       criterionByCriterion: candidate.criterionByCriterion !== false,
-      ...(candidate.hybridVisualLogprobs === true ? { hybridVisualLogprobs: true } : {}),
+      ...(candidate.hybridVisualChoice === true ? { hybridVisualChoice: true }
+        : candidate.hybridVisualLogprobs === true ? { hybridVisualLogprobs: true } : {}),
       ...(typeof candidate.smartZoom === 'boolean' ? { smartZoom: candidate.smartZoom } : {}),
+      ...adaptiveZoomLimits(candidate),
       ...(parseZoomBudget(candidate.smartZoomBudget) !== undefined ? { smartZoomBudget: parseZoomBudget(candidate.smartZoomBudget) } : {}),
       correctionMethod: parseCorrectionMethod(candidate.correctionMethod),
     };
@@ -144,7 +163,16 @@ function isConfiguration(value: unknown): value is AiModelConfiguration {
   if (candidate.generativeModel !== undefined && typeof candidate.generativeModel !== 'string') return false;
   if (candidate.decisionModel !== undefined && typeof candidate.decisionModel !== 'string') return false;
   return typeof candidate.endpoint === 'string' && (candidate.apiCompatible === undefined || typeof candidate.apiCompatible === 'boolean') && (candidate.apiKey === undefined || typeof candidate.apiKey === 'string') && typeof candidate.visionModel === 'string' && (candidate.transcriptionTokenLimit === undefined || typeof candidate.transcriptionTokenLimit === 'number') && (candidate.transcriptionPromptMode === undefined || candidate.transcriptionPromptMode === 'auto' || candidate.transcriptionPromptMode === 'ocr' || candidate.transcriptionPromptMode === 'general') && (candidate.transcriptionRepeatPenalty === undefined || typeof candidate.transcriptionRepeatPenalty === 'number') && (candidate.transcriptionPenaltyParameter === undefined || candidate.transcriptionPenaltyParameter === 'none' || candidate.transcriptionPenaltyParameter === 'frequency_penalty' || candidate.transcriptionPenaltyParameter === 'repeat_penalty') && (candidate.transcriptionFrequencyPenalty === undefined || typeof candidate.transcriptionFrequencyPenalty === 'number') && typeof candidate.analysisModel === 'string' &&
-    typeof candidate.secondAnalysisModel === 'string' && typeof candidate.arbitratorModel === 'string' && isStrategy(candidate.diagnosticStrategy) && typeof candidate.analysisThinking === 'boolean' && (candidate.analysisReasoningEffort === undefined || candidate.analysisReasoningEffort === 'on' || candidate.analysisReasoningEffort === 'low' || candidate.analysisReasoningEffort === 'medium' || candidate.analysisReasoningEffort === 'high') && (candidate.omitReasoningParameter === undefined || typeof candidate.omitReasoningParameter === 'boolean') && (candidate.contextLength === undefined || parseModelContextLength(candidate.contextLength) !== undefined) && (candidate.criterionByCriterion === undefined || typeof candidate.criterionByCriterion === 'boolean') && (candidate.hybridVisualLogprobs === undefined || typeof candidate.hybridVisualLogprobs === 'boolean') && (candidate.smartZoom === undefined || typeof candidate.smartZoom === 'boolean') && (candidate.correctionMethod === undefined || candidate.correctionMethod === 'generative' || candidate.correctionMethod === 'decision' || candidate.correctionMethod === 'visual-decision');
+    typeof candidate.secondAnalysisModel === 'string' && typeof candidate.arbitratorModel === 'string' && isStrategy(candidate.diagnosticStrategy) && typeof candidate.analysisThinking === 'boolean' && (candidate.analysisReasoningEffort === undefined || candidate.analysisReasoningEffort === 'on' || candidate.analysisReasoningEffort === 'low' || candidate.analysisReasoningEffort === 'medium' || candidate.analysisReasoningEffort === 'high') && (candidate.omitReasoningParameter === undefined || typeof candidate.omitReasoningParameter === 'boolean') && (candidate.contextLength === undefined || parseModelContextLength(candidate.contextLength) !== undefined) && (candidate.criterionByCriterion === undefined || typeof candidate.criterionByCriterion === 'boolean') && (candidate.hybridVisualLogprobs === undefined || typeof candidate.hybridVisualLogprobs === 'boolean') && (candidate.hybridVisualChoice === undefined || typeof candidate.hybridVisualChoice === 'boolean') && (candidate.smartZoom === undefined || typeof candidate.smartZoom === 'boolean') && (candidate.correctionMethod === undefined || candidate.correctionMethod === 'generative' || candidate.correctionMethod === 'decision' || candidate.correctionMethod === 'visual-decision');
+}
+
+function adaptiveZoomLimits(value: Partial<AiModelConfiguration>) {
+  const valid = (n: unknown, max: number) => typeof n === 'number' && Number.isInteger(n) && n > 0 && n <= max;
+  return {
+    ...([1, 2, 4, 8].includes(value.inspectionConcurrency ?? 0) ? { inspectionConcurrency: value.inspectionConcurrency } : {}),
+    ...(valid(value.smartZoomCopyBudget, 100) ? { smartZoomCopyBudget: value.smartZoomCopyBudget } : {}),
+    ...(valid(value.smartZoomRejections, 10) ? { smartZoomRejections: value.smartZoomRejections } : {}),
+  };
 }
 
 export function parseAiModelProfiles(raw: string | null): AiModelProfile[] {
@@ -164,6 +192,15 @@ export function parseAiModelProfiles(raw: string | null): AiModelProfile[] {
         delete rest.analysisTopP;
         delete rest.analysisTopK;
         delete rest.smartZoomBudget;
+        delete rest.smartZoomCopyBudget;
+        delete rest.smartZoomRejections;
+        delete rest.inspectionConcurrency;
+        Object.assign(rest, adaptiveZoomLimits(legacyConfiguration));
+        if (rest.callScheduling !== 'synchronized-waves') delete rest.callScheduling;
+        if (rest.sharedResponsesCorrection !== true) delete rest.sharedResponsesCorrection;
+        if (rest.sharedResponsesLab !== true) delete rest.sharedResponsesLab;
+        if (rest.detailedJustifications !== true) delete rest.detailedJustifications;
+        if (!parseMultimodalPrefixMode(rest.multimodalPrefixMode)) delete rest.multimodalPrefixMode;
         if (rest.diagramGranularity !== 'auto' && rest.diagramGranularity !== 'criterion' && rest.diagramGranularity !== 'subcriterion') delete rest.diagramGranularity;
         const configuration: AiModelConfiguration = { ...defaultAiModelConfiguration, ...rest, ...analysisSamplingSettings(legacyConfiguration), gradingOutputTokens: parseGradingOutputTokens(legacyConfiguration.gradingOutputTokens), analysisReasoningEffort: parseAnalysisReasoningEffort(legacyConfiguration.analysisReasoningEffort), correctionMethod: parseCorrectionMethod(legacyConfiguration.correctionMethod) };
         const zoomBudget = parseZoomBudget(legacyConfiguration.smartZoomBudget);

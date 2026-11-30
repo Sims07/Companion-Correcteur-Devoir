@@ -21,9 +21,9 @@ const turn = { model: 'gemma-26b', think: false, omitReasoningParameter: true,
 const region = { page: 1, x: 0.25, y: 0.2, width: 0.3, height: 0.4 };
 const toolCall = (id: string, args = region) =>
   ({ type: 'function_call', name: 'inspect_region', call_id: id, arguments: JSON.stringify(args) });
-const completion = (id: string, output: unknown[]) =>
+const completion = (id: string, output: unknown[], outputTokens = 10) =>
   new Response('data: ' + JSON.stringify({ type: 'response.completed', response: {
-    id, output, usage: { input_tokens: 20, output_tokens: 10, total_tokens: 30 },
+    id, output, usage: { input_tokens: 20, output_tokens: outputTokens, total_tokens: 20 + outputTokens },
   } }) + '\n\n', { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
 
 describe('LM Studio on-demand smart zoom (Responses API)', () => {
@@ -40,14 +40,15 @@ describe('LM Studio on-demand smart zoom (Responses API)', () => {
     };
     const conversation: ZoomConversation = {};
     const previews: string[] = [];
-    const response = await sendLmStudioZoomDiagramTurn(endpoint, '', conversation, turn, originals,
+    const response = await sendLmStudioZoomDiagramTurn(endpoint, '', conversation, { ...turn, multimodalPrefix: 'Consigne commune' }, originals,
       { signal: new AbortController().signal }, fetchMock, value => previews.push(JSON.stringify(value)));
     expect(response.ok).toBe(true);
     expect(JSON.parse((await response.text()).trim()).message.content).toBe('{"ok":true}');
     expect(calls).toHaveLength(2);
     expect(calls.every(call => call.stream === true)).toBe(true);
-    expect(calls[0].input[0].content[0].image_url).toContain('UFJFVklFVw==');
-    const prompt = calls[0].input[0].content.find((part: { type: string }) => part.type === 'input_text').text;
+    expect(calls[0].input[0].content[0]).toEqual({ type: 'input_text', text: 'Consigne commune' });
+    expect(calls[0].input[0].content[1].image_url).toContain('UFJFVklFVw==');
+    const prompt = calls[0].input[0].content.at(-1).text;
     expect(prompt).toContain('cadre la structure et les repères voisins utiles pour la distinguer, même sans légende');
     expect(prompt).toContain('indique que l’identification est incertaine');
     expect(prompt).toContain('cadre ensemble le dessin, le libellé et le trait de rappel entier');
@@ -308,20 +309,24 @@ describe('LM Studio on-demand smart zoom (Responses API)', () => {
     expect(grade.criteria[0]).toMatchObject({ points: 1 });
   });
 
-  it('propagates zoom metadata through the real grading provider to the export boundary', async () => {
+  it('propagates zoom metadata through the real grading provider and repairs the final answer even when cumulative tokens exceed the turn budget', async () => {
     const rubric = { ...SCIENTIFIC_DIAGRAM_REFERENCE_RUBRIC,
       criteria: SCIENTIFIC_DIAGRAM_REFERENCE_RUBRIC.criteria.slice(0, 1).map(c => ({ ...c, subcriteria: [], maxPoints: 1 })) };
     const id = rubric.criteria[0]!.id;
     const answer = JSON.stringify({ criteria: { [id]: { points: 1, evidence: 'Structure visible', confidence: 'high', questionForTeacher: null } } });
     let calls = 0;
     const fetchMock: typeof fetch = async () => ++calls === 1
-      ? completion('resp_zoom', [toolCall('zoom_1')])
-      : completion('resp_grade', [{ type: 'message', content: [{ type: 'output_text', text: answer }] }]);
+      ? completion('resp_zoom', [toolCall('zoom_1')], 50)
+      : completion('resp_grade', [{ type: 'message', content: [{ type: 'output_text', text: answer.slice(0, -1) }] }], 2040);
     const provider = createOllamaProvider({ endpoint, apiCompatible: true, correctionMethod: 'generative',
       analysisModel: 'gemma-26b', smartZoom: true }, fetchMock);
     const onDiagnosticResult = vi.fn();
-    await gradeDiagramImages(provider, { rubric, question: 'Observer le dessin', images: originals, onDiagnosticResult }, true);
-    expect(onDiagnosticResult).toHaveBeenCalled();
+    const grade = await gradeDiagramImages(provider, { rubric, question: 'Observer le dessin', images: originals, onDiagnosticResult }, true);
+    expect(grade.finalScore).toBe(1);
+    expect(calls).toBe(2);
+    expect(onDiagnosticResult).toHaveBeenCalledWith(expect.objectContaining({
+      localJsonRepair: 'missing-root-brace', generatedTokens: 2090,
+    }));
     const payload = onDiagnosticResult.mock.calls[0]![0].requestPayload;
     const diagnostics = exportedZoomDiagnostics(payload, rubric);
     expect(diagnostics).toMatchObject({ offered: true, observedRequests: 1, cropsPrepared: 1, cropsInReadableResponses: 1,
@@ -351,5 +356,37 @@ describe('LM Studio on-demand smart zoom (Responses API)', () => {
     expect(calls[0].input[0].content.some((x: {type:string}) => x.type === 'input_image')).toBe(true);
     expect(calls[1].input[0].content.some((x: {type:string}) => x.type === 'input_image')).toBe(false);
     expect(calls[1].previous_response_id).toBe('resp_1');
+  });
+});
+
+describe('adaptive inspections', () => {
+  const message = (text: string) => [{ type: 'message', content: [{ type: 'output_text', text }] }];
+  const inspection = { kind: 'visual', detail: 'libellé', reason: 'illisible', zone: 'coin droit', verify: 'nom' };
+  const run = (copy: { used: number; limit: number }, answer: string, seen: any[]) => {
+    const conversation: ZoomConversation = { adaptive: { copy, id: 'leaf', leaf: { inspected: [], used: 0, rejected: 0 } } };
+    return sendLmStudioZoomDiagramTurn(endpoint, '', conversation, turn, originals, {}, async (_url, init) => {
+      const body = JSON.parse(String(init?.body));
+      seen.push(body);
+      const output = seen.length === 1 ? message(answer) : body.tools ? [toolCall('inspect')] : message('{"criteria":{}}');
+      return completion('resp_' + seen.length, output);
+    }, () => {});
+  };
+
+  it.each([{ points: 0 }, { inspection: { ...inspection, kind: 'rubric' }, questionForTeacher: 'Quel barème ?' }])(
+    'returns a certain or non-visual result after one tool-free turn', async answer => {
+      const calls: any[] = [];
+      const response = await run({ used: 0, limit: 2 }, JSON.stringify(answer), calls);
+      expect(JSON.parse((await response.json()).message.content)).toEqual(answer);
+      expect(calls).toHaveLength(1);
+      expect(calls[0].tools).toBeUndefined();
+    });
+
+  it('repairs simultaneous visual requests and shares one reservation', async () => {
+    const copy = { used: 0, limit: 1 };
+    const batches: any[][] = [[], [], []];
+    await Promise.all(batches.map(calls => run(copy, JSON.stringify({ inspection }).slice(0, -1), calls)));
+    expect(copy.used).toBe(1);
+    expect(batches.flat().filter(call => JSON.stringify(call.input).includes('Q1JPUA=='))).toHaveLength(1);
+    expect(batches.every(calls => !calls[0].tools && !calls.at(-1).tools)).toBe(true);
   });
 });

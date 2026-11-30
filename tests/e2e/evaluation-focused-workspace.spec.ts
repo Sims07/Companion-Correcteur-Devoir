@@ -3,10 +3,10 @@ import { expect, test } from '@playwright/test';
 
 test('evaluation starts with one compact workspace rather than stacked cards', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await openCustomTests(page);
 
-  await expect(page.getByRole('heading', { name: 'Évaluer les modèles' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Laboratoire' })).toBeVisible();
   await expect(page.locator('.developer-tools-heading, .evaluation-config-workspace > .evaluation-stage-guidance')).toHaveCount(0);
   await expect(page.locator('.evaluation-page-header, .evaluation-provider-indicator')).toHaveCount(0);
   await expect(page.locator('.evaluation-config-workspace')).toHaveCSS('border-top-width', '0px');

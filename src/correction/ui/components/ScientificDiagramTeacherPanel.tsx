@@ -358,7 +358,7 @@ export function ScientificDiagramTeacherPanel({
               </div>
               <p className="diagram-teacher-cumulative">Barème cumulé : {item.cumulativeMaximum} / {validation.maximumPoints} pts</p>
               {item.result && <><p>Observation : {item.result.evidence}</p>
-                <small>Confiance déclarée : {item.result.confidence === 'high' ? 'élevée' : item.result.confidence === 'medium' ? 'moyenne' : 'faible'}</small></>}
+                <small>{item.result.confidence === null ? 'Confiance indisponible' : 'Confiance déclarée : ' + (item.result.confidence === 'high' ? 'élevée' : item.result.confidence === 'medium' ? 'moyenne' : 'faible')}</small></>}
               <ul className="diagram-teacher-subcriteria">
                 {item.subcriteria.map((sub) => <li key={sub.id}>
                   <span><span>{sub.title}</span>{sub.result && <small>{sub.result.evidence}</small>}</span>

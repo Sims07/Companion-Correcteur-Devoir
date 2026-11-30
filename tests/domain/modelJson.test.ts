@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { parseModelJson } from '../../src/shared/domain/modelJson.ts';
+import { normalizeModelJson, parseModelJson } from '../../src/shared/domain/modelJson.ts';
+import { titleHorizontalResponse } from '../fixtures/directDiagramResponse.ts';
 
 describe('small-model JSON fixtures', () => {
   it.each([
@@ -32,9 +33,37 @@ describe('réparation locale explicite', () => {
     expect(repairs).toEqual([expectedRepair]);
   });
 
-  it.each(['{"criteria":{"c":{"points":0}', '{"criteria":{"c":"texte**', '{"criteria":[]**', '{"criteria":{} texte'])(
+  it('ajoute uniquement l’accolade manquante de la réponse réelle', () => {
+    const normalized = normalizeModelJson(titleHorizontalResponse, () => {});
+    expect(normalized).toBe(titleHorizontalResponse + '}');
+    expect(normalizeModelJson(normalized, () => { throw new Error('Réparation inutile'); })).toBe(normalized);
+  });
+
+  it.each([
+    ['{"n":0.3300,"a":[{"b":true,},],}', '{"n":0.3300,"a":[{"b":true}]}'],
+    ['{"a":[{"b":true}', '{"a":[{"b":true}]}'],
+    ['{"a":"preuve"} }} bruit', '{"a":"preuve"}'],
+    ['\x60\x60\x60json\n{"a":[1,]**\n\x60\x60\x60', '{"a":[1]}'],
+    ['[{"n":-1}', '[{"n":-1}]'],
+  ])('ne modifie que les délimiteurs de %s', (raw, expected) => {
+    expect(normalizeModelJson(raw, () => {})).toBe(expected);
+  });
+
+  it('préserve les accolades, guillemets échappés et balises dans les preuves', () => {
+    const evidence = 'Le libellé "{racine}, [\\" comporte <think>un mot</think>.';
+    const valid = JSON.stringify({ evidence, points: 0.33 });
+    const malformed = valid.slice(0, -1) + ',}**';
+    expect(normalizeModelJson(malformed, () => {})).toBe(valid);
+    expect(parseModelJson(malformed, () => {})).toEqual({ evidence, points: 0.33 });
+  });
+
+  it.each(['{"criteria":{"c":"texte**', '{"criteria":{} texte', '{"n":0.', '{"n":', '{"n":0,',
+    '{"n":1 "p":2}', '{"a":[1}', '{,}', '{"a":[,]}', '{"a":[1,,]}', '{"a":[tru'])(
     'rejette une sortie ambiguë (%s)', raw => {
       expect(() => parseModelJson(raw, () => {})).toThrow();
     },
   );
+  it.each(['{"n":0', '{"n":0,}'])('requiert une autorisation pour réparer %s', raw => {
+    expect(() => parseModelJson(raw)).toThrow();
+  });
 });

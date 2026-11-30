@@ -25,7 +25,7 @@ test('exports data from localhost and restores it without overwriting unrelated 
     });
     db.close();
   });
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await openCustomTests(page);
   await page.getByRole('navigation', { name: 'Navigation principale' })
     .getByRole('button', { name: 'Suivi & diagnostic' }).click();
@@ -83,7 +83,7 @@ test('exports data from localhost and restores it without overwriting unrelated 
     preserved: { score: 7 },
   });
   await panel.getByRole('button', { name: 'Recharger l’application' }).click();
-  await expect(page.getByRole('button', { name: 'Évaluer les modèles' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Laboratoire' })).toBeVisible();
 });
 
 
@@ -105,7 +105,7 @@ test('a backup restores both biology radar scores when the destination PWA has i
     localStorage.setItem(key, JSON.stringify(rows));
   }, key);
   await page.reload();
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   const home = page.getByRole('region', { name: 'Tableau de bord des radars' });
   await home.getByLabel('Choisir un LLM').selectOption('biology-alpha');
   await expect(home.getByRole('article', { name: 'Biologie' }).locator('.radar-home-score')).toHaveText('100 / 100');
@@ -125,7 +125,7 @@ test('a backup restores both biology radar scores when the destination PWA has i
   await page.evaluate((key) => localStorage.setItem(key, '[]'), key);
   await page.reload();
   expect(await page.evaluate((key) => localStorage.getItem(key), key)).toBe('[]');
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await openCustomTests(page);
   await page.getByRole('navigation', { name: 'Navigation principale' })
     .getByRole('button', { name: 'Suivi & diagnostic' }).click();
@@ -140,7 +140,7 @@ test('a backup restores both biology radar scores when the destination PWA has i
   await expect(restoredPanel.getByText(/Restauration terminée/)).toBeVisible();
   expect(JSON.parse((await page.evaluate((key) => localStorage.getItem(key), key))!)).toHaveLength(14);
   await restoredPanel.getByRole('button', { name: 'Recharger l’application' }).click();
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   const radars = page.getByRole('region', { name: 'Tableau de bord des radars' });
   const biography = radars.getByRole('article', { name: 'Biologie' });
   for (const model of ['biology-alpha', 'biology-beta']) {
@@ -175,7 +175,7 @@ test('Chromium imports a large real JSON backup without constructing a whole-fil
   const buffer = Buffer.from(JSON.stringify(data));
   expect(buffer.byteLength).toBeGreaterThan(16 * 1024 * 1024);
   await page.goto('/');
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await openCustomTests(page);
   await page.getByRole('navigation', { name: 'Navigation principale' })
     .getByRole('button', { name: 'Suivi & diagnostic' }).click();
@@ -245,7 +245,7 @@ test('Chromium worker restores a 72 MB image-heavy backup and data survives relo
   try {
     await writeFile(filePath, fileData);
     await page.goto('/');
-    await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+    await page.getByRole('button', { name: 'Laboratoire' }).click();
     await openCustomTests(page);
     await page.getByRole('navigation', { name: 'Navigation principale' })
       .getByRole('button', { name: 'Suivi & diagnostic' }).click();
@@ -297,7 +297,7 @@ test('a browser reload after an interrupted bulk import shows a persistent warni
       JSON.stringify({ stage: 'restauration', percent: 50, records: 12 }));
   });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await openCustomTests(page);
   await page.getByRole('navigation', { name: 'Navigation principale' })
     .getByRole('button', { name: 'Suivi & diagnostic' }).click();
@@ -309,7 +309,7 @@ test('a browser reload after an interrupted bulk import shows a persistent warni
 
 test('Chrome shows a storage error even when IndexedDB reports an empty message and keeps the recovered radar', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await openCustomTests(page);
   await page.getByRole('navigation', { name: 'Navigation principale' })
     .getByRole('button', { name: 'Suivi & diagnostic' }).click();

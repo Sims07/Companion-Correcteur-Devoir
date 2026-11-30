@@ -111,12 +111,19 @@ export interface LogprobTarget {
   description: string;
 }
 /** Generic rubric, no model names, subject-specific rules or expected answer. */
-export function logprobQuestion(target: LogprobTarget, context: string): string {
+export const visualChoiceInstructions = [
+  'Observe uniquement le travail visible sur les images. Évalue un seul attendu du barème.',
+  'Ne déduis pas la présence d’une structure ou d’une relation de ce que le sujet demande : vérifie ce qui est réellement représenté.',
+  'Le critère parent situe l’attendu ; ne note pas ses autres exigences.',
+].join('\n');
+
+export function visualChoicePromptPrefix(context: string): string {
+  return visualChoiceInstructions + '\nContexte : ' + context;
+}
+
+export function logprobQuestion(target: LogprobTarget, context: string, sharedPrefix = false): string {
   return [
-    'Observe uniquement le travail visible sur les images. Évalue un seul attendu du barème.',
-    'Ne déduis pas la présence d’une structure ou d’une relation de ce que le sujet demande : vérifie ce qui est réellement représenté.',
-    'Le critère parent situe l’attendu ; ne note pas ses autres exigences.',
-    'Contexte : ' + context,
+    ...(sharedPrefix ? [] : [visualChoicePromptPrefix(context)]),
     'Critère parent : ' + target.criterionTitle + ' — ' + target.criterionDescription,
     'Attendu à vérifier : ' + target.title + ' — ' + target.description,
     'A : attendu entièrement satisfait ; B : absent ou non satisfait ; C : partiellement satisfait ; D : impossible à déterminer sur les images.',

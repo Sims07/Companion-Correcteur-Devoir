@@ -1,5 +1,5 @@
 import { sciencePoints, type RadarTrial } from '../domain/radarTimeline.ts';
-import { summarizeDiagramLabReport, type DiagramLabArchiveEntry, type DiagramLabReport } from '../domain/diagramLabHistory.ts';
+import { summarizeDiagramLabReport, type DiagramLabArchiveEntry, type DiagramDecisionCheckpoint, type DiagramLabReport } from '../domain/diagramLabHistory.ts';
 import type { DiagramLabArchiveRepository } from '../ports/diagramLabArchiveRepository.ts';
 
 /** Serialize partial and final reports. A late React effect must never replace
@@ -11,14 +11,21 @@ export function createDiagramLabArchiveWriter(repository: DiagramLabArchiveRepos
 
   const trials = new Map<string, RadarTrial>();
   let currentTrial: string | undefined;
+  const decisionCheckpoints = new WeakMap<DiagramLabReport, Record<string, DiagramDecisionCheckpoint>>();
   const reports = new Map<string, DiagramLabArchiveEntry>();
 
   function register(createdAt: string, trial: RadarTrial | null) {
     if (trial) trials.set(createdAt, trial);
   }
 
+  function attachDecisionCheckpoints(report: DiagramLabReport, checkpoints: Record<string, DiagramDecisionCheckpoint>) {
+    if (Object.keys(checkpoints).length) decisionCheckpoints.set(report, structuredClone(checkpoints));
+  }
+
   function save(report: DiagramLabReport, state: DiagramLabArchiveEntry['state']): Promise<void> {
     const entry = summarizeDiagramLabReport(report, state);
+    const checkpoints = decisionCheckpoints.get(report);
+    if (checkpoints) entry.decisionCheckpoints = checkpoints;
     entry.revision = import.meta.env.VITE_EVALUATION_REVISION;
     const task = pending.catch(() => undefined).then(async () => {
       const isResumption = 'resumedFrom' in report && typeof report.resumedFrom === 'string';
@@ -42,5 +49,5 @@ export function createDiagramLabArchiveWriter(repository: DiagramLabArchiveRepos
     pending = task;
     return task;
   }
-  return { save, register };
+  return { save, register, attachDecisionCheckpoints };
 }

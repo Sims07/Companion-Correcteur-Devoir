@@ -1,4 +1,10 @@
-import { criterionLevels, type CriterionLevel, type DiagramGranularity } from '../../shared/domain/criterionConcurrency.ts';
+import { supportsSharedResponsesContext } from '../../shared/domain/sharedResponsesContext.ts';
+import { DiagramFactsEditor } from '../../correction/ui/components/DiagramFactsEditor.tsx';
+import { scientificDiagramFactTrialRubric } from '../../evaluation/domain/scientificDiagramFixtures.ts';
+import { CONTROLLED_DIAGRAM_CONCURRENCY } from '../../evaluation/domain/radarControlledBenchmark.ts';
+import { isInspectionStrategy } from '../../evaluation/domain/inspectionStrategies.ts';
+import { resolveCriterionLevel } from '../../shared/domain/concurrencyCalibration.ts';
+import { resolveDiagramGranularity, type CriterionLevel, type DiagramGranularity } from '../../shared/domain/criterionConcurrency.ts';
 import { DiagramConcurrencyPanel } from '../../evaluation/ui/components/DiagramConcurrencyPanel.tsx';
 import { canTryVisualDecision } from '../../shared/domain/decisionModelCapabilities.ts';
 import { supportsLocalSystemOne, aiTransport, endpointForTransport, type AiTransport } from '../../shared/domain/lmStudioTransport.ts';
@@ -78,9 +84,11 @@ import { prepareBatchCopies } from '../../correction/application/prepareBatchCop
 import { autoRotateScientificPages } from '../../correction/application/autoRotateScientificPages.ts';
 import type { BackgroundCorrectionService } from '../../correction/application/backgroundCorrectionService.ts';
 import { aiModelRoles, correctionModelFor, defaultAiModelConfiguration, parseAiModelConfiguration, parseAiModelProfiles, removeAiModelProfiles, upsertAiModelProfile, type AiModelConfiguration, type AiModelProfile, type AnalysisReasoningEffort } from '../../shared/domain/aiModelProfiles.ts';
-import { AiConnectionFields } from '../../shared/ui/components/AiConnectionFields.tsx';
+import { AiConfigurationFields } from '../../shared/ui/components/AiConfigurationFields.tsx';
+import { observedConfiguration } from '../../shared/ui/components/aiConfigurationPresentation.ts';
+import { experimentalPositiveThreshold } from '../../correction/ports/hybridDiagramShortcut.ts';
 import { gradeDiagramImages, gradeDiagramImagesBatch } from '../../correction/ports/gradeDiagramImages.ts';
-import { AiModelRoleFields, type ReasoningMode } from '../../shared/ui/components/AiModelRoleFields.tsx';
+import type { ReasoningMode } from '../../shared/ui/components/AiModelRoleFields.tsx';
 import { AiProfileManager } from '../../shared/ui/components/AiProfileManager.tsx';
 import { EvaluationProfilesDialog } from '../../evaluation/ui/components/EvaluationProfilesDialog.tsx';
 import type { CorrectionMethod } from '../../shared/domain/correctionMethod.ts';
@@ -103,6 +111,7 @@ import { ZoomWitnessPanel } from '../../evaluation/ui/components/ZoomWitnessPane
 import { ScientificDiagramLabHistory } from '../../evaluation/ui/components/ScientificDiagramLabHistory.tsx';
 import type { RadarMissingTestRequest } from '../../evaluation/domain/diagramLabRadarLaunch.ts';
 import { type DiagramLabReport, type DiagramLabArchiveEntry } from '../../evaluation/domain/diagramLabHistory.ts';
+import type { DiagramDecisionCheckpoint } from '../../evaluation/domain/diagramLabHistory.ts';
 import { createDiagramLabArchiveWriter } from '../../evaluation/application/diagramLabArchiveWriter.ts';
 import { radarEvaluationOutcome, RADAR_TEST_PROTOCOL_NAMES } from '../../evaluation/domain/diagramLabRadarLaunch.ts';
 import { radarProfileThinking, scopeRadarEntries } from '../../evaluation/domain/radarConfigurations.ts';
@@ -111,8 +120,8 @@ import type { DiagramLabArchiveRepository } from '../../evaluation/ports/diagram
 import { initialAssignmentRubric, type AssignmentKind } from '../../correction/domain/assignmentKind.ts';
 import { DiagramRubricQuickAccess } from '../../correction/ui/components/DiagramRubricQuickAccess.tsx';
 import { evaluateLogprobRadar } from '../../evaluation/application/evaluateLogprobRadar.ts';
+import { createDecisionDiagramShortcut, decisionHybridDiagramMethod, type DiagramDecisionRun } from '../../correction/api/index.ts';
 import { isLogprobRadarMethod, type LogprobRadarTrace } from '../../evaluation/domain/logprobRadar.ts';
-import { canUseHybridVisualLogprobs } from '../../correction/ports/hybridDiagramShortcut.ts';
 import { correctScientificDiagramDirect, directDiagramAssignmentIssue } from '../../correction/application/directScientificDiagramCorrection.ts';
 import { SCIENTIFIC_DIAGRAM_PROTOCOL_ID, buildScientificDiagramProtocolReport, diagramMethodIssue, diagramMethodLabels, selectDiagramMethods, usesDirectDiagramVision, type DiagramMethod, type DiagramMethodSelection, type DiagramProtocolCount } from '../../evaluation/domain/scientificDiagramProtocol.ts';
 import { SCIENTIFIC_DIAGRAM_FIXTURE_CONTEXT, SCIENTIFIC_DIAGRAM_FIXTURE_RUBRIC, buildScientificDiagramFixtureReport, mergeScientificDiagramFixtureReports, type ScientificDiagramFixtureId, type ScientificDiagramFixtureRun } from '../../evaluation/domain/scientificDiagramFixtures.ts';
@@ -126,6 +135,9 @@ import { runPilotCriterionConcurrency, type PilotConcurrencyRun } from '../../ev
 import type { PilotModelMemoryRelease } from '../../evaluation/ports/pilotModelMemory.ts';
 import { ObservabilityDashboard } from './ObservabilityDashboard.tsx';
 import { NetworkInspector } from './NetworkInspector.tsx';
+import { availableBrowserPage, workspaceVisibility, type WorkspacePreferences } from '../domain/workspaceVisibility.ts';
+import type { WorkspacePreferencesStorage } from '../ports/workspacePreferences.ts';
+import { WorkspaceSettings } from './WorkspaceSettings.tsx';
 import { DeveloperToolsNavigation, type DeveloperTool } from './DeveloperToolsNavigation.tsx';
 import { appBrowserPage, browserPageHash, parseBrowserPage, type BrowserPage } from '../domain/browserNavigation.ts';
 import { AssignmentsHome } from '../../correction/ui/AssignmentsHome.tsx';
@@ -172,7 +184,7 @@ interface PilotRunOptions {
   profiles: AiModelProfile[];
   caseImages: ImageInput[];
   contractVariant?: QuestionContractVariant;
-  diagram?: { rubric: Rubric; question: string; method: DiagramMethod; caseId?: string; repetition?: number; imageCount?: number; thinkSetting?: DiagramThinkSetting; respectProfileThinking?: boolean };
+  diagram?: { rubric: Rubric; question: string; method: DiagramMethod; caseId?: string; repetition?: number; imageCount?: number; thinkSetting?: DiagramThinkSetting; respectProfileThinking?: boolean; previousDecisionRun?: DiagramDecisionCheckpoint; inspectionCheckpoint?: DiagramDecisionCheckpoint['inspectionCheckpoint'] };
   retainModelAfterRun?: boolean;
 }
 
@@ -436,8 +448,11 @@ const inactiveDiagramLabArchive: DiagramLabArchiveRepository = {
   list: async () => [],
 };
 
-export function App({ evaluationVision = {}, service, archiveService, evaluationService, backgroundCorrectionService, diagramAnalysisService, diagramLabArchive, storageDiagnosticsService, releasePilotModels }: { evaluationVision?: EvaluationVisionGateway; service: CorrectionWorkspaceService; archiveService: LocalCorrectionService; evaluationService: ModelEvaluationService; backgroundCorrectionService?: BackgroundCorrectionService; diagramAnalysisService: ScientificDiagramAnalysisService; diagramLabArchive?: DiagramLabArchiveRepository; storageDiagnosticsService?: StorageDiagnosticsService; releasePilotModels?: PilotModelMemoryRelease }) {
+export function App({ workspacePreferencesStorage, evaluationVision = {}, service, archiveService, evaluationService, backgroundCorrectionService, diagramAnalysisService, diagramLabArchive, storageDiagnosticsService, releasePilotModels }: { workspacePreferencesStorage: WorkspacePreferencesStorage; evaluationVision?: EvaluationVisionGateway; service: CorrectionWorkspaceService; archiveService: LocalCorrectionService; evaluationService: ModelEvaluationService; backgroundCorrectionService?: BackgroundCorrectionService; diagramAnalysisService: ScientificDiagramAnalysisService; diagramLabArchive?: DiagramLabArchiveRepository; storageDiagnosticsService?: StorageDiagnosticsService; releasePilotModels?: PilotModelMemoryRelease }) {
   const diagramArchive = diagramLabArchive ?? inactiveDiagramLabArchive;
+  const [workspacePreferences, setWorkspacePreferences] = useState(() => workspacePreferencesStorage.read());
+  const [showWorkspaceSettings, setShowWorkspaceSettings] = useState(false);
+  const visibility = useMemo(() => workspaceVisibility(workspacePreferences), [workspacePreferences]);
   // A route request stays pending until the matching view has been restored.
   // This prevents intermediate React updates from rewriting browser history.
   const [browserNavigationRequest, setBrowserNavigationRequest] = useState<BrowserPage | null>(
@@ -533,8 +548,12 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
   const [analysisReasoningEffort, setAnalysisReasoningEffort] = useState<AnalysisReasoningEffort>(() => readAiModelConfiguration().analysisReasoningEffort ?? 'medium');
   const [omitReasoningParameter, setOmitReasoningParameter] = useState(() => readAiModelConfiguration().omitReasoningParameter === true);
   const [contextLength, setContextLength] = useState<number | undefined>(() => readAiModelConfiguration().contextLength);
+  const [hybridVisualChoice, setHybridVisualChoice] = useState(() => readAiModelConfiguration().hybridVisualChoice === true);
   const [hybridVisualLogprobs, setHybridVisualLogprobs] = useState(() => readAiModelConfiguration().hybridVisualLogprobs === true);
   const [smartZoom, setSmartZoom] = useState(() => readAiModelConfiguration().smartZoom === true);
+  const [smartZoomCopyBudget, setSmartZoomCopyBudget] = useState(() => readAiModelConfiguration().smartZoomCopyBudget);
+  const [inspectionConcurrency, setInspectionConcurrency] = useState(() => readAiModelConfiguration().inspectionConcurrency);
+  const [smartZoomRejections, setSmartZoomRejections] = useState(() => readAiModelConfiguration().smartZoomRejections);
   const [smartZoomBudget, setSmartZoomBudget] = useState(() => readAiModelConfiguration().smartZoomBudget);
   const [gradingOutputTokens, setGradingOutputTokens] = useState(() => readAiModelConfiguration().gradingOutputTokens);
   const [analysisTemperature, setAnalysisTemperature] = useState(() => readAiModelConfiguration().analysisTemperature);
@@ -542,7 +561,14 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
   const [analysisTopK, setAnalysisTopK] = useState(() => readAiModelConfiguration().analysisTopK);
   const [criterionConcurrency, setCriterionConcurrency] = useState<CriterionLevel | 'auto'>(() => readAiModelConfiguration().criterionConcurrency ?? 1);
   const [diagramGranularity, setDiagramGranularity] = useState<DiagramGranularity>(() => readAiModelConfiguration().diagramGranularity ?? 'auto');
-  const teacherThinking = { diagramGranularity, criterionConcurrency, hybridVisualLogprobs, gradingOutputTokens, omitReasoningParameter, contextLength, smartZoom, smartZoomBudget, thinking: analysisThinking, analysisTemperature, analysisTopP, analysisTopK, ...(apiCompatible && analysisThinking ? { thinkingLevel: analysisReasoningEffort } : {}) };
+  const [detailedJustifications, setDetailedJustifications] = useState(() => readAiModelConfiguration().detailedJustifications === true);
+  const [observedAiCorrection, setObservedAiCorrection] = useState<{ assignmentId: string; rows: Record<string, string> }>();
+  const [verifiedSharedContext, setVerifiedSharedContext] = useState<Pick<AiModelConfiguration, 'endpoint' | 'apiKey' | 'analysisModel'>>();
+  const [callScheduling, setCallScheduling] = useState<AiModelConfiguration['callScheduling']>(() => readAiModelConfiguration().callScheduling);
+  const [sharedResponsesCorrection, setSharedResponsesCorrection] = useState(() => readAiModelConfiguration().sharedResponsesCorrection === true);
+  const [sharedResponsesLab, setSharedResponsesLab] = useState(() => readAiModelConfiguration().sharedResponsesLab === true);
+  const [multimodalPrefixMode, setMultimodalPrefixMode] = useState(() => readAiModelConfiguration().multimodalPrefixMode);
+  const teacherThinking = { callScheduling, sharedResponsesCorrection, detailedJustifications, multimodalPrefixMode, diagramGranularity, criterionConcurrency, hybridVisualLogprobs, hybridVisualChoice, gradingOutputTokens, omitReasoningParameter, contextLength, smartZoom, smartZoomBudget, inspectionConcurrency, smartZoomRejections, smartZoomCopyBudget, thinking: analysisThinking, analysisTemperature, analysisTopP, analysisTopK, ...(apiCompatible && analysisThinking ? { thinkingLevel: analysisReasoningEffort } : {}) };
   const [criterionByCriterion, setCriterionByCriterion] = useState(() => readAiModelConfiguration().criterionByCriterion);
   const [aiModelProfiles, setAiModelProfiles] = useState<AiModelProfile[]>(readAiModelProfiles);
   const [aiModelProfileName, setAiModelProfileName] = useState('');
@@ -602,12 +628,14 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
     domain: RadarDomain; current: number; total: number; label: string;
   } | null>(null);
   const [methodBatchReturnLab, setMethodBatchReturnLab] = useState<RadarDomain | null>(null);
-  const [evaluationWorkspaceStep, setEvaluationWorkspaceStep] = useState<'configuration' | 'execution' | 'results' | 'history' | 'dashboard' | 'campaigns'>(
+  const [requestedEvaluationStep, setEvaluationWorkspaceStep] = useState<'configuration' | 'execution' | 'results' | 'history' | 'dashboard' | 'campaigns'>(
     () => { const page = parseBrowserPage(window.location.hash); return page?.kind === 'evaluation' ? page.step : 'dashboard'; });
+  const laboratoryHomeStep = visibility.radar ? 'dashboard' : 'campaigns';
+  const evaluationWorkspaceStep = requestedEvaluationStep === 'dashboard' ? laboratoryHomeStep : requestedEvaluationStep;
   // Reopen the comparison once after a batch, not on every future dashboard visit.
   useEffect(() => {
-    if (evaluationWorkspaceStep === 'dashboard' && methodBatchReturnLab) setMethodBatchReturnLab(null);
-  }, [evaluationWorkspaceStep, methodBatchReturnLab]);
+    if (requestedEvaluationStep === 'dashboard' && methodBatchReturnLab) setMethodBatchReturnLab(null);
+  }, [requestedEvaluationStep, methodBatchReturnLab]);
   const radarOpen = evaluationWorkspaceStep === 'configuration' && (evaluationJourney === 'biology' ? biologyRadarOpen : evaluationJourney === 'diagrams' && diagramLabView === 'radar');
 
   const dashboardOpen = radarOpen || evaluationWorkspaceStep === 'dashboard';
@@ -615,7 +643,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
     (evaluationWorkspaceStep === 'configuration' && evaluationJourney === 'diagrams' && diagramLabView === 'history');
 
   function openCandidateRadar(kind: 'diagrams' | 'biology') {
-
+    if (!visibility.radar) return;
     setEvaluationWorkspaceStep('configuration');
     setEvaluationJourney(kind);
     setBiologyRadarOpen(kind === 'biology');
@@ -752,7 +780,8 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
   const [selectedSeriesPreviewJob, setSelectedSeriesPreviewJob] = useState<BackgroundCorrectionJob | null>(null);
   const [queuedViewerFullJob, setQueuedViewerFullJob] = useState<BackgroundCorrectionJob | null>(null);
   const [interfaceMode, setInterfaceMode] = useState<'teacher' | 'diagnostic' | 'debug' | 'observability'>(() => {
-    const page = parseBrowserPage(window.location.hash);
+    const initial = parseBrowserPage(window.location.hash);
+    const page = initial && availableBrowserPage(initial, visibility);
     return page?.kind === 'evaluation' ? 'diagnostic' : page?.kind === 'observability' ? page.view : 'teacher';
   });
   useEffect(() => {
@@ -915,6 +944,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
   const [isStoppingOperation, setIsStoppingOperation] = useState(false);
   const stoppingOperationRef = useRef(false);
   const [analysisStage, setAnalysisStage] = useState<'checking' | 'reading' | 'grading'>('checking');
+  const [activeAiWave, setActiveAiWave] = useState<{ number: number; count: number }>();
   const [criterionProgressMessage, setCriterionProgressMessage] = useState('');
   const [pageProgress, setPageProgress] = useState<Record<number, 'started' | 'completed' | 'doubtful'>>({});
   const [criterionProgressPosition, setCriterionProgressPosition] = useState<{ index: number; total: number } | null>(null);
@@ -1256,11 +1286,11 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
       : 'Choisissez les modèles IA', ready: gradingModelsReady },
   ];
 
+  const currentAiConfiguration = useMemo<AiModelConfiguration>(() => ({ generativeModel, decisionModel, endpoint, apiCompatible, apiKey, visionModel, transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty, transcriptionPenaltyParameter, transcriptionFrequencyPenalty, analysisModel, secondAnalysisModel, arbitratorModel, diagnosticStrategy, analysisThinking, analysisReasoningEffort, omitReasoningParameter, contextLength, gradingOutputTokens, analysisTemperature, analysisTopP, analysisTopK, criterionConcurrency, diagramGranularity, multimodalPrefixMode, callScheduling, sharedResponsesCorrection, sharedResponsesLab, detailedJustifications, criterionByCriterion, smartZoom, smartZoomBudget, inspectionConcurrency, smartZoomRejections, smartZoomCopyBudget, hybridVisualLogprobs, hybridVisualChoice, correctionMethod }), [generativeModel, decisionModel, endpoint, apiCompatible, apiKey, visionModel, transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty, transcriptionPenaltyParameter, transcriptionFrequencyPenalty, analysisModel, secondAnalysisModel, arbitratorModel, diagnosticStrategy, analysisThinking, analysisReasoningEffort, omitReasoningParameter, contextLength, gradingOutputTokens, analysisTemperature, analysisTopP, analysisTopK, criterionConcurrency, diagramGranularity, multimodalPrefixMode, callScheduling, sharedResponsesCorrection, sharedResponsesLab, detailedJustifications, criterionByCriterion, smartZoom, smartZoomBudget, inspectionConcurrency, smartZoomRejections, smartZoomCopyBudget, hybridVisualLogprobs, hybridVisualChoice, correctionMethod]);
   useEffect(() => {
-    const configuration: AiModelConfiguration = { generativeModel, decisionModel, endpoint, apiCompatible, apiKey, visionModel, transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty, transcriptionPenaltyParameter, transcriptionFrequencyPenalty, analysisModel, secondAnalysisModel, arbitratorModel, diagnosticStrategy, analysisThinking, analysisReasoningEffort, omitReasoningParameter, contextLength, gradingOutputTokens, analysisTemperature, analysisTopP, analysisTopK, criterionConcurrency, diagramGranularity, criterionByCriterion, smartZoom, smartZoomBudget, hybridVisualLogprobs, correctionMethod };
-    try { window.localStorage.setItem(aiModelConfigurationKey, JSON.stringify(configuration)); }
+    try { window.localStorage.setItem(aiModelConfigurationKey, JSON.stringify(currentAiConfiguration)); }
     catch { /* The current settings remain usable for this session if storage is unavailable. */ }
-  }, [generativeModel, decisionModel, endpoint, apiCompatible, apiKey, visionModel, transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty, transcriptionPenaltyParameter, transcriptionFrequencyPenalty, analysisModel, secondAnalysisModel, arbitratorModel, diagnosticStrategy, analysisThinking, analysisReasoningEffort, omitReasoningParameter, contextLength, gradingOutputTokens, analysisTemperature, analysisTopP, analysisTopK, criterionConcurrency, diagramGranularity, criterionByCriterion, smartZoom, smartZoomBudget, hybridVisualLogprobs, correctionMethod]);
+  }, [currentAiConfiguration]);
 
   function applyAiModelProfile(profile: AiModelProfile) {
     setEndpoint(profile.configuration.endpoint);
@@ -1288,10 +1318,19 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
     setOmitReasoningParameter(profile.configuration.omitReasoningParameter === true);
     setContextLength(profile.configuration.contextLength);
     setSmartZoom(profile.configuration.smartZoom === true);
+    setSmartZoomCopyBudget(profile.configuration.smartZoomCopyBudget);
+    setInspectionConcurrency(profile.configuration.inspectionConcurrency);
+    setSmartZoomRejections(profile.configuration.smartZoomRejections);
     setSmartZoomBudget(profile.configuration.smartZoomBudget);
-    setHybridVisualLogprobs(profile.configuration.hybridVisualLogprobs === true);
+    setHybridVisualChoice(profile.configuration.hybridVisualChoice === true);
+    setHybridVisualLogprobs(!profile.configuration.hybridVisualChoice && profile.configuration.hybridVisualLogprobs === true);
     setCriterionConcurrency(profile.configuration.criterionConcurrency ?? 1);
     setDiagramGranularity(profile.configuration.diagramGranularity ?? 'auto');
+    setMultimodalPrefixMode(profile.configuration.multimodalPrefixMode);
+    setCallScheduling(profile.configuration.callScheduling);
+    setSharedResponsesCorrection(profile.configuration.sharedResponsesCorrection === true);
+    setSharedResponsesLab(profile.configuration.sharedResponsesLab === true);
+    setDetailedJustifications(profile.configuration.detailedJustifications === true);
     setCriterionByCriterion(profile.configuration.criterionByCriterion);
     setSelectedAiModelProfileId(profile.id);
     setAiModelProfileMessage('Profil « ' + profile.name + ' » chargé.');
@@ -1322,6 +1361,8 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
     setOmitReasoningParameter(false);
     setContextLength(undefined);
     setSmartZoom(false);
+    setDetailedJustifications(false);
+    setSharedResponsesLab(false);
     setHybridVisualLogprobs(false);
     setCriterionByCriterion(true);
     resetAiConnectionResult();
@@ -1355,12 +1396,11 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
   function saveAiModelProfile() {
     const name = aiModelProfileName.trim();
     if (!name) { setAiModelProfileTone('warning'); setAiModelProfileMessage('Donnez un nom à cette configuration avant de l’enregistrer.'); return; }
-    const configuration: AiModelConfiguration = { generativeModel, decisionModel, endpoint, apiCompatible, apiKey, visionModel, transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty, transcriptionPenaltyParameter, transcriptionFrequencyPenalty, analysisModel, secondAnalysisModel, arbitratorModel, diagnosticStrategy, analysisThinking, analysisReasoningEffort, omitReasoningParameter, contextLength, gradingOutputTokens, analysisTemperature, analysisTopP, analysisTopK, criterionConcurrency, diagramGranularity, criterionByCriterion, smartZoom, smartZoomBudget, hybridVisualLogprobs, correctionMethod };
     const profile: AiModelProfile = {
       id: selectedAiModelProfileId || 'ai-profile-' + Date.now(),
       name,
       mode: diagnosticStrategy,
-      configuration,
+      configuration: currentAiConfiguration,
       updatedAt: new Date().toISOString(),
     };
     const next = upsertAiModelProfile(aiModelProfiles, profile);
@@ -1985,16 +2025,18 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
         setAnalysisStage('grading');
         setCriterionProgressMessage('Analyse directe des dessins par le modèle génératif…');
         textProposal = await correctScientificDiagramDirect(service, {
-          images,
+          images, assignmentId: activeAssignmentId, copyId: currentBackgroundJobId ?? undefined,
           rubric,
           question: buildAssignmentContext({ title: assignmentTitle, description: assignmentDescription, educationLevel, question }),
           configuration: {
             ...defaultAiModelConfiguration,
             endpoint, apiCompatible, apiKey, visionModel, analysisModel,
-            analysisThinking, analysisReasoningEffort, omitReasoningParameter, contextLength, gradingOutputTokens, analysisTemperature, analysisTopP, analysisTopK, criterionConcurrency, diagramGranularity, criterionByCriterion, smartZoom, smartZoomBudget, hybridVisualLogprobs, correctionMethod,
+            analysisThinking, analysisReasoningEffort, omitReasoningParameter, contextLength, gradingOutputTokens, analysisTemperature, analysisTopP, analysisTopK, criterionConcurrency, diagramGranularity, multimodalPrefixMode, callScheduling, sharedResponsesCorrection, sharedResponsesLab, detailedJustifications, criterionByCriterion, smartZoom, smartZoomBudget, inspectionConcurrency, smartZoomRejections, smartZoomCopyBudget, hybridVisualLogprobs, hybridVisualChoice, correctionMethod,
           },
           signal: abortController.signal,
           onDiagnosticResult: captureDiagramDiagnostic,
+          onAiWave: wave => setActiveAiWave(wave.finishedAt === undefined
+            ? { number: wave.number, count: wave.calls.length } : undefined),
           onSubcriterion: event => {
             setCriterionProgressMessage(`Sous-critères ${event.completed}/${event.total} · ${event.title}`);
             if (event.proposal) {
@@ -2150,6 +2192,10 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
       else setError(cause instanceof Error ? cause.message : 'La correction a échoué.');
     } finally {
       const finishedAt = Date.now();
+      if (interfaceMode === 'teacher') {
+        const rows = observedConfiguration(diagnosticResultsForHistory);
+        if (rows) setObservedAiCorrection({ assignmentId: activeAssignmentId, rows });
+      }
       if (readingDurationMs !== null) setReadingElapsedMs(readingDurationMs);
       if (analysisStartedAt !== null) setAnalysisElapsedMs(analysisDurationMs ?? Math.max(0, finishedAt - analysisStartedAt));
       const diagnosticScore = diagnosticProposal ? buildDiagnosticScore(diagnosticProposal, rubric) : null;
@@ -2182,6 +2228,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
         return next;
       });
       setIsAnalyzing(false);
+      setActiveAiWave(undefined);
       setBusy(false);
       if (activeCorrectionAbortController.current === abortController) activeCorrectionAbortController.current = null;
       if (!abortController.signal.aborted) backgroundService.resume(activeAssignmentId);
@@ -2257,6 +2304,23 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
     const runSubjectImages = options ? [] : subjectImages;
     const runSubjectTranscription = options ? null : subjectTranscription;
     const diagramMethod = options?.diagram?.method;
+    const inspectionStrategy = isInspectionStrategy(diagramMethod) ? diagramMethod : undefined;
+    const decisionHybrid = diagramMethod === decisionHybridDiagramMethod;
+    const controlledDiagram = Boolean(options?.diagram && radarTrial.current?.comparisonId);
+    const hybridDiagram = decisionHybrid || diagramMethod === 'direct-image-hybrid' || diagramMethod === 'direct-image-hybrid-zoom';
+    const diagramExecution = (profile: AiModelProfile): Pick<ModelEvaluationConfiguration, 'parallelLevel' | 'diagramGranularity'> => {
+      if (diagramMethod === 'direct-image-batch') return { parallelLevel: CONTROLLED_DIAGRAM_CONCURRENCY, diagramGranularity: 'criterion' as const };
+      if (!inspectionStrategy && !hybridDiagram && !(diagramMethod && (profile.configuration.multimodalPrefixMode || profile.configuration.callScheduling === 'synchronized-waves' || profile.configuration.sharedResponsesCorrection) && profile.configuration.criterionByCriterion)) return {};
+      const parallelLevel = controlledDiagram ? CONTROLLED_DIAGRAM_CONCURRENCY : resolveCriterionLevel(profile.configuration, runRubric.criteria.length);
+      return { parallelLevel, diagramGranularity: inspectionStrategy || decisionHybrid ? 'subcriterion' as const
+        : resolveDiagramGranularity(profile.configuration.diagramGranularity, parallelLevel, runRubric.criteria.length) };
+    };
+    const evaluationEndpoint = (profile: AiModelProfile) => {
+      const { endpoint, apiCompatible } = profile.configuration;
+      const transport = aiTransport(apiCompatible, endpoint);
+      return (controlledDiagram || (inspectionStrategy || decisionHybrid) && transport === 'lmstudio-chat')
+        ? endpointForTransport(endpoint, transport, 'lmstudio-responses') : endpoint;
+    };
     const runVisualDirect = diagramMethod ? diagramMethod === 'direct-image-systemone' : (options ? false : evaluationVisualDirect);
     const runAssignmentId = options?.diagram ? 'pilot-' + SCIENTIFIC_DIAGRAM_PROTOCOL_ID : options?.contractVariant ? 'pilot-' + QUESTION_CONTRACT_PROTOCOL_ID : options ? 'pilot-' + PILOT_PROTOCOL_ID : activeAssignmentId;
     const selectedProfiles = options?.profiles ?? aiModelProfiles.filter((profile) => selectedEvaluationProfileIds.includes(profile.id)).slice(0, 3);
@@ -2284,7 +2348,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
             && canTryVisualDecision(profile.configuration))
     );
     const directGenerativeProfiles = (_profile: AiModelProfile) => runStage === 'integrated'
-      && (diagramMethod === 'graph-first-v1' || diagramMethod === 'graph-first-v2' || diagramMethod === 'direct-image-batch' || diagramMethod === 'direct-image-generative' || diagramMethod === 'direct-image-generative-thinking' || isLogprobRadarMethod(diagramMethod));
+      && (Boolean(inspectionStrategy) || diagramMethod === 'graph-first-v1' || diagramMethod === 'graph-first-v2' || diagramMethod === 'direct-image-batch' || diagramMethod === 'direct-image-generative' || diagramMethod === 'direct-image-generative-thinking' || decisionHybrid || isLogprobRadarMethod(diagramMethod));
     // Only the diagram lab can override a saved visual-decision profile to test
     // its two-step System One text baseline. The teacher route is unchanged.
     const effectiveMethod = (profile: AiModelProfile) =>
@@ -2298,6 +2362,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
     setBusy(true);
     setIsAnalyzing(true);
     const graphEvidence = new Map<string, DiagramGraphEvidence>();
+    const decisionTraces = new Map<string, DiagramDecisionRun>();
     const logprobTraces = new Map<string, LogprobRadarTrace>();
     const outputs = await runModelEvaluation({
       stages: [...measuredStages],
@@ -2308,7 +2373,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
       configurations: selectedProfiles.map((profile) => ({
         id: profile.id,
         name: profile.name,
-        endpoint: profile.configuration.endpoint,
+        endpoint: evaluationEndpoint(profile),
         apiCompatible: profile.configuration.apiCompatible,
         omitReasoningParameter: profile.configuration.omitReasoningParameter,
         contextLength: profile.configuration.contextLength,
@@ -2319,11 +2384,11 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
         // Radar comparisons instead honor the saved profile (Off/Low/Medium/High).
         thinking: diagramMethod
           ? diagramMethod === 'direct-image-generative-thinking' ||
-            (options?.diagram?.respectProfileThinking === true && profile.configuration.analysisThinking)
+            ((Boolean(inspectionStrategy) || hybridDiagram || options?.diagram?.respectProfileThinking === true) && profile.configuration.analysisThinking)
           : profile.configuration.analysisThinking,
         ...(diagramMethod === 'direct-image-generative-thinking' && typeof options?.diagram?.thinkSetting === 'string'
           ? { thinkingLevel: options.diagram.thinkSetting }
-          : (!diagramMethod || options?.diagram?.respectProfileThinking === true) &&
+          : (!diagramMethod || inspectionStrategy || hybridDiagram || options?.diagram?.respectProfileThinking === true) &&
             profile.configuration.apiCompatible && profile.configuration.analysisThinking
             ? { thinkingLevel: profile.configuration.analysisReasoningEffort ?? 'medium' }
             : {}),
@@ -2332,8 +2397,17 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
         analysisTopP: profile.configuration.analysisTopP,
         analysisTopK: profile.configuration.analysisTopK,
         criterionByCriterion: profile.configuration.criterionByCriterion,
-        smartZoom: profile.configuration.smartZoom,
+        smartZoom: controlledDiagram ? false : decisionHybrid ? true : inspectionStrategy ? inspectionStrategy !== 'parallel-no-zoom'
+          : isLogprobRadarMethod(diagramMethod) ? diagramMethod === 'direct-image-hybrid-zoom' : profile.configuration.smartZoom,
         smartZoomBudget: profile.configuration.smartZoomBudget,
+        detailedJustifications: profile.configuration.detailedJustifications,
+        multimodalPrefixMode: diagramMethod ? profile.configuration.multimodalPrefixMode : undefined,
+        callScheduling: diagramMethod ? profile.configuration.callScheduling : undefined,
+        sharedResponsesCorrection: Boolean(diagramMethod && profile.configuration.sharedResponsesCorrection),
+        ...diagramExecution(profile),
+        inspectionConcurrency: profile.configuration.inspectionConcurrency,
+        smartZoomRejections: profile.configuration.smartZoomRejections,
+        smartZoomCopyBudget: profile.configuration.smartZoomCopyBudget,
         correctionMethod: effectiveMethod(profile),
         directVisualDecision: directProfiles(profile),
         directGenerativeVision: directGenerativeProfiles(profile),
@@ -2385,7 +2459,9 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
         const startedAt = Date.now();
         let readingMs = 0;
         let analysisStartedAt: number | null = null;
-        const measuredRuns: DiagnosticModelResult[] = [];
+        const previousDecisionRun = options?.diagram?.previousDecisionRun;
+        const measuredRuns: DiagnosticModelResult[] = [...(previousDecisionRun?.diagnosticRuns ?? [])];
+        const completedDecisionCriteria = new Map(previousDecisionRun?.proposal?.criteria.map(criterion => [criterion.criterionId, criterion]));
         let streamedOutput = '';
         const providerSettings = {
           endpoint: configuration.endpoint,
@@ -2402,12 +2478,20 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
           thinking: configuration.thinking,
           ...(configuration.thinkingLevel ? { thinkingLevel: configuration.thinkingLevel } : {}),
           criterionByCriterion: configuration.criterionByCriterion,
-          smartZoom: isLogprobRadarMethod(diagramMethod) ? diagramMethod === 'direct-image-hybrid-zoom' : configuration.smartZoom,
+          traceResponses: Boolean(inspectionStrategy || decisionHybrid),
+          hybridVisualChoice: decisionHybrid,
+          smartZoom: configuration.smartZoom,
           smartZoomBudget: configuration.smartZoomBudget,
+          detailedJustifications: configuration.detailedJustifications,
+          multimodalPrefixMode: configuration.multimodalPrefixMode,
+          smartZoomRejections: configuration.smartZoomRejections,
+          smartZoomCopyBudget: configuration.smartZoomCopyBudget,
           correctionMethod: configuration.correctionMethod,
           diagnosticStrategy: 'single' as const,
         };
         const provider = service.createProvider(providerSettings);
+        const localSharedDiagramContext = !controlledDiagram && Boolean(configuration.sharedResponsesCorrection) &&
+          supportsSharedResponsesContext(providerSettings);
         setStreamedOutput('');
         let sequentialProposal: GradingProposal | undefined;
         try {
@@ -2445,8 +2529,43 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
             onStage('analysis');
           }
           const gradingContext = buildAssignmentContext({ title: runTitle, description: runDescription, educationLevel: runLevel, question: gradingQuestion });
-          const directDiagram = diagramMethod === 'direct-image-batch' || diagramMethod === 'direct-image-generative' || diagramMethod === 'direct-image-generative-thinking';
-          if (isLogprobRadarMethod(diagramMethod)) {
+          const directDiagram = inspectionStrategy || diagramMethod === 'direct-image-batch' || diagramMethod === 'direct-image-generative' || diagramMethod === 'direct-image-generative-thinking';
+          if (decisionHybrid) {
+            const trace: DiagramDecisionRun = structuredClone(previousDecisionRun?.decisionHybrid ?? { decisions: {}, peakConcurrency: 0 });
+            decisionTraces.set(configuration.id, trace);
+            analysisStartedAt = startedAt;
+            onStage('analysis');
+            setEvaluationStage('grading');
+            setAnalysisStage('grading');
+            const shortcut = createDecisionDiagramShortcut(providerSettings, runImages, gradingContext,
+              service.probeVisualChoice?.bind(service), trace);
+            sequentialProposal = await awaitOrAbort(() => gradeDiagramImages(provider, {
+              question: gradingContext, images: runImages, rubric: runRubric, signal: abortController.signal,
+              callScheduling: configuration.callScheduling, localSharedDiagramContext,
+              multimodalPrefixMode: configuration.multimodalPrefixMode,
+              previousCriteria: previousDecisionRun?.proposal?.criteria, inspectionCheckpoint: options?.diagram?.inspectionCheckpoint,
+              execution: { level: configuration.parallelLevel ?? 1, granularity: 'subcriterion',
+                createProvider: () => service.createProvider(providerSettings) },
+              inspectionConcurrency: configuration.inspectionConcurrency, smartZoomCopyBudget: configuration.smartZoomCopyBudget,
+              smartZoomRejections: configuration.smartZoomRejections,
+              onActiveDiagramWorkers: active => { trace.peakConcurrency = Math.max(trace.peakConcurrency, active); },
+              onCriterionAttempt: ({ criterionId, subcriterionId, attempt, durationMs }) => {
+                if (durationMs === undefined || !subcriterionId) return;
+                const key = criterionId + '::' + subcriterionId;
+                const initial = trace.decisions[key];
+                if (initial?.fast) return;
+                const times = trace.generativeMs ??= {};
+                times[key] = (times[key] ?? 0) + Math.max(0, durationMs - (attempt === 1 && !previousDecisionRun?.decisionHybrid?.decisions[key] ? initial?.durationMs ?? 0 : 0));
+              },
+              onSubcriterion: ({ completed, total, title, proposal }) => {
+                if (abortController.signal.aborted) return;
+                if (proposal) completedDecisionCriteria.set(proposal.criterionId, proposal);
+                setEvaluationCriterion(completed + '/' + total + ' terminés · ' + title);
+              },
+              onDiagnosticResult: result => { if (!abortController.signal.aborted) measuredRuns.push(result); },
+            }, true, undefined, configuration.smartZoom, shortcut), abortController.signal);
+            raw = JSON.stringify(sequentialProposal);
+          } else if (isLogprobRadarMethod(diagramMethod)) {
             const trace: LogprobRadarTrace = { decisions: {}, fastCriteria: [], totalCriteria: runRubric.criteria.length, probes: 0, unavailable: false };
             logprobTraces.set(configuration.id, trace);
             analysisStartedAt = startedAt;
@@ -2455,18 +2574,46 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
             setAnalysisStage('grading');
             sequentialProposal = await awaitOrAbort(() => evaluateLogprobRadar(diagramMethod, providerSettings, provider, {
               question: gradingContext, images: runImages, rubric: runRubric, signal: abortController.signal,
-              onCriterion: (index, title) => setEvaluationCriterion((index + 1) + '/' + runRubric.criteria.length + ' · ' + title),
+              callScheduling: configuration.callScheduling,
+              multimodalPrefixMode: configuration.multimodalPrefixMode,
+              ...(hybridDiagram ? {
+                execution: { level: configuration.parallelLevel ?? 1, granularity: configuration.diagramGranularity,
+                  createProvider: () => service.createProvider(providerSettings) },
+                inspectionConcurrency: configuration.inspectionConcurrency, smartZoomCopyBudget: configuration.smartZoomCopyBudget,
+                smartZoomRejections: configuration.smartZoomRejections,
+              } : {}),
+              onCriterion: (index, title, proposal) => {
+                if (!proposal && !abortController.signal.aborted) setEvaluationCriterion((index + 1) + '/' + runRubric.criteria.length + ' · ' + title);
+              },
+              onSubcriterion: ({ completed, total, title }) => {
+                if (!abortController.signal.aborted) setEvaluationCriterion(completed + '/' + total + ' terminés · ' + title);
+              },
               onDiagnosticResult: result => { if (!abortController.signal.aborted) measuredRuns.push(result); },
             }, service.probeVisualLogprobs?.bind(service), trace), abortController.signal);
             raw = sequentialProposal ? JSON.stringify(sequentialProposal) : '';
-          } else if (configuration.directGenerativeVision && directDiagram && (configuration.criterionByCriterion || diagramMethod === 'direct-image-batch')) {
-            const grade = diagramMethod === 'direct-image-batch'
+          } else if (configuration.directGenerativeVision && directDiagram && (inspectionStrategy || configuration.criterionByCriterion || diagramMethod === 'direct-image-batch')) {
+            const grade = inspectionStrategy
+              ? (request: Parameters<typeof gradeDiagramImages>[1]) => gradeDiagramImages(provider, {
+                ...request, smartZoomCopyBudget: configuration.smartZoomCopyBudget, smartZoomRejections: configuration.smartZoomRejections,
+                inspectionConcurrency: configuration.inspectionConcurrency, historicalZoom: inspectionStrategy === 'parallel-historical-zoom',
+                execution: { level: configuration.parallelLevel ?? 1, granularity: 'subcriterion', contextMode: 'independent',
+                  createProvider: () => service.createProvider(providerSettings) },
+              }, true, undefined, providerSettings.smartZoom)
+              : diagramMethod === 'direct-image-batch'
               ? (request: Parameters<typeof gradeDiagramImages>[1]) => gradeDiagramImagesBatch(() => service.createProvider(providerSettings), request, configuration.smartZoom)
-              : (request: Parameters<typeof gradeDiagramImages>[1]) => gradeDiagramImages(provider, request, true, undefined, configuration.smartZoom);
+              : (request: Parameters<typeof gradeDiagramImages>[1]) => gradeDiagramImages(provider, {
+                ...request,
+                ...(configuration.multimodalPrefixMode || configuration.callScheduling === 'synchronized-waves' || localSharedDiagramContext ? { execution: { level: configuration.parallelLevel ?? 1,
+                  granularity: localSharedDiagramContext ? 'subcriterion' : configuration.diagramGranularity,
+                  createProvider: () => service.createProvider(providerSettings) }, localSharedDiagramContext } : {}),
+              }, true, undefined, configuration.smartZoom);
             sequentialProposal = await awaitOrAbort(() => grade({
               question: gradingContext,
               images: structuredClone(runImages),
               rubric: runRubric,
+              callScheduling: configuration.callScheduling,
+              multimodalPrefixMode: configuration.multimodalPrefixMode,
+              reviewDiagramFacts: radarTrial.current?.diagramFacts === 'first-pass' ? false : undefined,
               signal: abortController.signal,
               onCriterion: (index, title, proposal) => {
                 if (proposal || abortController.signal.aborted) return;
@@ -2507,7 +2654,19 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
         } catch (cause) {
           const failedAt = Date.now();
           if ((runStage === 'vision' || diagramMethod === 'graph-first-v1' || diagramMethod === 'graph-first-v2') && analysisStartedAt === null) readingMs = Math.max(0, failedAt - startedAt);
-          const analysisMs = analysisStartedAt === null ? 0 : Math.max(0, failedAt - analysisStartedAt);
+          const analysisMs = (previousDecisionRun?.analysisMs ?? 0) + (analysisStartedAt === null ? 0 : Math.max(0, failedAt - analysisStartedAt));
+          const partialCriteria = runRubric.criteria.flatMap(criterion => {
+            const result = completedDecisionCriteria.get(criterion.id);
+            return result ? [result] : [];
+          });
+          const partialProposal: GradingProposal | null = partialCriteria.length ? {
+            summary: 'Correction interrompue. Les résultats acquis restent disponibles.',
+            criteria: partialCriteria,
+            questionsForTeacher: partialCriteria.flatMap(criterion => criterion.questionForTeacher ? [criterion.questionForTeacher] : []),
+            finalScore: sumGradeScores(partialCriteria.flatMap(criterion => criterion.assessmentStatus !== 'not-evaluated'
+              ? [criterion.points] : (criterion.subcriteria ?? []).filter(sub => sub.assessmentStatus !== 'not-evaluated').map(sub => sub.points))),
+            scoreIncomplete: true,
+          } : null;
           const readingTokens = sumReportedTokensForStage(measuredRuns, 'reading');
           const analysisTokens = sumReportedTokensForStage(measuredRuns, 'analysis');
           const readingTokensPerSecond = calculateReportedTokensPerSecondForStage(measuredRuns, 'reading');
@@ -2519,7 +2678,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
             transcription: extractedTranscription,
             raw: streamedOutput || measuredRuns[measuredRuns.length - 1]?.raw || '',
             score: null,
-            proposal: null,
+            proposal: partialProposal,
             readingMs,
             analysisMs,
             readingTokens,
@@ -2538,7 +2697,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
         }
         const analysisFinishedAt = Date.now();
         if (runStage === 'vision' && analysisStartedAt === null) readingMs = Math.max(0, analysisFinishedAt - startedAt);
-        const analysisMs = analysisStartedAt === null ? 0 : Math.max(0, analysisFinishedAt - analysisStartedAt);
+        const analysisMs = (previousDecisionRun?.analysisMs ?? 0) + (analysisStartedAt === null ? 0 : Math.max(0, analysisFinishedAt - analysisStartedAt));
         setEvaluationStage('parsing');
         const { score, proposal: parsedProposal } = diagramMethod === 'direct-image-logprobs' ? { score: null, proposal: null } : sequentialProposal
           ? { score: sequentialProposal.scoreIncomplete ? null : sequentialProposal.finalScore, proposal: sequentialProposal }
@@ -2564,6 +2723,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
       if (firstReadableResult?.value?.transcription) setTranscription(firstReadableResult.value.transcription);
     }
     const results = outputs.map((output) => ({
+      ...(decisionTraces.has(output.configuration.id) ? { decisionHybrid: decisionTraces.get(output.configuration.id) } : {}),
       ...(logprobTraces.has(output.configuration.id) ? { logprobRadar: logprobTraces.get(output.configuration.id) } : {}),
       ...(graphEvidence.has(output.configuration.id) ? {graphEvidence: graphEvidence.get(output.configuration.id)} : {}),
       profileId: output.configuration.id,
@@ -2591,7 +2751,9 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
     // Render results immediately; IndexedDB writes must never block navigation.
     if (results.length > 0 && !options) setEvaluationWorkspaceStep('results');
     const savedRecord: ModelEvaluationRecord = {
+      ...(inspectionStrategy ? { inspectionStrategy } : {}),
       ...(diagramMethod === 'direct-image-batch' ? { diagramBatch: true as const } : {}),
+      ...(decisionHybrid ? { decisionHybridMethod: decisionHybridDiagramMethod } : {}),
       ...(isLogprobRadarMethod(diagramMethod) ? { logprobRadarMethod: diagramMethod } : {}),
       ...(diagramMethod === 'graph-first-v1' || diagramMethod === 'graph-first-v2'
         ? {graphFirst: true, graphVersion: diagramMethod === 'graph-first-v2' ? 'v2' as const : 'v1' as const} : {}),
@@ -2608,7 +2770,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
       subjectTranscription: runSubjectTranscription,
       referenceTranscription: runStage === 'analysis' ? runTranscription : null,
       configurations: selectedProfiles.map((profile) => ({
-        id: profile.id, name: profile.name, endpoint: profile.configuration.endpoint,
+        id: profile.id, name: profile.name, endpoint: evaluationEndpoint(profile),
         visionModel: profile.configuration.visionModel, analysisModel: profile.configuration.analysisModel,
         // Keep the effective benchmark flag, not the saved profile default.
         // Otherwise OFF and ON calls are mislabelled as the same method in
@@ -2622,8 +2784,18 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
         analysisTopP: profile.configuration.analysisTopP,
         analysisTopK: profile.configuration.analysisTopK,
         criterionByCriterion: profile.configuration.criterionByCriterion,
-        smartZoom: profile.configuration.smartZoom,
+        contextLength: profile.configuration.contextLength,
+        smartZoom: outputs.find(output => output.configuration.id === profile.id)?.configuration.smartZoom
+          ?? (controlledDiagram ? false : profile.configuration.smartZoom),
         smartZoomBudget: profile.configuration.smartZoomBudget,
+        detailedJustifications: profile.configuration.detailedJustifications,
+        multimodalPrefixMode: diagramMethod ? profile.configuration.multimodalPrefixMode : undefined,
+        callScheduling: diagramMethod ? profile.configuration.callScheduling : undefined,
+        sharedResponsesCorrection: Boolean(diagramMethod && profile.configuration.sharedResponsesCorrection),
+        ...diagramExecution(profile),
+        inspectionConcurrency: profile.configuration.inspectionConcurrency,
+        smartZoomRejections: profile.configuration.smartZoomRejections,
+        smartZoomCopyBudget: profile.configuration.smartZoomCopyBudget,
         apiCompatible: profile.configuration.apiCompatible,
         correctionMethod: effectiveMethod(profile),
         directVisualDecision: directProfiles(profile),
@@ -2717,7 +2889,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
   }
 
   function openNotification(item: AppNotification) {
-    if (item.target === 'evaluation') {
+    if (item.target === 'evaluation' && visibility.laboratory) {
       setShowAiSettings(false);
       setShowAssignmentsHome(false);
       setInterfaceMode('diagnostic');
@@ -2740,7 +2912,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
       setInterfaceMode('teacher');
       setShowAssignmentsHome(false);
       setTeacherStep('overview');
-    } else if (item.target === 'diagnostic') {
+    } else if (item.target === 'diagnostic' && visibility.observability) {
       setInterfaceMode('observability');
     }
   }
@@ -3080,6 +3252,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
     retryInvalidOnce = false,
     resumeSlots?: readonly RadarResumeSlot[],
     resumeProfileId?: string,
+    decisionCheckpoints?: Record<string, DiagramDecisionCheckpoint>,
   ): Promise<Array<{ caseId: DiagramCaseInput['id']; repetition: number; record: ModelEvaluationRecord; clientDurationMs?: number }>> {
     if (busy || pilotBusy) throw new Error('Une évaluation est déjà en cours.');
     const profiles = resumeProfileId
@@ -3125,7 +3298,22 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
                 if (pilotStopRef.current || evaluationCancelledRef.current) break;
                 if (resumeSlots && !resumeSlots.some(slot => slot.caseId === testCase.id && slot.repetition === repetition && slot.method === method)) continue;
                 setDiagramProtocolProgress('Schéma ' + testCase.id + ' · ' + profile.name + ' · passage '
-                  + repetition + '/' + repetitions + ' · ' + method);
+                  + repetition + '/' + repetitions + ' · ' + diagramMethodLabels[method]);
+                const checkpointKey = JSON.stringify([profile.id, testCase.id, testCase.promptMode ?? null, repetition]);
+                const previousCheckpoint = method === decisionHybridDiagramMethod ? decisionCheckpoints?.[checkpointKey] : undefined;
+                const inspectionCheckpoint = method === decisionHybridDiagramMethod
+                  ? previousCheckpoint?.inspectionCheckpoint ?? { copy: { used: 0, limit: profile.configuration.smartZoomCopyBudget ?? 12 }, leaves: {} }
+                  : undefined;
+                const rememberDecision = (record: ModelEvaluationRecord) => {
+                  if (method !== decisionHybridDiagramMethod || !decisionCheckpoints) return;
+                  const result = record.results[0];
+                  if (result?.proposal?.scoreIncomplete) {
+                    decisionCheckpoints[checkpointKey] = { proposal: result.proposal, decisionHybrid: result.decisionHybrid,
+                      analysisMs: result.analysisMs, inspectionCheckpoint,
+                      diagnosticRuns: result.diagnosticRuns?.map(({ raw: _raw, requestPrompt: _prompt, requestMetadata: _metadata, error: _error, ...call }) =>
+                        ({ ...call, raw: '' })) };
+                  } else if (result?.proposal) delete decisionCheckpoints[checkpointKey];
+                };
                 const evaluationRequest = {
                   pilotCase: PILOT_CASES[0]!, stage: 'integrated' as const, profiles: [profile],
                   caseImages: testCase.images, retainModelAfterRun: true,
@@ -3136,7 +3324,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
                     imageCount: testCase.images.length,
                     question: ((testCase.context ?? context) || 'Évalue uniquement les propriétés visibles du schéma scientifique selon le barème fourni.')
                       + ' Vérifie chaque attendu sur le dessin original. N’invente pas de structures absentes ; signale les éléments incertains.',
-                    method,
+                    method, previousDecisionRun: previousCheckpoint, inspectionCheckpoint,
                     ...(radarBatteryRef.current ? { respectProfileThinking: true } : {}),
                     ...(method === 'direct-image-generative-thinking' ? { thinkSetting } : {}),
                   },
@@ -3144,21 +3332,27 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
                 const clientStarted = performance.now();
                 const record = await startModelEvaluation(evaluationRequest);
                 if (record) {
+                  rememberDecision(record);
                   // Persist the first answer immediately, even when invalid.
                   // A browser closing during its targeted retry must not discard it.
                   runs.push({ caseId: testCase.id, repetition, record,
                     clientDurationMs: Math.max(0, Math.round(performance.now() - clientStarted)),
                     ...(testCase.promptMode ? { promptMode: testCase.promptMode } : {}) });
                   onCompleted?.([...runs]);
-                  if (retryInvalidOnce && shouldRetryInvalidDiagramRecord(record)
+                  const previousDecisionRun = method === decisionHybridDiagramMethod && record.results[0]?.proposal?.scoreIncomplete
+                    ? record.results[0] : undefined;
+                  if ((previousDecisionRun || retryInvalidOnce && shouldRetryInvalidDiagramRecord(record))
                     && !pilotStopRef.current && !evaluationCancelledRef.current) {
                     setDiagramProtocolProgress('Schéma ' + testCase.id + ' · ' + profile.name +
                       ' · reprise ciblée du passage ' + repetition + '/' + repetitions + ' après sortie invalide');
                     // A single extra attempt, never a restart of the entire battery.
                     // The initial error remains in observability and the local
                     // checkpoint until a replacement result is available.
-                    const retried = await startModelEvaluation(evaluationRequest);
-                    if (retried && !pilotStopRef.current && !evaluationCancelledRef.current) {
+                    const retried = await startModelEvaluation(previousDecisionRun
+                      ? { ...evaluationRequest, diagram: { ...evaluationRequest.diagram, previousDecisionRun } }
+                      : evaluationRequest);
+                    if (retried && (!previousDecisionRun || retried.results[0]?.proposal) && !pilotStopRef.current && !evaluationCancelledRef.current) {
+                      rememberDecision(retried);
                       runs[runs.length - 1] = { caseId: testCase.id, repetition, record: retried,
                         clientDurationMs: Math.max(0, Math.round(performance.now() - clientStarted)),
                         ...(testCase.promptMode ? { promptMode: testCase.promptMode } : {}) };
@@ -3234,7 +3428,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
       : request.cases.every(item => ['D', 'E'].includes(item.id)) ? 'arrows' : 'classroom';
     const caseIds = request.cases.map(item => item.id).sort();
     const canonicalCaseIds = radarProtocolCases[protocol].filter(id => ['A', 'B', 'C', 'D', 'E', 'R1', 'R2', 'R3'].includes(id)).sort();
-    const resumableScope = JSON.stringify(caseIds) === JSON.stringify(canonicalCaseIds);
+    const resumableScope = !radarTrial.current?.comparisonId && JSON.stringify(caseIds) === JSON.stringify(canonicalCaseIds);
     if (request.resume) {
       sourceEntry = (await diagramArchive.list()).find(entry => entry.id === request.resume!.reportId);
       if (!sourceEntry || sourceEntry.report.format !== 'companion-scientific-diagram-fixture-report' || !profile) {
@@ -3276,23 +3470,25 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
         protocolId: 'scientific-diagram-generated-a-b-c-plus-label-pointers-classroom-raster-v9' });
       if (fingerprint) resumeFingerprints[resumeFingerprintKey(selected.id, request.methodSelection)] = fingerprint;
     }
+    const decisionCheckpoints: Record<string, DiagramDecisionCheckpoint> = structuredClone(sourceEntry?.decisionCheckpoints ?? {});
     const build = (runs: readonly { caseId: DiagramCaseInput['id']; repetition: number; record: ModelEvaluationRecord; clientDurationMs?: number }[]) => {
       const fresh = buildScientificDiagramFixtureReport(
         runs.filter((run): run is ScientificDiagramFixtureRun => run.caseId !== 'manual'),
         request.repetitions, createdAt,
       );
-      if (previousReport && request.resume) return mergeScientificDiagramFixtureReports(previousReport, fresh,
-        request.resume.slots, request.resume.reportId);
-      return { ...fresh, resumeFingerprints,
+      const report = previousReport && request.resume ? mergeScientificDiagramFixtureReports(previousReport, fresh,
+        request.resume.slots, request.resume.reportId) : { ...fresh, resumeFingerprints,
         ...(resumableScope ? { resumeScope: { protocol, methodSelection: request.methodSelection,
           caseIds, plannedRepetitions: request.repetitions } } : {}) };
+      diagramArchiveWriter.attachDecisionCheckpoints(report, decisionCheckpoints);
+      return report;
     };
     const runs = await executeScientificDiagramCases(
-      SCIENTIFIC_DIAGRAM_FIXTURE_RUBRIC, SCIENTIFIC_DIAGRAM_FIXTURE_CONTEXT,
-      request.cases, request.repetitions, request.methodSelection,
+      radarTrial.current?.diagramFacts ? scientificDiagramFactTrialRubric() : SCIENTIFIC_DIAGRAM_FIXTURE_RUBRIC,
+      SCIENTIFIC_DIAGRAM_FIXTURE_CONTEXT, request.cases, request.repetitions, request.methodSelection,
       (completed) => setDiagramFixtureReport(build(completed)), true,
       request.resume?.slots,
-      request.resume?.profileId,
+      request.resume?.profileId, decisionCheckpoints,
     );
     const report = build(runs);
     setDiagramFixtureReport(report);
@@ -4843,6 +5039,26 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
   });
   const visibleBrowserHash = browserPageHash(visibleBrowserPage);
 
+  function updateWorkspacePreferences(preferences: WorkspacePreferences) {
+    const nextVisibility = workspaceVisibility(preferences);
+    const nextPage = availableBrowserPage(visibleBrowserPage, nextVisibility);
+    setWorkspacePreferences(preferences);
+    if (nextPage !== visibleBrowserPage) {
+      // Follow the same route handling used for blocked deep links.
+      window.history.replaceState(null, '', browserPageHash(nextPage));
+      setBrowserNavigationRequest(nextPage);
+    }
+    return workspacePreferencesStorage.save(preferences);
+  }
+
+  const showingLabConfiguration = interfaceMode === 'diagnostic' && evaluationWorkspaceStep === 'configuration' &&
+    (evaluationJourney !== 'diagrams' || diagramLabView === 'protocols') &&
+    (evaluationJourney !== 'biology' || !biologyRadarOpen);
+  // Auto batteries are sequenced by ScientificDiagramProtocolPanel. Keep its
+  // instance alive through navigation, including the gap between batteries.
+  const keepingScientificCampaign = radarAutoBusy || Boolean(radarAutoRequest);
+  const showingWorkspaceContent = interfaceMode !== 'debug' && !(interfaceMode === 'teacher' && showAssignmentsHome);
+
   useEffect(() => {
     const onLocationChange = () => {
       // Direct hash edits and the browser's Previous/Next controls are both supported.
@@ -4882,7 +5098,8 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
 
   useEffect(() => {
     if (browserNavigationRequest) {
-      if (visibleBrowserHash === browserPageHash(browserNavigationRequest)) {
+      if (availableBrowserPage(browserNavigationRequest, visibility) === browserNavigationRequest &&
+          visibleBrowserHash === browserPageHash(browserNavigationRequest)) {
         setBrowserNavigationRequest(null);
       }
       return;
@@ -4892,11 +5109,18 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
     // browser history entry for the empty/invalid location.
     const method = parseBrowserPage(window.location.hash) ? 'pushState' : 'replaceState';
     window.history[method](null, '', visibleBrowserHash);
-  }, [visibleBrowserHash, browserNavigationRequest]);
+  }, [visibleBrowserHash, browserNavigationRequest, visibility]);
 
   useEffect(() => {
     const destination = browserNavigationRequest;
-    if (!destination || visibleBrowserHash === browserPageHash(destination)) return;
+    if (!destination) return;
+    const available = availableBrowserPage(destination, visibility);
+    if (available !== destination) {
+      window.history.replaceState(null, '', browserPageHash(available));
+      setBrowserNavigationRequest(available);
+      return;
+    }
+    if (visibleBrowserHash === browserPageHash(destination)) return;
 
     if (destination.kind === 'assignments') {
       setInterfaceMode('teacher');
@@ -5016,9 +5240,68 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
       }));
       setBrowserNavigationRequest(null);
     }
-  }, [browserNavigationRequest, visibleBrowserHash, interfaceMode, showAssignmentsHome,
+  }, [browserNavigationRequest, visibleBrowserHash, visibility, interfaceMode, showAssignmentsHome,
     activeAssignmentId, assignmentProfiles, isAnalyzing, showAiSettings, currentCopyId,
     proposal, isFinalized, currentBackgroundJobId, foregroundDraft.ready, images.length, archivedCorrections]);
+
+  function updateAiConfiguration(patch: Partial<AiModelConfiguration>) {
+    if (patch.generativeModel !== undefined) changeGenerativeModel(patch.generativeModel);
+    if (patch.decisionModel !== undefined) setDecisionModel(patch.decisionModel);
+    if (patch.visionModel !== undefined) setVisionModel(patch.visionModel);
+    if (patch.correctionMethod !== undefined) setCorrectionMethod(patch.correctionMethod);
+    if (patch.criterionByCriterion !== undefined) setCriterionByCriterion(patch.criterionByCriterion);
+    if (patch.diagramGranularity !== undefined) setDiagramGranularity(patch.diagramGranularity);
+    if (patch.criterionConcurrency !== undefined) setCriterionConcurrency(patch.criterionConcurrency);
+    if (patch.callScheduling !== undefined) setCallScheduling(patch.callScheduling);
+    if (patch.sharedResponsesCorrection !== undefined) setSharedResponsesCorrection(patch.sharedResponsesCorrection);
+    if (patch.sharedResponsesLab !== undefined) setSharedResponsesLab(patch.sharedResponsesLab);
+    if (patch.analysisThinking !== undefined) setAnalysisThinking(patch.analysisThinking);
+    if (patch.omitReasoningParameter !== undefined) setOmitReasoningParameter(patch.omitReasoningParameter);
+    if (patch.detailedJustifications !== undefined) setDetailedJustifications(patch.detailedJustifications);
+    if (patch.smartZoom !== undefined) setSmartZoom(patch.smartZoom);
+    if (patch.hybridVisualChoice !== undefined) setHybridVisualChoice(patch.hybridVisualChoice);
+    if (patch.hybridVisualLogprobs !== undefined) setHybridVisualLogprobs(patch.hybridVisualLogprobs);
+    if (patch.transcriptionTokenLimit !== undefined) setTranscriptionTokenLimit(patch.transcriptionTokenLimit);
+    if (patch.transcriptionPromptMode !== undefined) setTranscriptionPromptMode(patch.transcriptionPromptMode);
+    if (patch.transcriptionRepeatPenalty !== undefined) setTranscriptionRepeatPenalty(patch.transcriptionRepeatPenalty);
+    if (patch.transcriptionPenaltyParameter !== undefined) setTranscriptionPenaltyParameter(patch.transcriptionPenaltyParameter);
+    if (patch.transcriptionFrequencyPenalty !== undefined) setTranscriptionFrequencyPenalty(patch.transcriptionFrequencyPenalty);
+    if (patch.smartZoomBudget !== undefined) setSmartZoomBudget(patch.smartZoomBudget);
+    if (patch.smartZoomCopyBudget !== undefined) setSmartZoomCopyBudget(patch.smartZoomCopyBudget);
+    if (patch.inspectionConcurrency !== undefined) setInspectionConcurrency(patch.inspectionConcurrency);
+    if (patch.smartZoomRejections !== undefined) setSmartZoomRejections(patch.smartZoomRejections);
+    if ('multimodalPrefixMode' in patch) setMultimodalPrefixMode(patch.multimodalPrefixMode);
+    if ('contextLength' in patch) setContextLength(patch.contextLength);
+    if ('gradingOutputTokens' in patch) setGradingOutputTokens(patch.gradingOutputTokens);
+    if ('analysisTemperature' in patch) setAnalysisTemperature(patch.analysisTemperature);
+    if ('analysisTopP' in patch) setAnalysisTopP(patch.analysisTopP);
+    if ('analysisTopK' in patch) setAnalysisTopK(patch.analysisTopK);
+    if (patch.visionModel !== undefined || patch.transcriptionTokenLimit !== undefined || patch.transcriptionPromptMode !== undefined
+      || patch.transcriptionRepeatPenalty !== undefined || patch.transcriptionPenaltyParameter !== undefined
+      || patch.transcriptionFrequencyPenalty !== undefined) setTranscription(null);
+  }
+
+  const selectedAiProfile = aiModelProfiles.find(profile => profile.id === selectedAiModelProfileId);
+  const aiConfigurationFieldsProps = {
+    configuration: currentAiConfiguration,
+    hybridLogprobsThreshold: experimentalPositiveThreshold,
+    models: detectedModels,
+    profileName: selectedAiProfile?.name,
+    savedConfiguration: selectedAiProfile?.configuration,
+    sharedContextVerified: verifiedSharedContext?.endpoint === endpoint && verifiedSharedContext.apiKey === apiKey
+      && verifiedSharedContext.analysisModel === generativeModel,
+    disabled: busy || pilotBusy,
+    connecting: connectingAi,
+    connectionMessage,
+    connectionTone,
+    onChange: updateAiConfiguration,
+    onReasoning: updateReasoning,
+    onTransport: updateAiTransport,
+    onEndpoint: updateAiEndpoint,
+    onApiKey: updateAiKey,
+    onConnect: () => { void testAiConnection(); },
+    onCancel: stopAiConnection,
+  };
 
   return (
     <main className={interfaceMode === 'teacher' ? `app-shell teacher-flow-shell${showAssignmentsHome ? ' teacher-assignments-home' : ''}` : interfaceMode === 'diagnostic' ? 'app-shell evaluation-workspace-shell ai-tools-view' : 'app-shell ai-tools-view'}>
@@ -5026,18 +5309,23 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
         <div className="brand-mark" aria-hidden="true">CC</div>
         <div><p className="eyebrow">ASSISTANT PÉDAGOGIQUE</p><h1>Compagnon Correcteur de Devoirs</h1></div>
         <AppVersionBadge />
-        <div className="topbar-actions"><NotificationCenter onNavigate={openNotification} />{hasRunningCorrections && <button type="button" className="context-stop-button topbar-stop-button" aria-label="Arrêter les corrections en cours" title="Interrompre les corrections en cours" disabled={isStoppingOperation} onClick={() => { void stopCurrentOperations(); }}>{isStoppingOperation ? 'Arrêt en cours…' : 'Arrêter'}</button>}{interfaceMode === 'teacher' && (activeQueueCopy || isAnalyzing) && <button type="button" className="teacher-processing-copy-link" onClick={() => { setShowAssignmentsHome(false); setShowAiSettings(false); if (activeQueueCopy) void loadNextQueuedCopy(activeQueueCopy.id); else setTeacherStep(proposal ? 'review' : 'copy'); }}><span aria-hidden="true">◌</span> {activeQueueCopy ? (processingCopy ? 'Copie en cours' : 'Préparation de la copie') : 'Copie en cours'} : {activeQueueCopy?.label || studentLabel || images[0]?.fileName || 'Copie sans nom'} <span aria-hidden="true">→</span></button>}<nav className="view-switch" aria-label="Navigation principale">
+        <div className="topbar-actions"><NotificationCenter onNavigate={openNotification} showEvaluation={visibility.laboratory} showDiagnostic={visibility.observability} />{hasRunningCorrections && <button type="button" className="context-stop-button topbar-stop-button" aria-label="Arrêter les corrections en cours" title="Interrompre les corrections en cours" disabled={isStoppingOperation} onClick={() => { void stopCurrentOperations(); }}>{isStoppingOperation ? 'Arrêt en cours…' : 'Arrêter'}</button>}{interfaceMode === 'teacher' && (activeQueueCopy || isAnalyzing) && <button type="button" className="teacher-processing-copy-link" onClick={() => { setShowAssignmentsHome(false); setShowAiSettings(false); if (activeQueueCopy) void loadNextQueuedCopy(activeQueueCopy.id); else setTeacherStep(proposal ? 'review' : 'copy'); }}><span aria-hidden="true">◌</span> {activeQueueCopy ? (processingCopy ? 'Copie en cours' : 'Préparation de la copie') : 'Copie en cours'} : {activeQueueCopy?.label || studentLabel || images[0]?.fileName || 'Copie sans nom'} <span aria-hidden="true">→</span></button>}<nav className="view-switch" aria-label="Navigation principale">
           <button type="button" className={interfaceMode === 'teacher' ? 'view-switch-button active' : 'view-switch-button'}
             aria-current={interfaceMode === 'teacher' ? 'page' : undefined}
             onClick={() => setInterfaceMode('teacher')}>Correction</button>
-          <button type="button" className={interfaceMode === 'diagnostic' ? 'view-switch-button active' : 'view-switch-button'}
+          {visibility.laboratory && <button type="button" className={interfaceMode === 'diagnostic' ? 'view-switch-button active' : 'view-switch-button'}
             aria-current={interfaceMode === 'diagnostic' ? 'page' : undefined}
-            aria-label="Évaluer les modèles" title="Évaluer les modèles"
-            onClick={() => { setShowAiSettings(false); setShowAssignmentsHome(false); setInterfaceMode('diagnostic'); setEvaluationWorkspaceStep('dashboard'); setDashboardModel(restoredModelId()); }}>Évaluer</button>
-          <button type="button" className={interfaceMode === 'observability' || interfaceMode === 'debug' ? 'view-switch-button active' : 'view-switch-button'}
+            aria-label="Laboratoire" title="Laboratoire"
+            onClick={() => { setShowAiSettings(false); setShowAssignmentsHome(false); setInterfaceMode('diagnostic'); setEvaluationWorkspaceStep(laboratoryHomeStep); setDashboardModel(restoredModelId()); }}>
+            <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M9 3h6m-5 0v7l-6 8a2 2 0 0 0 1.6 3h12.8a2 2 0 0 0 1.6-3l-6-8V3M7 15h10" /></svg>
+            Laboratoire
+          </button>}
+          {visibility.observability && <button type="button" className={interfaceMode === 'observability' || interfaceMode === 'debug' ? 'view-switch-button active' : 'view-switch-button'}
             aria-current={interfaceMode === 'observability' || interfaceMode === 'debug' ? 'page' : undefined}
-            onClick={() => { setShowAiSettings(false); setShowAssignmentsHome(false); setNetworkInitialFilter('all'); setInterfaceMode('debug'); }}>Suivi & diagnostic</button>
-        </nav></div>
+            onClick={() => { setShowAiSettings(false); setShowAssignmentsHome(false); setNetworkInitialFilter('all'); setInterfaceMode('debug'); }}>Suivi & diagnostic</button>}
+        </nav>
+        <Button variant="secondary" onClick={() => setShowWorkspaceSettings(true)}>Paramètres généraux</Button>
+        </div>
       </header>
 
       {interfaceMode !== 'teacher' && <DeveloperToolsNavigation activeTool={interfaceMode} traces={observabilityRecords} onNavigate={(tool: DeveloperTool) => { setShowAiSettings(false); setShowAssignmentsHome(false); if (tool === 'debug') setNetworkInitialFilter('all'); setInterfaceMode(tool); }} />}
@@ -5077,7 +5365,8 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
 
 
 
-      {interfaceMode !== 'debug' && !(interfaceMode === 'teacher' && showAssignmentsHome) && <div className={interfaceMode === 'teacher' ? 'teacher-content-column' + (compactReview ? ' compact-review' : '') : 'diagnostic-content-column'}>
+      <div hidden={!showingWorkspaceContent} className={interfaceMode === 'teacher' ? 'teacher-content-column' + (compactReview ? ' compact-review' : '') : 'diagnostic-content-column'}>
+      {showingWorkspaceContent && <>
       {interfaceMode === 'teacher' && <TeacherWorkspaceNavigation
         assignmentTitle={assignmentTitle}
         studentLabel={studentLabel}
@@ -5132,9 +5421,10 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
         onEdit={() => { restoreCurrentAssignmentSettings(); setShowAiSettings(false); setTeacherStep('rubric'); }}
       />}
       {interfaceMode === 'teacher' && showAiSettings && <section id="teacher-ai-settings-panel" className={`panel ollama-panel teacher-model-panel ai-settings-view ${gradingModelsReady ? 'setup-complete' : 'setup-needed'}`} aria-labelledby="teacher-model-title">
-        <div className="workspace-heading"><div><p className="eyebrow">CONFIGURATION DE L’IA</p><h2 id="teacher-model-title">Paramètres IA</h2></div></div>
-        <p className="settings-intro">Configurez les modèles utilisés par le parcours de correction.</p>
-        <div className="ai-profile-controls" aria-label="Profils de configuration IA">
+        <div className="workspace-heading"><h2 id="teacher-model-title">Paramètres IA</h2></div>
+        <AiConfigurationFields prefix="ai" {...aiConfigurationFieldsProps} offerScheduling={visibility.laboratory}
+          path={isScientificDiagramAssignment ? "diagram" : "copy"} criterionCount={rubric.criteria.length}
+          observed={observedAiCorrection?.assignmentId === activeAssignmentId ? observedAiCorrection.rows : undefined} profileFields={<div className="ai-profile-controls" aria-label="Profils de configuration IA">
           <label className="field-label" htmlFor="ai-model-profile">Configuration enregistrée</label>
           <div className="ai-profile-row">
             <DesignSystemSelect id="ai-model-profile" disabled={connectingAi} value={selectedAiModelProfileId} onChange={(event) => { const profile = aiModelProfiles.find((item) => item.id === event.target.value); if (profile) { setAiModelProfileName(profile.name); applyAiModelProfile(profile); } else setSelectedAiModelProfileId(''); }}>
@@ -5145,60 +5435,29 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
           </div>
           <div className="ai-profile-actions"><Button variant="secondary" onClick={saveAiModelProfile}>Enregistrer cette configuration</Button><Button variant="secondary" disabled={!selectedAiModelProfileId || busy || pilotBusy} onClick={() => setPendingAiProfileRemoval(aiModelProfiles.find((profile) => profile.id === selectedAiModelProfileId) ?? null)}>Supprimer cette configuration</Button><Button variant="secondary" disabled={busy || pilotBusy || aiModelProfiles.length === 0} onClick={() => setManagingAiProfiles(true)}>Gérer les configurations ({aiModelProfiles.length})</Button></div>
           {aiModelProfileMessage && <StatusNotice tone={aiModelProfileTone}>{aiModelProfileMessage}</StatusNotice>}
-        </div>
-        <AiConnectionFields prefix="ai" endpoint={endpoint} apiCompatible={apiCompatible} apiKey={apiKey} connecting={connectingAi} disabled={busy || pilotBusy} onTransport={updateAiTransport} onEndpoint={updateAiEndpoint} onApiKey={updateAiKey} onConnect={() => void testAiConnection()} onCancel={stopAiConnection} />
-        {connectionMessage && <StatusNotice tone={connectionTone}>{connectionMessage}</StatusNotice>}
-        <AiModelRoleFields prefix="ai" models={detectedModels} generativeModel={generativeModel} decisionModel={decisionModel} method={correctionMethod} apiCompatible={apiCompatible} visionModel={visionModel} analysisThinking={analysisThinking} analysisReasoningEffort={analysisReasoningEffort} omitReasoningParameter={omitReasoningParameter} onReasoning={updateReasoning} nativeChat={aiTransport(apiCompatible, endpoint) === 'lmstudio-chat'} responses={aiTransport(apiCompatible, endpoint) === 'lmstudio-responses'} smartZoom={smartZoom} onSmartZoom={setSmartZoom} smartZoomBudget={smartZoomBudget} onSmartZoomBudget={setSmartZoomBudget} contextLength={contextLength} onContextLength={setContextLength} gradingOutputTokens={gradingOutputTokens} onGradingOutputTokens={setGradingOutputTokens} analysisTemperature={analysisTemperature} analysisTopP={analysisTopP} analysisTopK={analysisTopK} onAnalysisTemperature={setAnalysisTemperature} onAnalysisTopP={setAnalysisTopP} onAnalysisTopK={setAnalysisTopK} onGenerativeModel={changeGenerativeModel} onDecisionModel={setDecisionModel} onMethod={setCorrectionMethod} disabled={busy || pilotBusy} />
-        <details className="ai-model-advanced"><summary>Options avancées de lecture et de correction</summary>
-        <label className="field-label" htmlFor="ollama-vision-model">Modèle de lecture des copies</label>
-        {availableModels.length > 0 ? <DesignSystemSelect id="ollama-vision-model" value={visionModel} onChange={(event) => { setVisionModel(event.target.value); setTranscription(null); }}>{availableModels.map((item) => <option key={item} value={item}>{item}</option>)}</DesignSystemSelect> : <input id="ollama-vision-model" value={visionModel} onChange={(event) => { setVisionModel(event.target.value); setTranscription(null); }} placeholder="Ex. gemma3:4b ou qwen2.5vl" />}
-        <p className="hint">Modèle de vision utilisé pour transcrire chaque page. La transcription est réutilisée lors d’une nouvelle analyse si la copie n’a pas changé.</p>
-        <label className="field-label" htmlFor="ai-transcription-token-limit">Limite de tokens de transcription (maximum 2048)</label>
-        <input id="ai-transcription-token-limit" type="number" min="128" max="2048" step="128" value={transcriptionTokenLimit} onChange={(event) => { setTranscriptionTokenLimit(Math.min(2048, Math.max(128, Number(event.target.value) || 2048))); setTranscription(null); }} />
-        <p className="hint">La transcription utilise du texte brut, sans sortie JSON. La limite est plafonnée à 2048 tokens.</p>
-        <label className="field-label" htmlFor="ai-transcription-prompt-mode">Consignes de lecture</label>
-        <DesignSystemSelect id="ai-transcription-prompt-mode" value={transcriptionPromptMode} onChange={(event) => { setTranscriptionPromptMode(event.target.value as 'auto' | 'ocr' | 'general'); setTranscription(null); }}>
-          <option value="auto">Automatique selon le modèle</option><option value="ocr">OCR dédié (Text Recognition)</option><option value="general">Modèle généraliste (consignes détaillées)</option>
-        </DesignSystemSelect>
-        <p className="hint">En automatique, GLM-OCR et les modèles OCR dédiés utilisent « Text Recognition: » ; Qwen et Gemma reçoivent des consignes complètes avec [illisible] et conservation de l’ordre.</p>
-        <label className="field-label" htmlFor="ai-transcription-repeat-penalty">Pénalité de répétition</label>
-        <input id="ai-transcription-repeat-penalty" type="number" min="1" max="2" step="0.01" value={transcriptionRepeatPenalty} onChange={(event) => { setTranscriptionRepeatPenalty(Math.min(2, Math.max(1, Number(event.target.value) || 1.05))); setTranscription(null); }} />
-        <label className="field-label" htmlFor="ai-transcription-penalty-parameter">Paramètre de pénalité (API compatible)</label>
-        <DesignSystemSelect id="ai-transcription-penalty-parameter" value={transcriptionPenaltyParameter} onChange={(event) => { setTranscriptionPenaltyParameter(event.target.value as 'none' | 'frequency_penalty' | 'repeat_penalty'); setTranscription(null); }}>
-          <option value="none">Aucune pénalité (recommandé)</option><option value="frequency_penalty">frequency_penalty (standard OpenAI)</option><option value="repeat_penalty">repeat_penalty (serveur compatible Ollama)</option>
-        </DesignSystemSelect>
-        {apiCompatible && transcriptionPenaltyParameter === 'frequency_penalty' && <>
-          <label className="field-label" htmlFor="ai-transcription-frequency-penalty">Valeur frequency_penalty (API compatible)</label>
-          <input id="ai-transcription-frequency-penalty" type="number" min="0" max="2" step="0.05" value={transcriptionFrequencyPenalty} onChange={(event) => { setTranscriptionFrequencyPenalty(Math.min(2, Math.max(0, Number(event.target.value) || 0))); setTranscription(null); }} />
-          <p className="hint">Cette pénalité est différente de repeat_penalty. Pour une transcription fidèle, la valeur neutre 0 est recommandée ; n’augmentez-la que si vous avez validé son effet avec votre fournisseur.</p>
-        </>}
-        <label className="analysis-thinking-option" htmlFor="ai-hybrid-logprobs"><input id="ai-hybrid-logprobs" type="checkbox" checked={hybridVisualLogprobs} disabled={busy || pilotBusy || (!hybridVisualLogprobs && !canUseHybridVisualLogprobs({ endpoint, apiCompatible, analysisModel, correctionMethod }))} onChange={event => setHybridVisualLogprobs(event.target.checked)} /><span><strong>Correction hybride par logprobs (expérimental)</strong><small>Schémas scientifiques uniquement · Responses local. Les critères entièrement satisfaits sont proposés pour confirmation du professeur ; les autres passent en analyse générative avec justification et zoom si activé. Désactivé par défaut.</small></span></label>
-        <label className="analysis-thinking-option" htmlFor="ai-criterion-by-criterion"><input id="ai-criterion-by-criterion" type="checkbox" checked={criterionByCriterion} disabled={correctionMethod !== 'generative'} onChange={(event) => setCriterionByCriterion(event.target.checked)} /><span><strong>Analyser critère par critère</strong><small>Découpe le barème en unités de correction. Pour les schémas, choisissez la granularité ci-dessous. Désactivez pour envoyer tout le barème dans un seul appel.</small></span></label>
-        {criterionByCriterion && correctionMethod === 'generative' && <label>Exécution des critères de schéma
-          <DesignSystemSelect id="ai-diagram-concurrency" value={criterionConcurrency} onChange={e => setCriterionConcurrency(e.target.value === 'auto' ? 'auto' : Number(e.target.value) as CriterionLevel)}>
-            <option value="auto">Automatique · mesures du laboratoire</option>
-            {criterionLevels.map(n => <option key={n} value={n}>{n === 1 ? 'Séquentiel · 1 requête' : 'Parallèle · ' + n + ' requêtes'}</option>)}</DesignSystemSelect><small className="hint">En parallèle, chaque unité reçoit toutes les images de la copie dans une conversation indépendante. Le niveau automatique utilise les mesures existantes du laboratoire.</small></label>}
-        {criterionByCriterion && correctionMethod === 'generative' && <label>Granularité des schémas
-          <DesignSystemSelect id="ai-diagram-granularity" value={diagramGranularity} disabled={hybridVisualLogprobs} onChange={e => setDiagramGranularity(e.target.value as DiagramGranularity)}>
-            <option value="auto">Automatique · remplir les requêtes disponibles</option>
-            <option value="criterion">Par critère principal</option>
-            <option value="subcriterion">Par sous-critère</option>
-          </DesignSystemSelect><small className="hint">Les sous-critères sont évalués séparément puis regroupés dans le barème original. Le mode hybride conserve son analyse par critère.</small></label>}
-        </details>
+        </div>} />
         <div className="settings-actions"><button type="button" className="primary-button" onClick={() => setShowAiSettings(false)}>Terminé, revenir au devoir</button></div>
       </section>}
       {interfaceMode === 'observability' && <ObservabilityDashboard records={observabilityRecords} storageDiagnosticsService={storageDiagnosticsService} onManageEvaluations={() => { setInterfaceMode('diagnostic'); setEvaluationWorkspaceStep('history'); }} onInspectNetworkErrors={() => { setNetworkInitialFilter('error'); setInterfaceMode('debug'); }} benchmarkRows={buildLocalDecisionBenchmark(timingHistory)} />}
-      {interfaceMode === 'diagnostic' && <h2 id="evaluation-page-title" className="evaluation-visually-hidden">Évaluer les modèles</h2>}
+      {interfaceMode === 'diagnostic' && <h2 id="evaluation-page-title" className="evaluation-visually-hidden">Laboratoire</h2>}
       {interfaceMode === 'diagnostic' && <nav className="evaluation-step-nav" data-journey={evaluationJourney} aria-label="Espaces de l’évaluation">
-        <button type="button" className={dashboardOpen ? 'is-active' : ''} aria-current={dashboardOpen ? 'page' : undefined} onClick={() => { setDashboardModel(restoredModelId()); setEvaluationWorkspaceStep('dashboard'); }}><strong>Radars</strong></button>
+        {visibility.radar && <button type="button" className={dashboardOpen ? 'is-active' : ''} aria-current={dashboardOpen ? 'page' : undefined} onClick={() => { setDashboardModel(restoredModelId()); setEvaluationWorkspaceStep('dashboard'); }}><strong>Radars</strong></button>}
         <button type="button" className={evaluationWorkspaceStep === 'configuration' && (evaluationJourney !== 'diagrams' || diagramLabView === 'protocols') && (evaluationJourney !== 'biology' || !biologyRadarOpen) ? 'is-active' : ''} aria-current={evaluationWorkspaceStep === 'configuration' && (evaluationJourney !== 'diagrams' || diagramLabView === 'protocols') && (evaluationJourney !== 'biology' || !biologyRadarOpen) ? 'page' : undefined} onClick={() => { setEvaluationWorkspaceStep('configuration'); setDiagramLabView('protocols'); setBiologyRadarOpen(false); }}><strong>Tests</strong></button>
         <button type="button" hidden={evaluationJourney !== 'custom' || (!busy && evaluationWorkspaceStep !== 'execution')} className={evaluationWorkspaceStep === 'execution' ? 'is-active' : ''} aria-current={evaluationWorkspaceStep === 'execution' ? 'page' : undefined} onClick={() => setEvaluationWorkspaceStep('execution')}><strong>Exécution</strong></button>
         <button type="button" hidden={evaluationJourney !== 'custom' || (!modelEvaluationResults.length && evaluationWorkspaceStep !== 'results')} className={evaluationWorkspaceStep === 'results' ? 'is-active' : ''} aria-current={evaluationWorkspaceStep === 'results' ? 'page' : undefined} onClick={() => setEvaluationWorkspaceStep('results')}><strong>Résultats</strong></button>
         <button type="button" className={campaignsOpen ? 'is-active' : ''} aria-current={campaignsOpen ? 'page' : undefined} onClick={() => showCampaigns({})}><strong>Campagnes</strong></button>
       </nav>}
+      </>}
+      <DiagramConcurrencyPanel probeVisualLogprobs={service.probeVisualLogprobs?.bind(service)} probeVisualChoice={service.probeVisualChoice?.bind(service)} setRunning={setBenchmarkRunning} profiles={aiModelProfiles}
+        onSharedContextVerification={(configuration, passed) => setVerifiedSharedContext(passed ? {
+          endpoint: configuration.endpoint, apiKey: configuration.apiKey, analysisModel: configuration.analysisModel,
+        } : undefined)} busy={busy || pilotBusy || radarAutoBusy}
+        provider={settings => service.createProvider(settings)} prepare={files => service.prepareFiles(files)}
+        visible={interfaceMode === 'diagnostic' && evaluationJourney === 'diagrams' && diagramLabView === 'protocols' && evaluationWorkspaceStep === 'configuration'} />
       <ResponsesCompatibilityPanel profiles={aiModelProfiles} evaluationOpen={interfaceMode === 'diagnostic'} busy={busy || pilotBusy || radarAutoBusy}
         current={{ endpoint, apiCompatible, apiKey, analysisModel, gradingOutputTokens, analysisTemperature, analysisTopP }}
         visible={interfaceMode === 'diagnostic' && evaluationJourney === 'diagrams' && diagramLabView === 'protocols' && evaluationWorkspaceStep === 'configuration'} />
+      {showingWorkspaceContent && <>
       {interfaceMode === 'diagnostic' && evaluationWorkspaceStep === 'configuration' && service.generateCopyAnnotations && <CopyAnnotationLab
         state={annotationLab.state} result={annotationLabResult} onGenerate={startCopyAnnotationLab} onStop={annotationLab.cancel}
       />}
@@ -5245,7 +5504,8 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
           })} />}
         </div>
       </section>}
-      {interfaceMode === 'diagnostic' && evaluationWorkspaceStep === 'configuration' && (evaluationJourney !== 'diagrams' || diagramLabView === 'protocols') && (evaluationJourney !== 'biology' || !biologyRadarOpen) && <section id="evaluation-configurations" className="panel evaluation-config-workspace" data-journey={evaluationJourney} aria-labelledby="evaluation-config-title">
+      </>}
+      {(showingLabConfiguration || keepingScientificCampaign) && <section hidden={!showingLabConfiguration} id="evaluation-configurations" className="panel evaluation-config-workspace" data-journey={evaluationJourney} aria-labelledby="evaluation-config-title">
         <h2 id="evaluation-config-title" className="evaluation-visually-hidden">Configurations à évaluer</h2>
         {!showingBiologyRunMonitor && <div className="evaluation-workbench-controls">
         <EvaluationJourneyPicker value={evaluationJourney} disabled={busy || pilotBusy} onChange={(journey) => { try { localStorage.setItem('companion:evaluation-test-family', journey); } catch { /* Session only */ } setEvaluationJourney(journey); if (journey === 'diagrams') setDiagramLabView('protocols'); }} />
@@ -5256,6 +5516,12 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
         </div>
         </div>}
         <div id="evaluation-diagram-workspace" hidden={evaluationJourney !== 'diagrams'}>
+        <a href="#diagram-multimodal-cache" onClick={event => {
+          event.preventDefault();
+          const panel = document.getElementById('diagram-multimodal-cache');
+          panel?.focus({ preventScroll: true });
+          panel?.scrollIntoView({ block: 'start' });
+        }}>Cache multimodal et contexte partagé</a>
         {methodBatchProgress?.domain === 'diagrams' && <div className="diagram-radar-return-note" role="status">
           <strong>Méthodes restantes : {methodBatchProgress.current}/{methodBatchProgress.total}</strong>
           <span> · {methodBatchProgress.label} · exécution séquentielle, résultats conservés après chaque batterie.</span>
@@ -5339,6 +5605,10 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
             const batteryStatus = failed.length
               ? 'Batteries incomplètes : ' + failed.join(', ') + '. '
               : '';
+            if (request.trial?.comparisonId) {
+              return batteryStatus + 'Passages A/B/C terminés pour ' + request.profileName +
+                '. Consultez les notes et les échecs dans le benchmark contrôlé.';
+            }
             if (!request.modelId) {
               return batteryStatus + 'Batteries exécutées pour ' + request.profileName +
                 '. Consultez le radar pour vérifier les mesures.';
@@ -5356,7 +5626,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
               outcome.missing.map((axis) => axis.label + ' (' + axis.reason + ')').join(' ; ') +
               '. Consultez les campagnes pour comprendre les échecs ou les décisions indéterminées.';
           }}
-          onOpenRadar={() => openCandidateRadar('diagrams')}
+          onOpenRadar={visibility.radar ? () => openCandidateRadar('diagrams') : undefined}
         />
         </div>
         <div id="evaluation-biology-workspace" hidden={evaluationJourney !== 'biology'}>
@@ -5412,8 +5682,9 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
         </section>}
         </div>
       </section>}
+      {showingWorkspaceContent && <>
       {(interfaceMode as string) === 'debug' ? <section className="panel diagnostic-results" aria-labelledby="debug-workspace-title">
-        <div className="workspace-heading"><div><p className="eyebrow">OUTILS DE DIAGNOSTIC</p><h2 id="debug-workspace-title">Diagnostic des appels IA</h2><p className="workspace-description">Espace technique séparé : consultez les traces brutes d’une exécution déjà réalisée. Pour créer une expérience ou comparer les résultats, utilisez Évaluation des modèles.</p></div></div>
+        <div className="workspace-heading"><div><p className="eyebrow">OUTILS DE DIAGNOSTIC</p><h2 id="debug-workspace-title">Diagnostic des appels IA</h2><p className="workspace-description">Espace technique séparé : consultez les traces brutes d’une exécution déjà réalisée. Pour créer une expérience ou comparer les résultats, ouvrez le Laboratoire.</p></div></div>
         <section id="debug-advanced-settings" className="debug-advanced-settings" aria-label="Configuration avancée du diagnostic">
           <div className="workspace-heading"><div><p className="eyebrow">OUTILS AVANCÉS</p><h3>Configuration du diagnostic multi-modèles</h3><p>Ces réglages techniques servent aux essais de diagnostic et restent séparés de l’évaluation indépendante.</p></div></div>
           <article className="panel ollama-panel">
@@ -5507,7 +5778,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
           }) : [];
           return <section className="diagnostic-reference" aria-labelledby="diagnostic-reference-title">
             <div className="diagnostic-reference-heading">
-              <div><h4 id="diagnostic-reference-title">Correction de référence <span>(facultative)</span></h4><p>Tu peux évaluer les modèles tout de suite. Quand tu disposes d’une correction validée par le professeur, saisis les points attribués à chaque critère pour mesurer l’écart réel. Cette référence reste sur cet appareil.</p></div>
+              <div><h4 id="diagnostic-reference-title">Correction de référence <span>(facultative)</span></h4><p>Tu peux lancer les essais tout de suite. Quand tu disposes d’une correction validée par le professeur, saisis les points attribués à chaque critère pour mesurer l’écart réel. Cette référence reste sur cet appareil.</p></div>
             </div>
             <div className="diagnostic-reference-fields">{rubric.criteria.map((criterion) => <label className="diagnostic-reference-field" key={criterion.id}>
               <span>{criterion.title}<small>Sur {criterion.maxPoints} point(s)</small></span>
@@ -5555,7 +5826,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
             {run.doneReason === 'length' && <p className="diagnostic-raw-warning">Ollama a interrompu cette génération à la limite de tokens. La sortie partielle est conservée pour le diagnostic, mais ne constitue pas une correction exploitable.</p>}
             {run.kind === 'vision' ? <p className="hint">La transcription est conservée dans le panneau « Vérifier le texte lu par l’IA » ; cette entrée affiche uniquement les métriques de la requête de lecture.</p> : parsed ? <><p className="diagnostic-run-summary">{parsed.summary}</p><ul className="diagnostic-disagreements">{parsed.criteria.map((item) => {
               const criterion = rubric.criteria.find((entry) => entry.id === item.criterionId);
-              return <li key={item.criterionId}><span><strong>{criterion?.title ?? item.criterionId}</strong><small>{item.rationale}</small><small>Preuve : {item.evidence || 'Aucune preuve textuelle fournie'}</small><small className={item.confidence === 'low' ? 'diagnostic-confidence low' : 'diagnostic-confidence'}>Confiance déclarée : {item.confidence === 'high' ? 'élevée' : item.confidence === 'medium' ? 'moyenne' : 'faible'}</small></span><strong>{item.points} / {criterion?.maxPoints ?? 0}</strong></li>;
+              return <li key={item.criterionId}><span><strong>{criterion?.title ?? item.criterionId}</strong><small>{item.rationale}</small><small>Preuve : {item.evidence || 'Aucune preuve textuelle fournie'}</small><small className={item.confidence === 'low' ? 'diagnostic-confidence low' : 'diagnostic-confidence'}>{item.confidence === null ? 'Confiance indisponible' : 'Confiance déclarée : ' + (item.confidence === 'high' ? 'élevée' : item.confidence === 'medium' ? 'moyenne' : 'faible')}</small></span><strong>{item.points} / {criterion?.maxPoints ?? 0}</strong></li>;
             })}</ul>
             {parsed.questionsForTeacher.length > 0 && <div className="diagnostic-questions"><strong>Points nécessitant un arbitrage humain</strong><ul>{parsed.questionsForTeacher.map((question, questionIndex) => <li key={questionIndex}>{question}</li>)}</ul></div>}</> : <><p className="diagnostic-raw-warning">La sortie n’a pas pu être interprétée comme une correction structurée. Elle ne doit pas être considérée comme une note exploitable.</p><pre>{run.raw}</pre></>}
           </details>;
@@ -5912,6 +6183,11 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
                 <label><span className="field-label">Sous-critère</span><input aria-label={`Sous-critère ${index + 1} — ${criterion.title}`} value={subcriterion.title} onChange={(event) => updateCriterion(criterion.id, { subcriteria: getRubricSubcriteria(criterion).map((item, itemIndex) => itemIndex === index ? { ...item, title: event.target.value } : item), expectedElements: undefined })} /></label>
                 <label><span className="field-label">Précisions (facultatif)</span><input aria-label={`Précisions du sous-critère ${index + 1} — ${criterion.title}`} value={subcriterion.description} onChange={(event) => updateCriterion(criterion.id, { subcriteria: getRubricSubcriteria(criterion).map((item, itemIndex) => itemIndex === index ? { ...item, description: event.target.value } : item), expectedElements: undefined })} /></label>
                 <label className="points-field"><span className="field-label">Points</span><input type="number" min="0" step="0.01" value={subcriterion.maxPoints} onChange={(event) => updateCriterion(criterion.id, { subcriteria: getRubricSubcriteria(criterion).map((item, itemIndex) => itemIndex === index ? { ...item, maxPoints: Number(event.target.value) } : item), expectedElements: undefined })} /></label>
+                {(criterion.analysisMode === 'scientific-diagram' || subcriterion.diagramFacts) && <DiagramFactsEditor
+                  label={subcriterion.title} facts={subcriterion.diagramFacts} onChange={diagramFacts => updateCriterion(criterion.id, {
+                    subcriteria: getRubricSubcriteria(criterion).map(item => item.id === subcriterion.id ? { ...item, diagramFacts } : item),
+                    expectedElements: undefined,
+                  })} />}
                 <button type="button" className="icon-button" aria-label={`Supprimer le sous-critère ${subcriterion.title || index + 1}`} onClick={() => updateCriterion(criterion.id, { subcriteria: getRubricSubcriteria(criterion).filter((_, itemIndex) => itemIndex !== index), expectedElements: undefined })}>×</button>
               </div>)}
               <div className="rubric-actions">
@@ -6083,11 +6359,19 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
         <div className="evaluation-launch-intro"><p className="eyebrow">PRÊT POUR L’EXPÉRIENCE ?</p><h2>Lancer l’évaluation</h2><p>{!validation.valid ? 'Vérifiez le barème pour continuer.' : !selectedEvaluationProfileIds.length ? 'Sélectionnez au moins une configuration.' : evaluationStageMode !== 'analysis' && !images.length ? 'Ajoutez les pages de la copie à évaluer.' : evaluationStageMode === 'analysis' && !transcription?.trim() ? 'Renseignez la transcription de référence.' : 'Votre jeu d’essai est prêt. Les configurations seront évaluées l’une après l’autre.'}</p></div>
         <div className="evaluation-run-actions evaluation-config-launch"><div><strong>{selectedEvaluationProfileIds.length} configuration(s) sélectionnée(s)</strong><p>Le lancement passera à l’espace Exécution pour afficher la progression en direct.</p></div><button type="button" className="primary-button" disabled={busy || selectedEvaluationProfileIds.length < 1 || (evaluationStageMode === 'analysis' ? !transcription?.trim() : !images.length) || !validation.valid} onClick={() => { setEvaluationWorkspaceStep('execution'); void startModelEvaluation(); }}>{busy ? 'Évaluation locale en cours…' : evaluationStageMode === 'vision' ? (selectedEvaluationProfileIds.length > 1 ? 'Comparer les modèles Vision' : 'Évaluer le modèle Vision') : evaluationStageMode === 'analysis' ? (selectedEvaluationProfileIds.length > 1 ? 'Comparer les modèles d’analyse' : 'Évaluer le modèle d’analyse') : (selectedEvaluationProfileIds.length > 1 ? 'Comparer les configurations' : 'Évaluer cette configuration')}</button></div>
       </section>}
-      {interfaceMode === 'diagnostic' && evaluationWorkspaceStep === 'dashboard' &&
+      {interfaceMode === 'diagnostic' && visibility.radar && evaluationWorkspaceStep === 'dashboard' &&
         <EvaluationRadarHome {...biologyProfileSelection} entries={dashboardEntries} history={biologyRadarHistory} profiles={aiModelProfiles}
           model={dashboardModel} choose={selectDashboardModel} busy={busy || pilotBusy || radarAutoBusy}
           manage={() => setManagingEvaluationProfiles(true)} details={(domain, model) => { selectDashboardModel(model); openCandidateRadar(domain); }}
           campaigns={(domain, model, ids) => showCampaigns({ domain, model, ids })}
+          openSharedContext={() => {
+            setEvaluationJourney('diagrams'); setDiagramLabView('protocols'); setEvaluationWorkspaceStep('configuration');
+            requestAnimationFrame(() => {
+              const panel = document.getElementById('diagram-multimodal-cache');
+              panel?.focus({ preventScroll: true });
+              panel?.scrollIntoView({ block: 'start' });
+            });
+          }}
           runScience={runRadarPlan} runBiology={evaluateBiologyModel}
           runScienceBatch={runRemainingScientificMethods} runBiologyBatch={runRemainingBiologyMethods}
           initialLab={methodBatchReturnLab} />}
@@ -6097,7 +6381,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
           onDiagram={id => { setReportId(id); setEvaluationJourney('diagrams'); setDiagramLabView('history'); setEvaluationWorkspaceStep('configuration'); }}
           onCustom={id => { setEvaluationJourney('custom'); const record = savedModelEvaluations.find(item => item.id === id); if (record) { openModelEvaluationHistoryRecord(record); return; } setSelectedEvaluationHistoryIds([]); setEvaluationHistoryStageFilter('all'); setEvaluationWorkspaceStep('history'); }} />}
       {interfaceMode === 'diagnostic' && ['dashboard','campaigns'].includes(evaluationWorkspaceStep) && diagramHistoryError && <p role="alert">{diagramHistoryError}</p>}
-      {interfaceMode === 'diagnostic' && evaluationJourney === 'biology' && biologyRadarOpen && evaluationWorkspaceStep === 'configuration' &&
+      {interfaceMode === 'diagnostic' && visibility.radar && evaluationJourney === 'biology' && biologyRadarOpen && evaluationWorkspaceStep === 'configuration' &&
         <div id="evaluation-biology-radar"><BiologyTeacherRadar {...biologyProfileSelection}
           initialModel={dashboardModel} onModelChange={selectDashboardModel} history={biologyRadarHistory} profiles={aiModelProfiles} busy={busy || pilotBusy}
           onEvaluate={evaluateBiologyModel}
@@ -6105,15 +6389,14 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
             setEvaluationBiologyScenario(scenario);
             setBiologyRadarOpen(false);
           }} /></div>}
-      <DiagramConcurrencyPanel setRunning={setBenchmarkRunning} profiles={aiModelProfiles} busy={busy || pilotBusy || radarAutoBusy}
-        provider={settings => service.createProvider(settings)} prepare={files => service.prepareFiles(files)}
-        visible={interfaceMode === 'diagnostic' && evaluationJourney === 'diagrams' && diagramLabView === 'protocols' && evaluationWorkspaceStep === 'configuration'} />
+      </>}
       <ZoomWitnessPanel profiles={aiModelProfiles} busy={busy || pilotBusy || radarAutoBusy}
         current={{ endpoint, apiCompatible, apiKey, analysisModel, analysisThinking, analysisReasoningEffort, omitReasoningParameter, gradingOutputTokens, analysisTemperature, analysisTopP, smartZoomBudget }}
         visible={interfaceMode === 'diagnostic' && evaluationJourney === 'diagrams' && diagramLabView === 'protocols' && evaluationWorkspaceStep === 'configuration'} />
+      {showingWorkspaceContent && <>
       {interfaceMode === 'diagnostic' && evaluationJourney === 'diagrams' && diagramLabView !== 'protocols' && evaluationWorkspaceStep === 'configuration' &&
         <ScientificDiagramLabHistory repository={diagramArchive} revision={diagramHistoryRevision} archiveError={diagramHistoryError}
-          view={diagramLabView === 'radar' ? 'radar' : 'campaigns'} onViewChange={(view) => { if (view === 'radar') openCandidateRadar('diagrams'); else setDiagramLabView('history'); }}
+          radarVisible={visibility.radar} view={diagramLabView === 'radar' && visibility.radar ? 'radar' : 'campaigns'} onViewChange={(view) => { if (view === 'radar') openCandidateRadar('diagrams'); else setDiagramLabView('history'); }}
           profileIds={aiModelProfiles.map((profile) => profile.id)} profiles={aiModelProfiles} busy={busy || pilotBusy || radarAutoBusy}
           initialReportId={reportId} onRunMissing={runRadarPlan} onBack={() => showCampaigns(campaignFilter)} />}
       {interfaceMode === 'diagnostic' && ['execution', 'results', 'history'].includes(evaluationWorkspaceStep) && <section id="evaluation-results" data-evaluation-step={evaluationWorkspaceStep} className="panel evaluation-results-workspace" aria-labelledby="evaluation-results-title">
@@ -6312,6 +6595,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
             </>}
           </div>
           {((analysisStage === 'reading' && !modelResponseStarted && lastModelLoadDurationMs === null && Object.keys(pageProgress).length <= 1) || (analysisStage === 'grading' && !modelResponseStarted && lastModelLoadDurationMs === null && !Object.values(criterionStatuses).includes('completed'))) && <p className="teacher-progress-hint">{analysisStage === 'reading' ? 'Chargement du modèle de lecture, cela peut prendre quelques minutes' : 'Chargement du modèle d’analyse, cela peut prendre quelques minutes'} · {formatElapsed(elapsedSeconds)} écoulées.</p>}
+          {isAnalyzing && activeAiWave && <p role="status">Vague {activeAiWave.number} · {activeAiWave.count} appels actifs</p>}
           {criterionProgressMessage && !criterionProgressMessage.startsWith('Chargement du modèle') && <p className="teacher-progress-hint">{criterionProgressMessage}</p>}
           {lastModelLoadDurationMs !== null && <p className="teacher-progress-hint">Chargement réel du modèle : {formatElapsed(Math.round(lastModelLoadDurationMs / 1000))}.</p>}
           {isScientificDiagramAssignment ?
@@ -6696,7 +6980,10 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
         rotationDegrees={queuedViewerJob.rotationAngles?.[queuedViewer.pageIndex] ?? 0}
       />}
       {(interfaceMode === 'diagnostic' || !showAiSettings) && <footer><span>Compagnon Correcteur de Devoirs</span><span>Une suggestion d’IA reste une suggestion. <strong>La décision est humaine.</strong></span></footer>}
-      </div>}
+      </>}
+      </div>
+      {showWorkspaceSettings && <WorkspaceSettings preferences={workspacePreferences}
+        onChange={updateWorkspacePreferences} onClose={() => setShowWorkspaceSettings(false)} />}
       {interfaceMode === 'diagnostic' && managingEvaluationProfiles && <EvaluationProfilesDialog
         profiles={aiModelProfiles}
         selectedIds={selectedEvaluationProfileIds}
@@ -6719,23 +7006,18 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
         <div className="evaluation-config-editor">
 
           <div className="evaluation-config-editor-heading"><div><h3>Paramètres du modèle</h3><p>Les réglages de cette configuration s’appliqueront aux prochains tests. Les copies restent sur le serveur sélectionné.</p></div><button type="button" className="secondary-button" disabled={busy} onClick={createNewAiModelProfile}>＋ Nouvelle configuration</button></div>
-          <div className="evaluation-config-fields">
+          <AiConfigurationFields prefix="evaluation" offerLaboratoryContext {...aiConfigurationFieldsProps}
+            path={evaluationJourney === "diagrams" ? "laboratory" : "evaluation"} criterionCount={evaluationJourney === "diagrams" ? 4 : undefined}
+            observed={selectedAiProfile ? observedConfiguration(modelEvaluationResults.find(
+              result => result.profileId === selectedAiProfile.id,
+            )?.diagnosticRuns ?? []) : undefined} profileFields={<div className="evaluation-config-fields">
             <div className="evaluation-config-field"><label className="field-label" htmlFor="evaluation-profile-select">Charger un profil existant</label><DesignSystemSelect id="evaluation-profile-select" disabled={connectingAi} value={selectedAiModelProfileId} onChange={(event) => { const profile = aiModelProfiles.find((item) => item.id === event.target.value); if (profile) { setAiModelProfileName(profile.name); applyAiModelProfile(profile); } else { setSelectedAiModelProfileId(''); } }}><option value="">Nouvelle configuration / réglages courants</option>{aiModelProfiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name} · {profile.configuration.correctionMethod === 'visual-decision' ? 'vision + décisionnel direct' : profile.configuration.correctionMethod === 'decision' ? 'décisionnelle' : 'classique'}</option>)}</DesignSystemSelect></div>
             <div className="evaluation-config-field"><label className="field-label" htmlFor="evaluation-profile-name">Nom de la configuration</label><input id="evaluation-profile-name" value={aiModelProfileName} onChange={(event) => setAiModelProfileName(event.target.value)} placeholder="Ex. Gemma rapide, Qwen raisonnement…" /></div>
-            <AiConnectionFields prefix="evaluation" endpoint={endpoint} apiCompatible={apiCompatible} apiKey={apiKey} connecting={connectingAi} disabled={busy || pilotBusy} onTransport={updateAiTransport} onEndpoint={updateAiEndpoint} onApiKey={updateAiKey} onConnect={() => void testAiConnection()} onCancel={stopAiConnection} />
-            {connectionMessage && <StatusNotice tone={connectionTone}>{connectionMessage}</StatusNotice>}
-            <AiModelRoleFields prefix="evaluation" models={detectedModels} generativeModel={generativeModel} decisionModel={decisionModel} method={correctionMethod} apiCompatible={apiCompatible} visionModel={visionModel} analysisThinking={analysisThinking} analysisReasoningEffort={analysisReasoningEffort} omitReasoningParameter={omitReasoningParameter} onReasoning={updateReasoning} nativeChat={aiTransport(apiCompatible, endpoint) === 'lmstudio-chat'} responses={aiTransport(apiCompatible, endpoint) === 'lmstudio-responses'} smartZoom={smartZoom} onSmartZoom={setSmartZoom} smartZoomBudget={smartZoomBudget} onSmartZoomBudget={setSmartZoomBudget} contextLength={contextLength} onContextLength={setContextLength} gradingOutputTokens={gradingOutputTokens} onGradingOutputTokens={setGradingOutputTokens} analysisTemperature={analysisTemperature} analysisTopP={analysisTopP} analysisTopK={analysisTopK} onAnalysisTemperature={setAnalysisTemperature} onAnalysisTopP={setAnalysisTopP} onAnalysisTopK={setAnalysisTopK} onGenerativeModel={changeGenerativeModel} onDecisionModel={setDecisionModel} onMethod={setCorrectionMethod} disabled={busy || pilotBusy} />
-          </div>
-          <details className="ai-model-advanced"><summary>Options avancées du test</summary>
-          <div className="evaluation-config-fields">
-            <div className="evaluation-config-field"><label className="field-label" htmlFor="evaluation-vision-model">Modèle de lecture des images</label>{availableModels.length ? <DesignSystemSelect id="evaluation-vision-model" value={visionModel} onChange={(event) => setVisionModel(event.target.value)}><option value="">Choisir un modèle vision</option>{availableModels.map((model) => <option key={model} value={model}>{model}</option>)}</DesignSystemSelect> : <input id="evaluation-vision-model" value={visionModel} onChange={(event) => setVisionModel(event.target.value)} placeholder="Ex. gemma3:4b" />}</div>
+          </div>} expertFields={<div className="evaluation-config-fields">
             <div className="evaluation-config-field"><label className="field-label" htmlFor="evaluation-strategy">Stratégie d’analyse</label><DesignSystemSelect id="evaluation-strategy" value={diagnosticStrategy} onChange={(event) => setDiagnosticStrategy(event.target.value as DiagnosticStrategy)}><option value="single">Un modèle d’analyse</option><option value="compare">Comparer deux avis</option><option value="arbitrate">Deux avis + arbitre</option></DesignSystemSelect></div>
             {diagnosticStrategy !== 'single' && <div className="evaluation-config-field"><label className="field-label" htmlFor="evaluation-second-model">Second modèle d’analyse</label>{availableModels.length ? <DesignSystemSelect id="evaluation-second-model" value={secondAnalysisModel} onChange={(event) => setSecondAnalysisModel(event.target.value)}><option value="">Choisir un modèle</option>{availableModels.map((model) => <option key={model} value={model}>{model}</option>)}</DesignSystemSelect> : <input id="evaluation-second-model" value={secondAnalysisModel} onChange={(event) => setSecondAnalysisModel(event.target.value)} placeholder="Nom du second modèle" />}</div>}
             {diagnosticStrategy === 'arbitrate' && <div className="evaluation-config-field"><label className="field-label" htmlFor="evaluation-arbitrator-model">Modèle arbitre</label>{availableModels.length ? <DesignSystemSelect id="evaluation-arbitrator-model" value={arbitratorModel} onChange={(event) => setArbitratorModel(event.target.value)}><option value="">Choisir un arbitre</option>{availableModels.map((model) => <option key={model} value={model}>{model}</option>)}</DesignSystemSelect> : <input id="evaluation-arbitrator-model" value={arbitratorModel} onChange={(event) => setArbitratorModel(event.target.value)} placeholder="Nom du modèle arbitre" />}</div>}
-          </div>
-          <label className="analysis-thinking-option" htmlFor="evaluation-hybrid-logprobs"><input id="evaluation-hybrid-logprobs" type="checkbox" checked={hybridVisualLogprobs} disabled={busy || pilotBusy || (!hybridVisualLogprobs && !canUseHybridVisualLogprobs({ endpoint, apiCompatible, analysisModel, correctionMethod }))} onChange={event => setHybridVisualLogprobs(event.target.checked)} /><span><strong>Correction hybride par logprobs (expérimental)</strong><small>Schémas scientifiques uniquement · Responses local. Les critères entièrement satisfaits sont proposés pour confirmation du professeur ; les autres passent en analyse générative avec justification et zoom si activé. Désactivé par défaut.</small></span></label>
-          <label className="analysis-thinking-option evaluation-thinking-option" htmlFor="evaluation-criterion-by-criterion"><input id="evaluation-criterion-by-criterion" type="checkbox" checked={criterionByCriterion} disabled={correctionMethod !== 'generative'} onChange={(event) => setCriterionByCriterion(event.target.checked)} /><span><strong>Analyser critère par critère</strong><small>Un appel par critère, séquentiellement. Désactivez pour comparer avec une requête globale.</small></span></label>
-          </details>
+          </div>} />
           <div className="evaluation-config-actions"><Button variant="primary" disabled={busy || pilotBusy} onClick={saveAiModelProfile}>Enregistrer la configuration</Button></div>
           {aiModelProfileMessage && <StatusNotice tone={aiModelProfileTone}>{aiModelProfileMessage}</StatusNotice>}
         </div>

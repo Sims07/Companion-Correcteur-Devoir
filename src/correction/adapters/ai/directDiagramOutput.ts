@@ -1,3 +1,4 @@
+import { DIAGRAM_FACT_STATES, scoreDiagramFacts } from '../../domain/diagramFacts.ts';
 import { parseModelJson } from '../../../shared/domain/modelJson.ts';
 import { parseGradingProposal } from '../../domain/grading.ts';
 import { getRubricSubcriteria, type RubricCriterion } from '../../domain/rubric.ts';
@@ -8,6 +9,14 @@ const object = (properties: Record<string, unknown>) => ({
   type: 'object', additionalProperties: false, required: Object.keys(properties), properties,
 });
 
+export const diagramFactObservationSchema = object({
+  state: { type: 'string', enum: DIAGRAM_FACT_STATES }, evidence: { type: 'string' },
+});
+
+export function diagramFactObservationsSchema(ids: readonly string[]) {
+  return object(Object.fromEntries(ids.map(id => [id, diagramFactObservationSchema])));
+}
+
 /** Named properties remove the anyOf-array ambiguity (duplicate/missing rubric IDs).
  * Only leaf scores are generated; arithmetic belongs to the application. */
 export function directDiagramSchema(criteria: RubricCriterion[]) {
@@ -17,7 +26,7 @@ export function directDiagramSchema(criteria: RubricCriterion[]) {
       evidence: { type: 'string' },
       confidence: { type: 'string', enum: ['low', 'medium', 'high'] },
       questionForTeacher: { type: 'string' },
-      ...(subs.length ? { subcriteria: object(Object.fromEntries(subs.map(s => [s.id, object({
+      ...(subs.length ? { subcriteria: object(Object.fromEntries(subs.map(s => [s.id, s.diagramFacts?.length ? object({ facts: diagramFactObservationsSchema(s.diagramFacts.map(fact => fact.id)) }) : object({
         points: { type: 'number', minimum: 0, maximum: s.maxPoints }, evidence: { type: 'string' },
         ...(isTitleEmphasisRequirement(s.title) ? { observations: object({ underlined: { type: 'boolean' }, framed: { type: 'boolean' }, uppercase: { type: 'boolean' } }) } : {}),
       })]))) } : { points: { type: 'number', minimum: Math.min(0, c.maxPoints), maximum: Math.max(0, c.maxPoints) } }),
@@ -31,7 +40,7 @@ export function directDiagramSchema(criteria: RubricCriterion[]) {
  * and memory, and the validator must still reject unfinished JSON. */
 export function directDiagramGenerationTokenLimit(criteria: RubricCriterion[], thinking = false): number {
   const scoredLeaves = criteria.reduce(
-    (total, criterion) => total + Math.max(1, getRubricSubcriteria(criterion).length), 0,
+    (total, criterion) => total + Math.max(1, getRubricSubcriteria(criterion).reduce((count, sub) => count + (sub.diagramFacts?.length || 1), 0)), 0,
   );
   // A short rubric needs 2048 tokens. The 19-leaf scientific reference was
   // regularly hitting the previous 3072-token ceiling after adding criteria.
@@ -102,6 +111,7 @@ export function findInvalidDiagramPoints(
     for (const sub of subcriteria.length ? subcriteria : [undefined]) {
       const value = sub ? (item.subcriteria as Record<string, unknown>)[sub.id] : item;
       if (!record(value)) return null;
+      if (sub?.diagramFacts?.length) continue;
       const maximum = sub?.maxPoints ?? criterion.maxPoints;
       const grade = value.points;
       if (typeof grade !== 'number' || !Number.isFinite(grade)
@@ -264,6 +274,9 @@ export function parseDirectDiagramOutput(raw: string, criteria: RubricCriterion[
   let parsed: unknown;
   try { parsed = parseModelJson(raw); } catch { fail('invalid-json'); }
   if (!record(parsed)) fail('invalid-shape');
+  if (Object.hasOwn(parsed, 'inspection')) {
+    throw new Error('Demande d’inspection visuelle invalide ou non résolue [diagram-output:inspection].');
+  }
   exactKeys(parsed.criteria, criteria.map(c => c.id));
   const entries = parsed.criteria;
   const proposals = criteria.map(c => {
@@ -284,6 +297,12 @@ export function parseDirectDiagramOutput(raw: string, criteria: RubricCriterion[
       subcriteria = subs.map(s => {
         const entry = values[s.id];
         if (!record(entry)) fail('invalid-shape');
+        if (s.diagramFacts?.length) {
+          exactKeys(entry, ['facts']);
+          const assessed = scoreDiagramFacts(s.diagramFacts, entry.facts);
+          if (assessed.questionForTeacher) contradictions.push(assessed.questionForTeacher);
+          return { subcriterionId: s.id, ...assessed };
+        }
         const proposed = points(entry.points, s.maxPoints, `${c.id}.subcriteria.${s.id}.points`);
         const proof = evidence(entry.evidence);
         const scoring = evaluateObservableScore(s.title, proof, proposed, s.maxPoints, entry.observations);

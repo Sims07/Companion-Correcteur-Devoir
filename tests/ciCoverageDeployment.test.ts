@@ -34,13 +34,21 @@ describe('CI coverage badge and Pages publication', () => {
     expect(pagesWorkflow).toContain('VITE_APP_RELEASE_TAG:');
     expect(pagesWorkflow).toContain("format('companion-auto-{0}-{1}', github.run_number, github.sha)");
     expect(pagesWorkflow).toContain("if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'");
-    expect(pagesWorkflow).toContain('needs: deploy');
+    expect(pagesWorkflow).toContain('needs: [build, deploy]');
     expect(pagesWorkflow).toContain('contents: write');
     expect(pagesWorkflow).toContain('tag="companion-auto-${GITHUB_RUN_NUMBER}-${GITHUB_SHA}"');
     expect(pagesWorkflow).toContain('gh release create "$tag"');
     expect(pagesWorkflow).toContain('--target "$GITHUB_SHA"');
     expect(pagesWorkflow).toContain('--generate-notes');
     expect(pagesWorkflow).toContain('--latest');
+  });
+
+  it('uses the exact version from the deployed manifest for the release title', () => {
+    expect(vitestConfig).toContain('resolvePublishedAppVersion(baseVersion, process.env.VITE_APP_RELEASE_TAG)');
+    expect(pagesWorkflow).toContain("require('./dist/version.json').version");
+    expect(pagesWorkflow).toContain('version: ${{ steps.published-version.outputs.version }}');
+    expect(pagesWorkflow).toContain('APP_VERSION: ${{ needs.build.outputs.version }}');
+    expect(pagesWorkflow).toContain('--title "Companion v${version} · build #${GITHUB_RUN_NUMBER}"');
   });
 
   it('retains exactly three automatic releases while protecting manual releases and all unrelated tags', () => {

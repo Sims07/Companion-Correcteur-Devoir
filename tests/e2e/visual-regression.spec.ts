@@ -83,10 +83,10 @@ test.describe('visual regression contracts', () => {
     for (const viewport of viewports) {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
       await page.goto('/');
-      await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+      await page.getByRole('button', { name: 'Laboratoire' }).click();
       await openCustomTests(page);
 
-      await expect(page.getByRole('heading', { name: 'Évaluer les modèles' })).toBeVisible();
+      await expect(page.getByRole('heading', { name: 'Laboratoire' })).toBeVisible();
       await expect(page.locator('.evaluation-workspace-shell')).toBeVisible();
       await expect(page.locator('.evaluation-config-workspace')).toBeVisible();
       const hiddenFileInputs = page.locator('.file-picker-input');
@@ -108,7 +108,7 @@ test.describe('visual regression contracts', () => {
     for (const viewport of viewports) {
       await page.setViewportSize({ width: viewport.width, height: viewport.height });
       await page.goto('/');
-      await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+      await page.getByRole('button', { name: 'Laboratoire' }).click();
       await openCustomTests(page);
       await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: 'Suivi & diagnostic' }).click();
       await page.getByRole('navigation', { name: 'Détails du suivi' }).getByRole('button', { name: 'Suivi des corrections' }).click();
@@ -126,7 +126,7 @@ test.describe('visual regression contracts', () => {
     await page.emulateMedia({ reducedMotion: 'reduce' });
     await page.goto('/');
 
-    await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+    await page.getByRole('button', { name: 'Laboratoire' }).click();
     await openCustomTests(page);
     await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: 'Suivi & diagnostic' }).click();
     await page.getByRole('navigation', { name: 'Détails du suivi' }).getByRole('button', { name: 'Suivi des corrections' }).click();

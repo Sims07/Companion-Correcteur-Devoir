@@ -19,6 +19,8 @@ export interface SubcriterionProposal {
   questionForTeacher?: string;
   /** Distinguishes a teacher resolution from an automated evidence lookup. */
   verificationSource?: 'teacher';
+  /** Local provenance from the closed-choice diagram shortcut. */
+  decisionSource?: 'visual-choice';
   /** Local metadata from an independent diagram request, never accepted from model JSON. */
   diagramAssessment?: Pick<CriterionProposal, 'rationale' | 'confidence' | 'questionForTeacher' | 'annotationSuggestion' | 'pageNumber'>;
 }
@@ -37,7 +39,7 @@ export interface CriterionProposal {
   pageNumber?: number;
   /** Short teacher-facing comment that can be copied by hand onto the paper copy. */
   annotationSuggestion?: string;
-  confidence: Confidence;
+  confidence: Confidence | null;
   /** Distinguishes a missing/unusable assessment from a genuine zero awarded by the rubric. */
   assessmentStatus?: 'not-evaluated' | 'evaluated';
   questionForTeacher?: string;
@@ -171,6 +173,8 @@ export function parseGradingProposal(raw: string, rubric: Rubric, studentTranscr
       rationale,
       evidence,
       ...(subcriteria ? { subcriteria } : {}),
+      ...(expectedSubcriteria.some(sub => sub.diagramFacts?.length) && subcriteria?.some(sub => sub.assessmentStatus === 'not-evaluated')
+        ? { independentSubcriteria: true } : {}),
       ...(typeof item.pageNumber === 'number' && Number.isInteger(item.pageNumber) && item.pageNumber >= 1 ? { pageNumber: item.pageNumber } : {}),
       ...(text(item.annotationSuggestion) ? { annotationSuggestion: text(item.annotationSuggestion) } : {}),
       confidence,

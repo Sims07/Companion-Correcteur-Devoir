@@ -9,7 +9,7 @@ import {
 export type MethodGuideIllustration =
   | 'small-tips' | 'long-shafts' | 'direct-graph' | 'guided' | 'graph-first'
   | 'relations-v2' | 'vision-analysis' | 'direct-grading' | 'thinking-grading' | 'systemone-grading'
-  | 'batch-grading' | 'logprob-grading' | 'hybrid-grading' | 'hybrid-zoom-grading'
+  | 'parallel-no-zoom' | 'parallel-historical-zoom' | 'parallel-adaptive-zoom' | 'batch-grading' | 'logprob-grading' | 'hybrid-grading' | 'hybrid-zoom-grading' | 'decision-hybrid-grading'
   | 'question-contracts' | 'standard-rubric' | 'historical-pilot' | 'direct-correction';
 
 export interface MethodGuidePresentation {
@@ -28,6 +28,9 @@ export interface MethodGuideEntry extends MethodGuidePresentation {
 
 /** Display data is separate from the scientific facts and references canonical method IDs. */
 export const SCIENCE_METHOD_PRESENTATION: Record<ScienceMethod, MethodGuidePresentation> = {
+  'parallel-no-zoom': { title: 'Par sous-critère · sans zoom', summary: 'Évaluer chaque sous-critère avec la seule vue globale de la copie.', illustration: 'parallel-no-zoom', visualFocus: 'Décisions indépendantes', visualCaption: 'Les décisions sont assemblées selon le barème.' },
+  'parallel-historical-zoom': { title: 'Par sous-critère · zoom historique', summary: 'Proposer au modèle un outil de recadrage dès la première requête de chaque sous-critère.', illustration: 'parallel-historical-zoom', visualFocus: 'Décisions indépendantes', visualCaption: 'Les décisions sont assemblées selon le barème.' },
+  'parallel-adaptive-zoom': { title: 'Par sous-critère · zoom adaptatif', summary: 'Évaluer la vue globale puis inspecter les seules décisions visuellement ambiguës.', illustration: 'parallel-adaptive-zoom', visualFocus: 'Décisions indépendantes', visualCaption: 'Les décisions sont assemblées selon le barème.' },
   'direct-image-batch': {
     title: 'Correction batch parallèle ×4',
     summary: 'Quatre groupes indépendants au maximum, chacun recevant les images originales.',
@@ -119,6 +122,13 @@ export const SCIENCE_METHOD_PRESENTATION: Record<ScienceMethod, MethodGuidePrese
     visualFocus: 'Décision visuelle expérimentale',
     visualCaption: 'Les propositions non confirmées restent distinctes des points attribués.',
   },
+  'direct-image-decision-hybrid-zoom': {
+    title: 'Image → hybride décisionnel + génératif + zoom',
+    summary: 'Une décision A valide le sous-critère. Le génératif approfondit les autres réponses avec zoom sur demande.',
+    illustration: 'decision-hybrid-grading',
+    visualFocus: 'Décision A/B/C/D par sous-critère',
+    visualCaption: 'Le Radar mesure séparément les faux positifs A et les requêtes génératives évitées.',
+  },
   'direct-image-systemone': {
     title: 'Image → décisionnel System One',
     summary: 'Un modèle décisionnel visuel reçoit directement la photo.',
@@ -155,7 +165,7 @@ export const BIOLOGY_METHOD_PRESENTATION: Record<BiologyMethodId, MethodGuidePre
 const scienceOrder: readonly ScienceMethod[] =
   ['image-direct-v1', 'pixel-v1', 'leaders-v1', 'direct-v1', 'guided-v1', 'graph-first-v1',
     'graph-first-v2', 'vision-then-analysis', 'direct-image-generative-thinking', 'direct-image-batch',
-    'direct-image-systemone', 'direct-image-logprobs', 'direct-image-hybrid', 'direct-image-hybrid-zoom'];
+    'parallel-no-zoom', 'parallel-historical-zoom', 'parallel-adaptive-zoom', 'direct-image-systemone', 'direct-image-logprobs', 'direct-image-hybrid', 'direct-image-hybrid-zoom', 'direct-image-decision-hybrid-zoom'];
 
 /** Includes excluded methods and strategies with no archived score. */
 export function radarMethodGuideEntries(domain: RadarMethodDomain): MethodGuideEntry[] {

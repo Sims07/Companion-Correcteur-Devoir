@@ -1,3 +1,5 @@
+import { decisionHybridDiagramMethod } from '../../correction/api/index.ts';
+import { inspectionStrategies, isInspectionStrategy, supportsInspectionStrategy, type InspectionStrategy } from './inspectionStrategies.ts';
 import { isLogprobRadarMethod } from './logprobRadar.ts';
 import { canUseHybridVisualLogprobs } from '../../shared/domain/hybridVisualLogprobs.ts';
 import { canTryVisualDecision } from '../../shared/domain/decisionModelCapabilities.ts';
@@ -54,9 +56,10 @@ export interface RadarMissingTestRequest {
 }
 
 const ALL_METHODS: DiagramMethodSelection[] = [
+  ...Object.keys(inspectionStrategies) as InspectionStrategy[],
   'graph-first-v1', 'direct-image-generative', 'direct-image-batch',
   'direct-image-generative-thinking', 'direct-image-systemone',
-  'direct-image-logprobs', 'direct-image-hybrid', 'direct-image-hybrid-zoom',
+  'direct-image-logprobs', 'direct-image-hybrid', 'direct-image-hybrid-zoom', decisionHybridDiagramMethod,
 ];
 
 /** Map a missing skill to the exact existing automatic test families.
@@ -258,6 +261,10 @@ export function resolveModelProfile(
   };
   const canGrade = (profile: RadarModelConfiguration) => {
     const cfg = profile.configuration;
+    const inspection = isInspectionStrategy(selectedStrategy) ? selectedStrategy : requestedMethod;
+    if (isInspectionStrategy(inspection)) return cfg.analysisModel.trim() === candidate.id && supportsInspectionStrategy(inspection, cfg);
+    if (selectedStrategy === decisionHybridDiagramMethod || requestedMethod === decisionHybridDiagramMethod)
+      return cfg.analysisModel.trim() === candidate.id && canUseHybridVisualLogprobs({ ...cfg, endpoint: cfg.endpoint ?? '' }, true);
     if (isLogprobRadarMethod(selectedStrategy) || isLogprobRadarMethod(requestedMethod)) return cfg.analysisModel.trim() === candidate.id && canUseHybridVisualLogprobs({ ...cfg, endpoint: cfg.endpoint ?? '' }, selectedStrategy === 'direct-image-hybrid-zoom' || requestedMethod === 'direct-image-hybrid-zoom');
     if (!needsGrading) return true;
     // An explicitly selected direct-image benchmark must never silently become

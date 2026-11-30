@@ -9,7 +9,7 @@ test('Correction, Évaluer and Suivi & diagnostic use the same full-width page f
   expect(correction?.width).toBeGreaterThanOrEqual(1679);
   expect(teacherHeader?.width).toBeGreaterThanOrEqual(1679);
 
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
 
   const evalShell = page.locator('main.evaluation-workspace-shell');
   await expect(evalShell).toHaveCSS('max-width', 'none');
@@ -41,7 +41,7 @@ test('Correction, Évaluer and Suivi & diagnostic use the same full-width page f
 test('Évaluer and Suivi keep an accessible gutter without horizontal scrolling on mobile', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
 
   const evaluation = page.locator('main.evaluation-workspace-shell');
   await expect(evaluation).toHaveCSS('max-width', 'none');

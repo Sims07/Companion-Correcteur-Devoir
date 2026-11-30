@@ -213,7 +213,7 @@ it('launches every remaining scientific strategy as independent, sequentially ex
   await act(async () => open.click());
   const launch = [...node.querySelectorAll<HTMLButtonElement>('.method-lab button')]
     .find(button => button.textContent?.startsWith('Évaluer toutes les méthodes restantes'))!;
-  expect(launch.textContent).toContain('(5)');
+  expect(launch.textContent).toContain('(6)');
   const methodSelect = node.querySelector<HTMLSelectElement>('.lab-launch select')!;
   await act(async () => {
     methodSelect.value = 'graph-first-v2';
@@ -226,9 +226,9 @@ it('launches every remaining scientific strategy as independent, sequentially ex
   expect(runScienceBatch).toHaveBeenCalledOnce();
   const requests = runScienceBatch.mock.calls[0]![0];
   expect(requests.map((request: {trial: {method: string}}) => request.trial.method))
-    .toEqual(['image-direct-v1', 'direct-image-batch', 'graph-first-v1', 
+    .toEqual(['image-direct-v1', 'parallel-no-zoom', 'direct-image-batch', 'graph-first-v1',
         'graph-first-v2', 'direct-image-generative-thinking']);
-  expect(new Set(requests.map((request: {trial: {id: string}}) => request.trial.id)).size).toBe(5);
+  expect(new Set(requests.map((request: {trial: {id: string}}) => request.trial.id)).size).toBe(6);
   expect(requests.every((request: {modelId: string; steps: unknown[]}) =>
     request.modelId === models[0] && request.steps.length === 2)).toBe(true);
   await act(async () => root.unmount());
@@ -270,7 +270,7 @@ it('starts every remaining scientific method sequentially as separate two-batter
   const open = [...section.querySelectorAll('button')].find(button => button.textContent === 'Analyse des méthodes')!;
   await act(async () => (open as HTMLButtonElement).click());
   const button = [...node.querySelectorAll<HTMLButtonElement>('.method-lab button')]
-    .find(button => button.textContent === 'Évaluer toutes les méthodes restantes (5)')!;
+    .find(button => button.textContent === 'Évaluer toutes les méthodes restantes (6)')!;
   expect(button).toBeTruthy();
   expect(button.disabled).toBe(false);
   await act(async () => button.click());
@@ -279,11 +279,11 @@ it('starts every remaining scientific method sequentially as separate two-batter
     trial: {id: string; method: string}; steps: Array<{protocol: string}>;
     profileId: string; modelId?: string;
   }>;
-  expect(requests).toHaveLength(5);
-  expect(new Set(requests.map(request => request.trial.id)).size).toBe(5);
+  expect(requests).toHaveLength(6);
+  expect(new Set(requests.map(request => request.trial.id)).size).toBe(6);
   expect(requests.map(request => request.trial.method)).toEqual(
     (await import('../../src/evaluation/domain/radarTimeline.ts')).OBSERVATION_SCIENCE_METHOD_IDS
-      .filter(method => method !== 'direct-image-systemone' && method !== 'vision-then-analysis' && !['direct-image-logprobs','direct-image-hybrid','direct-image-hybrid-zoom'].includes(method)));
+      .filter(method => method !== 'direct-image-systemone' && method !== 'vision-then-analysis' && !['direct-image-logprobs','direct-image-hybrid','direct-image-hybrid-zoom','direct-image-decision-hybrid-zoom','parallel-historical-zoom','parallel-adaptive-zoom'].includes(method)));
   for (const request of requests) {
     expect(request.steps.map(step => step.protocol)).toEqual(['reference','arrows']);
     expect(request.profileId).toBe('alpha:4b');
@@ -364,7 +364,7 @@ it('keeps four successive scientific methods as four independently selectable ra
 });
 
 
-it('audits all nine active scientific methods and schedules only pending method trials from one button', async () => {
+it('audits the active scientific methods and schedules only pending method trials from one button', async () => {
   const node = document.createElement('div');
   document.body.append(node);
   const root = createRoot(node);
@@ -378,20 +378,20 @@ it('audits all nine active scientific methods and schedules only pending method 
   const analyse = [...node.querySelectorAll<HTMLButtonElement>('button')].find(button =>
     button.textContent?.trim() === 'Analyse des méthodes')!;
   await act(async () => analyse.click());
-  const audit = node.querySelector('section[aria-label="État des 9 méthodes scientifiques"]')!;
+  const audit = node.querySelector('section[aria-label="État des 13 méthodes scientifiques"]')!;
   expect(audit).toBeTruthy();
-  expect(audit.querySelectorAll('tbody tr')).toHaveLength(9);
+  expect(audit.querySelectorAll('tbody tr')).toHaveLength(13);
   expect(audit.textContent).toContain('Non testé');
   expect(audit.textContent).toContain('/7');
   const launch = [...node.querySelectorAll<HTMLButtonElement>('button')].find(button =>
-    button.textContent?.includes('Évaluer toutes les méthodes restantes (5)'))!;
+    button.textContent?.includes('Évaluer toutes les méthodes restantes (6)'))!;
   expect(launch.disabled).toBe(false);
   await act(async () => launch.click());
   const requests = runScienceBatch.mock.calls[0]![0] as Array<{
     trial: {id:string; method:string}; steps: Array<{protocol:string}>;
   }>;
-  expect(requests).toHaveLength(5);
-  expect(new Set(requests.map(item => item.trial.method)).size).toBe(5);
+  expect(requests).toHaveLength(6);
+  expect(new Set(requests.map(item => item.trial.method)).size).toBe(6);
   expect(requests.every(item => item.steps.length === 2)).toBe(true);
   const targeted = audit.querySelector<HTMLButtonElement>('tbody tr button')!;
   await act(async () => targeted.click());
@@ -466,4 +466,65 @@ it('launches independent image batch from the ordinary scientific radar even if 
         expect.objectContaining({protocol: 'arrows', method: 'direct-image-batch'})],
     }));
   } finally { await act(async () => root.unmount()); }
+});
+
+it('retries a complete image batch as a fresh trial using the selected configuration', async () => {
+  window.localStorage.clear();
+  const node = document.createElement('div');
+  document.body.append(node);
+  const root = createRoot(node);
+  const runScience = vi.fn();
+  const { RADAR_PRESETS } = await import('../../src/evaluation/domain/diagramLabRadar.ts');
+  const { scienceMethods } = await import('../../src/evaluation/domain/radarTimeline.ts');
+  const profile = profiles[0]!;
+  const otherProfile = {...profile, id: 'same-model-other-profile'};
+  const trial = {id: 'previous-batch', method: 'direct-image-batch' as const, weights: RADAR_PRESETS.balanced};
+  const completed = [radarSample('reference', 3, profile.configuration.analysisModel, profile.id),
+    radarSample('arrows', 1, profile.configuration.analysisModel, profile.id)]
+    .map(entry => ({...entry, trial}));
+  const original = JSON.stringify(completed);
+  const render = async (busy: boolean, availableProfiles = [otherProfile, profile]) => {
+    await act(async () => root.render(createElement(EvaluationRadarHome, {
+      entries: completed, history: [], profiles: availableProfiles, model: profile.id,
+      choose: vi.fn(), busy, manage: vi.fn(), details: vi.fn(), campaigns: vi.fn(),
+      runScience, runBiology: vi.fn(), initialLab: 'diagrams',
+    })));
+  };
+  const row = () => [...node.querySelectorAll<HTMLTableRowElement>('.radar-method-audit tbody tr')]
+    .find(tr => tr.textContent?.includes(scienceMethods['direct-image-batch'].label))!;
+  const retry = () => [...row().querySelectorAll<HTMLButtonElement>('button')]
+    .find(button => button.textContent?.trim() === 'Réessayer')!;
+  try {
+    await render(false);
+    expect(row().textContent).toContain('Complet');
+    expect(row().textContent).toContain('11/11');
+    expect(row().textContent).not.toContain('Relancer les manquants');
+    expect(retry().disabled).toBe(false);
+    await act(async () => retry().click());
+    const first = runScience.mock.calls[0]![0];
+    expect(first).toMatchObject({
+      profileId: profile.id, modelId: profile.configuration.analysisModel,
+      trial: {id: expect.any(String), method: 'direct-image-batch'},
+      steps: [
+        {protocol: 'reference', method: 'direct-image-batch', repetitions: 3},
+        {protocol: 'arrows', method: 'direct-image-batch', repetitions: 1},
+      ],
+    });
+    expect(first.trial.id).not.toBe(trial.id);
+    expect(first.steps.every((step: {resume?: unknown}) => !step.resume)).toBe(true);
+    await render(true);
+    expect(retry().disabled).toBe(true);
+    await act(async () => retry().click());
+    expect(runScience).toHaveBeenCalledTimes(1);
+    await render(false);
+    await act(async () => retry().click());
+    expect(runScience.mock.calls[1]![0].trial.id).not.toBe(first.trial.id);
+    expect(JSON.stringify(completed)).toBe(original);
+    await render(false, [otherProfile]);
+    expect(retry().disabled).toBe(true);
+  } finally {
+    await act(async () => root.unmount());
+    node.remove();
+    window.localStorage.clear();
+  }
 });

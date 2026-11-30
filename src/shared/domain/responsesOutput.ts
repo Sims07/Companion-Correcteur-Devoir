@@ -1,4 +1,4 @@
-import { parseModelJson } from './modelJson.ts';
+import { diagnoseModelJson } from './modelJson.ts';
 
 type TextPart = { type?: string; text?: string };
 type Message = { type: 'message'; content?: TextPart[] };
@@ -13,7 +13,8 @@ export interface ResponsesPayload {
   output_text?: string;
   status?: string;
   incomplete_details?: { reason?: string } | null;
-  usage?: { input_tokens?: number; output_tokens?: number; total_tokens?: number;
+  timings?: { prompt_ms?: number };
+  usage?: { input_tokens_details?: { cached_tokens?: number }; input_tokens?: number; output_tokens?: number; total_tokens?: number;
     output_tokens_details?: { reasoning_tokens?: number } | null };
 }
 
@@ -70,22 +71,8 @@ export function responsesOutcome(payload: ResponsesPayload, text: string, expect
   if (calls.length) return calls.some(item => item.name === 'inspect_region') ? 'zoom' : 'tool';
   if (!text.trim()) return 'no-verdict';
   if (!expectsJson) return 'answer';
-  try {
-    parseModelJson(text);
-    return 'json-valid';
-  } catch {
-    // A syntactic repair candidate is not a validated grade. Only consider
-    // explicitly completed generations with a known remaining output budget.
-    if (payload.status === 'completed' && isTokenCount(budget) && budget > 0 &&
-      isTokenCount(payload.usage?.output_tokens) && payload.usage.output_tokens < budget) {
-      try {
-        let repaired = false;
-        parseModelJson(text, () => { repaired = true; });
-        if (repaired) return 'json-repairable';
-      } catch { /* Keep malformed or ambiguous outputs classified as invalid. */ }
-    }
-    return 'json-invalid';
-  }
+  const { syntax } = diagnoseModelJson(text, payload.status === 'completed');
+  return syntax === 'invalid' ? 'json-invalid' : syntax === 'valid' ? 'json-valid' : 'json-repairable';
 }
 
 /** Reconcile only the answer channel. Tool calls always come from terminal output. */

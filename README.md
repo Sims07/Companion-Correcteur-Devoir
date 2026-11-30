@@ -58,6 +58,13 @@ La règle produit centrale est de rendre la correction nettement plus rapide à 
 7. **Améliorer les corrections suivantes.** Les décisions et commentaires de l'enseignant sont conservés localement et peuvent alimenter un contexte de rappel léger, associé à la correction et/ou à l'empreinte exacte du barème. Ce mécanisme de recherche locale n'entraîne pas le modèle et ne remplace jamais le barème courant.
 8. **Comparer les modèles (diagnostic).** Les mêmes réglages simplifiés sont disponibles dans l’évaluateur. La lecture distincte, le thinking et la comparaison de plusieurs avis restent dans les options avancées du test. L’envoi direct des images à System One reste accessible dans les options de décision sur image, avec un modèle compatible ; TEV1 utilise une transcription.  Le mode Diagnostic IA permet d'examiner les sorties et les notes globales/par critère, les durées et les stratégies de comparaison disponibles, y compris un arbitre expérimental. Ces options de diagnostic ne sont pas activées par défaut dans le parcours normal de correction enseignant.
 
+### Modes Professeur et Laboratoire
+
+Ouvrez **Paramètres généraux → Fonctionnalités avancées** pour choisir votre mode. Le **Laboratoire** est actif par défaut avec les Radars et le suivi technique. Ses deux interrupteurs permettent de masquer les Radars ou l’Observabilité indépendamment.
+
+Désactivez **Mode Laboratoire** pour afficher l’interface Professeur. La correction, les notifications de correction, la configuration IA et les sauvegardes restent accessibles. Les campagnes continuent en arrière-plan et leurs résultats sont disponibles lorsque le Laboratoire est réactivé. Les préférences sont enregistrées sur cet appareil. **Sauvegarde et transfert** est accessible depuis les paramètres généraux dans les deux modes.
+
+
 ## Barème et sous-critères
 
 Le barème de l’enseignant est la source de vérité pour la notation. Chaque critère peut être décomposé en sous-critères réutilisables, avec un intitulé, une description et un maximum de points. Cette décomposition s’applique aux réponses textuelles comme aux schémas scientifiques ; l’IA ne doit ni créer de sous-critères ni déduire leurs points à partir d’un statut. Les anciens barèmes utilisant `expectedElements` sont migrés à la lecture vers cette structure commune.
@@ -108,3 +115,5 @@ New forms should use `Field`, `TextInput`, `TextArea`, `Checkbox` and `Button`. 
 ## Safari HTTPS et Ollama local (macOS)
 
 Le [lanceur macOS prêt à double-cliquer](tools/ollama-https-mac/README.md) permet à la PWA HTTPS d'utiliser un Ollama local avec un certificat de confiance et un CORS limité, sans envoyer les copies à un service cloud.
+
+Pour mesurer le parallélisme local des schémas, voir [Ordonnancement des appels IA](docs/ai-call-scheduling.md).

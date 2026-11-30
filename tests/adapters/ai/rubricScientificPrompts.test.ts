@@ -31,3 +31,16 @@ describe('transport des références scientifiques validées', () => {
     expect(incremental).toContain('scientificExpectations du critère');
   });
 });
+
+it('explains partial credit using detailed evidence only when the option is enabled', () => {
+  expect(buildDirectDiagramPrompt(request)).toContain('20 mots maximum');
+  for (const directRequest of [request, { ...request, diagramCriterionLabel: 'Compréhension' }]) {
+    const detail = buildDirectDiagramPrompt(directRequest, undefined, undefined, false, true);
+    expect(detail).toContain('45 mots maximum');
+    expect(detail).toContain('propriété démontrée et celle qui manque');
+    expect(detail).not.toContain('20 mots maximum');
+  }
+  const full = buildFullGradingPrompt(request, undefined, undefined, true);
+  expect(full).toContain('en reliant les preuves');
+  expect(buildIncrementalCriterionPrompt(full, rubric.criteria[0]!, true)).toContain('ce qui est démontré et ce qui manque');
+});

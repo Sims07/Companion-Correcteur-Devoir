@@ -19,7 +19,7 @@ test('evaluation presents one discreet model choice and moves all management to 
   }));
   await page.addInitScript((saved) => localStorage.setItem('companion-correcteur:ollama-profiles:v1', JSON.stringify(saved)), profiles);
   await page.goto('/');
-  await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: 'Laboratoire' }).click();
   await openCustomTests(page);
 
   await expect(page.locator('.evaluation-config-workspace .evaluation-config-editor')).toHaveCount(0);

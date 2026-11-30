@@ -10,7 +10,16 @@ export interface ModelEvaluationConfiguration {
   omitReasoningParameter?: boolean;
   contextLength?: number;
   smartZoom?: boolean;
+  detailedJustifications?: boolean;
   smartZoomBudget?: number;
+  smartZoomCopyBudget?: number;
+  smartZoomRejections?: number;
+  sharedResponsesCorrection?: boolean;
+  callScheduling?: import('../../shared/domain/aiCallScheduling.ts').AiCallScheduling;
+  parallelLevel?: 1 | 2 | 4 | 8;
+  multimodalPrefixMode?: import('../../shared/domain/multimodalPrefix.ts').MultimodalPrefixMode;
+  diagramGranularity?: 'criterion' | 'subcriterion';
+  inspectionConcurrency?: 1 | 2 | 4 | 8;
   apiKey?: string;
   visionModel: string;
   analysisModel: string;
@@ -208,6 +217,7 @@ export interface ModelEvaluationCallTrace {
 }
 
 export interface ModelEvaluationResultSnapshot {
+  decisionHybrid?: import('../../correction/api/index.ts').DiagramDecisionRun;
   logprobRadar?: import('./logprobRadar.ts').LogprobRadarTrace;
   graphEvidence?: import('./scientificDiagramBlindGraph.ts').DiagramGraphEvidence;
   profileId: string;
@@ -241,7 +251,9 @@ export interface ModelEvaluationResultSnapshot {
 
 export interface ModelEvaluationRecord {
   /** Four independent image-bearing criterion requests, bounded concurrency. */
+  inspectionStrategy?: import('./inspectionStrategies.ts').InspectionStrategy;
   diagramBatch?: true;
+  decisionHybridMethod?: typeof import('../../correction/api/index.ts').decisionHybridDiagramMethod;
   logprobRadarMethod?: import('./logprobRadar.ts').LogprobRadarMethod;
   graphFirst?: boolean;
   /** The legacy graphFirst flag remains true for both generations. */

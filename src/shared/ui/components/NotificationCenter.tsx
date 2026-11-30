@@ -6,10 +6,17 @@ import {
 } from '../../domain/appNotifications.ts';
 import './NotificationCenter.css';
 
-export function NotificationCenter({ onNavigate }: { onNavigate: (item: AppNotification) => void }) {
-  const [items, setItems] = useState(readAppNotifications);
+export function NotificationCenter({ onNavigate, showEvaluation = true, showDiagnostic = true }: {
+  onNavigate: (item: AppNotification) => void;
+  showEvaluation?: boolean;
+  showDiagnostic?: boolean;
+}) {
+  const [history, setItems] = useState(readAppNotifications);
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
+  const visible = (item: AppNotification) => item.target === 'evaluation' ? showEvaluation
+    : item.target === 'diagnostic' ? showDiagnostic : true;
+  const items = history.filter(visible);
   const unread = items.filter((item) => !item.read).length;
   const hasRead = items.some((item) => item.read);
 
@@ -51,13 +58,13 @@ export function NotificationCenter({ onNavigate }: { onNavigate: (item: AppNotif
       <div className="notification-heading">
         <strong>Activité récente</strong>
         {items.length > 0 && <div className="notification-actions">
-          {unread > 0 && <button type="button" onClick={markAllAppNotificationsRead}>Tout marquer comme lu</button>}
-          {hasRead && <button type="button" onClick={clearReadAppNotifications}>Effacer les lues</button>}
-          <button type="button" onClick={clearAllAppNotifications}>Tout effacer</button>
+          {unread > 0 && <button type="button" onClick={() => markAllAppNotificationsRead(visible)}>Tout marquer comme lu</button>}
+          {hasRead && <button type="button" onClick={() => clearReadAppNotifications(visible)}>Effacer les lues</button>}
+          <button type="button" onClick={() => clearAllAppNotifications(visible)}>Tout effacer</button>
         </div>}
       </div>
       {items.length === 0
-        ? <p className="notification-empty">Aucune notification pour le moment. Les tests terminés apparaîtront ici.</p>
+        ? <p className="notification-empty">Aucune notification pour le moment.</p>
         : <ul className="notification-list">{items.map((item) => <li className="notification-row" key={item.id}>
           <button type="button" className={'notification-entry is-' + item.kind + (item.read ? '' : ' is-unread')} onClick={() => { markAppNotificationRead(item.id); setOpen(false); onNavigate(item); }}>
             <span className="notification-entry-heading"><strong>{item.title}</strong>{!item.read && <span className="notification-dot" aria-label="Non lue" />}</span>

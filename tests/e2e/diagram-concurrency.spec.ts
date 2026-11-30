@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { defaultAiModelConfiguration } from '../../src/shared/domain/aiModelProfiles.ts';
 
 test('le benchmark conserve une exécution en navigation et permet un nouvel essai', async ({page}) => {
-  test.setTimeout(120_000);
+  test.setTimeout(180_000);
   // This is a transport/queue test, not a visual recognition benchmark.
   // Keep actual image decoding and image-bearing HTTP calls but use a small
   // valid WebP so 16 simultaneous copies cannot exhaust the CI browser.
@@ -19,8 +19,8 @@ test('le benchmark conserve une exécution en navigation et permet un nouvel ess
     }]));
   }, defaultAiModelConfiguration);
   await page.goto('/');
-  await expect(page.getByRole('button',{name:'Évaluer les modèles'})).toBeVisible({timeout:30_000});
-  await page.getByRole('button',{name:'Évaluer les modèles'}).click();
+  await expect(page.getByRole('button',{name:'Laboratoire'})).toBeVisible({timeout:30_000});
+  await page.getByRole('button',{name:'Laboratoire'}).click();
   const nav = page.getByRole('navigation',{name:'Espaces de l’évaluation'});
   const tests = nav.getByRole('button',{name:'Tests',exact:true});
   await tests.click();
@@ -42,6 +42,7 @@ test('le benchmark conserve une exécution en navigation et permet un nouvel ess
 
   await page.unroute('**/api/v1/chat');
   let calls = 0;
+  const prefixRequests: { common: string; photo: string; suffix: string }[] = [];
   let attempts = 0;
   let readinessChecks = 0;
   let transientFailures = 1;
@@ -55,7 +56,7 @@ test('le benchmark conserve une exécution en navigation et permet un nouvel ess
     const body = route.request().postDataJSON();
     const id = 'resp_' + ++calls;
     const prompt = body.input.find((item: { type: string }) => item.type === 'text').content;
-    if (body.store === false) {
+    if (body.store === false && !body.system_prompt) {
       readinessChecks++;
       expect(body.max_output_tokens).toBe(1);
       expect(body.input).toHaveLength(1);
@@ -63,6 +64,11 @@ test('le benchmark conserve une exécution en navigation et permet un nouvel ess
       return route.fulfill({ contentType: 'text/event-stream',
         body: 'data: ' + JSON.stringify({ type: 'message.delta', content: 'OK' }) + '\n\n'
           + 'data: ' + JSON.stringify({ type: 'chat.end', result: { stats: { total_output_tokens: 1 } } }) + '\n\n' });
+    }
+    if (body.system_prompt) {
+      expect(body.previous_response_id).toBeUndefined();
+      expect(body.store).toBe(false);
+      prefixRequests.push({ common: body.system_prompt, photo: body.input.find((item: { type: string }) => item.type === 'image').data_url, suffix: prompt });
     }
     const preparation = prompt.startsWith('Conserve ces pages');
     requests.push({ id, previous: body.previous_response_id,
@@ -135,4 +141,23 @@ test('le benchmark conserve une exécution en navigation et permet un nouvel ess
   expect(requests.slice(beforeLeaves)).toHaveLength(57);
   expect(requests.slice(beforeLeaves).every(request => request.hasImage && !request.previous && !request.preparation)).toBe(true);
   expect(await page.evaluate(() => Object.entries(localStorage).filter(([key]) => key.startsWith('companion:diagram-concurrency:')))).toEqual(storedCalibration);
+
+  await panel.getByLabel('Campagne').selectOption('prefix');
+  await panel.getByLabel('Concurrence maximale').selectOption('2');
+  const comparePrefixes = panel.getByRole('button',{name:'Comparer les préfixes'});
+  await comparePrefixes.click();
+  await expect(comparePrefixes).toBeDisabled();
+  await panel.getByRole('button',{name:'Arrêter la comparaison'}).click();
+  await expect(panel.getByRole('status')).toContainText('arrêtée');
+  prefixRequests.length = 0;
+  await comparePrefixes.click();
+  await expect(panel.getByRole('status')).toContainText('Comparaison des préfixes terminée.', {timeout:60_000});
+  await expect(panel.getByRole('row')).toHaveCount(10);
+  await expect(panel.getByRole('cell',{name:'Première unité seule, puis parallèle', exact:true})).toHaveCount(3);
+  expect(prefixRequests).toHaveLength(9 * 19);
+  expect(new Set(prefixRequests.map(r => r.common)).size).toBe(1);
+  expect(new Set(prefixRequests.slice(0, 19).map(r => r.photo)).size).toBe(1);
+  expect(new Set(prefixRequests.slice(0, 19).map(r => r.suffix)).size).toBe(19);
+  await expect(panel.getByRole('button',{name:'Exporter la comparaison JSON'})).toBeEnabled();
+
 });

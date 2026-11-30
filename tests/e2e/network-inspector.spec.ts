@@ -65,7 +65,7 @@ test('Debug exposes live HTTP requests and their response details', async ({ pag
     await fetch('/network-inspector-probe', { method: 'GET' });
   });
 
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await openCustomTests(page);
   await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: 'Suivi & diagnostic' }).click();
   await page.getByRole('navigation', { name: 'Détails du suivi' }).getByRole('button', { name: 'Inspecteur réseau' }).click();
@@ -227,7 +227,9 @@ test('exports HTTP and generation errors without private content', async ({ page
     expect.objectContaining({ httpStatus: 200, outcome: 'json-invalid' }),
   ]));
   expect(raw).not.toMatch(/PRIVATE_|SECRET|private-server/);
-  await inspector.getByRole('checkbox', { name: /Inclure les réponses du modèle en erreur/ }).check();
+  const includeAnswers = inspector.getByRole('checkbox', { name: /Inclure les réponses du modèle en erreur/ });
+  await expect(includeAnswers).not.toBeChecked();
+  await includeAnswers.check();
   const detailedPromise = page.waitForEvent('download');
   await inspector.getByRole('button', { name: 'Exporter les erreurs (2)', exact: true }).click();
   const detailedStream = await (await detailedPromise).createReadStream();

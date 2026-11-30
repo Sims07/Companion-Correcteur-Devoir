@@ -5,7 +5,7 @@ import { SCIENTIFIC_DIAGRAM_FIXTURE_RUBRIC } from '../../src/evaluation/domain/s
 
 test('scientific batteries explain the exact 10-point rubric and personal diagrams can choose 8 or 10 points', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await page.getByRole('navigation', { name: 'Espaces de l’évaluation' })
     .getByRole('button', { name: 'Tests', exact: true }).click();
   await page.getByRole('group', { name: 'Parcours de test' })
@@ -63,7 +63,7 @@ test('Qwen direct diagram repairs missing evidence and exports all 19 decisions 
     return route.fulfill({ headers, json: { done: true, message: { content: '{}' } } });
   });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await page.getByRole('navigation', { name: 'Espaces de l’évaluation' }).getByRole('button', { name: 'Tests', exact: true }).click();
   await page.getByRole('group', { name: 'Parcours de test' }).getByRole('button', { name: /Schémas scientifiques/ }).click();
   const panel = page.getByRole('region', { name: 'Protocole schémas scientifiques' });
@@ -105,7 +105,7 @@ test('a scientific diagram protocol accepts a photo, rubric, teacher decisions a
     localStorage.setItem('companion-correcteur:ollama-profiles:v1', JSON.stringify(profiles));
   }, [{ id: 'd1-vision', name: 'D1 image directe', mode: 'single', updatedAt: '2026-11-07T00:00:00Z', configuration }]);
   await page.goto('/');
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await page.getByRole('navigation', { name: 'Espaces de l’évaluation' }).getByRole('button', { name: 'Tests', exact: true }).click();
   await page.getByRole('group', { name: 'Parcours de test' }).getByRole('button', { name: /Schémas scientifiques/ }).click();
 
@@ -169,7 +169,7 @@ test('the scientific-diagram lab exposes an explicit multimodal comparison indep
     localStorage.setItem('companion-correcteur:ollama-profiles:v1', JSON.stringify(profiles));
   }, [{ id: 'qwen-image', name: 'Qwen 9B multimodal', mode: 'single', updatedAt: '2026-11-08T00:00:00Z', configuration }]);
   await page.goto('/');
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await page.getByRole('navigation', { name: 'Espaces de l’évaluation' }).getByRole('button', { name: 'Tests', exact: true }).click();
   await page.getByRole('group', { name: 'Parcours de test' }).getByRole('button', { name: /Schémas scientifiques/ }).click();
 
@@ -233,7 +233,7 @@ test('a personal diagram runs once without teacher references and exports a read
   });
 
   await page.goto('/');
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await page.getByRole('navigation', { name: 'Espaces de l’évaluation' })
     .getByRole('button', { name: 'Tests', exact: true }).click();
   await page.getByRole('group', { name: 'Parcours de test' })
@@ -317,7 +317,7 @@ test('the direct diagram laboratory shares one Responses image across the criter
     } });
   });
   await page.goto('/');
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await page.getByRole('navigation', { name: 'Espaces de l’évaluation' }).getByRole('button', { name: 'Tests', exact: true }).click();
   await page.getByRole('group', { name: 'Parcours de test' }).getByRole('button', { name: /Schémas scientifiques/ }).click();
   const panel = page.getByRole('region', { name: 'Protocole schémas scientifiques' });
@@ -335,4 +335,109 @@ test('the direct diagram laboratory shares one Responses image across the criter
     criterion: criterion.id, previousId: index ? 'resp_' + (diagram * rubric.criteria.length + index) : undefined,
     images: index ? 0 : 1,
   }))).flat());
+});
+
+test('the hybrid Radar battery completes all parallel subcriteria after local JSON repair', async ({ page }) => {
+  test.setTimeout(60_000);
+  await page.addInitScript(() => localStorage.setItem('companion-correcteur:ollama-profiles:v1', JSON.stringify([{
+    id: 'qwen-hybrid', name: 'Qwen hybride', mode: 'single', updatedAt: '2026-11-29T00:00:00Z',
+    configuration: { endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true, apiKey: '',
+      visionModel: '', analysisModel: 'qwen', correctionMethod: 'generative',
+      secondAnalysisModel: '', arbitratorModel: '', diagnosticStrategy: 'single', analysisThinking: false,
+      criterionByCriterion: true, smartZoom: true, criterionConcurrency: 8, diagramGranularity: 'subcriterion' },
+  }])));
+
+  // The simulated model does not inspect the bitmap. Keep the browser payload small.
+  const image = Buffer.from('UklGRiQAAABXRUJQVlA4IBgAAAAwAQCdASoQABAAAUAmJaQAA3AA/vz0AAA=', 'base64');
+  await page.route(/scientific-mitosis-(?:10|5|0)\.webp$/, route => route.fulfill({ contentType: 'image/webp', body: image }));
+  let probes = 0;
+  let grades = 0;
+  let readiness = 0;
+  await page.route('http://localhost:1234/**', async route => {
+    const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*',
+      'access-control-allow-methods': 'GET,POST,OPTIONS' };
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+    if (route.request().method() === 'GET') return route.fulfill({ headers, json: { data: [{ id: 'qwen' }] } });
+    expect(route.request().url()).toContain('/v1/responses');
+    const body = route.request().postDataJSON();
+    expect(body.previous_response_id).toBeUndefined();
+    if (body.top_logprobs) {
+      probes++;
+      return route.fulfill({ headers, json: { status: 'completed', output: [{
+        type: 'message', content: [{ type: 'output_text', text: 'B',
+          logprobs: [{ token: 'B', logprob: Math.log(0.7), top_logprobs: [{ token: 'A', logprob: Math.log(0.3) }] }] }],
+      }] } });
+    }
+    if (!body.store) {
+      readiness++;
+      return route.fulfill({ headers, json: { status: 'completed', output_text: 'OK' } });
+    }
+    const prompt: string = body.input[0].content.find((item: { type: string }) => item.type === 'input_text').text;
+    const schema = JSON.parse(prompt.split('\nRéponds avec un JSON conforme à ce schéma :\n')[1].split('\n')[0]);
+    const [criterionId] = Object.keys(schema.properties.criteria.properties);
+    const [leafId] = Object.keys(schema.properties.criteria.properties[criterionId].properties.subcriteria.properties);
+    const criteria = { [criterionId]: { evidence: 'Observation visible', confidence: 'high', questionForTeacher: '',
+      subcriteria: { [leafId]: { points: 0, evidence: 'Élément absent' } } } };
+    return route.fulfill({ headers, json: { status: 'completed', id: 'resp_grade_' + ++grades,
+      output_text: JSON.stringify({ criteria }).slice(0, -1) + '**' } });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
+  await page.getByRole('navigation', { name: 'Espaces de l’évaluation' }).getByRole('button', { name: 'Tests', exact: true }).click();
+  await page.getByRole('group', { name: 'Parcours de test' }).getByRole('button', { name: /Schémas scientifiques/ }).click();
+  const panel = page.getByRole('region', { name: 'Protocole schémas scientifiques' });
+  await chooseEvaluationModel(page, 'Qwen hybride');
+  await panel.getByRole('combobox', { name: 'Méthode de correction scientifique à tester' }).selectOption('direct-image-hybrid-zoom');
+  await panel.getByRole('button', { name: 'Tester les 3 schémas en un clic' }).click();
+  const results = panel.getByRole('region', { name: 'Résultats des schémas scientifiques' });
+  await expect(results.locator('tbody tr')).toHaveCount(3, { timeout: 45_000 });
+  const [download] = await Promise.all([page.waitForEvent('download'), results.getByRole('button', { name: 'Exporter le rapport JSON' }).click()]);
+  const report = JSON.parse(await readFile(await download.path(), 'utf8'));
+  const experiments = report.cases.flatMap((diagram: { experiments: unknown[] }) => diagram.experiments);
+  expect(experiments).toEqual(Array.from({ length: 3 }, () => expect.objectContaining({
+    status: 'success', score: 0, execution: { concurrency: 8, granularity: 'subcriterion' },
+    observations: Array.from({ length: 19 }, () => expect.objectContaining({ decisionSource: 'scored-proposal' })),
+  })));
+  expect(readiness).toBe(3);
+  expect(probes).toBe(3 * 19);
+  expect(grades).toBe(probes);
+
+  await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: 'Suivi & diagnostic' }).click();
+  const navigation = page.getByRole('navigation', { name: 'Détails du suivi' });
+  await navigation.getByRole('button', { name: 'Suivi des corrections' }).click();
+  const diagnostics = page.getByRole('region', { name: 'Diagnostic JSON des corrections' });
+  await expect(diagnostics.getByText('JSON réparés localement').locator('..')).toHaveText('JSON réparés localement57');
+  await expect(diagnostics.getByText('Appels LLM évités identifiables').locator('..')).toHaveText('Appels LLM évités identifiables57');
+  await expect(diagnostics.getByText('Sous-critères finalement validés').locator('..')).toHaveText('Sous-critères finalement validés100 %');
+  await diagnostics.getByRole('button', { name: 'Échecs définitifs (0)' }).click();
+  await expect(diagnostics.getByText('Aucun résultat pour ce filtre.')).toBeVisible();
+
+  await navigation.getByRole('button', { name: 'Inspecteur réseau' }).click();
+  const inspector = page.getByRole('region', { name: 'Inspecteur réseau' });
+  await inspector.getByRole('button', { name: 'Erreurs', exact: true }).click();
+  await expect(inspector.getByRole('listitem')).toHaveCount(0);
+  await inspector.getByRole('button', { name: 'Récupérées', exact: true }).click();
+  const selected = inspector.getByRole('region', { name: 'Diagnostic de correction' });
+  await expect(selected).toContainText('JSON réparé localement');
+  await expect(inspector.getByRole('listitem').first().locator('.network-state')).not.toHaveClass(/\berror\b/);
+  await expect(selected).toContainText('Barème validé');
+  await expect(selected).toContainText('0 appel(s) de correction supplémentaire(s)');
+  await inspector.getByRole('button', { name: 'Message', exact: true }).click();
+  await expect(inspector.locator('pre')).toContainText('**');
+  await inspector.getByRole('button', { name: 'JSON normalisé' }).click();
+  const normalized = inspector.locator('pre');
+  await expect(normalized).toContainText('criteria');
+  await expect(normalized).not.toContainText('**');
+
+  const [diagnosticDownload] = await Promise.all([
+    page.waitForEvent('download'), inspector.getByRole('button', { name: 'Exporter les diagnostics' }).click(),
+  ]);
+  const payload = await readFile(await diagnosticDownload.path(), 'utf8');
+  const diagnosticReport = JSON.parse(payload);
+  expect(diagnosticReport).toMatchObject({ version: 2, errors: [] });
+  expect(diagnosticReport.corrections).toHaveLength(57);
+  expect(diagnosticReport.recovered.length).toBeGreaterThan(0);
+  expect(diagnosticReport.recovered[0].grading).toMatchObject({ kind: 'subcriterion', total: 19, attempts: 1,
+    finalStatus: 'validated', call: { originalSyntax: 'repairable', businessValidation: 'valid', localRepairSucceeded: true } });
+  expect(payload).not.toMatch(/Observation visible|Élément absent|image_url|api_key/);
 });

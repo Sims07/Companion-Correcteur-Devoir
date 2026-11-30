@@ -251,7 +251,8 @@ describe('protocole de schémas scientifiques', () => {
     expect(single.summaries[0]?.correctEveryTime).toBeNull();
   });
 
-  it('diagnostique les réparations JSON coûteuses sans jamais exporter de secrets', () => {
+  it.each(['grading.full-repair', 'diagram.direct-stable-prefix-repair'])(
+    'diagnostique les réparations %s sans jamais exporter de secrets', promptId => {
     const base = result('failed');
     const first = { ...base.diagnosticRuns![0]!, promptId: 'grading.full',
       model: 'qwen3.5:4b', doneReason: 'length',
@@ -260,7 +261,7 @@ describe('protocole de schémas scientifiques', () => {
         options: { contextTokens: 8192, generationTokenLimit: 2048 } },
       generatedTokens: 2048, raw: 'CONTENU_CONFIDENTIEL',
     };
-    const repaired = { ...first, promptId: 'grading.full-repair', doneReason: 'stop',
+    const repaired = { ...first, promptId, doneReason: 'stop',
       generatedTokens: 712, raw: 'AUTRE_CONTENU_CONFIDENTIEL',
       error: 'ERREUR_INTERNE_SECRETE',
     };
@@ -492,4 +493,23 @@ describe('protocole de schémas scientifiques', () => {
     expect(JSON.stringify(report)).not.toContain('PRIVATE_ENDPOINT');
     expect(JSON.stringify(report)).not.toContain('PRIVATE_API_KEY');
   });
+});
+
+it('measures improved visual decisions against the teacher reference and preserves missing cache data', () => {
+  const rubric = SCIENTIFIC_DIAGRAM_REFERENCE_RUBRIC;
+  const parent = rubric.criteria[0]!;
+  const sub = parent.subcriteria![0]!;
+  const sample = record();
+  sample.inspectionStrategy = 'parallel-adaptive-zoom';
+  sample.results[0]!.diagnosticRuns![0]!.requestPayload = JSON.stringify({ attempts: [
+    { input: '[TEXT / IMAGE REDACTED]', tools: ['inspect_region'] },
+    { smartZoom: { subcriterionId: sub.id, status: 'inspected' } },
+    { inspectionComparison: { subcriterionId: sub.id, reason: 'visual', before: { points: 0 }, after: { points: sub.maxPoints } } },
+  ] });
+  const report = buildScientificDiagramProtocolReport([{ repetition: 1, record: sample }], rubric,
+    { [diagramTargetKey(parent.id, sub.id)]: 'present' }, 1, '2026-11-29', 1);
+  expect(report.experiments[0]?.inspectionMetrics).toMatchObject({
+    improvedDecisions: 1, prepared: 1, cachedInputTokens: null, promptEvaluationMs: null,
+  });
+  expect(JSON.stringify(report)).not.toContain('PRIVATE_BASE64');
 });

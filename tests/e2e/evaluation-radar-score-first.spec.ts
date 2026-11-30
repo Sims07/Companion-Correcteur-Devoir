@@ -4,7 +4,7 @@ import { expect, test } from '@playwright/test';
 
 test('radar opens on LLM selection and score, while archive tools stay with campaigns', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await openCustomTests(page);
 
   const navigation = page.getByRole('navigation', { name: 'Espaces de l’évaluation' });
@@ -56,7 +56,7 @@ test('reopens two dated scores for the same model and selects the older method',
     localStorage.setItem(key, JSON.stringify(rows));
   }, key);
   await page.reload();
-  await page.getByRole('button', {name:'Évaluer les modèles'}).click();
+  await page.getByRole('button', {name:'Laboratoire'}).click();
   const home = page.getByRole('region', {name:'Tableau de bord des radars'});
   await home.getByLabel('Choisir un LLM').selectOption('q');
   const bio = home.getByRole('article', {name:'Biologie'});

@@ -3,6 +3,9 @@ import type { MethodGuideIllustration } from '../../domain/radarMethodGuideCatal
 /** Deliberately SVG rather than a raster screenshot: vector scenes stay sharp,
  * responsive and explain the actual observation protocol (not a model verdict). */
 const titles: Record<MethodGuideIllustration, string> = {
+  'parallel-no-zoom': 'Correction parallèle · Sans zoom',
+  'parallel-historical-zoom': 'Correction parallèle · Zoom historique',
+  'parallel-adaptive-zoom': 'Correction parallèle · Zoom adaptatif',
   'batch-grading': 'Quatre requêtes indépendantes contenant chacune les images et un groupe de critères',
   'direct-correction': 'Schéma scientifique et barème fournis directement au LLM multimodal, qui produit les critères, justifications et note',
   'small-tips': 'Pointe de flèche candidate repérée au bout du trait ADN vers ARN, puis vérification par Vision',
@@ -16,6 +19,7 @@ const titles: Record<MethodGuideIllustration, string> = {
   'thinking-grading': 'Image et barème envoyés au modèle génératif avec le mode Think demandé',
   'logprob-grading': 'Questions visuelles fermées par logprobs',
   'hybrid-grading': 'Correction hybride visuelle',
+  'decision-hybrid-grading': 'Correction hybride par décision A/B/C/D',
   'hybrid-zoom-grading': 'Correction hybride avec zoom',
   'systemone-grading': 'Image et barème directement envoyés au modèle visuel System One',
   'question-contracts': 'Correction d’une réponse à l’aide de trois attendus indépendants',
@@ -239,11 +243,15 @@ function Pilot() {
   </>;
 }
 
-type RouteKind = 'batch-grading' | 'logprob-grading' | 'hybrid-grading' | 'hybrid-zoom-grading' | 'relations-v2' | 'vision-analysis' | 'direct-grading' | 'thinking-grading' | 'systemone-grading';
+type RouteKind = 'parallel-no-zoom' | 'parallel-historical-zoom' | 'parallel-adaptive-zoom' | 'batch-grading' | 'logprob-grading' | 'hybrid-grading' | 'hybrid-zoom-grading' | 'decision-hybrid-grading' | 'relations-v2' | 'vision-analysis' | 'direct-grading' | 'thinking-grading' | 'systemone-grading';
 const routes: Record<RouteKind, { stages: string[]; note: string; badge: string }> = {
+  'parallel-no-zoom': { stages: ['Sous-critère', 'Vue globale', 'Décision'], note: 'Mesure sur copie de référence', badge: 'Sans zoom' },
+  'parallel-historical-zoom': { stages: ['Sous-critère', 'Outil disponible', 'Décision'], note: 'Mesure sur copie de référence', badge: 'Zoom historique' },
+  'parallel-adaptive-zoom': { stages: ['Sous-critère', 'Doute visuel', 'Décision'], note: 'Mesure sur copie de référence', badge: 'Zoom adaptatif' },
   'batch-grading': { stages: ['Image + critère', '4 appels en parallèle', 'Note assemblée'], note: 'Image renvoyée à chaque requête', badge: 'Batch ×4' },
   'logprob-grading': { stages: ['Image + barème', 'Logprobs A/B/C/D', 'Décisions'], note: 'Aucun point attribué automatiquement', badge: 'Logprobs' },
   'hybrid-grading': { stages: ['Image + barème', 'Logprobs / LLM', 'À confirmer'], note: 'Doute ou déduction : analyse générative', badge: 'Hybride' },
+  'decision-hybrid-grading': { stages: ['Image + barème', 'Décision A/B/C/D', 'Points ou génération'], note: 'Zoom adaptatif lors de la génération', badge: 'Sans logprobs' },
   'hybrid-zoom-grading': { stages: ['Image + barème', 'Logprobs / zoom', 'À confirmer'], note: 'Zoom disponible pour le chemin génératif', badge: 'Hybride + zoom' },
   'relations-v2': { stages: ['Image', 'Relations v2', 'Correction'], note: 'Étiquettes, cibles et inclusions vérifiées', badge: 'Graphe v2' },
   'vision-analysis': { stages: ['Image', 'Vision → texte', 'Analyse'], note: 'Le second modèle ne voit pas les pixels', badge: 'Deux appels' },

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import { GradingDiagnosticsPanel } from './GradingDiagnosticsPanel.tsx';
 import type { LocalBenchmarkSummary } from '../../evaluation/domain/localDecisionBenchmark.ts';
 import type { StorageDiagnosticsService } from '../../shared/application/storageDiagnosticsService.ts';
 import { StorageUsagePanel } from './StorageUsagePanel.tsx';
@@ -97,6 +98,7 @@ function TraceDetails({ trace, expanded }: { trace: ObservabilityTrace; expanded
               {span.localJsonRepair && <p className="observability-call-reason">
                 Réparation JSON locale · {({
                   'markdown-suffix': 'suffixe Markdown retiré',
+                  'structural-syntax': 'ponctuation JSON corrigée',
                   'missing-root-brace': 'accolade racine refermée',
                   'missing-root-brace-and-markdown-suffix': 'suffixe Markdown retiré et accolade racine refermée',
                 })[span.localJsonRepair]}
@@ -154,6 +156,7 @@ export function ObservabilityDashboard({ records, benchmarkRows = [], onInspectN
     </div>
 
     <StorageUsagePanel service={storageDiagnosticsService} onManageEvaluations={onManageEvaluations} />
+    <GradingDiagnosticsPanel />
 
     <section className="observability-panel observability-review-metrics" aria-label="Fiabilité face aux références enseignantes">
       <div className="observability-panel-heading"><div>

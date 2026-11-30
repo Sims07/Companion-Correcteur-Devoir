@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 
 test('all scientific protocol buttons are reachable before the image catalog, on desktop and mobile', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await page.getByRole('navigation', { name: 'Espaces de l’évaluation' }).getByRole('button', { name: 'Tests', exact: true }).click();
   await page.getByRole('group', { name: 'Parcours de test' }).getByRole('button', { name: 'Schémas scientifiques' }).click();
   const panel = page.getByRole('region', { name: 'Protocole schémas scientifiques', exact: true });
@@ -52,7 +52,7 @@ test('all scientific protocol buttons are reachable before the image catalog, on
 
 test('biology protocol puts the one-click method comparison above reference detail', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await page.getByRole('navigation', { name: 'Espaces de l’évaluation' }).getByRole('button', { name: 'Tests', exact: true }).click();
   await page.getByRole('group', { name: 'Parcours de test' }).getByRole('button', { name: 'Biologie' }).click();
   const panel = page.getByRole('region', { name: 'Protocole de test guidé' });

@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 
 test('two compact local evaluations remain comparable after a page reload without their image payloads', async ({ page }) => {
   await page.goto('/');
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).waitFor();
+  await page.getByRole('button', { name: 'Laboratoire' }).waitFor();
 
   await page.evaluate(async () => {
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
@@ -46,7 +46,7 @@ test('two compact local evaluations remain comparable after a page reload withou
   });
 
   await page.reload();
-  await page.getByRole('button', { name: 'Évaluer les modèles' }).click();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
   await openCustomTests(page);
   await page.getByRole('button', { name: /Campagnes/ }).click();
   await page.getByRole('button', { name: 'Comparer les essais sur copie' }).click();

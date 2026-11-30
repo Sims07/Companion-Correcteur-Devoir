@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { appReleaseUrl, compareAppVersions, type AppBuildVersion, type AppVersionStatus } from '../../domain/appBuildVersion.ts';
 import { appReleaseApiUrl, readAppReleaseNotes } from '../../domain/appReleaseNotes.ts';
 import './AppVersionBadge.css';
@@ -12,6 +12,27 @@ const installedReleaseTag: string | null = import.meta.env.VITE_APP_RELEASE_TAG 
 
 export function AppVersionBadge({ releaseTag = installedReleaseTag }: { releaseTag?: string | null } = {}) {
   const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    const onOutsidePointer = (event: PointerEvent) => {
+      if (event.target instanceof Node && !rootRef.current?.contains(event.target)) setOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setOpen(false);
+        triggerRef.current?.focus();
+      }
+    };
+    document.addEventListener('pointerdown', onOutsidePointer);
+    document.addEventListener('keydown', onKeyDown);
+    return () => {
+      document.removeEventListener('pointerdown', onOutsidePointer);
+      document.removeEventListener('keydown', onKeyDown);
+    };
+  }, [open]);
   const [checking, setChecking] = useState(true);
   const [status, setStatus] = useState<AppVersionStatus>('unverified');
   const [notesState, setNotesState] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -64,15 +85,15 @@ export function AppVersionBadge({ releaseTag = installedReleaseTag }: { releaseT
     ? installedBuild.revision : null;
 
   return (
-    <div className="app-version-wrap">
+    <div className="app-version-wrap" ref={rootRef}>
       <button type="button" className="app-version-trigger"
         aria-label={`Version de l’application : v${installedBuild.version}`}
-        aria-expanded={open} onClick={() => setOpen(!open)}>
+        ref={triggerRef} aria-expanded={open} aria-controls="app-version-panel" onClick={() => setOpen((value) => !value)}>
         <span>v{installedBuild.version}</span>
         {status === 'current' && <span className="app-version-current">À jour</span>}
         {status === 'outdated' && <span className="app-version-outdated">Mise à jour</span>}
       </button>
-      {open && <section className="app-version-details" aria-label="Détails de la version">
+      {open && <section id="app-version-panel" className="app-version-details" aria-label="Détails de la version">
         <h2>Version installée : v{installedBuild.version}</h2>
         <p className="app-version-status" role="status">{checking ? 'Vérification de la version publiée…'
           : status === 'current' ? 'Vous utilisez la dernière version publiée.'

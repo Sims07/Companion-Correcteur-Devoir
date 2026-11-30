@@ -19,6 +19,7 @@ export interface IncrementalGradingCriterion {
 export function buildIncrementalCriterionPrompt(
   sharedContext: string,
   criterion: IncrementalGradingCriterion,
+  detailedJustifications = false,
 ): string {
   // Small local models evaluate one criterion at a time. Avoid repeating
   // instructions for non-existent subcriteria across 10+ calls per copy.
@@ -41,7 +42,9 @@ export function buildIncrementalCriterionPrompt(
     'IDENTIFIANT DE SORTIE IMPÉRATIF : criterionId doit être exactement ' + JSON.stringify(criterion.id) + '.',
     scoringRule,
     'Les éventuels scientificExpectations du critère sont des références biologiques validées pour interpréter ses attendus, pas des points supplémentaires.',
-    'PREUVE : evidence cite un extrait fidèle, jamais inventé (12 mots maximum) ; sinon « preuve non disponible » et confidence low. rationale indique le fait décisif (18 mots maximum) ; si note maximale et confidence vaut high, rationale peut être vide.',
+    detailedJustifications
+      ? 'PREUVE : evidence cite un extrait fidèle (12 mots maximum) ; sinon « preuve non disponible » et confidence low. Dans rationale, relie le constat au barème en deux phrases (45 mots maximum). Pour un crédit partiel, précise ce qui est démontré et ce qui manque.'
+      : 'PREUVE : evidence cite un extrait fidèle, jamais inventé (12 mots maximum) ; sinon « preuve non disponible » et confidence low. rationale indique le fait décisif (18 mots maximum) ; si note maximale et confidence vaut high, rationale peut être vide.',
     'COMMENTAIRE : annotationSuggestion est une remarque utile sur la copie (12 mots maximum) ; vide si note maximale et confidence vaut high. Ne répète pas evidence.',
     'INCERTITUDE : confidence (low, medium, high) mesure la fiabilité de l’interprétation, pas la note. N’assimile jamais une transcription illisible à une erreur scientifique. questionForTeacher : vide sauf si une ambiguïté concrète change la note ; précise les interprétations.',
     'PAGE DE LA PREUVE : pageNumber si page identifiable, sinon null. Ne propose jamais de coordonnées.',

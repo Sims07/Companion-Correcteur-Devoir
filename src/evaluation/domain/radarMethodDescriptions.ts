@@ -12,6 +12,9 @@ export interface RadarMethodDescription {
 }
 
 export const SCIENCE_METHOD_DESCRIPTIONS: Record<ScienceMethod, RadarMethodDescription> = {
+  'parallel-no-zoom': { principle: 'Évaluer chaque sous-critère avec la seule vue globale de la copie.', steps: ['Distribuer les sous-critères.', 'Consolider les décisions.'], interest: 'Comparer exactitude et durée sur les mêmes copies.', limitations: 'Les résultats dépendent du profil et du moteur.', radarScope: 'Copies de référence du radar scientifique.' },
+  'parallel-historical-zoom': { principle: 'Proposer au modèle un outil de recadrage dès la première requête de chaque sous-critère.', steps: ['Distribuer les sous-critères.', 'Consolider les décisions.'], interest: 'Comparer exactitude et durée sur les mêmes copies.', limitations: 'Les résultats dépendent du profil et du moteur.', radarScope: 'Copies de référence du radar scientifique.' },
+  'parallel-adaptive-zoom': { principle: 'Évaluer la vue globale puis inspecter les seules décisions visuellement ambiguës.', steps: ['Distribuer les sous-critères.', 'Consolider les décisions.'], interest: 'Comparer exactitude et durée sur les mêmes copies.', limitations: 'Les résultats dépendent du profil et du moteur.', radarScope: 'Copies de référence du radar scientifique.' },
   'direct-image-batch': {
     principle: 'Correction générative directe, avec jusqu’à quatre groupes de critères simultanés. Chaque requête contient les images de la copie et son critère, sans historique partagé.',
     steps: ['Séparer le barème en groupes de critères.', 'Envoyer les images avec chaque groupe, dans une conversation indépendante, avec au plus quatre appels actifs.', 'Assembler les notes dans l’ordre du barème et mesurer le temps réel écoulé.'],
@@ -140,6 +143,13 @@ export const SCIENCE_METHOD_DESCRIPTIONS: Record<ScienceMethod, RadarMethodDescr
     interest: 'Mesure le compromis entre justesse, couverture, arbitrages et temps applicatif.',
     limitations: 'API Responses locale compatible requise. Probabilités non calibrées ; image répétée à chaque sonde.',
     radarScope: 'A/B/C, D/E et S0–S5 sur le moteur choisi. Le graphe indépendant reste une extraction baseline. Zoom demandé au génératif uniquement.',
+  },
+  'direct-image-decision-hybrid-zoom': {
+    principle: 'Une lettre A/B/C/D par sous-critère, suivie d’une analyse générative pour confirmer les autres décisions que A.',
+    steps: ['Envoyer l’image et l’attendu à un modèle génératif multimodal.', 'Attribuer les points d’un A et approfondir les autres réponses.', 'Zoomer sur demande et mesurer les faux positifs A.'],
+    interest: 'Mesure les analyses génératives évitées et leur effet sur la note.',
+    limitations: 'Route Responses locale compatible requise. La confiance probabiliste est indisponible.',
+    radarScope: 'Batteries de correction scientifique, avec zoom adaptatif au stade génératif.',
   },
   'direct-image-systemone': {
     principle: 'Envoyer directement les pixels au modèle décisionnel visuel System One avec le barème, sans OCR ni génératif intermédiaire.',

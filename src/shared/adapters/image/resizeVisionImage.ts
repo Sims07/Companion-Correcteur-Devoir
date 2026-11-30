@@ -10,6 +10,12 @@ export const VISION_ANALYSIS_MAX_DIMENSION = 1300;
  * image byte-for-byte intact for zoom, annotation removal and future re-analysis.
  * Pixel dimensions, not JPEG file size, drive most multimodal context costs.
  */
+export async function prepareVisionPages(images: readonly ImageInput[], signal?: AbortSignal): Promise<ImageInput[]> {
+  const pages: ImageInput[] = [];
+  for (const image of images) pages.push(await resizeVisionImage(image, undefined, signal));
+  return pages;
+}
+
 export async function resizeVisionImage(
   image: ImageInput,
   maxDimension = VISION_ANALYSIS_MAX_DIMENSION,

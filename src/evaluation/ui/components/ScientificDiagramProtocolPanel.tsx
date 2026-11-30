@@ -1,3 +1,4 @@
+import { DiagramDecisionHybridDetails } from './DiagramDecisionHybridDetails.tsx';
 import { VisualLogprobPilotPanel } from './VisualLogprobPilotPanel.tsx';
 import { ControlledVisualTrial } from './ControlledVisualTrial.tsx';
 import { LocalArrowExperiment } from './LocalArrowExperiment.tsx';
@@ -64,7 +65,7 @@ const fixtureImageUrls: Record<ScientificDiagramFixtureId, string> = {
 
 /** Bundled raster art is passed directly to the normal image preparer.
  * Only the old D/E SVG controls require device-local rasterization. */
-export async function prepareBundledDiagramFile(id: ScientificDiagramFixtureId): Promise<File> {
+export async function prepareBundledDiagramFile(id: ScientificDiagramFixtureId, vectorWidth?: number): Promise<File> {
   const response = await fetch(fixtureImageUrls[id], { cache: 'force-cache' });
   if (!response.ok) throw new Error('Image intégrée indisponible pour le cas ' + id);
   const blob = await response.blob();
@@ -78,13 +79,13 @@ export async function prepareBundledDiagramFile(id: ScientificDiagramFixtureId):
     await image.decode();
     if (!image.naturalWidth || !image.naturalHeight) throw new Error('Dimensions du dessin impossibles à lire.');
     const canvas = document.createElement('canvas');
-    canvas.width = image.naturalWidth;
-    canvas.height = image.naturalHeight;
+    canvas.width = vectorWidth ?? image.naturalWidth;
+    canvas.height = Math.round(image.naturalHeight * canvas.width / image.naturalWidth);
     const ctx = canvas.getContext('2d');
     if (!ctx) throw new Error('Conversion locale du dessin impossible.');
     ctx.fillStyle = '#fff';
     ctx.fillRect(0, 0, canvas.width, canvas.height);
-    ctx.drawImage(image, 0, 0);
+    ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
     const png = await new Promise<Blob>((resolve, reject) => canvas.toBlob(
       (result) => result ? resolve(result) : reject(new Error('Conversion PNG impossible.')), 'image/png',
     ));
@@ -541,12 +542,16 @@ export function ScientificDiagramProtocolPanel({
         <option value="graph-first-v1">{diagramMethodLabels['graph-first-v1']}</option>
         <option value="graph-first-v2">{diagramMethodLabels['graph-first-v2']}</option>
         <option value="direct-image-generative">Image → modèle génératif — sans OCR, Think OFF</option>
+        <option value="parallel-no-zoom">{diagramMethodLabels['parallel-no-zoom']}</option>
+        <option value="parallel-historical-zoom">{diagramMethodLabels['parallel-historical-zoom']}</option>
+        <option value="parallel-adaptive-zoom">{diagramMethodLabels['parallel-adaptive-zoom']}</option>
         <option value="direct-image-batch">{diagramMethodLabels['direct-image-batch']}</option>
         <option value="direct-image-generative-thinking">Image → modèle génératif — Think ON (Ollama compatible)</option>
         <option value="compare-thinking">Comparer génératif direct : Think OFF / ON (modèle compatible)</option>
         <option value="direct-image-systemone">Image → décisionnel System One — sans OCR</option>
               <option value="direct-image-logprobs">Image → logprobs seuls · expérimental</option>
               <option value="direct-image-hybrid">Image → hybride logprobs + génératif · expérimental</option>
+              <option value="direct-image-decision-hybrid-zoom">Image → hybride décisionnel + génératif + zoom</option>
               <option value="direct-image-hybrid-zoom">Image → hybride logprobs + génératif + zoom · expérimental</option>
       </DesignSystemSelect>
       <details className="diagram-lab-explanation"><summary>Compatibilité et limites des méthodes</summary><p className="pilot-evaluation-hint">Les méthodes sont choisies dans ce laboratoire uniquement. Le choix habituel « Comparer toutes les méthodes » n’active jamais Think. L’option OFF / ON fonctionne avec tout modèle génératif Vision sur Ollama local qui prend en charge Think : le serveur est interrogé sur les capacités du modèle avant l’essai. Les niveaux nommés sont respectés quand Ollama en indique un. 4 096 tokens maximum par appel Think et 1 passage par défaut. Pensez à « Arrêter » si l’essai est trop long. Le rapport distingue Thinking demandé et trace réellement émise, sans enregistrer le raisonnement. Les modèles génératifs multimodaux reçoivent directement les images. Les modèles décisionnels compatibles image utilisent System One direct. Vision puis analyse est conservée uniquement dans les anciens rapports, pas dans les nouveaux tests.</p></details>
@@ -684,7 +689,9 @@ export function ScientificDiagramProtocolPanel({
                       : experiment.scoreStatus === 'teacher-review-required' ? 'Arbitrage nécessaire'
                       : 'Réponse non notée';
                   }).join(' · ')}
-                  {experiments.filter(experiment => experiment.logprobRouting).map(experiment => <small key={'routing-' + experiment.repetition} className="diagram-protocol-diagnostic">{experiment.logprobRouting!.probes} sonde(s) logprobs{experiment.method !== 'direct-image-logprobs' && !experiment.logprobRouting!.unavailable && ' · ' + experiment.logprobRouting!.fastCriteria + '/' + experiment.logprobRouting!.totalCriteria + ' critères rapides'}</small>)}
+                  {experiments.map(experiment => experiment.decisionHybrid && <DiagramDecisionHybridDetails key={'decision-' + experiment.repetition}
+                    metrics={experiment.decisionHybrid} repetition={experiment.repetition} />)}
+                  {experiments.filter(experiment => experiment.logprobRouting).map(experiment => <small key={'routing-' + experiment.repetition} className="diagram-protocol-diagnostic">{experiment.logprobRouting!.probes} sonde(s) logprobs{experiment.method !== 'direct-image-logprobs' && !experiment.logprobRouting!.unavailable && ' · ' + experiment.logprobRouting!.fastCriteria + '/' + experiment.logprobRouting!.totalCriteria + ' unités proposées sans génération'}{experiment.execution && ' · ' + experiment.execution.concurrency + ' requête(s) simultanée(s) maximum · ' + (experiment.execution.granularity === 'subcriterion' ? 'par sous-critère' : 'par critère principal')}</small>)}
                   {experiments.some((experiment) => experiment.status !== 'success' && experiment.diagnostics.analysisCalls > 0)
                     && <small className="diagram-protocol-diagnostic">
                       {experiments.filter((experiment) => experiment.status !== 'success' && experiment.diagnostics.analysisCalls > 0)

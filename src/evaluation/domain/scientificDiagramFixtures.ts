@@ -35,6 +35,23 @@ export const SCIENTIFIC_DIAGRAM_FIXTURE_RUBRIC: Rubric = {
   ],
 };
 
+/** Experimental weights reproduce the current partial title reference on A/B.
+ * They are a synthetic benchmark configuration, independent of teacher rubrics. */
+export function scientificDiagramFactTrialRubric(): Rubric {
+  return { ...SCIENTIFIC_DIAGRAM_FIXTURE_RUBRIC,
+    criteria: SCIENTIFIC_DIAGRAM_FIXTURE_RUBRIC.criteria.map(criterion => criterion.id !== 'title' ? criterion : {
+      ...criterion, subcriteria: getRubricSubcriteria(criterion).map(sub => sub.id !== 'title-subject' ? sub : {
+        ...sub,
+        diagramFacts: [
+          { id: 'cell', label: 'Type de cellule végétale explicitement indiqué dans le titre principal.', points: 0.17 },
+          { id: 'organ', label: 'Organe explicitement indiqué dans le titre principal.', points: 0.08 },
+          { id: 'organism', label: 'Organisme explicitement indiqué dans le titre principal.', points: 0.08 },
+        ],
+      }),
+    }),
+  };
+}
+
 export type ScientificDiagramFixtureId = 'A' | 'B' | 'C' | 'D' | 'E' | ClassroomCaseId;
 export const SCIENTIFIC_DIAGRAM_BASE_CASE_IDS = ['A', 'B', 'C'] as const;
 export const SCIENTIFIC_DIAGRAM_POINTER_CASE_IDS = ['D', 'E'] as const;
@@ -275,7 +292,18 @@ export function buildScientificDiagramFixtureReport(
       caseRuns, SCIENTIFIC_DIAGRAM_FIXTURE_RUBRIC, fixture.gold,
       plannedRepetitions, createdAt, 1, { syntheticFixtureEvidence: true },
     );
-    const diagnostic = benchmark.experiments.map((experiment) => {
+    const experiments = benchmark.experiments.map(experiment => {
+      if (!experiment.decisionHybrid) return experiment;
+      const wronglyAwardedPoints = experiment.decisionHybrid.paths.reduce((sum, path) => {
+        const reference = fixture.referencePoints[path.key];
+        return path.fast && reference !== undefined ? sum + Math.max(0, (path.awardedPoints ?? 0) - reference) : sum;
+      }, 0);
+      return { ...experiment, decisionHybrid: { ...experiment.decisionHybrid,
+        wronglyAwardedPoints: Math.round(wronglyAwardedPoints * 100) / 100,
+        scoreDelta: experiment.score === null ? null : Math.round((experiment.score - fixture.referenceScore) * 100) / 100,
+      } };
+    });
+    const diagnostic = experiments.map((experiment) => {
       const mismatches = experiment.observations.filter((observation) =>
         observation.choice !== 'uncertain' && fixture.gold[observation.key] !== undefined
         && observation.choice !== fixture.gold[observation.key]);
@@ -319,7 +347,7 @@ export function buildScientificDiagramFixtureReport(
       ...(fixture.referenceReview ? { referenceReview: structuredClone(fixture.referenceReview) } : {}),
       ...(fixture.classroomScenario ? { classroomScenario: structuredClone(fixture.classroomScenario) } : {}),
       summaries: benchmark.summaries,
-      experiments: benchmark.experiments,
+      experiments,
       diagnostic,
     };
   });

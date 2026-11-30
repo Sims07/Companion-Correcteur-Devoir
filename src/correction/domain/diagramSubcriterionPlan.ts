@@ -61,7 +61,8 @@ export function assembleDiagramParent(parent: RubricCriterion, tasks: DiagramTas
     evidence: subcriteria.map(sub => sub.title + ' : ' + sub.evidence).join('\n'),
     rationale: join(available.map(item => item.rationale)),
     confidence: incomplete || available.some(item => item.confidence === 'low') ? 'low'
-      : available.some(item => item.confidence === 'medium') ? 'medium' : 'high',
+      : available.some(item => item.confidence === 'medium') ? 'medium'
+        : available.some(item => item.confidence === 'high') ? 'high' : null,
     ...(incomplete ? { assessmentStatus: 'not-evaluated' as const } : {}),
     ...(questions ? { questionForTeacher: questions } : {}),
     ...(pages.length === 1 && pages[0] !== undefined ? { pageNumber: pages[0] } : {}),

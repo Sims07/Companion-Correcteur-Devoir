@@ -39,7 +39,7 @@ Le trait plein va de l’appelant vers le contexte qui expose l’API. Les point
 
 ```mermaid
 flowchart TB
-    evaluation["Évaluation des modèles"]
+    evaluation["Laboratoire"]
     correction["Correction des copies"]
     evaluation -->|"Appels directs à l’API de Correction"| correction
     correction -.->|"correction.proposal-produced"| evaluation

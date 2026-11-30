@@ -3,7 +3,7 @@ import { criterionLevels, type CriterionLevel } from './criterionConcurrency.ts'
 
 type Configuration = Pick<AiModelConfiguration, 'endpoint' | 'analysisModel' | 'apiCompatible' | 'analysisThinking'>
   & Partial<Pick<AiModelConfiguration, 'criterionConcurrency' | 'omitReasoningParameter' | 'contextLength' | 'gradingOutputTokens'
-    | 'analysisTemperature' | 'analysisTopP' | 'analysisTopK' | 'smartZoom' | 'smartZoomBudget' | 'hybridVisualLogprobs' | 'apiKey'>>
+    | 'analysisTemperature' | 'analysisTopP' | 'analysisTopK' | 'detailedJustifications' | 'smartZoom' | 'smartZoomBudget' | 'hybridVisualLogprobs' | 'apiKey'>>
   & { analysisReasoningEffort?: string };
 
 export function concurrencyProfileKey(c: Configuration, criterionCount = 4) {
@@ -22,7 +22,8 @@ function profileKeyForGroups(c: Configuration, groups: 4 | 8 | 16) {
   return 'companion:diagram-concurrency:v2:' + JSON.stringify([groups, url.origin, url.pathname, c.apiCompatible,
     c.analysisModel, c.analysisThinking, c.apiCompatible && c.analysisThinking ? c.analysisReasoningEffort : null,
     !!c.omitReasoningParameter, c.contextLength, c.gradingOutputTokens, c.analysisTemperature,
-    c.analysisTopP, c.analysisTopK, !!c.smartZoom, c.smartZoom ? c.smartZoomBudget : null, !!c.hybridVisualLogprobs]);
+    c.analysisTopP, c.analysisTopK, !!c.smartZoom, c.smartZoom ? c.smartZoomBudget : null, !!c.hybridVisualLogprobs])
+    + (c.detailedJustifications ? ':detailed-justifications' : '');
 }
 
 export interface CalibrationSample {
@@ -54,8 +55,15 @@ export function chooseCriterionLevel(samples: readonly CalibrationSample[]): Cri
 export function resolveCriterionLevel(config: Configuration, criterionCount = 4): CriterionLevel {
   const mode = config.criterionConcurrency;
   if (mode !== 'auto') return mode === 2 || mode === 4 || mode === 8 ? mode : 1;
+  return readMeasuredCriterionLevel(config, criterionCount) ?? 1;
+}
+
+
+/** Historical ×1 can also mean an incomplete or invalid calibration. */
+export function readMeasuredCriterionLevel(config: Configuration, criterionCount = 4,
+  read: (key: string) => string | null = key => localStorage.getItem(key)): CriterionLevel | undefined {
   try {
-    const level = Number(localStorage.getItem(concurrencyProfileKey(config, criterionCount)));
-    return level === 2 || level === 4 || level === 8 ? level : 1;
-  } catch { return 1; }
+    const level = Number(read(concurrencyProfileKey(config, criterionCount)));
+    if (level === 2 || level === 4 || level === 8) return level;
+  } catch { /* Storage and invalid endpoints are handled like missing measurements. */ }
 }

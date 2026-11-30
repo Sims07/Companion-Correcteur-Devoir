@@ -9,6 +9,7 @@ vi.mock('../../src/shared/adapters/network/networkInspector.ts', () => ({
   networkInspectorEvent: 'network-inspector-test-event',
   clearNetworkHistory: vi.fn(),
   getNetworkInspectorStatus: () => ({ storageBytes: 0, storageWarning: null }),
+  loadAiWaveHistory: () => [],
   loadNetworkHistory: () => mockNetworkHistory.records as never, 
 }));
 
