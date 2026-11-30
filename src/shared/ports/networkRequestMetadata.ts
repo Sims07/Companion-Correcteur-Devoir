@@ -24,10 +24,10 @@ export function getNetworkRequestMetadata(init?: RequestInit | null): NetworkReq
   return init ? requestMetadata.get(init) : undefined;
 }
 /** Keeps intent metadata when a transport adapter translates a request to another HTTP endpoint. */
-export function copyNetworkRequestMetadata(source: RequestInit | undefined, target: RequestInit, responsesExpectsJson?: boolean, smartZoom?: SmartZoomRequestDiagnostics): RequestInit {
+export function copyNetworkRequestMetadata(source: RequestInit | undefined, target: RequestInit, responsesExpectsJson?: boolean, smartZoom?: SmartZoomRequestDiagnostics, intentPrefix?: string): RequestInit {
   const metadata = getNetworkRequestMetadata(source);
   if (responsesExpectsJson !== undefined || smartZoom) {
-    requestMetadata.set(target, { intent: 'Intention non renseignée', ...metadata, ...(responsesExpectsJson !== undefined ? { responsesExpectsJson } : {}), ...(smartZoom ? { smartZoom } : {}) });
+    requestMetadata.set(target, { intent: 'Intention non renseignée', ...metadata, ...(intentPrefix ? { intent: intentPrefix + ' · ' + (metadata?.intent ?? 'Responses') } : {}), ...(responsesExpectsJson !== undefined ? { responsesExpectsJson } : {}), ...(smartZoom ? { smartZoom } : {}) });
   } else if (metadata) requestMetadata.set(target, metadata);
   return target;
 }

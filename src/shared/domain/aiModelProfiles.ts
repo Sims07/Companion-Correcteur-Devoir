@@ -1,3 +1,4 @@
+import { supportsSharedResponsesContext } from './sharedResponsesContext.ts';
 import { parseMultimodalPrefixMode } from './multimodalPrefix.ts';
 import { parseZoomBudget } from './smartZoomBudget.ts';
 import { DEFAULT_CORRECTION_METHOD, parseCorrectionMethod, type CorrectionMethod } from './correctionMethod.ts';
@@ -43,6 +44,7 @@ export function analysisSamplingSettings(value: {
 }
 
 export interface AiModelConfiguration {
+  sharedResponsesLab?: boolean;
   multimodalPrefixMode?: import('./multimodalPrefix.ts').MultimodalPrefixMode;
   diagramGranularity?: import('./criterionConcurrency.ts').DiagramGranularity;
   criterionConcurrency?: import('./criterionConcurrency.ts').CriterionLevel | 'auto';
@@ -109,6 +111,8 @@ export function parseAiModelConfiguration(raw: string | null): AiModelConfigurat
     const value: unknown = JSON.parse(raw);
     if (!value || typeof value !== 'object') return { ...defaultAiModelConfiguration };
     const candidate = value as Partial<AiModelConfiguration>;
+    const gradingOutputTokens = parseGradingOutputTokens(candidate.gradingOutputTokens);
+    const multimodalPrefixMode = parseMultimodalPrefixMode(candidate.multimodalPrefixMode);
     // Migrate the former application default (frequency_penalty=0.5) to a neutral setting.
     const migrateLegacyPenaltyDefault = candidate.transcriptionPenaltyParameter === 'frequency_penalty' && candidate.transcriptionFrequencyPenalty === 0.5;
     return {
@@ -127,14 +131,15 @@ export function parseAiModelConfiguration(raw: string | null): AiModelConfigurat
       secondAnalysisModel: typeof candidate.secondAnalysisModel === 'string' ? candidate.secondAnalysisModel : '',
       arbitratorModel: typeof candidate.arbitratorModel === 'string' ? candidate.arbitratorModel : '',
       diagnosticStrategy: isStrategy(candidate.diagnosticStrategy) ? candidate.diagnosticStrategy : 'single',
-      gradingOutputTokens: parseGradingOutputTokens(candidate.gradingOutputTokens),
+      ...(gradingOutputTokens !== undefined ? { gradingOutputTokens } : {}),
       ...analysisSamplingSettings(candidate),
       analysisThinking: candidate.analysisThinking === true,
       analysisReasoningEffort: parseAnalysisReasoningEffort(candidate.analysisReasoningEffort),
       omitReasoningParameter: candidate.omitReasoningParameter === true,
       ...(parseModelContextLength(candidate.contextLength) !== undefined ? { contextLength: parseModelContextLength(candidate.contextLength) } : {}),
       ...(candidate.criterionConcurrency === 'auto' || candidate.criterionConcurrency === 2 || candidate.criterionConcurrency === 4 || candidate.criterionConcurrency === 8 ? { criterionConcurrency: candidate.criterionConcurrency } : {}),
-      multimodalPrefixMode: parseMultimodalPrefixMode(candidate.multimodalPrefixMode),
+      ...(candidate.sharedResponsesLab === true && supportsSharedResponsesContext(candidate) ? { sharedResponsesLab: true } : {}),
+      ...(multimodalPrefixMode ? { multimodalPrefixMode } : {}),
       ...(candidate.diagramGranularity === 'auto' || candidate.diagramGranularity === 'criterion' || candidate.diagramGranularity === 'subcriterion' ? { diagramGranularity: candidate.diagramGranularity } : {}),
       criterionByCriterion: candidate.criterionByCriterion !== false,
       ...(candidate.hybridVisualChoice === true ? { hybridVisualChoice: true }
@@ -186,6 +191,7 @@ export function parseAiModelProfiles(raw: string | null): AiModelProfile[] {
         delete rest.smartZoomRejections;
         delete rest.inspectionConcurrency;
         Object.assign(rest, adaptiveZoomLimits(legacyConfiguration));
+        if (!rest.sharedResponsesLab || !supportsSharedResponsesContext(rest)) delete rest.sharedResponsesLab;
         if (!parseMultimodalPrefixMode(rest.multimodalPrefixMode)) delete rest.multimodalPrefixMode;
         if (rest.diagramGranularity !== 'auto' && rest.diagramGranularity !== 'criterion' && rest.diagramGranularity !== 'subcriterion') delete rest.diagramGranularity;
         const configuration: AiModelConfiguration = { ...defaultAiModelConfiguration, ...rest, ...analysisSamplingSettings(legacyConfiguration), gradingOutputTokens: parseGradingOutputTokens(legacyConfiguration.gradingOutputTokens), analysisReasoningEffort: parseAnalysisReasoningEffort(legacyConfiguration.analysisReasoningEffort), correctionMethod: parseCorrectionMethod(legacyConfiguration.correctionMethod) };

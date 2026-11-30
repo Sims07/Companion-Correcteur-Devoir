@@ -1,3 +1,4 @@
+import { SharedResponsesContextLost, supportsSharedResponsesContext } from '../../../shared/domain/sharedResponsesContext.ts';
 import { createDiagramFactReview } from './diagramFactReview.ts';
 import { gradingTarget, publishGradingDiagnostic, type GradingCallDiagnostic, type GradingTarget } from '../../../shared/ports/gradingDiagnostics.ts';
 import { discoverCompatibleModels } from '../../../shared/adapters/ai/compatibleModelDiscovery.ts';
@@ -425,13 +426,13 @@ export function createOllamaProvider(
   const nativeDiagramTransport = diagramTransport === 'lmstudio-responses' || diagramTransport === 'lmstudio-chat';
   const provider: GradingProvider = {
     ...(nativeDiagramTransport ? {
-      async probeDiagramModel(signal?: AbortSignal) {
+      async probeDiagramModel(signal?: AbortSignal, onRound?: GradingRequest['onResponsesRound']) {
         const endpoint = normalizedEndpoint(settings.endpoint);
         const model = settings.analysisModel?.trim() || settings.model?.trim() || '';
         if (!model) throw new Error('Choisissez un modèle d’analyse.');
         const deadline = AbortSignal.timeout(30_000);
         const probeSignal = signal ? AbortSignal.any([signal, deadline]) : deadline;
-        const turn = { model, store: false, think: false, options: { num_predict: 1 },
+        const turn = { model, store: false, onRound, contextRole: 'readiness' as const, think: false, options: { num_predict: 1 },
           omitReasoningParameter: settings.omitReasoningParameter, contextLength: settings.contextLength,
           messages: [{ content: MODEL_READINESS_PROBE_PROMPT }] };
         const init = annotateNetworkRequest({ method: 'POST', signal: probeSignal }, 'Vérifier la disponibilité du modèle de correction', model);
@@ -447,6 +448,29 @@ export function createOllamaProvider(
           if (deadline.aborted) throw new Error('Délai de vérification du modèle de correction dépassé.');
           throw cause;
         }
+      },
+    } : {}),
+    ...(supportsSharedResponsesContext(settings) ? {
+      async prepareSharedDiagramParent(input, signal, onRound) {
+        const model = settings.analysisModel?.trim() || settings.model?.trim() || '';
+        if (!model) throw new Error('Choisissez un modèle d’analyse.');
+        const conversation: { responseId?: string } = {};
+        const deadline = AbortSignal.timeout(120_000);
+        const response = await sendLmStudioZoomDiagramTurn(settings.endpoint, settings.apiKey ?? '', conversation, {
+          model, store: true, contextRole: 'parent', onRound, think: false, options: { num_predict: 16 },
+          omitReasoningParameter: settings.omitReasoningParameter,
+          multimodalPrefix: directDiagramPrefix({ question: input.question, rubric: '' }),
+          messages: [{ content: [input.hints.trim(), 'Pour ce message uniquement, réponds exactement OK. Attends la prochaine demande avant toute analyse ou notation.'].filter(Boolean).join('\n\n'),
+            images: input.images.map(image => 'data:' + image.mimeType + ';base64,' + image.base64) }],
+        }, [], annotateNetworkRequest({ signal: signal ? AbortSignal.any([signal, deadline]) : deadline,
+          redirect: 'error', credentials: 'omit' }, 'Créer le contexte mère synthétique', model), fetchImpl, () => {}, undefined, false);
+        if (!response.ok) throw new Error('Création du contexte mère · HTTP ' + response.status);
+        const final = JSON.parse(await response.text());
+        signal?.throwIfAborted();
+        if (final.provider_status !== 'completed' || final.message?.content?.trim() !== 'OK' || !conversation.responseId) {
+          throw new Error('Le contexte mère n’a pas été confirmé par une réponse Responses terminée avec OK.');
+        }
+        return { responseId: conversation.responseId, endpoint: normalizedEndpoint(settings.endpoint), model };
       },
     } : {}),
     id: settings.apiCompatible ? 'openai-compatible' : 'ollama',
@@ -482,10 +506,15 @@ export function createOllamaProvider(
       const directGenerativeVision = !visionOnly && request.directGenerativeVision === true;
       const transport = aiTransport(settings.apiCompatible === true, endpoint);
       const responses = transport === 'lmstudio-responses';
-      const stablePrefix = directGenerativeVision && settings.multimodalPrefixMode ? directDiagramPrefix(request) : undefined;
+      const sharedParent = request.sharedDiagramParent;
+      if (sharedParent && (!request.syntheticDiagramExperiment || !directGenerativeVision || !supportsSharedResponsesContext(settings) ||
+        sharedParent.endpoint !== endpoint || sharedParent.model !== (settings.analysisModel?.trim() || settings.model?.trim()))) {
+        throw new Error('Le contexte mère exige un serveur Responses local et une correction générative directe.');
+      }
+      const stablePrefix = directGenerativeVision && (settings.multimodalPrefixMode || sharedParent) ? directDiagramPrefix(request) : undefined;
       const chat = directGenerativeVision && (responses || transport === 'lmstudio-chat')
         ? request.diagramConversation ?? (responses || stablePrefix ? {} : undefined) : undefined;
-      const stableConversation: typeof chat = chat && stablePrefix ? { adaptive: chat.adaptive } : undefined;
+      const stableConversation: typeof chat = chat && stablePrefix && !sharedParent ? { adaptive: chat.adaptive } : undefined;
       const usesResponses = Boolean(chat && (responses || settings.smartZoom === true));
       // Preserve the original photo before the transport-wide 1300px resize.
       // Only on-demand tool calls may inspect these bytes; never log or export them.
@@ -558,7 +587,7 @@ export function createOllamaProvider(
         };
         request = {
           ...request,
-          ...(request.images ? { images: !stablePrefix && chat?.responseId ? [] : request.prepareDiagramPages ? await request.prepareDiagramPages() : await preparePages(request.images) } : {}),
+          ...(request.images ? { images: sharedParent || (!stablePrefix && chat?.responseId) ? [] : request.prepareDiagramPages ? await request.prepareDiagramPages() : await preparePages(request.images) } : {}),
           ...(request.subjectImages ? { subjectImages: await preparePages(request.subjectImages) } : {}),
           ...(request.teacherAnnotationImages ? { teacherAnnotationImages: await preparePages(request.teacherAnnotationImages) } : {}),
           ...(request.identityImage ? { identityImage: await prepareImage(request.identityImage) } : {}),
@@ -685,7 +714,8 @@ export function createOllamaProvider(
         const stableTurn = Boolean(stablePrefix && images?.length);
         // Carry inspection limits within this criterion while starting each grading or repair afresh.
         if (stableConversation) delete stableConversation.responseId;
-        const turnChat = chat && (independentReview ? {} : stableTurn ? stableConversation : chat);
+        const turnChat = sharedParent ? { ...chat, responseId: sharedParent.responseId }
+          : chat && (independentReview ? {} : stableTurn ? stableConversation : chat);
         const turnZoom = !independentReview && settings.smartZoom === true;
         if (turnChat?.responseId && !independentReview) images = undefined;
         const startedAt = Date.now();
@@ -804,7 +834,7 @@ export function createOllamaProvider(
               },
               ...(json ? { format: json === true ? 'json' : json } : {}),
               ...(stableTurn && settings.apiCompatible ? { multimodalPrefix: stablePrefix } : {}),
-              ...(stableTurn && chat ? { store: turnZoom } : {}),
+              ...(sharedParent || (stableTurn && chat) ? { store: turnZoom } : {}),
               messages: [...(stableTurn && !settings.apiCompatible ? [{ role: 'system', content: stablePrefix! }] : []), { role: 'user', content, ...(images?.length ? { images } : {}) }],
           };
           if (!settings.apiCompatible && activeRequestPayloads) {
@@ -823,13 +853,13 @@ export function createOllamaProvider(
             headers: { 'Content-Type': 'application/json' },
             body: chat ? undefined : JSON.stringify(requestBody),
             signal: requestAbortController.signal,
-            ...(settings.hybridVisualChoice ? { redirect: 'error' as const, credentials: 'omit' as const } : {}),
+            ...(settings.hybridVisualChoice || request.syntheticDiagramExperiment ? { redirect: 'error' as const, credentials: 'omit' as const } : {}),
           }, request.diagramCriterionLabel
-            ? intent + ' · ' + request.diagramCriterionLabel + (request.diagramCriterionAttempt ? ` · tentative ${request.diagramCriterionAttempt}/${MAX_DIAGRAM_CRITERION_ATTEMPTS}` : '')
+            ? (sharedParent ? 'Branche fille · ' : '') + intent + ' · ' + request.diagramCriterionLabel + (request.diagramCriterionAttempt ? ` · tentative ${request.diagramCriterionAttempt}/${MAX_DIAGRAM_CRITERION_ATTEMPTS}` : '')
             : intent, `Modèle ${model} · ${context}`, call);
           response = turnChat && usesResponses
             ? await sendLmStudioZoomDiagramTurn(endpoint, settings.apiKey ?? '', turnChat,
-                { ...requestBody, traceResponses: settings.traceResponses || stableTurn, criterionLabel: request.diagramCriterionLabel, zoomBudget: settings.smartZoomBudget, omitReasoningParameter: settings.omitReasoningParameter },
+                { ...requestBody, contextRole: sharedParent ? 'child' : undefined, onRound: request.onResponsesRound, traceResponses: settings.traceResponses || stableTurn, criterionLabel: request.diagramCriterionLabel, zoomBudget: settings.smartZoomBudget, omitReasoningParameter: settings.omitReasoningParameter },
                 originalDiagramImages ?? [], init, fetchImpl, payload => activeRequestPayloads?.push(payload), undefined, turnZoom)
             : turnChat
               ? await sendLmStudioDiagramTurn(endpoint, settings.apiKey ?? '', turnChat, { ...requestBody, omitReasoningParameter: settings.omitReasoningParameter, contextLength: settings.contextLength }, init, fetchImpl, payload => activeRequestPayloads?.push(payload))
@@ -844,6 +874,7 @@ export function createOllamaProvider(
           }
           if (signal?.aborted) throw new DOMException('Traitement interrompu par l’enseignant.', 'AbortError');
           publishFailedCall(cause);
+          if (cause instanceof SharedResponsesContextLost) throw cause;
           const detail = cause instanceof Error ? cause.message : 'erreur réseau inconnue';
           throw new Error(`Connexion à ${providerName} interrompue pendant le traitement (modèle « ${model} », ${request.images?.length ?? 0} image(s)). Vérifiez l’adresse du fournisseur, le token et la disponibilité du modèle. Détail réseau : ${detail}`);
         }
@@ -1040,7 +1071,7 @@ export function createOllamaProvider(
       }
 
       if (directGenerativeVision) {
-        const hints = await (request.diagramImageHints?.() ?? arrowContext(request.images ?? [], request.pageNumbers, signal));
+        const hints = sharedParent ? '' : await (request.diagramImageHints?.() ?? arrowContext(request.images ?? [], request.pageNumbers, signal));
         // Experimental scientific-diagram route. No OCR, no implicit switch
         // to another model. A single full-rubric request may be retried once
         // for invalid JSON, just as in the classic grading path.
@@ -1111,13 +1142,14 @@ export function createOllamaProvider(
                     { kind: 'model', stage: 'analysis', promptId: 'diagram.fact-review', intent: 'Vérifier les attendus élémentaires incertains' });
                   signal?.throwIfAborted();
                   return validateGrading(() => parseDirectDiagramOutput(review.apply(checked), rubricCriteriaForSchema));
-                } catch {
+                } catch (cause) {
                   signal?.throwIfAborted();
+                  if (cause instanceof SharedResponsesContextLost) throw cause;
                 }
               }
               return validated;
             } catch (cause) {
-              if (signal?.aborted) throw cause;
+              if (signal?.aborted || cause instanceof SharedResponsesContextLost) throw cause;
               const reason = cause instanceof Error ? cause.message : 'Sortie schéma invalide.';
               if (attempt === 1) {
                 const markers = pointRepair ? diagramInvalidPointMarkers(pointRepair.issues) : '';

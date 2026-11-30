@@ -9,6 +9,7 @@ export { expectedDecisionTargets, isNativeDecisionModel, isVisualDecisionModel }
 export type { GradingOutcome } from './gradingOutcome.ts';
 export { reportGradingOutcome } from '../application/reportGradingOutcome.ts';
 export { diagramSubcriterionPlan } from '../domain/diagramSubcriterionPlan.ts';
+export type { SharedDiagramEvent } from '../ports/sharedDiagramParent.ts';
 export { gradeDiagramImages, type DiagramImageGradingInput } from '../ports/gradeDiagramImages.ts';
 export { createHybridDiagramShortcut } from '../ports/hybridDiagramShortcut.ts';
 export type { GradingProvider, OllamaSettings } from '../ports/aiProvider.ts';

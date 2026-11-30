@@ -1,3 +1,4 @@
+import { SharedResponsesContextLost, type ResponsesRoundMetrics, type SharedResponsesRole } from '../../domain/sharedResponsesContext.ts';
 import { normalizeModelJson } from '../../domain/modelJson.ts';
 import { inspectionVerdict, redundantInspection, requestedInspection, type AdaptiveInspection } from '../../domain/adaptiveDiagramZoom.ts';
 import { DEFAULT_ZOOM_BUDGET, parseZoomBudget } from '../../domain/smartZoomBudget.ts';
@@ -10,6 +11,8 @@ import { copyNetworkRequestMetadata, type SmartZoomRequestDiagnostics } from '..
 
 export interface ZoomDiagramTurn {
   model: string;
+  contextRole?: SharedResponsesRole;
+  onRound?: (round: ResponsesRoundMetrics) => void;
   store?: boolean;
   multimodalPrefix?: string;
   stream?: boolean;
@@ -46,7 +49,7 @@ const TOOL = {
   },
 } as const;
 
-async function readResponsesPayload(response: Response): Promise<ResponsesPayload & { streamedReasoning?: string }> {
+async function readResponsesPayload(response: Response, onFirstToken?: () => void): Promise<ResponsesPayload & { streamedReasoning?: string }> {
   if (!/text\/event-stream/i.test(response.headers.get('content-type') ?? '')) {
     return await response.json() as ResponsesPayload;
   }
@@ -55,7 +58,9 @@ async function readResponsesPayload(response: Response): Promise<ResponsesPayloa
   const decoder = new TextDecoder();
   const output = new ResponsesOutput();
   const events = new ServerSentEvents(data => {
-    output.consume(JSON.parse(data));
+    const event = JSON.parse(data);
+    if (event.type === 'response.output_text.delta' && event.delta) onFirstToken?.();
+    output.consume(event);
     if (output.error) throw new Error(output.error);
   }, () => { throw new Error('Événement SSE LM Studio Responses trop volumineux.'); });
   try {
@@ -159,19 +164,55 @@ export async function sendLmStudioZoomDiagramTurn(
     // Never persist copies or crops in the network request inspector.
     preview({ ...body, input: '[TEXT / IMAGE REDACTED]', tools: toolsAllowed ? ['inspect_region'] : [] });
     const responseStartedAt = performance.now();
-    const response = await fetchImpl(url, copyNetworkRequestMetadata(init, {
+    const serialized = JSON.stringify(body);
+    const role = previousId && turnIndex > 0 && turn.contextRole === 'child' ? 'continuation' : turn.contextRole ?? 'independent';
+    const label = role === 'continuation' ? 'Continuation de la branche' : undefined;
+    const requestInit = copyNetworkRequestMetadata(init, {
       ...init,
       method: 'POST', headers: { 'Content-Type': 'application/json',
         ...(apiKey.trim() ? { Authorization: 'Bearer ' + apiKey.trim() } : {}) },
-      body: JSON.stringify(body),
-    }, Boolean(turn.format), zoomDiagnostics));
-    if (!response.ok) return response;
+      body: serialized,
+    }, Boolean(turn.format), zoomDiagnostics, label);
+    const round: ResponsesRoundMetrics | undefined = turn.onRound ? {
+      role, originalImages: turnIndex === 0 ? firstImage.length : 0, crops: pendingCrops,
+      requestBodyBytes: new TextEncoder().encode(serialized).length, elapsedMs: 0,
+    } : undefined;
+    let response: Response;
     let payload: Awaited<ReturnType<typeof readResponsesPayload>>;
-    try { payload = await readResponsesPayload(response); }
-    catch (error) {
+    try {
+      response = await fetchImpl(url, requestInit);
+      if (round) round.status = response.status;
+      if (!response.ok) {
+        if (round) round.error = 'HTTP ' + response.status;
+        if ((role === 'child' || role === 'continuation') && [400, 404, 410, 422].includes(response.status)) {
+          const detail = await response.clone().text().catch(() => '');
+          if (response.status === 410 || /previous_response_id|(?:response|conversation|context).*(?:not found|expired|invalid|unknown)|(?:unknown|invalid).*(?:response|conversation)/i.test(detail)) {
+            throw new SharedResponsesContextLost('Contexte Responses indisponible ou rejeté · HTTP ' + response.status);
+          }
+        }
+        return response;
+      }
+      payload = await readResponsesPayload(response, round && (() => { round.ttftMs ??= performance.now() - responseStartedAt; }));
+      signal?.throwIfAborted();
+      if (round) {
+        const { usage } = payload;
+        const promptMs = payload.timings?.prompt_ms;
+        if (typeof promptMs === 'number' && Number.isFinite(promptMs) && promptMs >= 0) round.promptEvaluationMs = promptMs;
+        if (isTokenCount(usage?.input_tokens)) round.promptTokens = usage.input_tokens;
+        if (isTokenCount(usage?.input_tokens_details?.cached_tokens)) round.cachedPromptTokens = usage.input_tokens_details.cached_tokens;
+        if (isTokenCount(usage?.output_tokens)) round.generatedTokens = usage.output_tokens;
+        if (payload.status && payload.status !== 'completed') round.error = payload.status;
+      }
+    } catch (error) {
+      if (round) round.error = signal?.aborted ? 'Annulé' : error instanceof Error ? error.message : String(error);
       if (signal?.aborted) throw signal.reason;
       if (error instanceof SyntaxError) throw new Error('Réponse LM Studio Responses illisible.');
       throw error;
+    } finally {
+      if (round) {
+        round.elapsedMs = performance.now() - responseStartedAt;
+        turn.onRound?.(round);
+      }
     }
     if ((turn.store !== false && !payload.id?.startsWith('resp_')) || (!Array.isArray(payload.output) && !payload.output_text?.trim() && payload.status !== 'incomplete')) {
       throw new Error('LM Studio n’a pas retourné de réponse Responses exploitable.');

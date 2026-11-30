@@ -1,3 +1,4 @@
+import type { ResponsesRoundMetrics, SharedResponsesParent } from '../../shared/domain/sharedResponsesContext.ts';
 import type { AiModelOption } from '../../shared/domain/aiModelProfiles.ts';
 import type { CorrectionMethod } from '../../shared/domain/correctionMethod.ts';
 import type { TeacherAnnotationReviewCandidate, TeacherAnnotationReviewDecision } from '../domain/teacherAnnotations.ts';
@@ -36,6 +37,9 @@ export interface GradingRequest {
   /** A teacher correction may repeat a capped generation once with more output space. */
   retryDiagramGenerationLimit?: boolean;
   diagramConversation?: { responseId?: string; adaptive?: import("../../shared/domain/adaptiveDiagramZoom.ts").AdaptiveInspection };
+  sharedDiagramParent?: SharedResponsesParent;
+  syntheticDiagramExperiment?: boolean;
+  onResponsesRound?: (round: ResponsesRoundMetrics) => void;
   prepareDiagramPages?: () => Promise<ImageInput[]>;
   diagramImageHints?: () => Promise<string>;
   diagramCriterionLabel?: string;
@@ -116,8 +120,10 @@ export type GradingProgressEvent =
   | { type: 'first-token'; role: 'reading' | 'analysis'; pageIndex?: number };
 
 export interface GradingProvider {
-  probeDiagramModel?(signal?: AbortSignal): Promise<void>;
+  probeDiagramModel?(signal?: AbortSignal, onRound?: (round: ResponsesRoundMetrics) => void): Promise<void>;
   prepareDiagramContext?(images: ImageInput[], signal?: AbortSignal): Promise<string | undefined>;
+  prepareSharedDiagramParent?(input: { images: ImageInput[]; question: string; hints: string },
+    signal?: AbortSignal, onRound?: (round: ResponsesRoundMetrics) => void): Promise<SharedResponsesParent>;
   readonly id: string;
   generate(request: GradingRequest, onChunk?: (chunk: string) => void, onStage?: (stage: 'reading' | 'grading') => void, onTranscription?: (transcription: string, kind?: 'copy' | 'subject' | 'annotations' | 'warning' | 'identity') => void, onDiagnosticResult?: (result: DiagnosticModelResult) => void, onCriterionUpdate?: (update: CriterionAnalysisUpdate) => void, onTeacherAnnotationReview?: (candidates: TeacherAnnotationReviewCandidate[]) => Promise<TeacherAnnotationReviewDecision[]>, onProgress?: (event: GradingProgressEvent) => void, signal?: AbortSignal): Promise<string>;
 }
