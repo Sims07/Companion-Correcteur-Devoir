@@ -284,12 +284,16 @@ export function EvaluationRadarHome({
       {scientific && <section className="radar-method-audit" aria-label={'État des ' + OBSERVATION_SCIENCE_METHOD_IDS.length + ' méthodes scientifiques'}>
         <h3>Bilan de complétude par méthode</h3>
         <p>Une campagne terminée n'est pas forcément un radar complet. Les relances ciblées
-          conservent le même essai et ne refont pas les batteries déjà exploitables.</p>
+          conservent le même essai et ne refont pas les batteries déjà exploitables.
+          « Réessayer » lance une nouvelle campagne complète avec la configuration IA actuelle, sans effacer les résultats précédents.</p>
         <div className="radar-method-audit-scroll"><table>
           <thead><tr><th>Méthode</th><th>Passages réussis</th><th>Axes mesurés</th><th>État et diagnostic</th><th>Action</th></tr></thead>
           <tbody>{scientificProgress.map(progress => {
             const excludedMethod = !enabled('diagrams', progress.method);
             const next = scienceBatchPlans.find(item => item.method === progress.method);
+            const retry = !excludedMethod && progress.trial && sci ? configuredRadarPlan(sci, eligibleEntries, profiles, {
+              axis: 'graphics', steps: trialSteps(progress.method, true), strategy: progress.method,
+            }) : null;
             return <tr key={progress.method} data-excluded={excludedMethod}>
               <th scope="row">{progress.label}{excludedMethod && <small> · Exclue</small>}</th>
               <td>{progress.successful}/{progress.planned}{progress.failed > 0 ? ' · ' + progress.failed + ' échec(s)' : ''}</td>
@@ -303,12 +307,18 @@ export function EvaluationRadarHome({
                     {' · '}{battery.successful}/{battery.planned} passages réussis{battery.failed > 0 && ' · ' + battery.failed + ' en échec'}
                   </li>)}</ul></details>}
               </td>
-              <td><Button variant="secondary" disabled={busy || excludedMethod || !runScience || !next}
+              <td>{!progress.complete && <Button variant="secondary" disabled={busy || excludedMethod || !runScience || !next}
                 onClick={() => {
                   if (!next) return;
                   runScience({...next.request, trial: next.trial ??
                     {id: crypto.randomUUID(), method: next.method, weights}});
-                }}>Relancer les manquants</Button></td>
+                }}>Relancer les manquants</Button>}
+                {(progress.complete || progress.trial) && <Button variant="secondary"
+                  disabled={busy || excludedMethod || !runScience || !canLaunchScience(retry)}
+                  onClick={() => {
+                    if (busy || excludedMethod || !retry || !canLaunchScience(retry)) return;
+                    runScience({...retry, trial: {id: crypto.randomUUID(), method: progress.method, weights}});
+                  }}>Réessayer</Button>}</td>
             </tr>;
           })}</tbody>
         </table></div>
