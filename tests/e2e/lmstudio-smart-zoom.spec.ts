@@ -17,15 +17,15 @@ test('teacher enables local smart zoom and the configuration survives reload', a
   await openActiveAssignment(page);
   await page.getByRole('button', { name: /Réglages IA|Configurer l’IA/ }).click();
   const panel = page.locator('#teacher-ai-settings-panel');
-  const toggle = panel.getByRole('checkbox', { name: /Zoom intelligent sur demande/ });
+  const toggle = panel.getByRole('switch', { name: 'Zoom intelligent' });
   await expect(toggle).toBeVisible();
   await expect(toggle).not.toBeChecked();
   await toggle.check();
-  await panel.getByText('Options avancées de lecture et de correction', { exact: true }).click();
-  await panel.getByRole('checkbox', { name: /Correction hybride par logprobs/ }).check();
-  await panel.locator('#ai-diagram-concurrency').selectOption('8');
-  await panel.locator('#ai-diagram-granularity').selectOption('subcriterion');
-  await panel.locator('#ai-multimodal-prefix').selectOption('first-useful');
+  await panel.getByRole('radio', { name: 'Hybride logprobs' }).check();
+  await panel.getByRole('radio', { name: '×8', exact: true }).check();
+  await panel.getByRole('radio', { name: 'Par sous-critère', exact: true }).check();
+  await panel.getByRole('radio', { name: 'Première unité seule, puis parallèle' }).check();
+  await panel.getByText('Paramètres experts', { exact: true }).click();
   await panel.getByLabel('Zooms maximum par copie').fill('9');
   await panel.getByLabel('Inspections simultanées').selectOption('4');
   await panel.getByLabel('Zooms maximum par critère').selectOption('8');
@@ -34,16 +34,16 @@ test('teacher enables local smart zoom and the configuration survives reload', a
   await page.reload();
   await openActiveAssignment(page);
   await page.getByRole('button', { name: /Réglages IA|Configurer l’IA/ }).click();
-  await panel.getByText('Options avancées de lecture et de correction', { exact: true }).click();
-  await expect(panel.getByRole('checkbox', { name: /Correction hybride par logprobs/ })).toBeChecked();
-  await expect(panel.locator('#ai-diagram-concurrency')).toHaveValue('8');
-  await expect(panel.locator('#ai-diagram-granularity')).toHaveValue('subcriterion');
-  await expect(panel.locator('#ai-multimodal-prefix')).toHaveValue('first-useful');
+  await expect(panel.getByRole('radio', { name: 'Hybride logprobs' })).toBeChecked();
+  await expect(panel.getByRole('radio', { name: '×8', exact: true })).toBeChecked();
+  await expect(panel.getByRole('radio', { name: 'Par sous-critère', exact: true })).toBeChecked();
+  await expect(panel.getByRole('radio', { name: 'Première unité seule, puis parallèle' })).toBeChecked();
+  await panel.getByText('Paramètres experts', { exact: true }).click();
   await expect(page.locator('#teacher-ai-settings-panel').getByLabel('Zooms maximum par copie')).toHaveValue('9');
   await expect(page.locator('#teacher-ai-settings-panel').getByLabel('Inspections simultanées')).toHaveValue('4');
   await expect(page.locator('#teacher-ai-settings-panel').getByLabel('Zooms maximum par critère')).toHaveValue('8');
   await expect(page.locator('#teacher-ai-settings-panel')
-    .getByRole('checkbox', { name: /Zoom intelligent sur demande/ })).toBeChecked();
+    .getByRole('switch', { name: 'Zoom intelligent' })).toBeChecked();
 });
 
 test('laboratory editor offers the same opt-in only on native LM Studio', async ({ page }) => {
@@ -55,19 +55,17 @@ test('laboratory editor offers the same opt-in only on native LM Studio', async 
     .getByRole('button', { name: 'Modifier les réglages courants' }).click();
   const dialog = page.getByRole('dialog', { name: 'Créer ou modifier une configuration IA' });
   await dialog.getByLabel('Connexion IA').selectOption('openai');
-  await expect(dialog.getByRole('checkbox', { name: /Zoom intelligent sur demande/ })).toHaveCount(0);
+  await expect(dialog.getByRole('switch', { name: 'Zoom intelligent' })).toBeDisabled();
   await dialog.getByLabel('URL de l’API IA').fill('http://localhost:1234/api/v1/chat');
-  const toggle = dialog.getByRole('checkbox', { name: /Zoom intelligent sur demande/ });
+  const toggle = dialog.getByRole('switch', { name: 'Zoom intelligent' });
   await expect(toggle).toBeVisible();
-  await dialog.getByText('Options de connexion', { exact: true }).click();
   await dialog.getByLabel('API des schémas').selectOption('lmstudio-responses');
-  await expect(dialog.getByLabel('Raisonnement')).toHaveValue('default');
+  await expect(dialog.getByRole('region', { name: 'Résumé de la configuration IA' })).toContainText('Défaut du modèle');
   await expect(dialog.getByLabel('URL de l’API IA')).toHaveValue('http://localhost:1234/v1/responses');
   await expect(toggle).toBeVisible();
   await toggle.check();
-  await dialog.getByText('Options avancées du test', { exact: true }).click();
-  await dialog.locator('#evaluation-diagram-concurrency').selectOption('8');
-  await dialog.locator('#evaluation-diagram-granularity').selectOption('subcriterion');
+  await dialog.getByRole('radio', { name: '×8', exact: true }).check();
+  await dialog.getByRole('radio', { name: 'Par sous-critère', exact: true }).check();
   await expect.poll(() => page.evaluate(key => {
     const cfg = JSON.parse(localStorage.getItem(key) ?? '{}');
     return [cfg.criterionConcurrency, cfg.diagramGranularity];

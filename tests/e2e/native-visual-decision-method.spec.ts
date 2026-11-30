@@ -42,7 +42,7 @@ test('one native diagram request via ' + (bionic ? 'LM Studio Bionic' : 'Ollama'
     .getByRole('button', { name: 'Modifier les réglages courants' }).click();
   if (bionic) await page.getByLabel('Connexion IA').selectOption('lmstudio-chat');
   await page.locator('#evaluation-profile-name').fill('Clef Vision + Décision');
-  await page.getByText('Méthode de correction et modèle décisionnel', { exact: true }).click();
+  await page.getByText('Modèle décisionnel (facultatif)', { exact: true }).click();
   if (bionic) {
     await expect(page.locator('input#evaluation-decision-model')).toBeVisible();
     await expect(page.getByText(/Aucun catalogue détecté/)).toBeVisible();
@@ -51,10 +51,8 @@ test('one native diagram request via ' + (bionic ? 'LM Studio Bionic' : 'Ollama'
     await expect(page.locator('#evaluation-analysis-model option[value="pplx-decider-flash-v1.2"]')).toHaveCount(0);
     await page.locator('#evaluation-decision-model').selectOption(model);
   } else await page.locator('#evaluation-decision-model').fill(model);
-  await page.locator('#evaluation-correction-method').selectOption('decision');
-  await page.getByText('Options de décision sur image', { exact: true }).click();
-  await page.getByLabel('Envoyer directement les images au décisionnel').check();
-  await expect(page.locator('#evaluation-criterion-by-criterion')).toBeDisabled();
+  await page.getByRole('radio', { name: 'Décisionnelle sur images' }).check();
+  await expect(page.getByRole('radio', { name: 'Par critère', exact: true })).toBeDisabled();
   await page.getByRole('button', { name: 'Enregistrer la configuration' }).click();
   const saved = await page.evaluate((key) => {
     const savedProfiles = JSON.parse(localStorage.getItem(key) ?? '[]') as Array<{
@@ -87,9 +85,7 @@ test('one native diagram request via ' + (bionic ? 'LM Studio Bionic' : 'Ollama'
   await page.getByRole('dialog', { name: 'Gérer les configurations IA' })
     .getByRole('button', { name: 'Modifier', exact: true }).click();
   await expect(page.locator('#evaluation-profile-select')).toHaveValue(saved!.id);
-  await expect(page.locator('#evaluation-correction-method')).toHaveValue('decision');
-  await page.getByText('Options de décision sur image', { exact: true }).click();
-  await expect(page.getByLabel('Envoyer directement les images au décisionnel')).toBeChecked();
+  await expect(page.getByRole('radio', { name: 'Décisionnelle sur images' })).toBeChecked();
 });
 
 }
@@ -102,11 +98,9 @@ test('TEV1 configured as direct image decision is blocked visibly before running
   await page.getByRole('dialog', { name: 'Gérer les configurations IA' })
     .getByRole('button', { name: 'Modifier les réglages courants' }).click();
   await page.locator('#evaluation-profile-name').fill('TEV1 visual incompatible');
-  await page.getByText('Méthode de correction et modèle décisionnel', { exact: true }).click();
+  await page.getByText('Modèle décisionnel (facultatif)', { exact: true }).click();
   await page.locator('#evaluation-decision-model').fill('tev1:4b');
-  await page.locator('#evaluation-correction-method').selectOption('decision');
-  await page.getByText('Options de décision sur image', { exact: true }).click();
-  await page.getByLabel('Envoyer directement les images au décisionnel').check();
+  await page.getByRole('radio', { name: 'Décisionnelle sur images' }).check();
   await page.getByRole('button', { name: 'Enregistrer la configuration' }).click();
   await expect(page.getByRole('group', { name: 'Modèles sélectionnés pour les tests' })).toContainText('TEV1 visual incompatible');
   await page.getByRole('group', { name: 'Parcours de test' }).getByRole('button', { name: /Schémas scientifiques/ }).click();

@@ -228,10 +228,7 @@ describe('teacher and AI diagnostic interface modes', () => {
     const text = app();
     expect(text).toContain('id="evaluation-configurations"');
     expect(text).toContain('id="evaluation-profile-name"');
-    expect(text).toContain('id="evaluation-vision-model"');
-    expect(text).toContain('<AiModelRoleFields prefix="evaluation"');
-    expect(text).toContain('<AiConnectionFields prefix="evaluation"');
-    expect(text).toContain('apiKey={apiKey}');
+    expect(text).toContain('<AiConfigurationFields prefix="evaluation"');
     expect(text).toContain('className="debug-advanced-settings"');
     expect(text).toContain('id="diagnostic-strategy"');
     expect(text).toContain("interfaceMode === 'teacher' && showAiSettings && <section id=");
@@ -379,8 +376,7 @@ describe('teacher and AI diagnostic interface modes', () => {
     expect(text).toContain('Nouvelle configuration');
     expect(text).toContain('Enregistrer la configuration');
     expect(text).toContain('id="evaluation-profile-name"');
-    expect(text).toContain('id="evaluation-vision-model"');
-    expect(text).toContain('<AiModelRoleFields prefix="evaluation"');
+    expect(text).toContain('<AiConfigurationFields prefix="evaluation"');
     expect(text).toContain('id="evaluation-results"');
     expect(text).toContain('Comparer les modèles Vision');
     expect(text).toContain('Comparer les modèles d’analyse');

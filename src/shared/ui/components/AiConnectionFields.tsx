@@ -36,13 +36,6 @@ export function AiConnectionFields(props: Props) {
       <input id={endpointId} value={endpoint} disabled={disabled} onChange={event => props.onEndpoint(event.target.value)}
         placeholder={lmStudio ? 'http://localhost:1234/api/v1/chat' : apiCompatible ? 'https://serveur/v1/chat/completions' : 'http://localhost:11434'} />
     </div>
-    {apiCompatible && <details className="ai-model-advanced">
-      <summary>Options de connexion</summary>
-      <div className="evaluation-config-field">
-        <label className="field-label" htmlFor={prefix + '-api-key'}>Jeton API (facultatif)</label>
-        <input id={prefix + '-api-key'} type="password" autoComplete="new-password" disabled={disabled}
-          value={props.apiKey} onChange={event => props.onApiKey(event.target.value)} />
-      </div>
       {lmStudio && <div className="evaluation-config-field">
         <label className="field-label" htmlFor={prefix + '-diagram-api'}>API des schémas</label>
         <DesignSystemSelect id={prefix + '-diagram-api'} value={transport} disabled={disabled}
@@ -52,6 +45,13 @@ export function AiConnectionFields(props: Props) {
         </DesignSystemSelect>
         <p className="hint">Les deux API conservent la conversation. Avec le zoom activé, les schémas utilisent Responses. La lecture des copies et les autres appels utilisent Chat Completions.</p>
       </div>}
+    {apiCompatible && <details className="ai-model-advanced">
+      <summary>Options de connexion</summary>
+      <div className="evaluation-config-field">
+        <label className="field-label" htmlFor={prefix + '-api-key'}>Jeton API (facultatif)</label>
+        <input id={prefix + '-api-key'} type="password" autoComplete="new-password" disabled={disabled}
+          value={props.apiKey} onChange={event => props.onApiKey(event.target.value)} />
+      </div>
     </details>}
     <div className="evaluation-config-field">
       <button type="button" className="secondary-button" disabled={disabled || connecting} aria-busy={connecting} onClick={props.onConnect}>

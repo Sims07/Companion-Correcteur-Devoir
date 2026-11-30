@@ -1,0 +1,68 @@
+// @vitest-environment jsdom
+import { act, useState } from 'react';
+import { createRoot } from 'react-dom/client';
+import { describe, expect, it, vi } from 'vitest';
+import { AiConfigurationFields } from '../../src/shared/ui/components/AiConfigurationFields.tsx';
+import { defaultAiModelConfiguration } from '../../src/shared/domain/aiModelProfiles.ts';
+
+(globalThis as Record<string, unknown>).IS_REACT_ACT_ENVIRONMENT = true;
+
+describe('common AI configuration editor', () => {
+  it.each(['ai', 'evaluation'] as const)('updates the %s editor and summary through controlled fields', prefix => {
+    const node = document.createElement('div');
+    document.body.append(node);
+    const root = createRoot(node);
+    const noop = vi.fn();
+    function Editor() {
+      const [configuration, update] = useState({
+        ...defaultAiModelConfiguration, endpoint: 'http://localhost:1234/v1/responses', apiCompatible: true,
+        analysisModel: 'qwen/qwen3.8-27b@4bit', visionModel: 'reader',
+      });
+      return <AiConfigurationFields prefix={prefix} offerLaboratoryContext={prefix === 'evaluation'} configuration={configuration}
+        models={[]} profileFields={null} disabled={false} connecting={false} connectionMessage="" connectionTone="info"
+        onChange={patch => update(current => ({ ...current, ...patch }))}
+        onReasoning={mode => update(current => ({ ...current, analysisThinking: mode !== 'off' && mode !== 'default' }))}
+        onTransport={noop} onEndpoint={noop} onApiKey={noop} onConnect={noop} onCancel={noop} />;
+    }
+    const field = (label: string) => node.querySelector<HTMLInputElement>(`input[aria-label="${label}"]`)!;
+    const click = (label: string) => { act(() => field(label).click()); };
+    const summary = () => node.querySelector('.ai-config-summary')?.textContent;
+    try {
+      act(() => root.render(<Editor />));
+      expect(summary()).toContain('qwen/qwen3.8-27b@4bit');
+      expect(field('Générative').checked).toBe(true);
+      click('Hybride logprobs');
+      expect(field('Générative').checked).toBe(false);
+      expect(field('Correction globale').disabled).toBe(true);
+      expect(summary()).toContain('Hybride logprobs');
+      click('Par sous-critère');
+      click('×4');
+      click('Zoom intelligent');
+      click('Thinking');
+      expect(summary()).toContain('GranularitéPar sous-critèreParallélisme×4ZoomActivéThinkingActivé');
+      click('Préfixe multimodal expérimental');
+      click('Séquentiel avec préfixe stable');
+      expect(summary()).toContain('Parallélisme×1');
+      expect(summary()).toContain('Préfixe multimodal stable');
+      click('Requêtes indépendantes');
+      expect(field('×4').checked).toBe(true);
+      const experts = node.querySelector<HTMLDetailsElement>('.ai-config-experts')!;
+      expect(experts.open).toBe(false);
+      act(() => experts.querySelector('summary')!.click());
+      expect(experts.open).toBe(true);
+      expect(experts.querySelector<HTMLInputElement>('[id$="-temperature"]')?.value).toBe('');
+      if (prefix === 'evaluation') {
+        click('Contexte mère partagé');
+        expect(summary()).toContain('Présélectionné au laboratoire');
+      } else {
+        expect(field('Contexte mère partagé')).toBeNull();
+      }
+      click('Décisionnelle sur texte');
+      expect(field('Zoom intelligent').disabled).toBe(true);
+      expect(summary()).toContain('ZoomNon applicable');
+    } finally {
+      act(() => root.unmount());
+      node.remove();
+    }
+  });
+});
