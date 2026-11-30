@@ -82,12 +82,12 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
   const requestedLevel = profile?.configuration.criterionConcurrency;
   const profileLevel = requestedLevel === 'auto' ? 4 : requestedLevel ?? 4;
   const requestedLimit = limitOverride ?? (sharedOnly && (hybrid || profile?.configuration.sharedResponsesLab) ? profileLevel : 4);
-  const limit = hybrid ? Math.min(requestedLimit, 8) as CriterionWorkerLevel : requestedLimit;
+  const limit = sharedOnly ? Math.min(requestedLimit, 8) as CriterionWorkerLevel : requestedLimit;
   const decisionCap = decisionProfile?.configuration.criterionConcurrency;
   const activeLimit = hybrid && sharedOnly
     ? Math.min(8, limit, decisionCap === 'auto' ? 4 : decisionCap ?? 8) as CriterionWorkerLevel : limit;
   const casesAvailable = ['A', 'B', 'C', 'D', 'E'];
-  const plan = diagramBenchmarkPlan(limit, targeted);
+  const plan = diagramBenchmarkPlan(activeLimit, targeted);
   const prefixMode = selectedCampaign === 'prefix' || sharedOnly;
   useEffect(() => () => controller.current?.abort(), []);
   useEffect(() => {
@@ -136,7 +136,7 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
       setPrefixRun({ planned, outcome: 'running', configuration: {
         ...Object.fromEntries(Object.entries(engineNotes).filter(([key, value]) => key !== 'peakMemory' && value.trim())),
         thinking: config.omitReasoningParameter ? 'provider-default' : config.analysisThinking ? config.analysisReasoningEffort : 'none',
-        contextLength: config.contextLength, concurrency: activeLimit, requestedConcurrency: limit, zoom: useZoom, caseIds, modes: modesForRun,
+        contextLength: config.contextLength, concurrency: activeLimit, requestedConcurrency: requestedLimit, zoom: useZoom, caseIds, modes: modesForRun,
         requestedMethod: hybrid ? 'hybrid-choice' : 'generative', generationModel,
         ...(hybrid ? { decisionModel, decisionApi: 'Responses', generationApi: 'Responses' } : {}),
       } });
@@ -160,7 +160,7 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
       const cases = [];
       for (const fixture of SCIENTIFIC_DIAGRAM_FIXTURES.filter(f => caseIds.includes(f.id))) {
         task.signal.throwIfAborted();
-        cases.push({ fixture, images: await prepare([await prepareBundledDiagramFile(fixture.id)]) });
+        cases.push({ fixture, images: await prepare([await prepareBundledDiagramFile(fixture.id, sharedOnly && fixture.id === 'D' ? 1800 : undefined)]) });
       }
       if (prefixMode) {
         for (const [index, { fixture, images }] of cases.entries()) {
@@ -174,7 +174,9 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
               () => provider({ ...settings, multimodalPrefixMode: mode === sharedParentPrefixMode ? 'parallel' : mode, smartZoom: useZoom }),
               task.signal, progress, groups, undefined, true, mode, useZoom,
               event => setStatus('Cas ' + fixture.id + ' · ' + (event.phase === 'creating' ? 'Création du contexte mère…' :
-                event.phase === 'rebuilding' ? 'Reconstruction du contexte mère…' : 'Repli vers les requêtes indépendantes')), hybridSettings);
+                event.phase === 'rebuilding' ? 'Reconstruction du contexte mère…' : 'Repli vers les requêtes indépendantes')),
+              { smartZoomCopyBudget: config.smartZoomCopyBudget, smartZoomRejections: config.smartZoomRejections,
+                inspectionConcurrency: config.inspectionConcurrency }, hybridSettings);
             task.signal.throwIfAborted();
             rows.push(row); setSamples([...rows]);
           }
@@ -264,7 +266,7 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
     {sharedContext && isRestricted(sharedContext) && <p>{sharedContext.explanation}</p>}
     {sharedOnly && <>
       <label>Schéma <DesignSystemSelect aria-label="Schéma" value={selectedCase} disabled={started !== null} onChange={e => setSelectedCase(e.target.value)}>
-        <option value="all">A, B et C</option>{casesAvailable.map(id => <option key={id} value={id}>Schéma {id}</option>)}
+        <option value="all">A, B et C</option>{casesAvailable.map(id => <option key={id} value={id}>Schéma {id}{id === 'D' ? ' (haute résolution)' : ''}</option>)}
       </DesignSystemSelect></label>
       {hybrid && <label>Profil décisionnel <DesignSystemSelect value={decisionProfileId} disabled={started !== null}
         onChange={e => { setDecisionProfileId(e.target.value); setSamples([]); setStatus(''); }}>
@@ -292,7 +294,7 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
       </DesignSystemSelect></label>
       <label>Moteur d’exécution (déclaration manuelle) <input value={engine} disabled={started !== null} onChange={e => setEngine(e.target.value)} placeholder="Ex. oMLX, version…" /></label>
     </> : <label>{targeted ? 'Niveau à tester' : 'Concurrence maximale'} <DesignSystemSelect value={limit} disabled={started !== null} onChange={e => setLimit(Number(e.target.value) as CriterionWorkerLevel)}>
-      {(hybrid ? criterionLevels : diagramBenchmarkLevels).map(n => <option key={n}>{n}</option>)}</DesignSystemSelect></label>}
+      {(sharedOnly ? criterionLevels : diagramBenchmarkLevels).map(n => <option key={n}>{n}</option>)}</DesignSystemSelect></label>}
     <button className="primary-button" disabled={!runnable || busy || started !== null || (sharedOnly && !compatible)} onClick={() => void run()}>{sharedOnly ? 'Lancer le test du contexte mère' : prefixMode ? 'Comparer les préfixes' : diagnosticMode ? 'Lancer le diagnostic qualité' : targeted ? 'Lancer le test ciblé' : 'Comparer les niveaux de concurrence'}</button>
     {prefixMode && compatible && !hybrid && <button className="secondary-button" disabled={busy || started !== null}
       onClick={() => void preflight()}>Vérifier les branches et le zoom</button>}

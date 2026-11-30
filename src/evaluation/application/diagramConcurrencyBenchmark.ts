@@ -103,7 +103,8 @@ function summarizeHybrid(run: DiagramDecisionRun, fallbacks: Set<string>, rounds
 
 export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtureCase, images: ImageInput[],
   level: CriterionWorkerLevel, createProvider: () => GradingProvider, signal: AbortSignal, progress: (completed: number) => void, groups: DiagramBenchmarkGroups = 4,
-  diagnostic?: { variant: DiagnosticVariant; repetition: number }, subcriterionMode = false, campaignMode?: MultimodalCampaignMode, smartZoom = false, onSharedContext?: (event: SharedDiagramEvent) => void, hybrid?: HybridBenchmark) {
+  diagnostic?: { variant: DiagnosticVariant; repetition: number }, subcriterionMode = false, campaignMode?: MultimodalCampaignMode, smartZoom = false, onSharedContext?: (event: SharedDiagramEvent) => void,
+  zoomSettings?: Pick<AiModelConfiguration, 'smartZoomCopyBudget' | 'smartZoomRejections' | 'inspectionConcurrency'>, hybrid?: HybridBenchmark) {
   const rubric = concurrencyBenchmarkRubric(subcriterionMode ? 4 : groups);
   const activeTasks = new Set<string>();
   const errors: string[] = [];
@@ -113,6 +114,7 @@ export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtur
   const sharedEvents: SharedDiagramEvent[] = [];
   const attempts: { criterionId: string; subcriterionId?: string; attempt: number; cause: string }[] = [];
   const shared = campaignMode === sharedParentPrefixMode;
+  const concurrency = shared && level > 8 ? 8 : level;
   const multimodalPrefixMode = shared ? 'parallel' : campaignMode;
   const decisionModel = hybrid?.decision.analysisModel?.trim();
   const generationModel = hybrid?.generation.analysisModel?.trim();
@@ -133,12 +135,14 @@ export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtur
   const started = performance.now();
   try {
     proposal = await gradeDiagramImages(createProvider(), {
+      ...zoomSettings,
       images, rubric, question: SCIENTIFIC_DIAGRAM_FIXTURE_CONTEXT, signal, multimodalPrefixMode, syntheticSharedContext: shared,
       sharedDecisionProvider: hybrid && !sameModel ? hybrid.createDecisionProvider!() : undefined,
       onGenerativeDiagramLeaf: hybrid ? id => { fallbacks.add(id); } : undefined,
       onSharedContext: event => { sharedEvents.push(event); onSharedContext?.(event); },
       onResponsesRound: campaignMode ? round => responsesRounds.push(round) : undefined,
-      execution: { level, createProvider, contextMode: diagnostic?.variant.contextMode, granularity: subcriterionMode ? 'subcriterion' : 'criterion' },
+      execution: { level: concurrency, createProvider, contextMode: diagnostic?.variant.contextMode, granularity: subcriterionMode ? 'subcriterion' : 'criterion' },
+      onActiveDiagramWorkers: smartZoom && subcriterionMode ? count => { peak = Math.max(peak, count); } : undefined,
       onCriterion: (_index, _title, result) => {
         if (subcriterionMode) return;
         if (result) { active--; progress(++completed); }
@@ -148,7 +152,7 @@ export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtur
       onCriterionAttempt: event => {
         if (!subcriterionMode) return;
         const key = JSON.stringify([event.criterionId, event.subcriterionId]);
-        if (event.status === 'started') { activeTasks.add(key); peak = Math.max(peak, activeTasks.size); }
+        if (!smartZoom && event.status === 'started') { activeTasks.add(key); peak = Math.max(peak, activeTasks.size); }
         if (event.status === 'completed' || event.status === 'failed') activeTasks.delete(key);
         if (event.cause) attempts.push({ criterionId: event.criterionId, subcriterionId: event.subcriterionId,
           attempt: event.attempt, cause: event.cause });
@@ -215,7 +219,7 @@ export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtur
       totalAbsoluteDeviation: measured.length === 19 ? sumGradeScores(measured) : null,
       finalScoreDeviation: measured.length === 19 ? Math.abs(sumGradeScores(Object.values(observedPoints) as number[]) -
         sumGradeScores(Object.values(fixture.referencePoints))) : null,
-      successful: !errors.length && measured.length === 19, observedPoints, referencePoints: fixture.referencePoints } } : {}), groups: subcriterionMode ? 19 : groups, granularity: subcriterionMode ? 'subcriterion' as const : 'criterion' as const, level, peak, durationMs, errors, deviations, measured: measured.length,
+      successful: !errors.length && measured.length === 19, observedPoints, referencePoints: fixture.referencePoints } } : {}), groups: subcriterionMode ? 19 : groups, granularity: subcriterionMode ? 'subcriterion' as const : 'criterion' as const, level: concurrency, peak, durationMs, errors, deviations, measured: measured.length,
     exact: measured.filter(n => n < 0.001).length,
     diagnostic: diagnostic ? { variant: diagnostic.variant.id, contextMode: diagnostic.variant.contextMode ?? 'cumulative',
       repetition: diagnostic.repetition, observedPoints, referencePoints: fixture.referencePoints, calls } : undefined,
