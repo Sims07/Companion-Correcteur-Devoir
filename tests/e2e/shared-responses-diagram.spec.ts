@@ -175,11 +175,20 @@ test('le laboratoire annule, relance, compare et exporte le contexte partagé', 
   await start.click();
   await expect(panel.getByRole('status')).toContainText('Comparaison des préfixes terminée.', { timeout: 45_000 });
   expect(cropSize).toEqual({ width: 360, height: 312 });
+  await panel.getByText('Diagnostic du schéma D · Hybride · avec zoom').click();
+  await expect(panel.getByRole('cell', { name: '1 recadrage(s) envoyé(s)', exact: true })).toBeVisible();
+  await panel.getByText('Chronologie des requêtes').click();
+  await expect(panel.getByRole('cell', { name: /^Inspection · / }).first()).toBeVisible();
   const zoomDownload = page.waitForEvent('download');
   await panel.getByRole('button', { name: 'Exporter la comparaison JSON' }).click();
   const zoomResult = JSON.parse(await readFile((await (await zoomDownload).path())!, 'utf8'));
+  const serialized = JSON.stringify(zoomResult);
+  expect(serialized).not.toMatch(/data:image|resp_parent_|resp_inspection|Petit détail|previous_response_id/);
   expect(zoomResult).toMatchObject({ complete: true, outcome: 'completed',
     samples: [{ level: 8, peak: 8, prefixExperiment: { successful: true, execution: { effectiveMethod: 'hybrid-choice', zoomEnabled: true },
+      leaves: expect.arrayContaining([expect.objectContaining({
+        zoom: expect.objectContaining({ requested: true, transmitted: 1, readableCrops: 1 }),
+      })]),
       hybrid: { decisionCalls: 19, accepted: 14, fallbacks: 5 }, responses: { requests: 27, originalImages: 1, crops: 1 } } }],
   });
 });

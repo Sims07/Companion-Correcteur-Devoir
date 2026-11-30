@@ -6,6 +6,7 @@ import { responsesEndpoint } from '../../domain/lmStudioTransport.ts';
 import { isTokenCount, ResponsesOutput, responsesAtLimit, responsesMessage, responsesReasoning, type ResponsesOutputItem, type ResponsesPayload } from '../../domain/responsesOutput.ts';
 import { ServerSentEvents } from '../../domain/serverSentEvents.ts';
 import type { ImageInput } from '../../domain/imageInput.ts';
+import { VISION_ANALYSIS_MAX_DIMENSION } from '../image/resizeVisionImage.ts';
 import { cropOriginalDiagram, validateZoomRegion, type ZoomRegion, type ZoomEvidence } from '../image/cropOriginalDiagram.ts';
 import { copyNetworkRequestMetadata, type SmartZoomRequestDiagnostics } from '../../ports/networkRequestMetadata.ts';
 
@@ -179,7 +180,7 @@ export async function sendLmStudioZoomDiagramTurn(
     }, Boolean(turn.format), zoomDiagnostics, label);
     const round: ResponsesRoundMetrics | undefined = turn.onRound ? {
       role, kind: turn.roundKind, originalImages: turnIndex === 0 ? firstImage.length : 0, crops: pendingCrops,
-      requestBodyBytes: new TextEncoder().encode(serialized).length, elapsedMs: 0,
+      requestBodyBytes: new TextEncoder().encode(serialized).length, elapsedMs: 0, startedAt: responseStartedAt,
     } : undefined;
     let response: Response;
     let payload: Awaited<ReturnType<typeof readResponsesPayload>>;
@@ -261,8 +262,10 @@ export async function sendLmStudioZoomDiagramTurn(
         catch { /* The grading validator reports unreadable final JSON. */ }
       }
       if (request) {
+        const queuedAt = performance.now();
         await adaptive?.enterInspection?.();
         signal?.throwIfAborted();
+        preview({ inspectionWaitMs: performance.now() - queuedAt });
         before = inspectionVerdict(inspectionText);
         initial = false;
         inspectionStarted = true;
@@ -328,7 +331,7 @@ export async function sendLmStudioZoomDiagramTurn(
         try {
           evidence = await cropOriginalDiagram(originalImages[region.page - 1], region, signal);
           signal?.throwIfAborted();
-          if (adaptive && Math.max(evidence.sourceWidth, evidence.sourceHeight) <= 1300) throw new Error('La vue globale contient déjà tous les pixels disponibles.');
+          if (adaptive && Math.max(evidence.sourceWidth, evidence.sourceHeight) <= VISION_ANALYSIS_MAX_DIMENSION) throw new Error('La vue globale contient déjà tous les pixels disponibles.');
         } catch (error) {
           if (adaptive) adaptive.copy.used--;
           throw error;
@@ -349,7 +352,11 @@ export async function sendLmStudioZoomDiagramTurn(
         conversation.zoomHistory ??= [];
         conversation.zoomHistory.push({ criterion, region, cropWidth: evidence.cropWidth,
           cropHeight: evidence.cropHeight, status: 'inspected' });
-        preview({ smartZoom: { criterion, subcriterionId: adaptive?.id, globalUsed: adaptive?.copy.used, used: inspections, region, cropWidth: evidence.cropWidth,
+        const viewScale = Math.min(1, VISION_ANALYSIS_MAX_DIMENSION / Math.max(evidence.sourceWidth, evidence.sourceHeight));
+        preview({ smartZoom: { criterion, subcriterionId: adaptive?.id,
+          sourceWidth: evidence.sourceWidth, sourceHeight: evidence.sourceHeight,
+          viewWidth: Math.max(1, Math.round(evidence.sourceWidth * viewScale)), viewHeight: Math.max(1, Math.round(evidence.sourceHeight * viewScale)),
+          globalUsed: adaptive?.copy.used, used: inspections, region, cropWidth: evidence.cropWidth,
           cropHeight: evidence.cropHeight, status: 'inspected', cropMs: Math.round(performance.now() - cropStartedAt) } });
       } catch (error) {
         if (signal?.aborted) throw new DOMException('Zoom interrompu.', 'AbortError');

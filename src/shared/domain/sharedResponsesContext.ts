@@ -20,6 +20,10 @@ export interface ResponsesRoundMetrics {
   crops: number;
   requestBodyBytes: number;
   elapsedMs: number;
+  /** Start time on the client’s monotonic clock, for campaign-relative traces. */
+  startedAt?: number;
+  targetIndex?: number;
+  attempt?: number;
   status?: number;
   ttftMs?: number;
   promptEvaluationMs?: number;

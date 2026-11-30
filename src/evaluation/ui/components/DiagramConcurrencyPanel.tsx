@@ -1,3 +1,4 @@
+import { SharedResponsesBenchmarkDetails } from './SharedResponsesBenchmarkDetails.tsx';
 import { runSharedResponsesMicrotest } from '../../application/sharedResponsesMicrotest.ts';
 import type { VisualChoiceProbe } from '../../../shared/ports/visualChoiceProbe.ts';
 import type { ResponsesRoundMetrics } from '../../../shared/domain/sharedResponsesContext.ts';
@@ -134,7 +135,13 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
     if (prefixMode) {
       order.current++;
       setPrefixRun({ planned, outcome: 'running', configuration: {
+        companionVersion: import.meta.env.VITE_APP_VERSION, revision: import.meta.env.VITE_EVALUATION_REVISION,
+        ...(sharedOnly ? { provider: 'LM Studio', api: 'Responses', cacheState: 'unknown' } : {}),
+        sampling: { temperature: config.analysisTemperature, topP: config.analysisTopP },
+        inspectionBudget: { perLeaf: config.smartZoomBudget ?? 2, perCopy: config.smartZoomCopyBudget ?? 12,
+          rejections: config.smartZoomRejections ?? 2, concurrency: config.inspectionConcurrency ?? 2 },
         ...Object.fromEntries(Object.entries(engineNotes).filter(([key, value]) => key !== 'peakMemory' && value.trim())),
+        generationTokenLimit: config.gradingOutputTokens,
         thinking: config.omitReasoningParameter ? 'provider-default' : config.analysisThinking ? config.analysisReasoningEffort : 'none',
         contextLength: config.contextLength, concurrency: activeLimit, requestedConcurrency: requestedLimit, zoom: useZoom, caseIds, modes: modesForRun,
         requestedMethod: hybrid ? 'hybrid-choice' : 'generative', generationModel,
@@ -307,10 +314,11 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
         <td>{s.prefixExperiment?.responses ? s.prefixExperiment.responses.requests + ' / ' + s.prefixExperiment.responses.originalImages : 'Indisponible'}</td>
         <td>{s.prefixExperiment?.responses?.cachedPromptTokens ?? 'Indisponible'}</td>
       </>}{s.prefixExperiment?.hybrid && <td>{s.prefixExperiment.hybrid.decisionCalls} appels · {s.prefixExperiment.hybrid.accepted} décisions acceptées · {s.prefixExperiment.hybrid.fallbacks} replis</td>}<td>{s.errors.join(' · ') || '0'}</td></tr>)}</tbody></table>
+      {samples.map((sample, index) => <SharedResponsesBenchmarkDetails key={index} sample={sample} />)}
       {!diagnosticMode && !prefixMode && <><p>Pic mémoire du processus modèle, à relever sur le serveur pendant chaque série.</p>
       {Array.from(new Set(samples.map(s => s.level))).map(n => <label key={n}>Niveau {n} (Go) <input type="number" min="0" step="any" value={memory[n] ?? ''} onChange={e => setMemory({ ...memory, [n]: e.target.value })}/></label>)}
       </>}
-      <button onClick={() => downloadJson(prefixMode ? { schemaVersion: 2, model, profileKey, ...prefixRun, complete: samples.length === prefixRun?.planned,
+      <button onClick={() => downloadJson(prefixMode ? { schemaVersion: 3, model, ...prefixRun, complete: samples.length === prefixRun?.planned,
         ...(engineNotes.peakMemory?.trim() ? { peakMemoryGB: engineNotes.peakMemory.trim() } : {}), samples } : diagnosticMode ? { schemaVersion: 1, model, profileKey, engine: runMetadata.engine || null, repetitions: runMetadata.repetitions, complete: samples.length === runMetadata.repetitions * 15, samples } : { schemaVersion: 2, model, profileKey, parallelContextMode: 'independent', sequentialContextMode: samples[0]?.granularity === 'subcriterion' ? 'independent' : 'cumulative', samples, peakMemoryGB: memory }, prefixMode ? 'companion-prefixes-multimodaux.json' : diagnosticMode ? 'companion-parallelisme-diagnostic.json' : 'companion-parallelisme.json')}>Exporter la comparaison JSON</button></>}
   </section>;
 }

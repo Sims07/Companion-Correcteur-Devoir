@@ -58,7 +58,7 @@ export const probeVisualChoice: VisualChoiceProbe = async (settings, images, tar
   const started = performance.now();
   const round: ResponsesRoundMetrics = {
     role: parent ? 'child' : 'independent', kind: 'decision', originalImages: images.length, crops: 0,
-    requestBodyBytes: new TextEncoder().encode(body).length, elapsedMs: 0,
+    requestBodyBytes: new TextEncoder().encode(body).length, elapsedMs: 0, startedAt: started,
   };
   try {
     const response = await currentFetch(endpoint, annotateNetworkRequest({
