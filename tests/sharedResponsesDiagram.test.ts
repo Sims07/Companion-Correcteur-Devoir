@@ -216,6 +216,44 @@ it('le microtest vérifie le texte hérité, l’isolation, le parallélisme et 
   expect(rounds.map(round => round.role)).toEqual(['parent', 'child', 'child', 'child', 'child', 'child', 'continuation']);
 });
 
+it('le microtest hybride force le repli, puis vérifie une demande adaptative et le recadrage de sa branche', async () => {
+  prepareHighResolutionImages();
+  const { runSharedResponsesMicrotest } = await import('../src/evaluation/application/sharedResponsesMicrotest.ts');
+  const config = parseAiModelConfiguration(JSON.stringify({ endpoint, apiCompatible: true, analysisModel: 'vision' }));
+  const stages: string[] = [];
+  const rounds: ResponsesRoundMetrics[] = [];
+  const verdict = { criteria: { microtest: { evidence: 'ROUGE' } } };
+  const probe = vi.fn(async (_settings, _images, _target, _context, _signal, shared) => {
+    expect(shared.parent.responseId).toBe('resp_parent');
+    return { letter: _target.description.includes('réponds A') ? 'A' as const : 'D' as const };
+  });
+  await runSharedResponsesMicrotest(config, new AbortController().signal, stage => stages.push(stage), round => rounds.push(round),
+    async (_url, init) => {
+      const body = JSON.parse(String(init?.body));
+      const prompt = body.input[0].content?.at(-1)?.text ?? '';
+      const previous = body.previous_response_id;
+      if (!previous) return Response.json(completed('OK', 'resp_parent'));
+      if (previous === 'resp_provisional') {
+        expect(body.tools[0].name).toBe('inspect_region');
+        return Response.json(cropBody('resp_microtool'));
+      }
+      if (previous === 'resp_microtool') {
+        expect(body.input[1].content[1].type).toBe('input_image');
+        return Response.json(completed(JSON.stringify(verdict), 'resp_microfinal'));
+      }
+      expect(previous).toBe('resp_parent');
+      if (prompt.includes('Microtest forcé')) {
+        expect(body.tools).toBeUndefined();
+        expect(readSchema(prompt).properties.inspection).toBeDefined();
+        return Response.json(completed(JSON.stringify({ ...verdict, inspection }), 'resp_provisional'));
+      }
+      return Response.json(completed(prompt.includes('ce marqueur') ? 'OBSERVATION ROUGE ' + prompt.split(' ').at(-1) : 'BLEU'));
+    }, { config, probe });
+  expect(probe).toHaveBeenCalledTimes(2);
+  expect(stages.at(-1)).toContain('repli génératif');
+  expect(rounds.at(-1)).toMatchObject({ role: 'continuation', crops: 1, status: 200 });
+});
+
 function setupHybrid(options: {
   letter: (index: number) => string;
   generationModel?: string;
