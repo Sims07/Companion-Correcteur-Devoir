@@ -87,6 +87,7 @@ export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtur
       onSharedContext: event => { sharedEvents.push(event); onSharedContext?.(event); },
       onResponsesRound: campaignMode ? round => responsesRounds.push(round) : undefined,
       execution: { level: concurrency, createProvider, contextMode: diagnostic?.variant.contextMode, granularity: subcriterionMode ? 'subcriterion' : 'criterion' },
+      onActiveDiagramWorkers: smartZoom && subcriterionMode ? count => { peak = Math.max(peak, count); } : undefined,
       onCriterion: (_index, _title, result) => {
         if (subcriterionMode) return;
         if (result) { active--; progress(++completed); }
@@ -96,7 +97,7 @@ export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtur
       onCriterionAttempt: event => {
         if (!subcriterionMode) return;
         const key = JSON.stringify([event.criterionId, event.subcriterionId]);
-        if (event.status === 'started') { activeTasks.add(key); peak = Math.max(peak, activeTasks.size); }
+        if (!smartZoom && event.status === 'started') { activeTasks.add(key); peak = Math.max(peak, activeTasks.size); }
         if (event.status === 'completed' || event.status === 'failed') activeTasks.delete(key);
         if (event.cause) attempts.push({ criterionId: event.criterionId, subcriterionId: event.subcriterionId,
           attempt: event.attempt, cause: event.cause });

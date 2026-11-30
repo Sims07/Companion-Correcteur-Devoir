@@ -249,6 +249,8 @@ it('inspecte les branches différées à ×8, isole les images et répare les no
   const inspected: string[] = [];
   let releaseCrops!: () => void;
   const bothCrops = new Promise<void>(resolve => { releaseCrops = resolve; });
+  let releaseLastInspection!: () => void;
+  const deferLastInspection = new Promise<void>(resolve => { releaseLastInspection = resolve; });
   let active = 0, peak = 0, invalidRetried = 0;
   const createProvider = makeProvider(async (_url, init) => {
     const body = JSON.parse(String(init?.body));
@@ -274,7 +276,9 @@ it('inspecte les branches différées à ×8, isole les images et répare les no
       const raw = JSON.stringify(response);
       answerByLeaf.set(leaf, raw);
       peak = Math.max(peak, ++active);
-      await new Promise(resolve => setTimeout(resolve, leaf === 'leaf-2' ? 20 : 1));
+      await new Promise(resolve => setTimeout(resolve, 1));
+      if (leaf === 'leaf-18') releaseLastInspection();
+      if (leaf === 'leaf-2') await deferLastInspection;
       active--;
       if (leaf === 'leaf-3' && initial.has(leaf)) {
         expect(prompt).toContain('[diagram-output:inspection]');

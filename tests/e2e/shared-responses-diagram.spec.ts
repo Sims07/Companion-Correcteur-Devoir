@@ -29,8 +29,6 @@ test('le laboratoire annule, relance, compare et exporte le contexte partagé', 
     usage: { input_tokens: 100, output_tokens: 2, input_tokens_details: { cached_tokens: 0 } } });
   await page.route('**/v1/responses', async route => {
     const body = route.request().postDataJSON();
-    const content = body.input[0].content;
-    const prompt = content.at(-1).text;
     if (body.previous_response_id === 'resp_inspection') {
       expect(body.tools[0].name).toBe('inspect_region');
       await route.fulfill({ json: { id: 'resp_tool', status: 'completed', output: [{
@@ -48,6 +46,8 @@ test('le laboratoire annule, relance, compare et exporte le contexte partagé', 
       await route.fulfill({ json: respond(zoomRequest, 'resp_cropped') });
       return;
     }
+    const content = body.input[0].content;
+    const prompt = content.at(-1).text;
     if (body.store && !body.previous_response_id) {
       const parent = 'resp_parent_' + ++parents;
       if (stall) await new Promise<void>(resolve => { releaseParent = resolve; });
@@ -154,6 +154,6 @@ test('le laboratoire annule, relance, compare et exporte le contexte partagé', 
   await panel.getByRole('button', { name: 'Exporter la comparaison JSON' }).click();
   const zoomResult = JSON.parse(await readFile((await (await zoomDownload).path())!, 'utf8'));
   expect(zoomResult).toMatchObject({ complete: true, outcome: 'completed',
-    samples: [{ prefixExperiment: { successful: true, responses: { requests: 22, originalImages: 1, crops: 1 } } }],
+    samples: [{ level: 8, peak: 8, prefixExperiment: { successful: true, responses: { requests: 22, originalImages: 1, crops: 1 } } }],
   });
 });

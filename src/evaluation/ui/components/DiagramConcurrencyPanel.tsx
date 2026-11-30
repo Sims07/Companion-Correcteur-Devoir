@@ -236,6 +236,7 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
     {sharedOnly && <>
       <label>Schéma <DesignSystemSelect aria-label="Schéma" value={selectedCase} disabled={started !== null} onChange={e => setSelectedCase(e.target.value)}>
         <option value="all">A, B et C</option>{['A', 'B', 'C'].map(id => <option key={id} value={id}>Schéma {id}</option>)}
+        <option value="D">Schéma D (haute résolution)</option>
       </DesignSystemSelect></label>
       <label><input type="checkbox" checked={zoom} disabled={started !== null} onChange={e => setZoom(e.target.checked)} /> Activer le zoom intelligent</label>
     </>}
