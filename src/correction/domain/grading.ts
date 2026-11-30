@@ -173,6 +173,8 @@ export function parseGradingProposal(raw: string, rubric: Rubric, studentTranscr
       rationale,
       evidence,
       ...(subcriteria ? { subcriteria } : {}),
+      ...(expectedSubcriteria.some(sub => sub.diagramFacts?.length) && subcriteria?.some(sub => sub.assessmentStatus === 'not-evaluated')
+        ? { independentSubcriteria: true } : {}),
       ...(typeof item.pageNumber === 'number' && Number.isInteger(item.pageNumber) && item.pageNumber >= 1 ? { pageNumber: item.pageNumber } : {}),
       ...(text(item.annotationSuggestion) ? { annotationSuggestion: text(item.annotationSuggestion) } : {}),
       confidence,

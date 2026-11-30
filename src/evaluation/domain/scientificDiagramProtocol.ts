@@ -276,9 +276,11 @@ export function diagramAnalysisDiagnostics(
       ...(smartZoom ? { smartZoom } : {}),
     };
   });
+  const factReviewCalls = calls.filter(call => call.promptId === 'diagram.fact-review').length;
   return {
     ...(invalidPoints.length ? { invalidPoints } : {}),
     analysisCalls: calls.length,
+    ...(factReviewCalls ? { factReviewCalls } : {}),
     analysisCallTraces,
     repairCalls: calls.filter((run) => run.promptId === 'grading.full-repair' || run.promptId === 'grading.incremental-repair' || run.promptId === 'diagram.direct-repair').length,
     generationLimitHits: calls.filter((run) => run.doneReason === 'length').length,

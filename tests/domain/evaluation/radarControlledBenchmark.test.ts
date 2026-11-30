@@ -28,4 +28,16 @@ it('keeps failures, abstentions and per-copy bias visible without imputed scores
   expect(batch).toMatchObject({ attempts: 3, completeGrades: 1, failed: 1, medianMs: 1200, p95Ms: 1200,
     meanBias: 2, meanAbsoluteError: 2, expectedPartial: 2, correctPartial: 1, teacherReviewRuns: 1,
     cases: [{ caseId: 'C', meanBias: 2 }], settings: null });
+  const historicalCases = cases.map(({ gold: _gold, ...testCase }) => testCase);
+  const historical = summarizeDiagramLabReport({ ...report,
+    cases: historicalCases as typeof report.cases,
+  }, 'finished');
+  expect(buildDiagramBenchmarkRows([historical])[0]).toMatchObject({ attempts: 3, expectedPartial: 0, meanBias: 2 });
+});
+
+it('isolates the effect of deterministic facts and of their targeted review', () => {
+  const plans = planControlledDiagramBenchmark({ id: 'p', name: 'Local', model: 'vision' }, RADAR_PRESETS.balanced, 'trial', true);
+  expect(plans.map(plan => plan.trial?.diagramFacts)).toEqual([undefined, 'first-pass', 'targeted-review']);
+  expect(plans.every(plan => plan.steps.length === 1 && plan.steps[0]?.method === 'direct-image-batch')).toBe(true);
+  expect(new Set(plans.map(plan => plan.trial?.id)).size).toBe(3);
 });

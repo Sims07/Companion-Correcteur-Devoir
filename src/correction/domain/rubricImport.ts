@@ -1,3 +1,4 @@
+import { parseDiagramFacts } from './diagramFacts.ts';
 import { parseCorrectionContract } from './questionContract.ts';
 import { getRubricSubcriteria, validateRubric, type Rubric, type RubricCriterion } from './rubric.ts';
 import { RUBRIC_EXPORT_FORMAT, RUBRIC_EXPORT_VERSION, type RubricExportV1 } from './rubricExport.ts';
@@ -27,7 +28,7 @@ export function parseRubricImport(value: unknown): RubricExportV1 {
   if (raw.subcriteria !== undefined && !Array.isArray(raw.subcriteria)) throw new Error(`Les sous-critères du critère « ${raw.title} » sont invalides.`);
   const subcriteria = (raw.subcriteria as unknown[] | undefined)?.map((sub, subIndex) => {
    if (!isRecord(sub) || typeof sub.id !== 'string' || !sub.id.trim() || typeof sub.title !== 'string' || !sub.title.trim() || typeof sub.description !== 'string' || typeof sub.maxPoints !== 'number' || !Number.isFinite(sub.maxPoints)) throw new Error(`Le sous-critère n°${subIndex + 1} du critère « ${raw.title} » est invalide.`);
-   return { id: sub.id, title: sub.title, description: sub.description, maxPoints: sub.maxPoints, ...(sub.scientificExpectations !== undefined ? { scientificExpectations: parseScientificExpectations(sub.scientificExpectations) } : {}) };
+   return { id: sub.id, title: sub.title, description: sub.description, maxPoints: sub.maxPoints, ...(sub.diagramFacts !== undefined ? { diagramFacts: parseDiagramFacts(sub.diagramFacts, sub.maxPoints) } : {}), ...(sub.scientificExpectations !== undefined ? { scientificExpectations: parseScientificExpectations(sub.scientificExpectations) } : {}) };
   });
   const criterion: RubricCriterion = { id: raw.id, title: raw.title, description: raw.description, maxPoints: raw.maxPoints, ...(raw.scientificExpectations !== undefined ? { scientificExpectations: parseScientificExpectations(raw.scientificExpectations) } : {}), ...(raw.correctionContract !== undefined ? { correctionContract: parseCorrectionContract(raw.correctionContract) } : {}), ...(raw.analysisMode ? { analysisMode: raw.analysisMode } : {}), ...(subcriteria ? { subcriteria } : {}) };
   const validation = validateRubric({ title: 'Import', criteria: [criterion] });

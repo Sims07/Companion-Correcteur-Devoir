@@ -35,6 +35,23 @@ export const SCIENTIFIC_DIAGRAM_FIXTURE_RUBRIC: Rubric = {
   ],
 };
 
+/** Experimental weights reproduce the current partial title reference on A/B.
+ * They are a synthetic benchmark configuration, independent of teacher rubrics. */
+export function scientificDiagramFactTrialRubric(): Rubric {
+  return { ...SCIENTIFIC_DIAGRAM_FIXTURE_RUBRIC,
+    criteria: SCIENTIFIC_DIAGRAM_FIXTURE_RUBRIC.criteria.map(criterion => criterion.id !== 'title' ? criterion : {
+      ...criterion, subcriteria: getRubricSubcriteria(criterion).map(sub => sub.id !== 'title-subject' ? sub : {
+        ...sub,
+        diagramFacts: [
+          { id: 'cell', label: 'Type de cellule végétale explicitement indiqué dans le titre principal.', points: 0.17 },
+          { id: 'organ', label: 'Organe explicitement indiqué dans le titre principal.', points: 0.08 },
+          { id: 'organism', label: 'Organisme explicitement indiqué dans le titre principal.', points: 0.08 },
+        ],
+      }),
+    }),
+  };
+}
+
 export type ScientificDiagramFixtureId = 'A' | 'B' | 'C' | 'D' | 'E' | ClassroomCaseId;
 export const SCIENTIFIC_DIAGRAM_BASE_CASE_IDS = ['A', 'B', 'C'] as const;
 export const SCIENTIFIC_DIAGRAM_POINTER_CASE_IDS = ['D', 'E'] as const;

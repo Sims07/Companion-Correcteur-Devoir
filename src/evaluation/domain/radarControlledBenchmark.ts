@@ -8,11 +8,16 @@ export const CONTROLLED_DIAGRAM_CONCURRENCY = 4;
 export const controlledDiagramMethods = ['direct-image-batch', decisionHybridDiagramMethod] as const;
 
 export function planControlledDiagramBenchmark(profile: { id: string; name: string; model: string },
-  weights: RadarWeights, comparisonId: string): Array<Omit<RadarMissingTestRequest, 'id'>> {
-  return controlledDiagramMethods.map(method => ({
+  weights: RadarWeights, comparisonId: string, compareFacts = false): Array<Omit<RadarMissingTestRequest, 'id'>> {
+  const arms = compareFacts ? [
+    { method: 'direct-image-batch' as const },
+    { method: 'direct-image-batch' as const, diagramFacts: 'first-pass' as const },
+    { method: 'direct-image-batch' as const, diagramFacts: 'targeted-review' as const },
+  ] : controlledDiagramMethods.map(method => ({ method, diagramFacts: undefined }));
+  return arms.map(({ method, diagramFacts: facts }) => ({
     axis: 'graphics', profileId: profile.id, profileName: profile.name, modelId: profile.model,
     steps: trialSteps(method, true).filter(step => step.protocol === 'reference'),
-    trial: { id: comparisonId + ':' + method, method, weights, comparisonId },
+    trial: { id: comparisonId + ':' + (facts ?? method), method, weights, comparisonId, ...(facts ? { diagramFacts: facts } : {}) },
   }));
 }
 
@@ -38,6 +43,7 @@ function summarize(samples: Sample[]) {
     expectedPartial: samples.reduce((n, sample) => n + sample.expectedPartial, 0),
     correctPartial: samples.reduce((n, sample) => n + sample.correctPartial, 0),
     teacherReviewRuns: samples.filter(sample => sample.review).length,
+    factReviewCalls: samples.reduce((n, sample) => n + sample.factReviewCalls, 0),
   };
 }
 
@@ -49,6 +55,7 @@ interface Sample {
   expectedPartial: number;
   correctPartial: number;
   review: boolean;
+  factReviewCalls: number;
 }
 
 /** Preserve campaign and method boundaries, including imported reports with unknown settings. */
@@ -66,7 +73,7 @@ export function buildDiagramBenchmarkRows(entries: readonly DiagramLabArchiveEnt
       const group = groups.get(key) ?? { model, profileId, profileName, method, execution: execution ?? null,
         settings: benchmarkSettings ?? null, samples: [] };
       const scored = run.status === 'success' && Number.isFinite(run.score) && Number.isFinite(testCase.referenceScore);
-      const partialKeys = run.status === 'success' ? Object.keys(testCase.gold).filter(key => testCase.gold[key] === 'partial') : [];
+      const partialKeys = run.status === 'success' ? Object.entries(testCase.gold ?? {}).filter(([, choice]) => choice === 'partial').map(([key]) => key) : [];
       const observations = Array.isArray(run.observations) ? run.observations : [];
       group.samples.push({
         caseId: testCase.caseId, status: run.status,
@@ -74,13 +81,14 @@ export function buildDiagramBenchmarkRows(entries: readonly DiagramLabArchiveEnt
         durationMs: scored && Number.isFinite(run.clientDurationMs) && run.clientDurationMs! >= 0 ? run.clientDurationMs! : null,
         expectedPartial: partialKeys.length,
         correctPartial: partialKeys.filter(key => observations.some(item => item.key === key && item.choice === 'partial')).length,
+        factReviewCalls: run.diagnostics?.factReviewCalls ?? 0,
         review: run.status === 'success' && (run.scoreStatus === 'teacher-review-required' || observations.some(item => item.teacherReviewRequested)),
       });
       groups.set(key, group);
     }
     return [...groups.entries()].map(([key, { samples, ...group }]) => ({
       id: JSON.stringify([entry.id, key]), campaignId: entry.id, comparisonId: entry.trial?.comparisonId ?? null,
-      date: entry.createdAt, state: entry.state, protocol: entry.protocol, protocolId: report.protocolId,
+      diagramFacts: entry.trial?.diagramFacts ?? null, date: entry.createdAt, state: entry.state, protocol: entry.protocol, protocolId: report.protocolId,
       protocolVersion: report.version, revision: entry.revision ?? null, ...group,
       ...summarize(samples),
       cases: [...new Set(samples.map(sample => sample.caseId))].map(caseId => ({

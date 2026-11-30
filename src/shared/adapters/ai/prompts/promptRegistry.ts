@@ -26,6 +26,8 @@ export const PROMPT_REVISIONS = {
   'diagram.page-classification': 1,
   'diagram.scientific-analysis': 8,
   'diagram.direct-grading': 7,
+  'diagram.fact-grading': 1,
+  'diagram.fact-review': 1,
   'diagram.direct-repair': 7,
 } as const;
 

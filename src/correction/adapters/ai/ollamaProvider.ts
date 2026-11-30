@@ -1,3 +1,4 @@
+import { createDiagramFactReview } from './diagramFactReview.ts';
 import { gradingTarget, publishGradingDiagnostic, type GradingCallDiagnostic, type GradingTarget } from '../../../shared/ports/gradingDiagnostics.ts';
 import { discoverCompatibleModels } from '../../../shared/adapters/ai/compatibleModelDiscovery.ts';
 import { aiTransport, supportsLocalSystemOne } from '../../../shared/domain/lmStudioTransport.ts';
@@ -671,7 +672,8 @@ export function createOllamaProvider(
         think: boolean | string = false,
         tracking?: Pick<DiagnosticModelResult, 'kind' | 'stage' | 'purpose'> & { deferResult?: boolean; temperature?: number; contextTokenLimit?: number; generationTokenLimit?: number; stop?: string[]; repeatPenalty?: number; allowTruncated?: boolean; intent?: string; context?: string; onDoneReason?: (reason: string) => void; onSuspiciousStop?: () => void; pageIndex?: number; promptId?: PromptId; target?: GradingTarget; attempt?: number; generationRetry?: boolean },
       ): Promise<string> {
-        if (chat?.responseId) images = undefined;
+        const independentReview = tracking?.promptId === 'diagram.fact-review';
+        if (chat?.responseId && !independentReview) images = undefined;
         const startedAt = Date.now();
         if (gradingOutputTokens && (tracking?.stage === 'analysis' || tracking?.stage === 'arbitration')) {
           tracking = { ...tracking, generationTokenLimit: gradingOutputTokens };
@@ -806,11 +808,11 @@ export function createOllamaProvider(
             ? intent + ' · ' + request.diagramCriterionLabel + (request.diagramCriterionAttempt ? ` · tentative ${request.diagramCriterionAttempt}/${MAX_DIAGRAM_CRITERION_ATTEMPTS}` : '')
             : intent, `Modèle ${model} · ${context}`, call);
           response = chat && usesResponses
-            ? await sendLmStudioZoomDiagramTurn(endpoint, settings.apiKey ?? '', chat,
+            ? await sendLmStudioZoomDiagramTurn(endpoint, settings.apiKey ?? '', independentReview ? {} : chat,
                 { ...requestBody, traceResponses: settings.traceResponses, criterionLabel: request.diagramCriterionLabel, zoomBudget: settings.smartZoomBudget, omitReasoningParameter: settings.omitReasoningParameter },
-                originalDiagramImages ?? [], init, fetchImpl, payload => activeRequestPayloads?.push(payload), undefined, settings.smartZoom === true)
+                originalDiagramImages ?? [], init, fetchImpl, payload => activeRequestPayloads?.push(payload), undefined, !independentReview && settings.smartZoom === true)
             : chat
-              ? await sendLmStudioDiagramTurn(endpoint, settings.apiKey ?? '', chat, { ...requestBody, omitReasoningParameter: settings.omitReasoningParameter, contextLength: settings.contextLength }, init, fetchImpl, payload => activeRequestPayloads?.push(payload))
+              ? await sendLmStudioDiagramTurn(endpoint, settings.apiKey ?? '', independentReview ? {} : chat, { ...requestBody, omitReasoningParameter: settings.omitReasoningParameter, contextLength: settings.contextLength }, init, fetchImpl, payload => activeRequestPayloads?.push(payload))
               : await providerFetch(`${endpoint}/api/chat`, init);
           clearFirstResponseTimeout();
         } catch (cause) {
@@ -982,7 +984,7 @@ export function createOllamaProvider(
             throw new Error(`Analyse incomplète : ${providerName} a atteint la limite de génération (done_reason=length, num_predict=${tracking?.generationTokenLimit ?? 2048}). La réponse partielle n’est pas exploitable comme correction. Réduisez la longueur des données ou relancez avec un budget adapté.`);
           }
           if (!result.content.trim() && result.doneReason === 'length') {
-            if (request.retryDiagramGenerationLimit && tracking?.promptId === 'diagram.direct-grading') {
+            if (request.retryDiagramGenerationLimit && (tracking?.promptId === 'diagram.direct-grading' || tracking?.promptId === 'diagram.fact-grading')) {
               finishRequest();
               return ''; // The direct-image loop handles both empty and partial length stops.
             }
@@ -1022,6 +1024,7 @@ export function createOllamaProvider(
         onProgress?.({ type: 'phase', phase: 'grading' });
         if (rubricCriteriaForSchema.length) {
           const schema = directDiagramSchema(rubricCriteriaForSchema);
+          const hasFacts = rubricCriteriaForSchema.some(c => getRubricSubcriteria(c).some(sub => sub.diagramFacts?.length));
           let repairReason: string | undefined;
           const directThinking = analysisThink;
           let directGenerationBudget = gradingOutputTokens ?? directDiagramGenerationTokenLimit(rubricCriteriaForSchema, Boolean(directThinking));
@@ -1044,7 +1047,7 @@ export function createOllamaProvider(
                 ? onlyOne
                   ? buildDirectDiagramPointRepairPrompt(request, targeted.issues[0]!)
                   : buildDirectDiagramPointsRepairPrompt(request, targeted.issues)
-                : buildDirectDiagramPrompt(request, repairReason)) + hints,
+                : buildDirectDiagramPrompt(request, repairReason, rubricCriteriaForSchema)) + hints,
               (request.images ?? []).map(providerImage), onChunk,
               targeted
                 ? onlyOne
@@ -1055,7 +1058,7 @@ export function createOllamaProvider(
               { kind: 'model', stage: 'analysis',
                 contextTokenLimit: directContextBudget,
                 generationTokenLimit: directGenerationBudget,
-                promptId: attempt === 0 || retryingLength ? 'diagram.direct-grading' : 'diagram.direct-repair',
+                promptId: hasFacts ? 'diagram.fact-grading' : attempt === 0 || retryingLength ? 'diagram.direct-grading' : 'diagram.direct-repair',
                 generationRetry: retryingLength,
                 allowTruncated: true, onDoneReason: reason => { doneReason = reason; },
                 intent: retryingLength ? 'Reprendre la correction du schéma avec une limite de sortie accrue' : attempt === 0 ? 'Évaluer les attendus du schéma' : 'Réparer uniquement les notes invalides du schéma' });
@@ -1069,11 +1072,24 @@ export function createOllamaProvider(
               throw new Error(`Limite de génération atteinte pour le schéma (done_reason=length, num_predict=${directGenerationBudget}, num_ctx=${directContextBudget}) [diagram-output:generation-limit]. Aucune note n’a été attribuée : désactivez Think ou essayez un modèle qui produit des justifications plus concises.`);
             }
             try {
-              return validateGrading(() => targeted
+              const validated = validateGrading(() => targeted
                 ? onlyOne
                   ? applyDirectDiagramPointRepair(targeted.originalRaw, raw, targeted.issues[0]!, rubricCriteriaForSchema)
                   : applyDirectDiagramPointsRepair(targeted.originalRaw, raw, targeted.issues, rubricCriteriaForSchema)
                 : parseDirectDiagramOutput(raw, rubricCriteriaForSchema));
+              if (hasFacts && !targeted && request.reviewDiagramFacts !== false) {
+                const review = createDiagramFactReview(raw, rubricCriteriaForSchema);
+                if (review) try {
+                  const checked = await sendStream(analysisModel, review.prompt,
+                    (request.images ?? []).map(providerImage), undefined, review.schema, directThinking,
+                    { kind: 'model', stage: 'analysis', promptId: 'diagram.fact-review', intent: 'Vérifier les attendus élémentaires incertains' });
+                  signal?.throwIfAborted();
+                  return validateGrading(() => parseDirectDiagramOutput(review.apply(checked), rubricCriteriaForSchema));
+                } catch {
+                  signal?.throwIfAborted();
+                }
+              }
+              return validated;
             } catch (cause) {
               if (signal?.aborted) throw cause;
               const reason = cause instanceof Error ? cause.message : 'Sortie schéma invalide.';
@@ -1082,7 +1098,7 @@ export function createOllamaProvider(
                 throw new Error(`Évaluation du schéma inexploitable après la seconde tentative : ${reason}${markers ? ' ' + markers : ''}`);
               }
               repairReason = reason;
-              if (reason.includes('[diagram-output:invalid-points]')) {
+              if (!hasFacts && reason.includes('[diagram-output:invalid-points]')) {
                 const issues = findInvalidDiagramPoints(raw, rubricCriteriaForSchema);
                 if (issues) pointRepair = { originalRaw: raw, issues };
               }

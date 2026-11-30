@@ -1,3 +1,5 @@
+import { DiagramFactsEditor } from '../../correction/ui/components/DiagramFactsEditor.tsx';
+import { scientificDiagramFactTrialRubric } from '../../evaluation/domain/scientificDiagramFixtures.ts';
 import { CONTROLLED_DIAGRAM_CONCURRENCY } from '../../evaluation/domain/radarControlledBenchmark.ts';
 import { isInspectionStrategy } from '../../evaluation/domain/inspectionStrategies.ts';
 import { resolveCriterionLevel } from '../../shared/domain/concurrencyCalibration.ts';
@@ -2560,6 +2562,7 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
               question: gradingContext,
               images: structuredClone(runImages),
               rubric: runRubric,
+              reviewDiagramFacts: radarTrial.current?.diagramFacts === 'first-pass' ? false : undefined,
               signal: abortController.signal,
               onCriterion: (index, title, proposal) => {
                 if (proposal || abortController.signal.aborted) return;
@@ -3426,8 +3429,8 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
       return report;
     };
     const runs = await executeScientificDiagramCases(
-      SCIENTIFIC_DIAGRAM_FIXTURE_RUBRIC, SCIENTIFIC_DIAGRAM_FIXTURE_CONTEXT,
-      request.cases, request.repetitions, request.methodSelection,
+      radarTrial.current?.diagramFacts ? scientificDiagramFactTrialRubric() : SCIENTIFIC_DIAGRAM_FIXTURE_RUBRIC,
+      SCIENTIFIC_DIAGRAM_FIXTURE_CONTEXT, request.cases, request.repetitions, request.methodSelection,
       (completed) => setDiagramFixtureReport(build(completed)), true,
       request.resume?.slots,
       request.resume?.profileId, decisionCheckpoints,
@@ -5482,6 +5485,10 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
             const batteryStatus = failed.length
               ? 'Batteries incomplètes : ' + failed.join(', ') + '. '
               : '';
+            if (request.trial?.comparisonId) {
+              return batteryStatus + 'Passages A/B/C terminés pour ' + request.profileName +
+                '. Consultez les notes et les échecs dans le benchmark contrôlé.';
+            }
             if (!request.modelId) {
               return batteryStatus + 'Batteries exécutées pour ' + request.profileName +
                 '. Consultez le radar pour vérifier les mesures.';
@@ -6055,6 +6062,11 @@ export function App({ evaluationVision = {}, service, archiveService, evaluation
                 <label><span className="field-label">Sous-critère</span><input aria-label={`Sous-critère ${index + 1} — ${criterion.title}`} value={subcriterion.title} onChange={(event) => updateCriterion(criterion.id, { subcriteria: getRubricSubcriteria(criterion).map((item, itemIndex) => itemIndex === index ? { ...item, title: event.target.value } : item), expectedElements: undefined })} /></label>
                 <label><span className="field-label">Précisions (facultatif)</span><input aria-label={`Précisions du sous-critère ${index + 1} — ${criterion.title}`} value={subcriterion.description} onChange={(event) => updateCriterion(criterion.id, { subcriteria: getRubricSubcriteria(criterion).map((item, itemIndex) => itemIndex === index ? { ...item, description: event.target.value } : item), expectedElements: undefined })} /></label>
                 <label className="points-field"><span className="field-label">Points</span><input type="number" min="0" step="0.01" value={subcriterion.maxPoints} onChange={(event) => updateCriterion(criterion.id, { subcriteria: getRubricSubcriteria(criterion).map((item, itemIndex) => itemIndex === index ? { ...item, maxPoints: Number(event.target.value) } : item), expectedElements: undefined })} /></label>
+                {(criterion.analysisMode === 'scientific-diagram' || subcriterion.diagramFacts) && <DiagramFactsEditor
+                  label={subcriterion.title} facts={subcriterion.diagramFacts} onChange={diagramFacts => updateCriterion(criterion.id, {
+                    subcriteria: getRubricSubcriteria(criterion).map(item => item.id === subcriterion.id ? { ...item, diagramFacts } : item),
+                    expectedElements: undefined,
+                  })} />}
                 <button type="button" className="icon-button" aria-label={`Supprimer le sous-critère ${subcriterion.title || index + 1}`} onClick={() => updateCriterion(criterion.id, { subcriteria: getRubricSubcriteria(criterion).filter((_, itemIndex) => itemIndex !== index), expectedElements: undefined })}>×</button>
               </div>)}
               <div className="rubric-actions">
