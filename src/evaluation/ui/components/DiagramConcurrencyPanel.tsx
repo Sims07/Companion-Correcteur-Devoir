@@ -1,7 +1,8 @@
+import { compareHybridLeaves, compareSharedMeasurements, comparisonStrategies, sharedComparisonPlan, type CacheProtocol, type ComparisonStrategy, type SharedComparisonJob } from '../../domain/sharedResponsesCampaign.ts';
 import { SharedResponsesBenchmarkDetails } from './SharedResponsesBenchmarkDetails.tsx';
 import { runSharedResponsesMicrotest } from '../../application/sharedResponsesMicrotest.ts';
 import type { VisualChoiceProbe } from '../../../shared/ports/visualChoiceProbe.ts';
-import type { ResponsesRoundMetrics } from '../../../shared/domain/sharedResponsesContext.ts';
+import { campaignRound } from '../../domain/sharedResponsesBenchmarkMetrics.ts';
 import { configurationCompatibility, configuredMethod, isRestricted } from '../../../shared/domain/aiConfigurationCompatibility.ts';
 import { multimodalCampaignModes, multimodalPrefixModes, sharedParentPrefixMode, type MultimodalCampaignMode } from '../../../shared/domain/multimodalPrefix.ts';
 import { DesignSystemSelect } from '../../../shared/ui/components/DesignSystemSelect.tsx';
@@ -45,6 +46,13 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
   const [campaign, setCampaign] = useState<string>();
   const [selectedCase, setSelectedCase] = useState('all');
   const [zoom, setZoom] = useState(false);
+  const [comparisonCases, setComparisonCases] = useState<string[]>(['A', 'B', 'C']);
+  const [strategies, setStrategies] = useState<ComparisonStrategy['id'][]>(['A', 'B', 'C', 'D']);
+  const [comparisonLevels, setComparisonLevels] = useState<CriterionWorkerLevel[]>([8]);
+  const [cacheProtocol, setCacheProtocol] = useState<CacheProtocol>('unknown');
+  const [coldConfirmed, setColdConfirmed] = useState(false);
+  const [comparisonMeta, setComparisonMeta] = useState<{ plan: SharedComparisonJob[]; cache: CacheProtocol; warmups: number }>();
+  const [comparisonRows, setComparisonRows] = useState<{ job: SharedComparisonJob; sample: DiagramConcurrencySample }[]>([]);
   const [engineNotes, setEngineNotes] = useState<EngineNotes>({});
   const [prefixRun, setPrefixRun] = useState<{ planned: number; configuration: object; outcome: string }>();
   const order = useRef(0);
@@ -53,7 +61,7 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
   const [runMetadata, setRunMetadata] = useState({ engine: '', repetitions: 3 });
   const [limitOverride, setLimit] = useState<CriterionWorkerLevel>();
   const [subcriterionMode, setSubcriterionMode] = useState(false);
-  const [microtest, setMicrotest] = useState<{ model: string; passed: boolean; rounds: ResponsesRoundMetrics[] }>();
+  const [microtest, setMicrotest] = useState<{ model: string; passed: boolean; rounds: ReturnType<typeof campaignRound>[] }>();
   const [status, setStatus] = useState('');
   const [started, setStarted] = useState<number | null>(null);
   const [seconds, setSeconds] = useState(0);
@@ -78,8 +86,9 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
   const selectedCampaign = campaign ?? (compatible && (hybrid || profile.configuration.sharedResponsesLab) ? 'shared' : 'calibration');
   const diagnosticMode = selectedCampaign === 'diagnostic';
   const targeted = selectedCampaign === 'targeted';
-  const sharedOnly = selectedCampaign === 'shared';
-  const runnable = profile && (sharedOnly ? compatible : canBenchmark(profile));
+  const comparative = selectedCampaign === 'shared-comparison';
+  const sharedOnly = selectedCampaign === 'shared' || comparative;
+  const runnable = profile && (sharedOnly ? compatible && (!comparative || Boolean(hybrid)) : canBenchmark(profile));
   const requestedLevel = profile?.configuration.criterionConcurrency;
   const profileLevel = requestedLevel === 'auto' ? 4 : requestedLevel ?? 4;
   const requestedLimit = limitOverride ?? (sharedOnly && (hybrid || profile?.configuration.sharedResponsesLab) ? profileLevel : 4);
@@ -87,6 +96,16 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
   const decisionCap = decisionProfile?.configuration.criterionConcurrency;
   const activeLimit = hybrid && sharedOnly
     ? Math.min(8, limit, decisionCap === 'auto' ? 4 : decisionCap ?? 8) as CriterionWorkerLevel : limit;
+  const comparisonPlan = comparative ? sharedComparisonPlan(comparisonStrategies.filter(variant => strategies.includes(variant.id)),
+    comparisonLevels, comparisonCases, repetitions, order.current) : [];
+  const comparisonCap = decisionCap === 'auto' ? 4 : decisionCap ?? 8;
+  const exceedsDecisionCap = strategies.some(id => id === 'C' || id === 'D') && comparisonLevels.some(level => level > comparisonCap);
+  const comparisonIssue = !comparative ? undefined
+    : !comparisonPlan.length ? 'Sélectionnez au moins une stratégie, un schéma et un niveau.'
+    : exceedsDecisionCap ? 'Le profil décisionnel limite les stratégies hybrides à ×' + comparisonCap + '.'
+    : cacheProtocol === 'cold-confirmed' && comparisonPlan.length !== 1
+      ? 'Choisissez une stratégie, un schéma, un niveau et une répétition pour mesurer le premier essai après réinitialisation.'
+    : cacheProtocol === 'cold-confirmed' && !coldConfirmed ? 'Confirmez la réinitialisation du cache sur le serveur.' : undefined;
   const casesAvailable = ['A', 'B', 'C', 'D', 'E'];
   const plan = diagramBenchmarkPlan(activeLimit, targeted);
   const prefixMode = selectedCampaign === 'prefix' || sharedOnly;
@@ -101,14 +120,20 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
     if (!profile || !compatible || busy || controller.current) return;
     const task = new AbortController();
     controller.current = task;
-    const rounds: ResponsesRoundMetrics[] = [];
+    const rounds: ReturnType<typeof campaignRound>[] = [];
+    const start = performance.now();
     const model = modelOf(profile.configuration);
     setRunning(true); setStarted(Date.now()); setSeconds(0); setMicrotest(undefined);
     try {
-      await runSharedResponsesMicrotest({ ...profile.configuration, analysisModel: model }, task.signal, setStatus, round => rounds.push(round));
+      await runSharedResponsesMicrotest({ ...profile.configuration, analysisModel: model }, task.signal, setStatus,
+        round => rounds.push(campaignRound(round, start)), undefined,
+        hybrid && decisionSettings && probeVisualChoice ? {
+          config: { ...decisionSettings, analysisModel: modelOf(decisionSettings) }, probe: probeVisualChoice,
+        } : undefined);
       setMicrotest({ model, passed: true, rounds });
       onSharedContextVerification?.(profile.configuration, true);
-      setStatus('Microtest réussi. L’image et les branches ont été vérifiées.');
+      setStatus(hybrid ? 'Microtest forcé réussi. Décision, repli, branches et recadrage vérifiés.'
+        : 'Microtest réussi. L’image et les branches ont été vérifiées.');
     } catch (error) {
       setMicrotest({ model, passed: false, rounds });
       if (!task.signal.aborted) onSharedContextVerification?.(profile.configuration, false);
@@ -119,32 +144,40 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
   }
 
   async function run() {
-    if (!profile || !runnable || busy || controller.current || (sharedOnly && !compatible)) return;
+    if (!profile || !runnable || comparisonIssue || busy || controller.current || (sharedOnly && !compatible)) return;
     const task = new AbortController();
     controller.current = task;
     const config = profile.configuration;
     const groups = diagnosticMode ? 4 : plan.groups;
     const leafMode = prefixMode || (!diagnosticMode && subcriterionMode);
     const modesForRun: readonly MultimodalCampaignMode[] = sharedOnly ? [sharedParentPrefixMode] : compatible ? multimodalCampaignModes : multimodalPrefixModes;
-    const caseIds = sharedOnly && selectedCase !== 'all' ? [selectedCase] : casesAvailable.slice(0, 3);
+    const caseIds = comparative ? comparisonCases : sharedOnly && selectedCase !== 'all' ? [selectedCase] : casesAvailable.slice(0, 3);
     const generationModel = modelOf(config);
     const decisionModel = decisionSettings ? modelOf(decisionSettings) : generationModel;
+    const zoomSettings = { smartZoomCopyBudget: config.smartZoomCopyBudget, smartZoomRejections: config.smartZoomRejections,
+      inspectionConcurrency: config.inspectionConcurrency };
     const useZoom = sharedOnly && zoom;
-    const planned = caseIds.length * modesForRun.length;
+    const planned = comparative ? comparisonPlan.length : caseIds.length * modesForRun.length;
+    const plannedCache = comparative ? cacheProtocol : 'unknown';
+    setColdConfirmed(false);
+    setComparisonRows([]);
+    setComparisonMeta(comparative ? { plan: comparisonPlan, cache: cacheProtocol, warmups: 0 } : undefined);
     const offset = order.current;
     if (prefixMode) {
       order.current++;
       setPrefixRun({ planned, outcome: 'running', configuration: {
         companionVersion: import.meta.env.VITE_APP_VERSION, revision: import.meta.env.VITE_EVALUATION_REVISION,
-        ...(sharedOnly ? { provider: 'LM Studio', api: 'Responses', cacheState: 'unknown' } : {}),
+        ...(sharedOnly ? { provider: 'LM Studio', api: 'Responses', cacheState: plannedCache } : {}),
         sampling: { temperature: config.analysisTemperature, topP: config.analysisTopP },
         inspectionBudget: { perLeaf: config.smartZoomBudget ?? 2, perCopy: config.smartZoomCopyBudget ?? 12,
           rejections: config.smartZoomRejections ?? 2, concurrency: config.inspectionConcurrency ?? 2 },
         ...Object.fromEntries(Object.entries(engineNotes).filter(([key, value]) => key !== 'peakMemory' && value.trim())),
         generationTokenLimit: config.gradingOutputTokens,
         thinking: config.omitReasoningParameter ? 'provider-default' : config.analysisThinking ? config.analysisReasoningEffort : 'none',
-        contextLength: config.contextLength, concurrency: activeLimit, requestedConcurrency: requestedLimit, zoom: useZoom, caseIds, modes: modesForRun,
-        requestedMethod: hybrid ? 'hybrid-choice' : 'generative', generationModel,
+        contextLength: config.contextLength, caseIds, modes: modesForRun,
+        ...(comparative ? { concurrencyLevels: comparisonLevels, repetitions }
+          : { concurrency: activeLimit, requestedConcurrency: requestedLimit, zoom: useZoom }),
+        requestedMethod: comparative ? 'comparison' : hybrid ? 'hybrid-choice' : 'generative', generationModel,
         ...(hybrid ? { decisionModel, decisionApi: 'Responses', generationApi: 'Responses' } : {}),
       } });
     }
@@ -169,6 +202,38 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
         task.signal.throwIfAborted();
         cases.push({ fixture, images: await prepare([await prepareBundledDiagramFile(fixture.id, sharedOnly && fixture.id === 'D' ? 1800 : undefined)]) });
       }
+      if (comparative) {
+        const compared: typeof comparisonRows = [];
+        const casesById = new Map(cases.map(item => [item.fixture.id as string, item]));
+        for (const job of comparisonPlan) {
+          task.signal.throwIfAborted();
+          const { fixture, images } = casesById.get(job.caseId)!;
+          const runJob = (progress: (n: number) => void, preserveOnStop = false) =>
+            measureDiagramConcurrency(fixture, images, job.level,
+              () => provider({ ...settings, multimodalPrefixMode: 'parallel', smartZoom: job.strategy.zoom }),
+              task.signal, progress, groups, undefined, true, sharedParentPrefixMode, job.strategy.zoom, undefined,
+              zoomSettings, job.strategy.hybrid ? hybridSettings : undefined, preserveOnStop);
+          const label = job.strategy.label + ' · ×' + job.level + ' · schéma ' + job.caseId;
+          if (plannedCache === 'warm') {
+            setStatus('Préchauffage · ' + label);
+            const warmup = await runJob(() => {});
+            if (!warmup.prefixExperiment?.successful) throw new Error('Le préchauffage a échoué · ' + label);
+            setComparisonMeta(previous => previous && { ...previous, warmups: previous.warmups + 1 });
+          }
+          const progress = (n: number) => setStatus(label + ' · répétition ' + job.repetition + ' · ' + n + '/19 unités traitées');
+          progress(0);
+          const sample = await runJob(progress, true);
+          if (!task.signal.aborted || sample.measured > 0) {
+            compared.push({ job, sample });
+            setComparisonRows([...compared]);
+          }
+          task.signal.throwIfAborted();
+        }
+        const successful = compared.every(row => row.sample.prefixExperiment?.successful);
+        setPrefixOutcome(successful ? 'completed' : 'failed');
+        setStatus(successful ? 'Comparaison des stratégies terminée.' : 'Comparaison terminée avec des échecs. Résultats disponibles à l’export.');
+        return;
+      }
       if (prefixMode) {
         for (const [index, { fixture, images }] of cases.entries()) {
           const start = (index + offset) % modesForRun.length;
@@ -182,10 +247,11 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
               task.signal, progress, groups, undefined, true, mode, useZoom,
               event => setStatus('Cas ' + fixture.id + ' · ' + (event.phase === 'creating' ? 'Création du contexte mère…' :
                 event.phase === 'rebuilding' ? 'Reconstruction du contexte mère…' : 'Repli vers les requêtes indépendantes')),
-              { smartZoomCopyBudget: config.smartZoomCopyBudget, smartZoomRejections: config.smartZoomRejections,
-                inspectionConcurrency: config.inspectionConcurrency }, hybridSettings);
+              zoomSettings, hybridSettings, sharedOnly);
+            if (!task.signal.aborted || row.measured > 0) {
+              rows.push(row); setSamples([...rows]);
+            }
             task.signal.throwIfAborted();
-            rows.push(row); setSamples([...rows]);
           }
         }
         const successful = rows.every(row => row.prefixExperiment?.successful);
@@ -261,6 +327,7 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
       <option value="targeted" disabled={hybrid}>Tester un seul niveau</option>
       <option value="prefix" disabled={hybrid}>Comparer les préfixes multimodaux</option>
       <option value="shared" disabled={!compatible}>Tester le contexte mère partagé</option>
+      <option value="shared-comparison" disabled={!compatible || !hybrid}>Comparer les stratégies du contexte mère</option>
       <option value="diagnostic" disabled={hybrid}>Diagnostic qualité du parallélisme</option>
     </DesignSystemSelect></label>
     {!diagnosticMode && !prefixMode && <label>Granularité du benchmark <DesignSystemSelect value={subcriterionMode ? 'subcriterion' : 'groups'} disabled={started !== null} onChange={e => { setSubcriterionMode(e.target.value === 'subcriterion'); setSamples([]); setStatus(''); }}>
@@ -272,9 +339,9 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
     {profile && !runnable && <p>{hybridIssue ?? (hybrid ? 'Sélectionnez la campagne du contexte mère partagé.' : 'Ce benchmark nécessite un modèle génératif renseigné sans sonde logprobs.')}</p>}
     {sharedContext && isRestricted(sharedContext) && <p>{sharedContext.explanation}</p>}
     {sharedOnly && <>
-      <label>Schéma <DesignSystemSelect aria-label="Schéma" value={selectedCase} disabled={started !== null} onChange={e => setSelectedCase(e.target.value)}>
+      {!comparative && <label>Schéma <DesignSystemSelect aria-label="Schéma" value={selectedCase} disabled={started !== null} onChange={e => setSelectedCase(e.target.value)}>
         <option value="all">A, B et C</option>{casesAvailable.map(id => <option key={id} value={id}>Schéma {id}{id === 'D' ? ' (haute résolution)' : ''}</option>)}
-      </DesignSystemSelect></label>
+      </DesignSystemSelect></label>}
       {hybrid && <label>Profil décisionnel <DesignSystemSelect value={decisionProfileId} disabled={started !== null}
         onChange={e => { setDecisionProfileId(e.target.value); setSamples([]); setStatus(''); }}>
         <option value="">Même profil que le génératif</option>
@@ -282,9 +349,9 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
       </DesignSystemSelect></label>}
       {profile && <p>{hybrid ? 'Hybride décisionnel + génératif' : 'Génératif'} · LM Studio Responses local ·
         {' '}{modelOf(profile.configuration)} (génératif)
-        {hybrid && decisionSettings && ' · ' + modelOf(decisionSettings) + ' (décisionnel) · ×' + activeLimit + (zoom ? ' · zoom activé' : ' · zoom désactivé')}
+        {hybrid && decisionSettings && ' · ' + modelOf(decisionSettings) + ' (décisionnel)' + (comparative ? '' : ' · ×' + activeLimit + (zoom ? ' · zoom activé' : ' · zoom désactivé'))}
       </p>}
-      <label><input type="checkbox" checked={zoom} disabled={started !== null} onChange={e => setZoom(e.target.checked)} /> Activer le zoom intelligent</label>
+      {!comparative && <label><input type="checkbox" checked={zoom} disabled={started !== null} onChange={e => setZoom(e.target.checked)} /> Activer le zoom intelligent</label>}
 
     </>}
     {prefixMode && <details><summary>Configuration et mesures du moteur</summary>
@@ -300,15 +367,44 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
         <option value={1}>1 (exploratoire)</option><option value={3}>3</option><option value={5}>5</option>
       </DesignSystemSelect></label>
       <label>Moteur d’exécution (déclaration manuelle) <input value={engine} disabled={started !== null} onChange={e => setEngine(e.target.value)} placeholder="Ex. oMLX, version…" /></label>
-    </> : <label>{targeted ? 'Niveau à tester' : 'Concurrence maximale'} <DesignSystemSelect value={limit} disabled={started !== null} onChange={e => setLimit(Number(e.target.value) as CriterionWorkerLevel)}>
+    </> : !comparative && <label>{targeted ? 'Niveau à tester' : 'Concurrence maximale'} <DesignSystemSelect value={limit} disabled={started !== null} onChange={e => setLimit(Number(e.target.value) as CriterionWorkerLevel)}>
       {(sharedOnly ? criterionLevels : diagramBenchmarkLevels).map(n => <option key={n}>{n}</option>)}</DesignSystemSelect></label>}
-    <button className="primary-button" disabled={!runnable || busy || started !== null || (sharedOnly && !compatible)} onClick={() => void run()}>{sharedOnly ? 'Lancer le test du contexte mère' : prefixMode ? 'Comparer les préfixes' : diagnosticMode ? 'Lancer le diagnostic qualité' : targeted ? 'Lancer le test ciblé' : 'Comparer les niveaux de concurrence'}</button>
-    {prefixMode && compatible && !hybrid && <button className="secondary-button" disabled={busy || started !== null}
-      onClick={() => void preflight()}>Vérifier les branches et le zoom</button>}
+    {comparative && <p>Le budget et la concurrence des inspections suivent les réglages du profil de correction.</p>}
+    {comparative && <fieldset disabled={started !== null}>
+      <legend>Configurations à mesurer</legend>
+      <div>{comparisonStrategies.map(strategy => <label key={strategy.id}><input type="checkbox"
+        checked={strategies.includes(strategy.id)} onChange={e => setStrategies(previous => e.target.checked
+          ? [...previous, strategy.id] : previous.filter(id => id !== strategy.id))} /> {strategy.label}</label>)}</div>
+      <div>{casesAvailable.map(id => <label key={id}><input type="checkbox"
+        checked={comparisonCases.includes(id)} onChange={e => setComparisonCases(previous => e.target.checked
+          ? [...previous, id] : previous.filter(value => value !== id))} /> Schéma {id}</label>)}</div>
+      <div>{criterionLevels.map(level => <label key={level}><input type="checkbox"
+        checked={comparisonLevels.includes(level)} onChange={e => setComparisonLevels(previous => e.target.checked
+          ? [...previous, level] : previous.filter(value => value !== level))} /> Concurrence ×{level}</label>)}</div>
+      <label>Répétitions <DesignSystemSelect aria-label="Répétitions" value={repetitions} onChange={e => setRepetitions(Number(e.target.value))}>
+        <option value={1}>1</option><option value={3}>3</option><option value={5}>5</option>
+      </DesignSystemSelect></label>
+      <label>État initial du cache <DesignSystemSelect value={cacheProtocol} onChange={e => {
+        setCacheProtocol(e.target.value as CacheProtocol); setColdConfirmed(false);
+      }}>
+        <option value="unknown">État du cache non vérifié</option>
+        <option value="warm">Préchauffer chaque configuration</option>
+        <option value="cold-confirmed">Cache réinitialisé manuellement</option>
+      </DesignSystemSelect></label>
+      {cacheProtocol === 'cold-confirmed' && <label><input type="checkbox" checked={coldConfirmed}
+        onChange={e => setColdConfirmed(e.target.checked)} /> J’ai réinitialisé le cache de ce modèle dans LM Studio.</label>}
+      {comparisonIssue && <p>{comparisonIssue}</p>}
+    </fieldset>}
+    <button className="primary-button" disabled={Boolean(comparisonIssue) || !runnable || busy || started !== null || (sharedOnly && !compatible)} onClick={() => void run()}>{comparative ? 'Comparer les stratégies' : sharedOnly ? 'Lancer le test du contexte mère' : prefixMode ? 'Comparer les préfixes' : diagnosticMode ? 'Lancer le diagnostic qualité' : targeted ? 'Lancer le test ciblé' : 'Comparer les niveaux de concurrence'}</button>
+    {prefixMode && compatible && <button className="secondary-button" disabled={busy || started !== null}
+      onClick={() => void preflight()}>{hybrid ? 'Vérifier l’hybride et le zoom (microtest forcé)' : 'Vérifier les branches et le zoom'}</button>}
     {microtest && prefixMode && <button onClick={() => downloadJson(microtest, 'companion-microtest-contexte-partage.json')}>Exporter le microtest JSON</button>}
     {started !== null && <button onClick={() => controller.current?.abort()}>Arrêter la comparaison</button>}
     <p role="status">{status} {started !== null && seconds + ' s'}</p>
-    {!!samples.length && <><h4>{model}</h4><table><thead><tr>{[...(diagnosticMode ? ['Variante / répétition'] : prefixMode ? ['Stratégie'] : []), 'Cas', 'Plafond / pic client', 'Durée', 'Tokens/s cumulés', 'Décisions exactes / 19', ...(prefixMode ? ['Requêtes / images originales', 'Cache déclaré'] : []), ...(samples.some(s => s.prefixExperiment?.hybrid) ? ['Décisionnel'] : []), 'Erreurs'].map(h => <th key={h}>{h}</th>)}</tr></thead>
+    {comparative && !!comparisonRows.length && comparisonMeta && <SharedResponsesComparison rows={comparisonRows} plan={comparisonMeta.plan}
+      onExport={summary => downloadJson({ schemaVersion: 3, model, ...prefixRun, protocol: comparisonMeta, summary,
+        complete: comparisonRows.length === comparisonMeta.plan.length && !comparisonRows.some(row => row.sample.prefixExperiment?.cancelled), samples: comparisonRows }, 'companion-strategies-contexte-mere.json')} />}
+    {!comparative && !!samples.length && <><h4>{model}</h4><table><thead><tr>{[...(diagnosticMode ? ['Variante / répétition'] : prefixMode ? ['Stratégie'] : []), 'Cas', 'Plafond / pic client', 'Durée', 'Tokens/s cumulés', 'Décisions exactes / 19', ...(prefixMode ? ['Requêtes / images originales', 'Cache déclaré'] : []), ...(samples.some(s => s.prefixExperiment?.hybrid) ? ['Décisionnel'] : []), 'Erreurs'].map(h => <th key={h}>{h}</th>)}</tr></thead>
       <tbody>{samples.map(s => <tr key={s.caseId + ':' + (s.diagnostic?.variant ?? s.prefixExperiment?.mode ?? s.level) + ':' + (s.diagnostic?.repetition ?? 0)}>{diagnosticMode && <td>{s.diagnostic?.variant} / {s.diagnostic?.repetition}</td>}{s.prefixExperiment && <td>{prefixModeLabels[s.prefixExperiment.mode]}</td>}<td>{s.caseId}</td><td>{s.level} / {s.peak}</td><td>{(s.durationMs / 1000).toFixed(1)} s</td>
       <td>{s.tokensPerSecond?.toFixed(1) ?? 'Indisponible'}</td><td>{s.exact} ({s.measured} évaluées)</td>{prefixMode && <>
         <td>{s.prefixExperiment?.responses ? s.prefixExperiment.responses.requests + ' / ' + s.prefixExperiment.responses.originalImages : 'Indisponible'}</td>
@@ -318,7 +414,54 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
       {!diagnosticMode && !prefixMode && <><p>Pic mémoire du processus modèle, à relever sur le serveur pendant chaque série.</p>
       {Array.from(new Set(samples.map(s => s.level))).map(n => <label key={n}>Niveau {n} (Go) <input type="number" min="0" step="any" value={memory[n] ?? ''} onChange={e => setMemory({ ...memory, [n]: e.target.value })}/></label>)}
       </>}
-      <button onClick={() => downloadJson(prefixMode ? { schemaVersion: 3, model, ...prefixRun, complete: samples.length === prefixRun?.planned,
+      <button onClick={() => downloadJson(prefixMode ? { schemaVersion: 3, model, ...prefixRun, complete: samples.length === prefixRun?.planned && !samples.some(sample => sample.prefixExperiment?.cancelled),
         ...(engineNotes.peakMemory?.trim() ? { peakMemoryGB: engineNotes.peakMemory.trim() } : {}), samples } : diagnosticMode ? { schemaVersion: 1, model, profileKey, engine: runMetadata.engine || null, repetitions: runMetadata.repetitions, complete: samples.length === runMetadata.repetitions * 15, samples } : { schemaVersion: 2, model, profileKey, parallelContextMode: 'independent', sequentialContextMode: samples[0]?.granularity === 'subcriterion' ? 'independent' : 'cumulative', samples, peakMemoryGB: memory }, prefixMode ? 'companion-prefixes-multimodaux.json' : diagnosticMode ? 'companion-parallelisme-diagnostic.json' : 'companion-parallelisme.json')}>Exporter la comparaison JSON</button></>}
   </section>;
+}
+
+function SharedResponsesComparison({ rows, plan, onExport }: {
+  rows: { job: SharedComparisonJob; sample: DiagramConcurrencySample }[];
+  plan: SharedComparisonJob[];
+  onExport: (summary: ReturnType<typeof compareSharedMeasurements> & { hybridComparison: ReturnType<typeof compareHybridLeaves> }) => void;
+}) {
+  const summary = compareSharedMeasurements(plan, rows.flatMap(({ job, sample }) => {
+    const experiment = sample.prefixExperiment;
+    if (!experiment?.successful || experiment.totalAbsoluteDeviation === null || !experiment.responses) return [];
+    return [{ ...job, durationMs: sample.durationMs, exact: sample.exact,
+      absoluteDeviation: experiment.totalAbsoluteDeviation, images: experiment.responses.originalImages + experiment.responses.crops }];
+  }));
+  const hybridComparison = compareHybridLeaves(rows.flatMap(({ job, sample }) => {
+    const result = sample.prefixExperiment;
+    return result?.successful && result.leaves ? [{ job, leaves: result.leaves }] : [];
+  }));
+  const outcomes = hybridComparison.flatMap(item => item.outcomes);
+  const seconds = (ms: number) => (ms / 1000).toFixed(2);
+  return <>
+    <h4>Résultats par stratégie</h4>
+    <table><thead><tr><th>Configuration</th><th>Mesures valides</th><th>Moyenne / médiane (s)</th>
+      <th>Min / max (s)</th><th>Exactes / 19</th><th>Écart cumulé</th><th>Images par copie</th></tr></thead>
+      <tbody>{summary.rows.map(row => <tr key={row.configuration}>
+        <td>{row.configuration} · {comparisonStrategies.find(strategy => strategy.id === row.configuration[0])?.label}</td><td>{row.count} / {row.planned}</td>
+        <td>{seconds(row.averageMs)} / {seconds(row.medianMs)}</td><td>{seconds(row.minMs)} / {seconds(row.maxMs)}</td>
+        <td>{row.exact.toFixed(1)}</td><td>{row.deviation.toFixed(2)}</td><td>{row.images.toFixed(1)}</td>
+      </tr>)}</tbody>
+    </table>
+    {summary.fastest.length > 0 && <dl>
+      <dt>Plus rapide</dt><dd>{summary.fastest.join(', ')}</dd>
+      <dt>Plus précise</dt><dd>{summary.mostAccurate.join(', ')}</dd>
+      <dt>Compromis vitesse et qualité</dt><dd>{summary.tradeoffs.join(', ')}</dd>
+      <dt>Moins de transmissions d’images</dt><dd>{summary.fewestImages.join(', ')}</dd>
+    </dl>}
+    {!!outcomes.length && <details><summary>Écarts de l’hybride par rapport au génératif</summary>
+      <table><thead><tr><th>Parcours</th><th>Améliorés</th><th>Identiques</th><th>Dégradés</th></tr></thead>
+        <tbody>{(['decision', 'fallback'] as const).map(path => <tr key={path}>
+          <td>{path === 'decision' ? 'Décisions rapides' : 'Replis génératifs'}</td>
+          {['improved', 'equal', 'degraded'].map(effect => <td key={effect}>{outcomes.filter(row => row.path === path && row.effect === effect).length}</td>)}
+        </tr>)}</tbody>
+      </table>
+    </details>}
+    {rows.map(({ job, sample }) => <SharedResponsesBenchmarkDetails
+      key={job.strategy.id + ':' + job.caseId + ':' + job.level + ':' + job.repetition} sample={sample} />)}
+    <button onClick={() => onExport({ ...summary, hybridComparison })}>Exporter les stratégies JSON</button>
+  </>;
 }

@@ -216,6 +216,44 @@ it('le microtest vérifie le texte hérité, l’isolation, le parallélisme et 
   expect(rounds.map(round => round.role)).toEqual(['parent', 'child', 'child', 'child', 'child', 'child', 'continuation']);
 });
 
+it('le microtest hybride force le repli, puis vérifie une demande adaptative et le recadrage de sa branche', async () => {
+  prepareHighResolutionImages();
+  const { runSharedResponsesMicrotest } = await import('../src/evaluation/application/sharedResponsesMicrotest.ts');
+  const config = parseAiModelConfiguration(JSON.stringify({ endpoint, apiCompatible: true, analysisModel: 'vision' }));
+  const stages: string[] = [];
+  const rounds: ResponsesRoundMetrics[] = [];
+  const verdict = { criteria: { microtest: { evidence: 'ROUGE' } } };
+  const probe = vi.fn(async (_settings, _images, _target, _context, _signal, shared) => {
+    expect(shared.parent.responseId).toBe('resp_parent');
+    return { letter: _target.description.includes('réponds A') ? 'A' as const : 'D' as const };
+  });
+  await runSharedResponsesMicrotest(config, new AbortController().signal, stage => stages.push(stage), round => rounds.push(round),
+    async (_url, init) => {
+      const body = JSON.parse(String(init?.body));
+      const prompt = body.input[0].content?.at(-1)?.text ?? '';
+      const previous = body.previous_response_id;
+      if (!previous) return Response.json(completed('OK', 'resp_parent'));
+      if (previous === 'resp_provisional') {
+        expect(body.tools[0].name).toBe('inspect_region');
+        return Response.json(cropBody('resp_microtool'));
+      }
+      if (previous === 'resp_microtool') {
+        expect(body.input[1].content[1].type).toBe('input_image');
+        return Response.json(completed(JSON.stringify(verdict), 'resp_microfinal'));
+      }
+      expect(previous).toBe('resp_parent');
+      if (prompt.includes('Microtest forcé')) {
+        expect(body.tools).toBeUndefined();
+        expect(readSchema(prompt).properties.inspection).toBeDefined();
+        return Response.json(completed(JSON.stringify({ ...verdict, inspection }), 'resp_provisional'));
+      }
+      return Response.json(completed(prompt.includes('ce marqueur') ? 'OBSERVATION ROUGE ' + prompt.split(' ').at(-1) : 'BLEU'));
+    }, { config, probe });
+  expect(probe).toHaveBeenCalledTimes(2);
+  expect(stages.at(-1)).toContain('repli génératif');
+  expect(rounds.at(-1)).toMatchObject({ role: 'continuation', crops: 1, status: 200 });
+});
+
 function setupHybrid(options: {
   letter: (index: number) => string;
   generationModel?: string;
@@ -385,6 +423,17 @@ it.each(['decision', 'generation'] as const)('annule les branches pendant la pha
   const run = setupHybrid({ letter: () => 'D', abortDuring });
   await expect(measureHybrid(run)).rejects.toMatchObject({ name: 'AbortError' });
   expect(run.requests.filter(request => request.kind === 'generation')).toHaveLength(abortDuring === 'generation' ? 8 : 0);
+});
+
+it('garde les décisions déjà validées de la copie interrompue quand le laboratoire demande un export partiel', async () => {
+  const run = setupHybrid({ letter: () => 'A' });
+  const sample = await measureDiagramConcurrency(SCIENTIFIC_DIAGRAM_FIXTURES[0]!, images, 1, run.createProvider,
+    run.abort.signal, completed => { if (completed === 3) run.abort.abort(); },
+    4, undefined, true, 'shared-parent-parallel', false, undefined, undefined, run.hybrid, true);
+  expect(sample).toMatchObject({ measured: 3, prefixExperiment: {
+    cancelled: true, successful: false, finalScoreDeviation: null, hybrid: { accepted: 3, unassessed: 16 },
+  } });
+  expect(Object.values(sample.prefixExperiment!.observedPoints).filter(points => points !== null)).toHaveLength(3);
 });
 
 it('rejette un modèle décisionnel incompatible avant toute requête', async () => {

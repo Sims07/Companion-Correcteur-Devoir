@@ -6,6 +6,7 @@ test('le laboratoire annule, relance, compare et exporte le contexte partagé', 
   test.setTimeout(180_000);
   const image = Buffer.from('UklGRjoAAABXRUJQVlA4IC4AAACQAwCdASpAAEAAPm02mEkkIyKhIggAgA2JaQAAEDdTUAV4hbkAAP77IYAAAAAA', 'base64');
   let withZoom = false;
+  let comparing = false;
   await page.route(/scientific-mitosis-(?:10|5|0)(?:-[^/?.]+)?\.webp(?:\?.*)?$/, route =>
     ['image', 'fetch'].includes(route.request().resourceType()) ? route.fulfill({ contentType: 'image/webp', body: image }) : route.continue());
   await page.addInitScript(configuration => {
@@ -80,7 +81,7 @@ test('le laboratoire annule, relance, compare et exporte le contexte partagé', 
     const grading = {
       criteria: { [key]: { evidence: 'Non observé', confidence: 'high', questionForTeacher: '', subcriteria } },
     };
-    if (withZoom) {
+    if (withZoom && (!comparing || schema.properties.inspection)) {
       expect(body.previous_response_id).toBe('resp_parent_' + parents);
       expect(body.tools).toBeUndefined();
       expect(body.store).toBe(true);
@@ -191,4 +192,29 @@ test('le laboratoire annule, relance, compare et exporte le contexte partagé', 
       })]),
       hybrid: { decisionCalls: 19, accepted: 14, fallbacks: 5 }, responses: { requests: 27, originalImages: 1, crops: 1 } } }],
   });
+  comparing = true;
+  decisionCalls = 0;
+  zoomRequest = '';
+  await panel.getByLabel('Campagne').selectOption('shared-comparison');
+  await panel.getByLabel('Générative avec zoom', { exact: true }).uncheck();
+  await panel.getByLabel('Hybride décisionnelle', { exact: true }).uncheck();
+  await panel.getByLabel('Schéma A', { exact: true }).uncheck();
+  await panel.getByLabel('Schéma B', { exact: true }).uncheck();
+  await panel.getByLabel('Schéma C', { exact: true }).uncheck();
+  await panel.getByLabel('Schéma D', { exact: true }).check();
+  await panel.getByLabel('Répétitions', { exact: true }).selectOption('1');
+  await panel.getByLabel('État initial du cache').selectOption('cold-confirmed');
+  const compare = panel.getByRole('button', { name: 'Comparer les stratégies', exact: true });
+  await expect(compare).toBeDisabled();
+  await panel.getByLabel('État initial du cache').selectOption('unknown');
+  await compare.click();
+  await expect(panel.getByRole('status')).toContainText('Comparaison des stratégies terminée.', { timeout: 60_000 });
+  await expect(panel.getByRole('cell', { name: 'A ×8 · Générative', exact: true })).toBeVisible();
+  await expect(panel.getByRole('cell', { name: 'D ×8 · Hybride décisionnelle avec zoom', exact: true })).toBeVisible();
+  const comparisonDownload = page.waitForEvent('download');
+  await panel.getByRole('button', { name: 'Exporter les stratégies JSON' }).click();
+  const comparison = JSON.parse(await readFile((await (await comparisonDownload).path())!, 'utf8'));
+  expect(comparison).toMatchObject({ complete: true, outcome: 'completed', protocol: { cache: 'unknown', warmups: 0 } });
+  expect(comparison.samples).toHaveLength(2);
+
 });

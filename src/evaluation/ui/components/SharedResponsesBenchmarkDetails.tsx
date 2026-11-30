@@ -5,6 +5,11 @@ const roundLabels = {
   inspection: 'Inspection', repair: 'Réparation', readiness: 'Disponibilité',
 };
 
+const familyLabels: Record<string, string> = {
+  drawing: 'Présentation du dessin', proportions: 'Proportions', title: 'Titre', legends: 'Légendes',
+  leaders: 'Traits de rappel et structures associées', structures: 'Structures biologiques', understanding: 'Compréhension scientifique',
+};
+
 const benefitLabels = {
   beneficial: 'Bénéfique', neutral: 'Neutre', degrading: 'Dégradante',
   unresolved: 'Non résolue', unmeasurable: 'Non mesurable',
@@ -32,6 +37,16 @@ export function SharedResponsesBenchmarkDetails({ sample }: { sample: DiagramCon
           {leaf.zoom.comparison && ' · ' + leaf.zoom.comparison.before.points + ' → ' + leaf.zoom.comparison.after.points}</td>
       </tr>)}</tbody>
     </table>
+    {experiment.hybrid?.byFamily && <details>
+      <summary>Décisions par famille de sous-critères</summary>
+      <table>
+        <thead><tr><th>Famille</th><th>Acceptées</th><th>Exactes</th><th>En écart</th><th>Indéterminées</th><th>Replis</th></tr></thead>
+        <tbody>{Object.entries(experiment.hybrid.byFamily).map(([family, row]) => <tr key={family}>
+          <td>{familyLabels[family] ?? family}</td><td>{row.accepted}</td><td>{row.exact}</td>
+          <td>{row.errors}</td><td>{row.indeterminate}</td><td>{row.fallbacks}</td>
+        </tr>)}</tbody>
+      </table>
+    </details>}
     <details>
       <summary>Chronologie des requêtes</summary>
       <table>

@@ -23,3 +23,25 @@ export function campaignRound(round: ResponsesRoundMetrics, start: number) {
   return { ...metrics, ...(startedAt === undefined ? {} : { offsetMs: Math.max(0, startedAt - start) }),
     ...(error ? { error: benchmarkError(error) } : {}) };
 }
+
+export function summarizeDecisionFamilies(leaves: readonly {
+  criterionId: string;
+  subcriterionId?: string;
+  decision?: { accepted: boolean; correct: boolean | null; fallback: boolean; letter: string | null };
+}[]) {
+  const summaries: Record<string, { accepted: number; exact: number; errors: number; indeterminate: number; fallbacks: number }> = {};
+  for (const { criterionId, subcriterionId, decision } of leaves) {
+    if (!decision) continue;
+    const family = subcriterionId === 'drawing-proportions' ? 'proportions'
+      : subcriterionId === 'drawing-neighbors' ? 'structures'
+      : subcriterionId === 'legends-visible' ? 'leaders'
+      : criterionId;
+    const entry = summaries[family] ??= { accepted: 0, exact: 0, errors: 0, indeterminate: 0, fallbacks: 0 };
+    if (decision.accepted) entry.accepted++;
+    if (decision.correct === true) entry.exact++;
+    if (decision.correct === false) entry.errors++;
+    if (decision.letter === 'D') entry.indeterminate++;
+    if (decision.fallback) entry.fallbacks++;
+  }
+  return summaries;
+}

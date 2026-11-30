@@ -73,3 +73,44 @@ Le premier tour d’un sous-critère est textuel et sans outil. Son schéma repr
 Seule une demande complète issue d’une génération terminée ouvre une inspection. Le moteur accepte les réparations syntaxiques locales avant de lire cette demande. L’inspection attend la fin de la phase principale, reprend l’identifiant de la réponse fille et propose `inspect_region`. Le serveur reçoit le recadrage calculé localement. La correction finale retrouve le schéma strict et toute demande d’inspection encore présente est rejetée. Si aucun recadrage n’a pu être transmis, le modèle doit signaler la limite et poser une question à l’enseignant. La réparation après inspection peut reprendre la branche qui contient le recadrage. La reprise après expiration du contexte conserve les compteurs d’inspection de la copie.
 
 La campagne « Tester le contexte mère partagé » est limitée à ×8. Pour vérifier le recadrage avec un modèle réel, sélectionner le schéma D, rendu à 1 800 px depuis le SVG, et activer le zoom intelligent. Les images A, B et C font 850 × 1 133 px. Leurs résultats restent comparables aux campagnes précédentes, mais leur vue globale contient déjà tous les pixels disponibles pour le zoom.
+
+## Comparer le zoom et l’hybride avec contexte mère
+
+Dans le Laboratoire des schémas, choisissez un profil hybride décisionnel sur LM Studio
+Responses local, puis **Comparer les stratégies du contexte mère**. Le profil génératif et
+le profil décisionnel peuvent utiliser le même modèle. Vous pouvez sélectionner un second
+profil Responses pour les décisions courtes.
+
+| Stratégie | Méthode | Zoom adaptatif |
+| --- | --- | --- |
+| A | Générative | Désactivé |
+| B | Générative | Activé |
+| C | Hybride décisionnelle | Désactivé |
+| D | Hybride décisionnelle | Activé sur les replis génératifs |
+
+Choisissez les variantes, les schémas, la concurrence et le nombre de répétitions.
+Le plafond de concurrence est de huit. Les inspections utilisent les budgets du profil
+et la limite d’inspections simultanées. Le schéma D utilise une image synthétique de
+1 800 pixels pour tester un recadrage. Le microtest forcé demande explicitement une
+indétermination et un zoom. La campagne comparative laisse le modèle décider quand
+un recadrage est nécessaire.
+
+L’état du cache est inconnu par défaut. Le protocole à chaud exécute une préparation
+identique avant chaque mesure, séparée des résultats. Pour mesurer à froid, réinitialisez
+le cache selon les commandes disponibles sur votre serveur, puis confirmez l’opération
+dans le Laboratoire avant une mesure unique. Répétez l’opération sur chaque variante
+pour comparer les premiers essais. Zéro jeton mis en cache peut être une mesure
+valide et ne permet pas d’établir à lui seul l’état des caches internes du serveur.
+
+L’export version 3 inclut la configuration de la campagne, les mesures disponibles,
+les notes de référence et les diagnostics structurés. Les temps des requêtes utilisent
+des offsets relatifs à la copie. Une série partielle reste exportable et seules les
+configurations avec toutes leurs mesures valides alimentent les recommandations.
+Les compromis vitesse et qualité privilégient les configurations que les autres
+n’améliorent pas simultanément sur la durée, l’exactitude et l’écart au barème.
+
+Lancez d’abord A, B et C avec Qwen 3.8 27B 4 bits sur Metal, Responses, thinking
+désactivé et concurrence ×8. Utilisez D pour mesurer les recadrages sur une image
+haute résolution. Comparez les durées et la précision à état de cache équivalent et
+documentez les réglages LM Studio, dont le décodage spéculatif. Les tests automatisés
+simulent les réponses du moteur et la campagne locale mesure les performances réelles.
