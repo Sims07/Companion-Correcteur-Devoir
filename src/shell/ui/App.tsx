@@ -1084,7 +1084,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
   const [annotationInkColorPreview, setAnnotationInkColorPreview] = useLaboratoryInput<ImageInput | null>(inLaboratory, null, null);
   const [annotationInkColorApplied, setAnnotationInkColorApplied] = useLaboratoryInput(inLaboratory, true, true);
   const [annotationInkColorBusy, setAnnotationInkColorBusy] = useState(false);
-  const [currentCorrectionId, setCurrentCorrectionId] = useLaboratoryInput<string | null>(inLaboratory, null, null);
+  const [currentCorrectionId, setCurrentCorrectionId, teacherCorrectionId] = useLaboratoryInput<string | null>(inLaboratory, null, null);
   const finalizeReviewAction = useRef(createAsyncActionGuard());
   const [archivedCorrections, setArchivedCorrections] = useState<LocalCorrection[]>([]);
   const [regradingCorrectionId, setRegradingCorrectionId] = useState<string | null>(null);
@@ -1100,7 +1100,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
     catch { return false; }
   });
   const [copyAnnotations, setCopyAnnotations] = useLaboratoryInput<CopyAnnotation[]>(inLaboratory, [], []);
-  const annotationGeneration = useCopyAnnotationGeneration(images);
+  const annotationGeneration = useCopyAnnotationGeneration(teacherImages);
   const annotationLab = useCopyAnnotationGeneration('copy-annotation-lab');
   const [annotationLabResult, setAnnotationLabResult] = useState<{ preview: string; annotations: CopyAnnotation[] } | null>(null);
   const teacherAnnotationModelSettings = { ...teacherConnection, model: teacherVisionModel || teacherGenerationModel, omitReasoningParameter: teacherSettings.omitReasoningParameter };
@@ -1109,7 +1109,9 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
     ? 'Configurez une adresse IA sur cet ordinateur ou sur votre réseau privé.'
     : !teacherAnnotationModelSettings.model ? 'Sélectionnez un modèle de vision génératif dans les réglages IA.' : '';
   const latestAnnotationContext = useRef({ copyAnnotations, persistCopyAnnotations });
-  latestAnnotationContext.current = { copyAnnotations, persistCopyAnnotations };
+  if (interfaceMode === 'teacher') {
+    latestAnnotationContext.current = { copyAnnotations, persistCopyAnnotations };
+  }
   const [copyAnnotationEdit, setCopyAnnotationEdit] = useState<CopyAnnotationEdit | null>(null);
   const [copyAnnotationListOpen, setCopyAnnotationListOpen] = useState(false);
   const annotationWrite = useRef<Promise<void>>(Promise.resolve());
@@ -1117,7 +1119,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
     try { window.localStorage.setItem(COPY_ANNOTATIONS_SETTING_KEY, String(copyAnnotationsEnabled)); }
     catch { /* Available for the current session even if storage is full. */ }
   }, [copyAnnotationsEnabled]);
-  useEffect(() => { setCopyAnnotationEdit(null); setCopyAnnotationListOpen(false); }, [activeAssignmentId, currentBackgroundJobId, currentCorrectionId, images]);
+  useEffect(() => { setCopyAnnotationEdit(null); setCopyAnnotationListOpen(false); }, [activeAssignmentId, currentBackgroundJobId, teacherCorrectionId, teacherImages]);
   const [showOnlyFlagged, setShowOnlyFlagged] = useState(true);
   const [focusedEvidencePage, setFocusedEvidencePage] = useState<number | null>(null);
   const [teacherQuestions, setTeacherQuestions] = useLaboratoryInput(inLaboratory, '', '');
@@ -2319,7 +2321,6 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
     setImages(structuredClone(record.images));
     setTranscription(record.referenceTranscription ?? record.results.find((result) => result.transcription)?.transcription ?? null);
     setQuestion(record.question);
-    setAssignmentTitle(record.assignmentTitle);
     setCorrectionMode(record.correctionMode);
     setSubjectImages(structuredClone(record.subjectImages));
     setSubjectTranscription(record.subjectTranscription);
