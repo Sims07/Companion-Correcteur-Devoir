@@ -1290,7 +1290,9 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
   const unreadableCopySignal = hasUnreadableCopySignal(transcription, images.length > 0);
   useEffect(() => { setShowOnlyFlagged(!isFinalized); }, [isFinalized]);
   const subjectReady = isScientificDiagramAssignment || correctionMode === 'integrated' || subjectImages.length > 0 || Boolean(subjectTranscription);
-  const gradingModelsReady = interfaceMode === 'teacher' ? Boolean(teacherExecution) : Boolean(analysisModel.trim()
+  const existingTeacherExecution = currentBackgroundJobId ? activeBackgroundJob?.executionSnapshot
+    : images.length && !isFinalized ? foregroundExecution.current : undefined;
+  const gradingModelsReady = interfaceMode === 'teacher' ? Boolean(existingTeacherExecution || teacherExecution) : Boolean(analysisModel.trim()
     && (isScientificDiagramAssignment ? correctionMethod === 'generative' : (correctionMethod === 'visual-decision' || visionModel.trim())));
 
   const setupChecks = [
@@ -1819,7 +1821,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
   async function gradeCopies(strategyOverride?: 'arbitrate-only') {
     if (activeCorrectionAbortController.current) return;
     const runExecution = interfaceMode === 'teacher'
-      ? (currentBackgroundJobId ? activeBackgroundJob?.executionSnapshot : foregroundExecution.current) ?? teacherExecution
+      ? existingTeacherExecution ?? teacherExecution
       : undefined;
     if (interfaceMode === 'teacher' && !runExecution) {
       setError(teacherConfigurationIssue ?? 'Configurez votre serveur et choisissez un modèle principal.');
@@ -2071,7 +2073,11 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
       if (shouldRunTextGrading && correctionMethod !== 'visual-decision' && correctionMode === 'separate' && !subjectImages.length && (isFreshCorrection || !subjectTranscription)) throw new Error('Importez le sujet de référence pour ce mode de correction.');
       let textProposal: GradingProposal | null = null;
       if (isScientificDiagramAssignment) {
-        if (diagramIssue) throw new Error(diagramIssue);
+        const settings = visualSettings ?? selected;
+        const issue = directDiagramAssignmentIssue(rubric, {
+          endpoint: settings.endpoint, analysisModel: settings.analysisModel, correctionMethod: settings.correctionMethod,
+        });
+        if (issue) throw new Error(issue);
         analysisStartedAt = Date.now();
         setAnalysisStage('grading');
         setCriterionProgressMessage('Analyse directe des dessins par le modèle génératif…');
@@ -4687,9 +4693,13 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
 
   async function startSeriesCorrections() {
     if (isStartingSeriesCorrectionsRef.current) return;
-    if (diagramIssue) { setError(diagramIssue); return; }
-    const pendingCount = backgroundJobs.filter((job) => job.assignmentId === activeAssignmentId && job.status === 'pending').length;
+    const pending = backgroundJobs.filter((job) => job.assignmentId === activeAssignmentId && job.status === 'pending');
+    const pendingCount = pending.length;
     if (!pendingCount) return;
+    if (pending.some(job => !job.executionSnapshot) && !teacherExecution) {
+      setError(teacherConfigurationIssue ?? 'Configurez votre serveur et choisissez un modèle principal pour les copies en attente.');
+      return;
+    }
     isStartingSeriesCorrectionsRef.current = true;
     setIsStartingSeriesCorrections(true);
     setCopyOverviewNotice('');

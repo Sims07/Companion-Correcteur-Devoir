@@ -258,6 +258,10 @@ test('a diagram devoir has the normal library, several copies, review rail and l
   await addCopies(page, ['étudiant-a.png', 'étudiant-b.png'], [Buffer.from(arrowPng, 'base64')]);
   await expect(page.getByRole('button', { name: /En attente/ })).toContainText('2');
   await expect(requests).toHaveLength(0);
+  // Copies already queued must stay runnable after clearing the active model.
+  await page.getByRole('button', { name: 'Réglages IA' }).click();
+  await page.getByLabel('Modèle principal').fill('');
+  await page.getByRole('button', { name: 'Terminé, revenir au devoir' }).click();
   await page.locator('.copy-overview-heading').getByRole('button', { name: /Démarrer les corrections/ }).click();
   await expect(page.locator('.copy-overview-grid .correction-series-card.is-to-review')).toHaveCount(2, { timeout: 30000 });
   expect(requests).toHaveLength(6);
