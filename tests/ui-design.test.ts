@@ -51,11 +51,9 @@ describe('UI design system', () => {
     expect(appComponent).not.toContain('{(item.annotationSuggestion || item.locationHint) && <section className="annotation-suggestion"');
   });
 
-  it('defines a shared spacing scale and reusable surface tokens', () => {
+  it('defines a shared spacing scale', () => {
     expect(stylesheet).toContain('--space-1: 4px');
     expect(stylesheet).toContain('--space-8: 32px');
-    expect(stylesheet).toContain('--surface-subtle: #f8faf7');
-    expect(stylesheet).toContain('--text-secondary: #647467');
   });
 
   it('provides visible keyboard focus states for interactive controls', () => {

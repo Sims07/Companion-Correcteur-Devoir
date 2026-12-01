@@ -246,7 +246,7 @@ input[type="checkbox"][role="switch"]:disabled {
   opacity: .55;
 }
 
-.ds-button--primary { background: var(--ds-color-brand-700); color: #fff; border-color: var(--ds-color-brand-700); }
+.ds-button--primary { background: var(--ds-color-brand-700); color: var(--ds-color-text-on-brand); border-color: var(--ds-color-brand-700); }
 .ds-button--primary:hover:not(:disabled) { background: var(--ds-color-brand-600); border-color: var(--ds-color-brand-600); }
 .ds-button--secondary { border-color: var(--ds-color-brand-700); background: var(--ds-color-brand-100); color: var(--ds-color-text); }
 .ds-button--secondary:hover:not(:disabled) { background: var(--ds-color-action-secondary-hover); }
@@ -268,12 +268,12 @@ input[type="checkbox"][role="switch"]:disabled {
 .ds-button--secondary[aria-pressed="true"] {
   background: var(--ds-color-brand-700);
   border-color: var(--ds-color-brand-700);
-  color: #fff;
+  color: var(--ds-color-text-on-brand);
 }
 .ds-button--secondary[aria-pressed="true"]:hover:not(:disabled) {
   background: var(--ds-color-brand-600);
   border-color: var(--ds-color-brand-600);
-  color: #fff;
+  color: var(--ds-color-text-on-brand);
 }
 
 

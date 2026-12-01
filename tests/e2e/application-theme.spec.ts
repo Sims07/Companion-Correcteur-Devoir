@@ -1,0 +1,128 @@
+import { expect, test, type Page } from '@playwright/test';
+import { openCustomTests } from './helpers/evaluation-models.ts';
+
+const lightPalette = {
+  canvas: 'rgb(251, 248, 242)',
+  surface: 'rgb(255, 253, 249)',
+  text: 'rgb(43, 43, 49)',
+  muted: 'rgb(110, 102, 95)',
+  border: 'rgb(233, 225, 213)',
+  strongBorder: 'rgb(207, 189, 172)',
+  active: 'rgb(161, 77, 55)',
+  switchOn: 'rgb(22, 128, 61)',
+  switchOff: 'rgb(107, 114, 128)',
+};
+
+const lightOnly = /^(only light|light only)$/;
+
+async function expectLightShell(page: Page) {
+  await page.mouse.move(0, 0);
+  const navigation = page.getByRole('navigation', { name: 'Navigation principale' });
+  await expect(page.locator('html')).toHaveCSS('color-scheme', lightOnly);
+  await expect(page.locator('html')).toHaveCSS('background-color', lightPalette.canvas);
+  await expect(page.locator('body')).toHaveCSS('background-color', lightPalette.canvas);
+  await expect(page.locator('body')).toHaveCSS('color', lightPalette.text);
+  const header = page.locator('.topbar');
+  await expect(header).toHaveCSS('background-color', lightPalette.surface);
+  const position = await header.evaluate(element => {
+    const { x, y, width } = element.getBoundingClientRect();
+    return { x, y: y + window.scrollY, width, viewport: document.documentElement.clientWidth };
+  });
+  expect(position).toEqual({ x: 0, y: 0, width: position.viewport, viewport: position.viewport });
+  await expect(navigation).toHaveCSS('background-color', lightPalette.surface);
+  await expect(navigation).toHaveCSS('border-top-color', lightPalette.border);
+  await expect(navigation.locator('button[aria-current="page"]')).toHaveCSS('background-color', lightPalette.active);
+  await expect(navigation.getByRole('button', { name: 'Paramètres généraux' })).toHaveCSS('color', lightPalette.muted);
+}
+
+const viewports = [
+  { name: 'ordinateur', width: 1440, height: 900 },
+  { name: 'mobile', width: 390, height: 844 },
+];
+
+for (const viewport of viewports) {
+  for (const colorScheme of ['light', 'dark'] as const) {
+    test.describe(`${viewport.name} · préférence ${colorScheme}`, () => {
+      test.use({ viewport, colorScheme, storageState: { cookies: [], origins: [] } });
+
+      test('le thème clair reste identique dans les espaces Professeur et Laboratoire', async ({ page }, testInfo) => {
+        await page.goto('/');
+        expect(await page.evaluate(scheme => matchMedia(`(prefers-color-scheme: ${scheme})`).matches, colorScheme)).toBe(true);
+        const navigation = page.getByRole('navigation', { name: 'Navigation principale' });
+
+        async function capture(screen: string) {
+          await expectLightShell(page);
+          await page.screenshot({ path: testInfo.outputPath(`${screen}-${viewport.name}-${colorScheme}.png`), fullPage: true, animations: 'disabled' });
+        }
+
+        await expect(page.getByRole('heading', { name: 'Mes devoirs' })).toBeVisible();
+        await expect(navigation.getByRole('button', { name: 'Laboratoire' })).toHaveCount(0);
+        const assignment = page.locator('.assignment-overview-card');
+        await expect(assignment).toHaveCSS('background-color', lightPalette.surface);
+        await capture('mes-devoirs');
+
+        await assignment.getByRole('button', { name: /Reprendre le devoir/ }).click();
+        await expect(page.getByRole('heading', { name: 'Suivi des copies' })).toBeVisible();
+        await expect(page.locator('.teacher-workspace-navigation')).toHaveCSS('border-bottom-color', lightPalette.border);
+        await capture('correction');
+
+        await navigation.getByRole('button', { name: 'Réglages IA' }).click();
+        const settings = page.getByRole('region', { name: 'Réglages de l’intelligence artificielle' });
+        const connection = settings.getByRole('group', { name: 'Connexion IA' });
+        await expect(connection).toHaveCSS('background-color', lightPalette.surface);
+        await expect(connection).toHaveCSS('border-top-color', lightPalette.border);
+        for (const control of [connection.getByLabel('Adresse du serveur'), connection.getByLabel('Fournisseur IA')]) {
+          await expect(control).toHaveCSS('color-scheme', lightOnly);
+          await expect(control).toHaveCSS('background-color', lightPalette.surface);
+          await expect(control).toHaveCSS('color', lightPalette.text);
+          await expect(control).toHaveCSS('border-top-color', lightPalette.strongBorder);
+        }
+        const diagram = settings.getByRole('switch', { name: 'Modèle pour les schémas scientifiques' });
+        await expect(diagram).toHaveCSS('background-color', lightPalette.switchOff);
+        await expect(diagram).toHaveCSS('box-shadow', 'none');
+        await diagram.check();
+        await expect(diagram).toHaveCSS('width', '44px');
+        await expect(diagram).toHaveCSS('background-color', lightPalette.switchOn);
+        await expect(diagram).not.toHaveCSS('box-shadow', 'none');
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
+        await capture('reglages-ia');
+
+        await navigation.getByRole('button', { name: 'Paramètres généraux' }).click();
+        const dialog = page.getByRole('dialog', { name: 'Paramètres généraux' });
+        await expect(dialog).toHaveCSS('background-color', lightPalette.surface);
+        await expect(dialog).toHaveCSS('color', lightPalette.text);
+        await expect(dialog).toHaveCSS('color-scheme', lightOnly);
+        await dialog.getByRole('switch', { name: 'Mode Laboratoire' }).check();
+        await capture('parametres-generaux');
+        await dialog.getByRole('button', { name: 'Fermer' }).click();
+
+        await navigation.getByRole('button', { name: 'Laboratoire' }).click();
+        await openCustomTests(page);
+        await expect(page.getByRole('heading', { name: 'Laboratoire', exact: true })).toBeVisible();
+        await expect(page.locator('.evaluation-config-workspace')).toBeVisible();
+        await capture('laboratoire');
+
+        await navigation.getByRole('button', { name: 'Suivi & diagnostic' }).click();
+        const diagnostics = page.getByRole('region', { name: 'Inspecteur réseau' });
+        await expect(diagnostics.getByRole('region', { name: 'Liste des requêtes' })).toHaveCSS('background-color', lightPalette.surface);
+        const diagnosticCheckbox = diagnostics.getByRole('checkbox', { name: 'Inclure les messages d’erreur serveur non reconnus' });
+        await expect(diagnosticCheckbox).toHaveCSS('color-scheme', lightOnly);
+        await diagnosticCheckbox.check();
+        await expect(diagnosticCheckbox).toBeChecked();
+        await capture('diagnostic');
+
+        await page.getByRole('navigation', { name: 'Détails du suivi' }).getByRole('button', { name: 'Suivi des corrections' }).click();
+        await expect(page.getByRole('heading', { name: 'Observabilité' })).toBeVisible();
+        await expect(page.locator('.observability-panel').first()).toHaveCSS('background-color', lightPalette.surface);
+        await capture('suivi');
+
+        await navigation.getByRole('button', { name: 'Réglages IA' }).click();
+        await expect(diagram).toBeChecked();
+        await expectLightShell(page);
+        await navigation.getByRole('button', { name: 'Mes devoirs' }).click();
+        await expect(assignment).toBeVisible();
+        await expectLightShell(page);
+      });
+    });
+  }
+}

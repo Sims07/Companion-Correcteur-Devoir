@@ -19,6 +19,17 @@ The `visual regression contracts` suite runs the three main workspaces at deskto
 
 The tests also capture full-page PNG evidence for the assignment library, copy workspace, model evaluation and Observability. CI publishes these files as the `visual-regression-evidence` artifact, including when another test fails.
 
+## Light palette regression
+
+`application-theme.spec.ts` navigue de la bibliothèque aux réglages IA, à la correction, au Laboratoire, aux paramètres généraux et au suivi. Le parcours vérifie les couleurs calculées de la navigation, des surfaces, des champs et des switches avec les préférences système claire et sombre, sur des largeurs ordinateur et mobile. Il produit les mêmes captures pour les deux préférences sur Chromium et WebKit.
+
+```bash
+npx playwright install --with-deps chromium webkit
+npm run test:e2e -- application-theme.spec.ts
+```
+
+WebKit couvre le rendu du navigateur. La validation d’une PWA installée sur un appareil reste un contrôle distinct.
+
 ## Reviewing visual evidence
 
 1. Open the successful or failed **Tests** workflow run in GitHub Actions.

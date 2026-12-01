@@ -2,6 +2,15 @@
 
 The design system is the visual and interaction contract for the React UI. New screens should compose shared controls and tokens rather than defining their own form-control appearance.
 
+## Thème et conventions de contribution
+
+Companion utilise la palette claire Atelier dans les modes Professeur et Laboratoire, y compris dans la PWA. La déclaration racine de `application-theme.css` fixe le thème natif clair. La balise `color-scheme` de `index.html` applique ce choix dès le chargement, avant la feuille de style. Les couleurs forcées du navigateur restent disponibles pour l’accessibilité.
+
+`tokens.css` définit les couleurs, la typographie éditoriale, les ombres et le focus partagés. `controls.css` définit l’apparence et les états des contrôles, dont les boutons, champs, cases de sélection, switches et messages. Les feuilles métier composent ces contrôles, utilisent les tokens existants pour leurs surfaces et états, et définissent la disposition. Toute nouvelle couleur ou évolution d’un contrôle partagé se fait dans le Design System. Les couleurs de données et d’annotation ont leur propre sémantique métier.
+
+Une évolution technique ou ergonomique n’introduit pas de fonctionnalité utilisateur hors du périmètre validé. Un éventuel thème sombre demande un lot fonctionnel explicitement validé et une implémentation centralisée dans le Design System.
+
+
 ## Architecture
 
 ```text

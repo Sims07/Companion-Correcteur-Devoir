@@ -3,11 +3,14 @@
   --ds-color-brand-700: #a14d37;
   --ds-color-brand-600: #b4563d;
   --ds-color-brand-100: #f7e8dc;
+  --ds-color-text-on-brand: #fff;
   --ds-color-text: #2b2b31;
   --ds-color-text-muted: #6e665f;
   --ds-color-text-disabled: #8a827a;
   --ds-color-surface: #fffdf9;
   --ds-color-surface-subtle: #fbf8f2;
+  --ds-color-surface-rail: #f7f0e6;
+  --ds-color-surface-overlay: rgb(255 253 249 / 96%);
   --ds-color-border: #e9e1d5;
   --ds-color-border-strong: #cfbdac;
   --ds-color-danger: #a63f36;
@@ -42,11 +45,16 @@
   --ds-radius-pill: 999px;
   --ds-shadow-control: 0 1px 2px rgb(70 41 26 / 4%);
   --ds-shadow-action: 0 2px 0 rgb(70 41 26 / 14%), 0 4px 8px rgb(70 41 26 / 10%);
+  --ds-color-action-primary-hover: #8b3f2e;
   --ds-color-action-secondary-hover: #efd4c1;
+  --ds-shadow-surface: 0 2px 10px rgb(70 41 26 / 4%);
+  --ds-shadow-panel-hover: 0 4px 18px rgb(70 41 26 / 5%);
+  --ds-shadow-sticky-bar: 0 -6px 20px rgb(70 41 26 / 5%);
   --ds-shadow-panel: 0 3px 14px rgb(70 41 26 / 4%);
   --ds-shadow-dialog: 0 24px 72px rgb(45 33 27 / 28%);
   --ds-color-dialog-backdrop: rgb(38 31 29 / 66%);
   --ds-focus-ring: 0 0 0 3px rgb(161 77 55 / 30%);
   --ds-transition-fast: 140ms ease;
+  --ds-font-body: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --ds-font-editorial: Georgia, "Times New Roman", serif;
 }

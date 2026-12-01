@@ -64,19 +64,3 @@ test('global settings survive navigation, reload and disabled specialist switche
   await page.goBack();
   await expect(settings).toBeVisible();
 });
-
-for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
-  for (const colorScheme of ['light', 'dark'] as const) {
-    test(`settings stay legible at ${viewport.width}px in ${colorScheme} mode`, async ({ page }, testInfo) => {
-      await page.setViewportSize(viewport);
-      await page.emulateMedia({ colorScheme });
-      await page.goto('/#/reglages-ia');
-      const settings = page.getByRole('region', { name: settingsTitle });
-      const diagram = settings.getByRole('switch', { name: 'Modèle pour les schémas scientifiques' });
-      await diagram.check();
-      await expect(diagram).toHaveCSS('width', '44px');
-      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(viewport.width);
-      await page.screenshot({ path: testInfo.outputPath('reglages-ia.png'), fullPage: true, animations: 'disabled' });
-    });
-  }
-}
