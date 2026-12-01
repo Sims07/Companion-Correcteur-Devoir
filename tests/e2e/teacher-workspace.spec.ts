@@ -64,16 +64,16 @@ test('the teacher journey starts with Copies, keeps advanced options collapsed a
 
   await page.getByRole('button', { name: 'Configurer l’IA' }).click();
   await expect(page.getByRole('heading', { name: 'Paramètres IA' })).toBeVisible();
-  await expect(page.getByLabel('Adresse du serveur Ollama')).toBeVisible();
-  await expect(page.getByLabel('Modèle génératif', { exact: true })).toBeVisible();
-  await expect(page.getByLabel('Modèle décisionnel', { exact: true })).toBeHidden();
-  await page.getByText('Modèle décisionnel (facultatif)', { exact: true }).click();
-  await expect(page.getByLabel('Modèle décisionnel', { exact: true })).toBeVisible();
-  await expect(page.getByLabel('Modèle de lecture des copies')).toBeVisible();
+  await expect(page.getByLabel('Adresse du serveur')).toBeVisible();
+  await expect(page.getByLabel('Modèle principal', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Modèle décisionnel facultatif', { exact: true })).toHaveCount(0);
+  await page.getByRole('checkbox', { name: 'Configurer un modèle décisionnel' }).check();
+  await expect(page.getByLabel('Modèle décisionnel facultatif', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Modèle de lecture des copies')).toHaveCount(0);
   await expect(page.getByRole('heading', { name: 'Ajouter une copie' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Terminé, revenir au devoir' }).click();
   await expect(page.getByRole('heading', { name: 'Ajouter une copie' })).toBeVisible();
-  await expect(page.getByLabel('Adresse du serveur Ollama')).toHaveCount(0);
+  await expect(page.getByLabel('Adresse du serveur')).toHaveCount(0);
 
   await page.getByRole('tab', { name: 'Barème' }).click();
   await expect(page.locator('.assignment-details-collapsible')).toBeVisible();

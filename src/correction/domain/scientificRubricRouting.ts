@@ -1,3 +1,4 @@
+import type { CorrectionWorkload } from './operationalConfiguration.ts';
 import type { GradingProposal, CriterionProposal } from './grading.ts';
 import type { Rubric, RubricCriterion } from './rubric.ts';
 import type { DiagramCriterionAssessment, ScientificDiagramAnalysis } from './scientificDiagram.ts';
@@ -30,10 +31,12 @@ export function mergeScientificDiagramCriteria(
   rubric: Rubric,
   textProposal: GradingProposal | null,
   analysis: ScientificDiagramAnalysis | null,
+  gradedDiagrams?: { proposal: GradingProposal; sourcePages: readonly number[] },
 ): GradingProposal {
   const { diagramCriteria } = partitionScientificRubric(rubric);
   const textById = new Map((textProposal?.criteria ?? []).map((criterion) => [criterion.criterionId, criterion]));
   const diagramProposals = new Map<string, CriterionProposal>();
+  const directlyGraded = new Map(gradedDiagrams?.proposal.criteria.map(item => [item.criterionId, item]));
   const legacyAnalysis = Boolean(analysis?.warnings?.some((warning) => warning.includes('Ancien format'))
     || (analysis && !analysis.criteria
       && analysis.diagrams.some((diagram) => (diagram.criteria ?? []).length > 0)
@@ -55,6 +58,13 @@ export function mergeScientificDiagramCriteria(
   });
 
   for (const criterion of diagramCriteria) {
+    const direct = directlyGraded.get(criterion.id);
+    if (direct && gradedDiagrams) {
+      const page = direct.pageNumber ? gradedDiagrams.sourcePages[direct.pageNumber - 1] : undefined;
+      diagramProposals.set(criterion.id, { ...direct, pageNumber: page,
+        scientificDiagramPages: page ? [page] : [...gradedDiagrams.sourcePages] });
+      continue;
+    }
     const assessments: DiagramCriterionAssessment[] = perPage
       ? (analysis?.diagrams ?? []).flatMap((diagram) => (diagram.criteria ?? [])
         .filter((assessment) => assessment.criterionId === criterion.id))
@@ -173,6 +183,7 @@ export function mergeScientificDiagramCriteria(
   const scoreIncomplete = orderedCriteria.some((criterion) => criterion.assessmentStatus === 'not-evaluated');
   const questionsForTeacher = [
     ...(textProposal?.questionsForTeacher ?? []),
+    ...(gradedDiagrams?.proposal.questionsForTeacher ?? []),
     ...orderedCriteria.flatMap((criterion) => criterion.questionForTeacher ? [criterion.questionForTeacher] : []),
     ...(analysis?.overallUncertainties ?? []),
     ...(analysis?.warnings ?? []),
@@ -193,4 +204,10 @@ export function mergeScientificDiagramCriteria(
 /** Scientific diagram routing is a teacher workflow, independent of the configured AI provider. */
 export function shouldRunTeacherScientificDiagramWorkflow(interfaceMode: string): boolean {
   return interfaceMode === 'teacher';
+}
+
+/** Assignment kind selects the direct workflow; mixed assignments keep their pedagogical partition. */
+export function correctionWorkload(rubric: Rubric, directDiagram: boolean): CorrectionWorkload {
+  if (directDiagram) return 'diagram';
+  return partitionScientificRubric(rubric).diagramCriteria.length ? 'mixed' : 'standard';
 }

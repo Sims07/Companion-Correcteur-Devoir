@@ -6,6 +6,7 @@ async function openAnnotationReview(page: Page, scan: { width: number; height: n
   await openActiveAssignment(page);
   await page.evaluate(async (scan) => {
     localStorage.setItem('companion-correcteur:auto-background-correction:v1', 'false');
+    localStorage.removeItem('companion:correction-ai:v1');
     localStorage.setItem('companion-correcteur:ollama-configuration:v1', JSON.stringify({ endpoint: 'http://127.0.0.1:11434', visionModel: 'vision', generativeModel: 'analysis' }));
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open('companion-correcteur-devoir', 7);

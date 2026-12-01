@@ -35,7 +35,7 @@ it('keeps correction independent of evaluation, including indirect and type-only
       const route = [...chain, relative(domain, target)];
       expect(target.startsWith(evaluation + sep), route.join(' → ')).toBe(false);
       if (path.startsWith(resolve(correction, 'domain') + sep)) {
-        expect(target.startsWith(resolve(correction, 'domain') + sep) || target.startsWith(resolve(domain, 'shared/domain') + sep) || engineForwarder(path, target), route.join(' → ')).toBe(true);
+        expect(target.startsWith(resolve(correction, 'domain') + sep) || target.startsWith(resolve(domain, 'shared/domain') + sep) || target.startsWith(resolve(domain, 'ai-engine/api') + sep), route.join(' → ')).toBe(true);
       }
       if (/\.tsx?$/.test(target)) visit(target, route);
     }

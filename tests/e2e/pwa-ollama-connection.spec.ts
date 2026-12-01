@@ -42,9 +42,9 @@ test('teacher settings reports connection failure inline instead of a distant er
   await page.getByRole('button', { name: /Réglages IA|Configurer l’IA/ }).click();
   await page.route('http://localhost:11434/api/tags', route => route.abort('failed'));
   const panel = page.locator('#teacher-ai-settings-panel');
-  await panel.getByRole('button', { name: 'Tester la connexion et détecter les modèles' }).click();
+  await panel.getByRole('button', { name: 'Tester la connexion' }).click();
   await expect(panel.locator('.ds-status-notice--error')).toContainText('Impossible de joindre le serveur IA');
-  await expect(panel.getByRole('button', { name: 'Tester la connexion et détecter les modèles' })).toBeEnabled();
+  await expect(panel.getByRole('button', { name: 'Tester la connexion' })).toBeEnabled();
 });
 
 test('LM Studio Responses lists models when the native catalogue hangs behind the HTTPS proxy', async ({ page }) => {

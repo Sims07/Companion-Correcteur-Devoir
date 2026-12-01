@@ -133,6 +133,7 @@ export interface GradingProvider {
 }
 
 export interface OllamaSettings {
+  executionSnapshot?: import('../domain/operationalConfiguration.ts').CorrectionExecutionSnapshot;
   sharedResponsesCorrection?: boolean;
   callScheduling?: import('../../shared/domain/aiCallScheduling.ts').AiCallScheduling;
   multimodalPrefixMode?: import('../../shared/domain/multimodalPrefix.ts').MultimodalPrefixMode;

@@ -12,6 +12,7 @@ test('rubric audit stays visible across diagnostics, blocks duplicates and compl
       }] },
     }]));
     localStorage.setItem('companion-correcteur:active-assignment:v1', 'assignment-default');
+    localStorage.removeItem('companion:correction-ai:v1');
     localStorage.setItem('companion-correcteur:ollama-configuration:v1', JSON.stringify({
       endpoint: 'http://localhost:11434', apiCompatible: false,
       visionModel: 'qwen-local', analysisModel: 'qwen-local', analysisThinking: true,
@@ -47,22 +48,19 @@ test('rubric audit stays visible across diagnostics, blocks duplicates and compl
   const launch = page.locator('.rubric-audit-launch');
   await expect(launch).toBeVisible();
   await expect(launch).toContainText('Vérifier avec l’IA locale');
-  await expect(page.locator('.rubric-audit-privacy')).toContainText('Thinking : activé pour cette vérification');
-  await expect(page.locator('.rubric-audit-privacy')).toContainText(/16[^0-9]*384 tokens/);
-  await expect(page.locator('.rubric-audit-privacy')).toContainText(/24[^0-9]*576 tokens/);
+  await expect(page.locator('.rubric-audit-privacy')).toContainText('Seul le barème est transmis');
   await launch.click();
 
   try {
     await expect(page.locator('.rubric-audit-live').getByText('Vérification du barème en cours', { exact: true })).toBeVisible();
-    await expect(page.locator('.rubric-audit-live')).toContainText('Thinking demandé au modèle');
     await expect(launch).toBeDisabled();
     await expect(launch).toContainText('Vérification en cours');
     await expect(page.locator('.rubric-audit-elapsed')).toContainText(/\d\d:\d\d/);
     await expect(page.getByRole('button', { name: 'Arrêter la vérification' })).toBeVisible();
     await expect(page.getByRole('button', { name: /Continuer vers les copies/ })).toBeDisabled();
     await expect.poll(() => requests).toBe(1);
-    expect(modes).toEqual([true]);
-    expect(tokenBudgets).toEqual([{ temperature: 0, num_predict: 16384, num_ctx: 24576 }]);
+    expect(modes).toEqual([false]);
+    expect(tokenBudgets).toEqual([{ temperature: 0, num_predict: 3584 }]);
 
     await page.getByRole('button', { name: 'Suivi & diagnostic' }).click();
     await page.getByRole('button', { name: 'Correction', exact: true }).click();
@@ -93,6 +91,7 @@ test('teacher can cancel a pending rubric audit and retains the option to retry'
       }] },
     }]));
     localStorage.setItem('companion-correcteur:active-assignment:v1', 'assignment-default');
+    localStorage.removeItem('companion:correction-ai:v1');
     localStorage.setItem('companion-correcteur:ollama-configuration:v1', JSON.stringify({
       endpoint: 'http://localhost:11434', apiCompatible: false,
       visionModel: 'qwen-local', analysisModel: 'qwen-local',
@@ -142,6 +141,7 @@ test('AI recommendations become a guided teacher dialogue even if the result arr
       ] },
     }]));
     localStorage.setItem('companion-correcteur:active-assignment:v1', 'assignment-default');
+    localStorage.removeItem('companion:correction-ai:v1');
     localStorage.setItem('companion-correcteur:ollama-configuration:v1', JSON.stringify({
       endpoint: 'http://localhost:11434', apiCompatible: false,
       visionModel: 'qwen-local', analysisModel: 'qwen-local',

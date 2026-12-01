@@ -1,0 +1,219 @@
+import { resolveExecutionPlan, type Capability, type ExecutionProfile, type ModelBinding } from '../../ai-engine/api/profile.ts';
+import { aiModelRoles, defaultAiModelConfiguration, type AiModelConfiguration, type AiModelOption } from '../../shared/domain/aiModelProfiles.ts';
+import { aiTransport, endpointForTransport, supportsLocalSystemOne } from '../../shared/domain/lmStudioTransport.ts';
+import { supportsSharedResponsesContext } from '../../shared/domain/sharedResponsesContext.ts';
+import { hybridVisualLogprobIssue } from '../../shared/domain/hybridVisualLogprobs.ts';
+import { isNativeDecisionModel, isVisualDecisionModel } from '../../shared/domain/decisionModelCapabilities.ts';
+import type { CorrectionMethod } from '../../shared/domain/correctionMethod.ts';
+
+export type TeacherProvider = 'ollama' | 'lmstudio' | 'compatible';
+export interface TeacherConnection { provider: TeacherProvider; address: string; token: string }
+export interface TeacherModel { model: string; connection?: TeacherConnection }
+export interface ProfileRevision { revision: string; profile: ExecutionProfile }
+export interface OperationalConfiguration {
+  primary: TeacherConnection & { model: string };
+  diagram?: TeacherModel;
+  decision?: TeacherModel;
+  transcription?: string;
+  adopted: ProfileRevision[];
+}
+export type OperationalInferenceSettings = Pick<AiModelConfiguration,
+  'endpoint' | 'apiCompatible' | 'apiKey' | 'analysisModel' | 'visionModel' | 'criterionByCriterion'
+  | 'criterionConcurrency' | 'diagramGranularity' | 'callScheduling' | 'omitReasoningParameter'
+  | 'contextLength' | 'gradingOutputTokens' | 'analysisTemperature' | 'analysisTopP' | 'analysisTopK'
+  | 'smartZoom' | 'smartZoomBudget' | 'multimodalPrefixMode' | 'sharedResponsesCorrection'
+  | 'hybridVisualChoice' | 'hybridVisualLogprobs'> & {
+  correctionMethod: CorrectionMethod;
+  thinking: boolean;
+  thinkingLevel?: AiModelConfiguration['analysisReasoningEffort'];
+};
+export type OperationalCatalogues = Partial<Record<'primary' | 'diagram' | 'decision', readonly AiModelOption[]>>;
+export interface CorrectionExecutionSnapshot {
+  revision: string;
+  profile: ExecutionProfile;
+  standard: OperationalInferenceSettings;
+  diagram: OperationalInferenceSettings;
+}
+
+export const standardRevision = 'standard-v1';
+export const defaultTeacherAddress: Record<TeacherProvider, string> = {
+  ollama: 'http://localhost:11434',
+  lmstudio: 'http://localhost:1234',
+  compatible: '',
+};
+
+export function migrateOperationalConfiguration(legacy: AiModelConfiguration): OperationalConfiguration {
+  const { generativeModel, decisionModel } = aiModelRoles(legacy);
+  const transport = aiTransport(legacy.apiCompatible, legacy.endpoint);
+  const provider = transport === 'ollama' ? 'ollama' : transport === 'openai' ? 'compatible' : 'lmstudio';
+  return {
+    primary: { provider, address: legacy.endpoint, token: legacy.apiKey, model: generativeModel || legacy.visionModel },
+    ...(legacy.visionModel && legacy.visionModel !== generativeModel ? { transcription: legacy.visionModel } : {}),
+    ...(decisionModel ? { decision: { model: decisionModel } } : {}),
+    adopted: [],
+  };
+}
+
+export function operationalTransport(connection: TeacherConnection) {
+  const address = connection.address.trim();
+  const apiCompatible = connection.provider !== 'ollama';
+  const transport = aiTransport(apiCompatible, address);
+  const endpoint = !address ? '' : connection.provider === 'lmstudio'
+    ? endpointForTransport(address, transport, transport === 'lmstudio-responses' ? 'lmstudio-responses' : 'lmstudio-chat')
+    : connection.provider === 'compatible' && /\/v1\/?$/.test(address)
+      ? address.replace(/\/$/, '') + '/chat/completions' : address;
+  return { endpoint, apiCompatible, apiKey: connection.token.trim() };
+}
+
+export function checkOperationalAddress(connection: TeacherConnection) {
+  const { endpoint } = operationalTransport(connection);
+  try {
+    const url = new URL(endpoint);
+    if (!/^https?:$/.test(url.protocol) || url.username || url.password || url.search || url.hash) throw new Error();
+  } catch {
+    throw new Error('Saisissez une adresse de serveur HTTP ou HTTPS valide.');
+  }
+}
+
+function bindings(configuration: OperationalConfiguration) {
+  const bind = (id: string, model: string): ModelBinding => ({ connectionId: id, model });
+  const primary = bind('primary', configuration.primary.model);
+  return {
+    generation: primary,
+    diagram: configuration.diagram?.model ? bind(configuration.diagram.connection ? 'diagram' : 'primary', configuration.diagram.model) : primary,
+    transcription: bind('primary', configuration.transcription || primary.model),
+    ...(configuration.decision?.model ? { decision: bind(configuration.decision.connection ? 'decision' : 'primary', configuration.decision.model) } : {}),
+  };
+}
+
+function connectionFor(configuration: OperationalConfiguration, binding: ModelBinding) {
+  if (binding.connectionId === 'diagram' && configuration.diagram?.connection) return configuration.diagram.connection;
+  if (binding.connectionId === 'decision' && configuration.decision?.connection) return configuration.decision.connection;
+  return configuration.primary;
+}
+
+function catalogueFor(configuration: OperationalConfiguration, catalogues: OperationalCatalogues, binding: ModelBinding): Capability[] {
+  const connection = operationalTransport(connectionFor(configuration, binding));
+  const models = catalogues[binding.connectionId as keyof OperationalCatalogues];
+  const model = models?.find(item => item.name === binding.model);
+  if (models?.length && !model) return [];
+  const decision = model?.decision ?? isNativeDecisionModel(binding.model);
+  const route = aiTransport(connection.apiCompatible, connection.endpoint);
+  const lmStudio = route === 'lmstudio-chat' || route === 'lmstudio-responses';
+  const visual = model?.vision ?? (!decision || isVisualDecisionModel(binding.model));
+  return [
+    ...(!decision ? ['generation' as const] : []),
+    ...(visual ? ['vision' as const] : []),
+    ...(decision && supportsLocalSystemOne(connection) ? ['decision' as const] : []),
+    ...(!decision && lmStudio ? ['zoom' as const] : []),
+    ...(!decision && supportsSharedResponsesContext(connection) ? ['shared-context' as const] : []),
+    ...(!decision && !hybridVisualLogprobIssue({ ...connection, analysisModel: binding.model, correctionMethod: 'generative' }) ? ['logprobs' as const, 'visual-choice' as const] : []),
+  ];
+}
+
+function defaultProfile(configuration: OperationalConfiguration): ExecutionProfile {
+  const { decision: _decision, ...roles } = bindings(configuration);
+  return { version: 1, roles, strategy: 'generative', scheduling: 'continuous', concurrency: 1,
+    granularity: 'auto', required: [], fallback: 'none' };
+}
+
+function settingsFor(configuration: OperationalConfiguration, profile: ExecutionProfile, binding: ModelBinding, visionModel: string): OperationalInferenceSettings {
+  const p = profile.parameters;
+  const strategy = profile.strategy;
+  return {
+    ...operationalTransport(connectionFor(configuration, binding)),
+    analysisModel: binding.model, visionModel,
+    correctionMethod: strategy === 'decision' || strategy === 'visual-decision' ? strategy : 'generative',
+    criterionByCriterion: p?.criterionByCriterion ?? true, criterionConcurrency: profile.concurrency,
+    diagramGranularity: profile.granularity, callScheduling: profile.scheduling,
+    thinking: p?.thinking ?? false, thinkingLevel: p?.reasoningEffort,
+    omitReasoningParameter: p?.omitReasoningParameter, contextLength: p?.contextLength,
+    gradingOutputTokens: p?.outputTokens, analysisTemperature: p?.temperature, analysisTopP: p?.topP,
+    analysisTopK: p?.topK, smartZoom: p?.smartZoom, smartZoomBudget: p?.zoomBudget,
+    multimodalPrefixMode: p?.prefixMode, sharedResponsesCorrection: p?.sharedContext,
+    hybridVisualChoice: strategy === 'hybrid-choice', hybridVisualLogprobs: strategy === 'hybrid-logprobs',
+  };
+}
+
+export type CorrectionWorkload = 'standard' | 'diagram' | 'mixed';
+
+export function resolveOperationalExecution(configuration: OperationalConfiguration, catalogues: OperationalCatalogues = {}, workload?: CorrectionWorkload): CorrectionExecutionSnapshot {
+  const saved = configuration.adopted.at(-1);
+  const stable = defaultProfile(configuration);
+  const configured = bindings(configuration);
+  const configuredDecision = configured.decision ?? (
+    saved?.profile.strategy === 'hybrid-choice' || saved?.profile.strategy === 'hybrid-logprobs'
+      ? configured.diagram : configured.generation
+  );
+  const profile: ExecutionProfile = saved ? {
+    ...saved.profile, roles: { ...stable.roles, ...(saved.profile.roles.decision && { decision: configuredDecision }) },
+  } : stable;
+  if (saved) {
+    for (const role of ['generation', 'diagram', 'decision', 'transcription'] as const) {
+      const expected = saved.profile.roles[role]?.model;
+      if (expected && profile.roles[role]?.model !== expected)
+        throw new Error(`Ce profil requiert le modèle « ${expected} ». Choisissez-le dans les paramètres de correction.`);
+    }
+  }
+  const capabilities = (binding: ModelBinding) => catalogueFor(configuration, catalogues, binding);
+  const hybrid = profile.strategy === 'hybrid-choice' || profile.strategy === 'hybrid-logprobs';
+  const decision = profile.strategy === 'decision' || profile.strategy === 'visual-decision';
+  const standardProfile: ExecutionProfile = hybrid || (workload === 'mixed' && profile.strategy === 'visual-decision') ? stable : {
+    ...profile,
+    required: profile.required.filter(capability => capability !== 'zoom' && capability !== 'shared-context'),
+    parameters: { ...profile.parameters, criterionByCriterion: true, smartZoom: undefined, sharedContext: undefined },
+  };
+  const diagramProfile = decision ? stable : { ...profile, ...(hybrid && !profile.roles.decision ?
+    { roles: { ...profile.roles, decision: profile.roles.diagram } } : {}) };
+  const standardBinding = standardProfile.roles.generation!;
+  const diagramBinding = diagramProfile.roles.diagram!;
+  const standardPlan = resolveExecutionPlan(standardProfile, false, capabilities);
+  const diagramPlan = workload !== 'standard' ? resolveExecutionPlan(diagramProfile, true, capabilities) : undefined;
+  if (diagramPlan && diagramProfile.parameters?.criterionByCriterion === false
+    && (hybrid || diagramProfile.parameters.sharedContext)) {
+    throw new Error('Ce profil de schéma requiert des appels par critère.');
+  }
+
+  const transcription = standardProfile.roles.transcription!;
+  if (workload !== 'diagram' && standardProfile.strategy !== 'visual-decision' && !capabilities(transcription).includes('vision')) {
+    throw new Error('Le modèle de lecture doit accepter les images.');
+  }
+  if ((standardProfile.strategy === 'decision' && standardPlan.primary.binding.connectionId !== standardBinding.connectionId)
+    || (diagramPlan && (diagramPlan.primary.binding.model !== diagramBinding.model
+      || diagramPlan.primary.binding.connectionId !== diagramBinding.connectionId))
+    || (diagramPlan && hybrid && !diagramPlan.fallback)) {
+    throw new Error('Ce profil utilise une combinaison de modèles non prise en charge pour la correction.');
+  }
+  checkOperationalAddress(configuration.primary);
+  if (diagramPlan) checkOperationalAddress(connectionFor(configuration, diagramBinding));
+  if (standardPlan.primary.binding.connectionId !== standardBinding.connectionId) checkOperationalAddress(connectionFor(configuration, standardPlan.primary.binding));
+  return {
+    revision: saved?.revision ?? standardRevision,
+    profile: structuredClone(profile),
+    standard: settingsFor(configuration, standardProfile, standardPlan.primary.binding, transcription.model),
+    diagram: settingsFor(configuration, diagramProfile, diagramBinding, diagramBinding.model),
+  };
+}
+
+export function operationalAiConfiguration(settings: OperationalInferenceSettings): AiModelConfiguration {
+  return {
+    ...defaultAiModelConfiguration, ...settings, diagnosticStrategy: 'single',
+    apiKey: settings.apiKey ?? '', analysisModel: settings.analysisModel ?? '', visionModel: settings.visionModel ?? '',
+    analysisThinking: settings.thinking === true,
+    analysisReasoningEffort: settings.thinkingLevel === 'on' || settings.thinkingLevel === 'low'
+      || settings.thinkingLevel === 'medium' || settings.thinkingLevel === 'high' ? settings.thinkingLevel : undefined,
+    correctionMethod: settings.correctionMethod ?? 'generative',
+  };
+}
+
+export function describeExecution(snapshot: CorrectionExecutionSnapshot) {
+  const { standard, diagram, ...identity } = snapshot;
+  const redact = ({ apiKey: _token, ...settings }: OperationalInferenceSettings) => settings;
+  return { ...identity, standard: redact(standard), diagram: redact(diagram) };
+}
+
+/** Only an explicitly adopted diagram strategy changes how mixed graphical criteria are evaluated. */
+export function hasAdoptedDiagramStrategy(snapshot: CorrectionExecutionSnapshot | undefined): boolean {
+  return Boolean(snapshot && snapshot.revision !== standardRevision
+    && snapshot.profile.strategy !== 'decision' && snapshot.profile.strategy !== 'visual-decision');
+}

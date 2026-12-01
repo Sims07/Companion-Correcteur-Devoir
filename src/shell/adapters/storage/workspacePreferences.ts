@@ -2,9 +2,19 @@ import { normalizeWorkspacePreferences, type WorkspacePreferences } from '../../
 
 export const WORKSPACE_PREFERENCES_KEY = 'companion:workspace-visibility:v1';
 
+const TEACHER_DEFAULT = { laboratory: false, radar: true, observability: true };
+const legacyDataKeys = [
+  'companion-correcteur:assignments:v1', 'companion-correcteur:assignment-title:v1',
+  'companion-correcteur:ollama-configuration:v1', 'companion-correcteur:ollama-profiles:v1',
+  'companion:biology-teacher-radar:v1', 'companion-correcteur:notifications:v1',
+];
+
 export function readWorkspacePreferences(): WorkspacePreferences {
   try {
-    return normalizeWorkspacePreferences(JSON.parse(localStorage.getItem(WORKSPACE_PREFERENCES_KEY) ?? 'null'));
+    const stored = localStorage.getItem(WORKSPACE_PREFERENCES_KEY);
+    if (stored) return normalizeWorkspacePreferences(JSON.parse(stored));
+    if (legacyDataKeys.some(key => localStorage.getItem(key) !== null)) return normalizeWorkspacePreferences(null);
+    return { ...TEACHER_DEFAULT };
   } catch {
     return normalizeWorkspacePreferences(null);
   }

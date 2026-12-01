@@ -1,3 +1,8 @@
+import { operationalAiConfiguration, describeExecution, hasAdoptedDiagramStrategy, type CorrectionExecutionSnapshot } from '../../correction/domain/operationalConfiguration.ts';
+import { LEGACY_AI_CONFIGURATION_KEY, type OperationalConfigurationStorage } from '../../correction/ports/operationalConfigurationStorage.ts';
+import { useTeacherAiConfiguration } from '../../correction/ui/useTeacherAiConfiguration.ts';
+import { TeacherAiSettings } from '../../correction/ui/components/TeacherAiSettings.tsx';
+import type { PublishedExecutionProfiles } from '../../evaluation/ports/publishedExecutionProfiles.ts';
 import { supportsSharedResponsesContext } from '../../shared/domain/sharedResponsesContext.ts';
 import { DiagramFactsEditor } from '../../correction/ui/components/DiagramFactsEditor.tsx';
 import { scientificDiagramFactTrialRubric } from '../../evaluation/domain/scientificDiagramFixtures.ts';
@@ -58,7 +63,7 @@ import { getTeacherEntryStep } from '../../correction/domain/teacherJourney.ts';
 import { shouldRunScientificDiagramAnalysis, type ScientificDiagramAnalysis } from '../../correction/domain/scientificDiagram.ts';
 import { resolveAmbiguousPageClassification, routeScientificPages, type ScientificPageClassification } from '../../correction/domain/scientificPageClassification.ts';
 import { accumulateClockwiseRotation, getConfidentDiagramRotation } from '../../correction/domain/scientificPageOrientation.ts';
-import { mergeScientificDiagramCriteria, partitionScientificRubric, shouldRunTeacherScientificDiagramWorkflow } from '../../correction/domain/scientificRubricRouting.ts';
+import { correctionWorkload, mergeScientificDiagramCriteria, partitionScientificRubric, shouldRunTeacherScientificDiagramWorkflow } from '../../correction/domain/scientificRubricRouting.ts';
 import { mergeDecisionScientificDiagramCriteria } from '../../correction/domain/scientificDiagramDecisions.ts';
 import type { CriterionAnalysisUpdate, DiagnosticModelResult, DiagnosticStrategy, GradingProgressEvent, ImageInput, OllamaModel } from '../../correction/ports/aiProvider.ts';
 import { readEvaluationGradingResult } from '../application/evaluationGradingResult.ts';
@@ -214,6 +219,7 @@ type AssignmentProfile = {
 };
 
 type AssignmentDraft = {
+  executionSnapshot?: CorrectionExecutionSnapshot;
   images: ImageInput[];
   originalImages: ImageInput[];
   transcription: string | null;
@@ -237,7 +243,7 @@ type AssignmentDraft = {
   annotationInkColorApplied?: boolean;
 };
 
-const aiModelConfigurationKey = 'companion-correcteur:ollama-configuration:v1';
+const aiModelConfigurationKey = LEGACY_AI_CONFIGURATION_KEY;
 const aiModelProfilesKey = 'companion-correcteur:ollama-profiles:v1';
 const evaluationSelectionKey = 'companion-correcteur:evaluation-selected-profiles:v1';
 
@@ -447,10 +453,11 @@ const inactiveDiagramLabArchive: DiagramLabArchiveRepository = {
   list: async () => [],
 };
 
-export function App({ workspacePreferencesStorage, evaluationVision = {}, service, archiveService, evaluationService, backgroundCorrectionService, diagramAnalysisService, diagramLabArchive, storageDiagnosticsService, releasePilotModels }: { workspacePreferencesStorage: WorkspacePreferencesStorage; evaluationVision?: EvaluationVisionGateway; service: CorrectionWorkspaceService; archiveService: LocalCorrectionService; evaluationService: ModelEvaluationService; backgroundCorrectionService?: BackgroundCorrectionService; diagramAnalysisService: ScientificDiagramAnalysisService; diagramLabArchive?: DiagramLabArchiveRepository; storageDiagnosticsService?: StorageDiagnosticsService; releasePilotModels?: PilotModelMemoryRelease }) {
+export function App({ workspacePreferencesStorage, evaluationVision = {}, service, archiveService, evaluationService, backgroundCorrectionService, diagramAnalysisService, diagramLabArchive, storageDiagnosticsService, releasePilotModels, publishedExecutionProfiles, operationalStorage }: { workspacePreferencesStorage: WorkspacePreferencesStorage; evaluationVision?: EvaluationVisionGateway; service: CorrectionWorkspaceService; archiveService: LocalCorrectionService; evaluationService: ModelEvaluationService; backgroundCorrectionService?: BackgroundCorrectionService; diagramAnalysisService: ScientificDiagramAnalysisService; diagramLabArchive?: DiagramLabArchiveRepository; storageDiagnosticsService?: StorageDiagnosticsService; releasePilotModels?: PilotModelMemoryRelease; publishedExecutionProfiles?: PublishedExecutionProfiles; operationalStorage?: OperationalConfigurationStorage }) {
   const diagramArchive = diagramLabArchive ?? inactiveDiagramLabArchive;
   const [workspacePreferences, setWorkspacePreferences] = useState(() => workspacePreferencesStorage.read());
   const [showWorkspaceSettings, setShowWorkspaceSettings] = useState(false);
+  useEffect(() => { workspacePreferencesStorage.save(workspacePreferencesStorage.read()); }, [workspacePreferencesStorage]);
   const visibility = useMemo(() => workspaceVisibility(workspacePreferences), [workspacePreferences]);
   // A route request stays pending until the matching view has been restored.
   // This prevents intermediate React updates from rewriting browser history.
@@ -505,6 +512,14 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
   });
   const [showAiSettings, setShowAiSettings] = useState(false);
   const [rubric, setRubric] = useState<Rubric>(() => readActiveAssignmentProfile().rubric);
+  const foregroundExecution = useRef<CorrectionExecutionSnapshot | undefined>(undefined);
+  const {
+    operationalConfiguration, teacherExecution, teacherSettings, teacherDiagramSettings, teacherConnection,
+    teacherGenerationModel, teacherVisionModel, teacherRunSettings, teacherConfigurationIssue,
+    teacherConnectionFeedback, teacherSettingsMessage, adoptingTeacherProfile, updateOperationalConfiguration,
+    testTeacherConnection, cancelTeacherConnection, adoptTeacherProfile,
+  } = useTeacherAiConfiguration(service, correctionWorkload(rubric, isScientificDiagramAssignment),
+    readAiModelConfiguration, operationalStorage, publishedExecutionProfiles?.read.bind(publishedExecutionProfiles));
   const [expandedCriterionId, setExpandedCriterionId] = useState<string | null>(null);
   const [rubricImportMessage, setRubricImportMessage] = useState('');
   const [rubricImportTone, setRubricImportTone] = useState<StatusTone>('success');
@@ -561,13 +576,12 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
   const [criterionConcurrency, setCriterionConcurrency] = useState<CriterionLevel | 'auto'>(() => readAiModelConfiguration().criterionConcurrency ?? 1);
   const [diagramGranularity, setDiagramGranularity] = useState<DiagramGranularity>(() => readAiModelConfiguration().diagramGranularity ?? 'auto');
   const [detailedJustifications, setDetailedJustifications] = useState(() => readAiModelConfiguration().detailedJustifications === true);
-  const [observedAiCorrection, setObservedAiCorrection] = useState<{ assignmentId: string; rows: Record<string, string> }>();
   const [verifiedSharedContext, setVerifiedSharedContext] = useState<Pick<AiModelConfiguration, 'endpoint' | 'apiKey' | 'analysisModel'>>();
   const [callScheduling, setCallScheduling] = useState<AiModelConfiguration['callScheduling']>(() => readAiModelConfiguration().callScheduling);
   const [sharedResponsesCorrection, setSharedResponsesCorrection] = useState(() => readAiModelConfiguration().sharedResponsesCorrection === true);
   const [sharedResponsesLab, setSharedResponsesLab] = useState(() => readAiModelConfiguration().sharedResponsesLab === true);
   const [multimodalPrefixMode, setMultimodalPrefixMode] = useState(() => readAiModelConfiguration().multimodalPrefixMode);
-  const teacherThinking = { callScheduling, sharedResponsesCorrection, detailedJustifications, multimodalPrefixMode, diagramGranularity, criterionConcurrency, hybridVisualLogprobs, hybridVisualChoice, gradingOutputTokens, omitReasoningParameter, contextLength, smartZoom, smartZoomBudget, inspectionConcurrency, smartZoomRejections, smartZoomCopyBudget, thinking: analysisThinking, analysisTemperature, analysisTopP, analysisTopK, ...(apiCompatible && analysisThinking ? { thinkingLevel: analysisReasoningEffort } : {}) };
+  const diagnosticThinking = { callScheduling, sharedResponsesCorrection, detailedJustifications, multimodalPrefixMode, diagramGranularity, criterionConcurrency, hybridVisualLogprobs, hybridVisualChoice, gradingOutputTokens, omitReasoningParameter, contextLength, smartZoom, smartZoomBudget, inspectionConcurrency, smartZoomRejections, smartZoomCopyBudget, thinking: analysisThinking, analysisTemperature, analysisTopP, analysisTopK, ...(apiCompatible && analysisThinking ? { thinkingLevel: analysisReasoningEffort } : {}) };
   const [criterionByCriterion, setCriterionByCriterion] = useState(() => readAiModelConfiguration().criterionByCriterion);
   const [aiModelProfiles, setAiModelProfiles] = useState<AiModelProfile[]>(readAiModelProfiles);
   const [aiModelProfileName, setAiModelProfileName] = useState('');
@@ -924,7 +938,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
   }, [backgroundCorrectionService, activeAssignmentId]);
   useEffect(() => {
     let active = true;
-    const settings = { endpoint, apiCompatible, apiKey, visionModel, analysisModel, ...teacherThinking, criterionByCriterion, correctionMethod, autoBackgroundCorrection };
+    const settings = { ...teacherRunSettings, autoBackgroundCorrection };
     void loadQueueOverviews().then(async (jobs) => {
       if (!active || !autoBackgroundCorrection || !jobs.some((job) => job.status === 'pending' || job.status === 'processing')) return;
       if (active) await backgroundService.processPending(settings, activeAssignmentId);
@@ -1076,10 +1090,11 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
   const annotationGeneration = useCopyAnnotationGeneration(images);
   const annotationLab = useCopyAnnotationGeneration('copy-annotation-lab');
   const [annotationLabResult, setAnnotationLabResult] = useState<{ preview: string; annotations: CopyAnnotation[] } | null>(null);
+  const teacherAnnotationModelSettings = { ...teacherConnection, model: teacherVisionModel || teacherGenerationModel, omitReasoningParameter: teacherSettings.omitReasoningParameter };
   const annotationModelSettings = { endpoint, model: visionModel.trim() || generativeModel.trim(), apiCompatible, apiKey, omitReasoningParameter };
   const annotationGenerationIssue = !annotationEndpointIsLocal(endpoint)
     ? 'Configurez une adresse IA sur cet ordinateur ou sur votre réseau privé.'
-    : !annotationModelSettings.model ? 'Sélectionnez un modèle de vision génératif dans les réglages IA.' : '';
+    : !teacherAnnotationModelSettings.model ? 'Sélectionnez un modèle de vision génératif dans les réglages IA.' : '';
   const latestAnnotationContext = useRef({ copyAnnotations, persistCopyAnnotations });
   latestAnnotationContext.current = { copyAnnotations, persistCopyAnnotations };
   const [copyAnnotationEdit, setCopyAnnotationEdit] = useState<CopyAnnotationEdit | null>(null);
@@ -1099,6 +1114,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
   // React memory. Keep it in the same private IndexedDB draft store as the lab.
   // The key is assignment-scoped so opening another devoir cannot lose it.
   const foregroundDraftSnapshot = useMemo<AssignmentDraft>(() => ({
+    executionSnapshot: currentBackgroundJobId || isFinalized ? undefined : foregroundExecution.current,
     images: currentBackgroundJobId || isFinalized ? [] : images,
     originalImages: currentBackgroundJobId || isFinalized ? [] : originalImages,
     transcription: currentBackgroundJobId || isFinalized ? null : transcription,
@@ -1124,6 +1140,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
       // session, especially while changing assignments.
       if (!saved.images.length || currentBackgroundJobId || currentCorrectionId ||
           isFinalized || images.length || assignmentDrafts[activeAssignmentId]?.images.length) return;
+      foregroundExecution.current = saved.executionSnapshot;
       setImages(saved.images);
       setOriginalImages(saved.originalImages?.length ? saved.originalImages : saved.images);
       setTranscription(saved.transcription ?? null);
@@ -1158,7 +1175,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
   const audit = useSyncExternalStore(subscribeAudit, getAudit, getAudit);
   const auditIsRunning = audit.state === 'running' && audit.signature === rubricEvaluationSignature(rubric);
   const diagramIssue = isScientificDiagramAssignment
-    ? directDiagramAssignmentIssue(rubric, { endpoint, analysisModel, correctionMethod })
+    ? teacherConfigurationIssue ?? directDiagramAssignmentIssue(rubric, { endpoint: teacherDiagramSettings.endpoint, analysisModel: teacherDiagramSettings.analysisModel ?? '', correctionMethod: teacherDiagramSettings.correctionMethod })
     : null;
   const criterionProgress = useMemo(() => summarizeCriterionProgress(rubric.criteria, review.map((item) => ({ criterionId: item.criterionId, points: item.teacherPoints }))), [rubric.criteria, review]);
   const reviewedTotal = criterionProgress.provisionalPoints;
@@ -1273,16 +1290,18 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
   const unreadableCopySignal = hasUnreadableCopySignal(transcription, images.length > 0);
   useEffect(() => { setShowOnlyFlagged(!isFinalized); }, [isFinalized]);
   const subjectReady = isScientificDiagramAssignment || correctionMode === 'integrated' || subjectImages.length > 0 || Boolean(subjectTranscription);
-  const gradingModelsReady = Boolean(analysisModel.trim()
+  const existingTeacherExecution = currentBackgroundJobId ? activeBackgroundJob?.executionSnapshot
+    : images.length && !isFinalized ? foregroundExecution.current : undefined;
+  const gradingModelsReady = interfaceMode === 'teacher' ? Boolean(existingTeacherExecution || teacherExecution) : Boolean(analysisModel.trim()
     && (isScientificDiagramAssignment ? correctionMethod === 'generative' : (correctionMethod === 'visual-decision' || visionModel.trim())));
+
   const setupChecks = [
     { label: 'Barème vérifié', detail: validation.valid ? `${validation.maximumPoints} points répartis sur ${rubric.criteria.length} critères` : 'Corrigez les points ou les critères signalés', ready: validation.valid },
     { label: 'Sujet prêt', detail: correctionMode === 'integrated' ? 'Questions intégrées aux pages de la copie' : subjectReady ? `${subjectImages.length} page(s) du sujet importée(s)` : 'Importez le sujet de référence', ready: subjectReady },
     { label: 'Copie importée', detail: images.length ? `${images.length} page(s) · une seule copie à la fois` : 'Ajoutez les pages d’un étudiant', ready: images.length > 0 },
     { label: 'IA configurée', detail: gradingModelsReady
-      ? correctionMethod === 'visual-decision' ? `Lecture et décisions sur images : ${analysisModel}`
-        : `Lecture : ${visionModel} · analyse : ${analysisModel}`
-      : 'Choisissez les modèles IA', ready: gradingModelsReady },
+      ? `Modèle : ${isScientificDiagramAssignment ? teacherDiagramSettings.analysisModel : teacherGenerationModel}`
+      : teacherConfigurationIssue ?? 'Choisissez le modèle principal', ready: gradingModelsReady },
   ];
 
   const currentAiConfiguration = useMemo<AiModelConfiguration>(() => ({ generativeModel, decisionModel, endpoint, apiCompatible, apiKey, visionModel, transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty, transcriptionPenaltyParameter, transcriptionFrequencyPenalty, analysisModel, secondAnalysisModel, arbitratorModel, diagnosticStrategy, analysisThinking, analysisReasoningEffort, omitReasoningParameter, contextLength, gradingOutputTokens, analysisTemperature, analysisTopP, analysisTopK, criterionConcurrency, diagramGranularity, multimodalPrefixMode, callScheduling, sharedResponsesCorrection, sharedResponsesLab, detailedJustifications, criterionByCriterion, smartZoom, smartZoomBudget, inspectionConcurrency, smartZoomRejections, smartZoomCopyBudget, hybridVisualLogprobs, hybridVisualChoice, correctionMethod }), [generativeModel, decisionModel, endpoint, apiCompatible, apiKey, visionModel, transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty, transcriptionPenaltyParameter, transcriptionFrequencyPenalty, analysisModel, secondAnalysisModel, arbitratorModel, diagnosticStrategy, analysisThinking, analysisReasoningEffort, omitReasoningParameter, contextLength, gradingOutputTokens, analysisTemperature, analysisTopP, analysisTopK, criterionConcurrency, diagramGranularity, multimodalPrefixMode, callScheduling, sharedResponsesCorrection, sharedResponsesLab, detailedJustifications, criterionByCriterion, smartZoom, smartZoomBudget, inspectionConcurrency, smartZoomRejections, smartZoomCopyBudget, hybridVisualLogprobs, hybridVisualChoice, correctionMethod]);
@@ -1554,6 +1573,9 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
   }
 
   async function importRubricImageFromInput(file: File | undefined) {
+    const { endpoint, apiCompatible, apiKey, omitReasoningParameter, thinking: analysisThinking } = teacherSettings;
+    const visionModel = teacherVisionModel;
+    const generativeModel = teacherGenerationModel;
     if (!file) return;
     setError('');
     setRubricImportMessage('');
@@ -1622,7 +1644,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
           completedAt: new Date().toISOString(),
           visionModel,
           analysisModel: generativeModel,
-          thinking: analysisThinking,
+          thinking: analysisThinking === true,
           correctionMode,
           pageCount: preparedPageCountForTrace,
           readingSeconds: readingMs / 1000,
@@ -1659,7 +1681,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
     try {
       const prepared = await service.prepareFiles(files);
       if (visionModel.trim() && analysisModel.trim()) {
-        void backgroundService.prewarm({ endpoint, apiCompatible, apiKey, visionModel, analysisModel, thinking: analysisThinking }).catch(() => { /* The teacher can still continue and retry model setup later. */ });
+        void backgroundService.prewarm(isScientificDiagramAssignment ? teacherDiagramSettings : teacherSettings).catch(() => { /* The teacher can still continue and retry model setup later. */ });
       }
       setAnnotationInkColorPreview(null);
       setAnnotationInkColorApplied(annotationInkColor === 'none');
@@ -1722,6 +1744,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
   }
 
   function removeCopyPage(pageIndex: number) {
+    if (!currentBackgroundJobId && images.length === 1) foregroundExecution.current = undefined;
     persistCopyAnnotations(placeAnnotationsAfterPageRemoval(copyAnnotations, pageIndex + 1));
     setImages((current) => current.filter((_, index) => index !== pageIndex));
     setAnnotationInkColorPreview(null);
@@ -1797,18 +1820,22 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
   }
 
   async function gradeCopies(strategyOverride?: 'arbitrate-only') {
-    if (interfaceMode === 'teacher' && !currentBackgroundJobId && images.length > 0) {
-      // Commit all photo pages BEFORE the first network request. Otherwise a
-      // failed model call followed by Refresh can discard the only copy.
-      try {
-        await foregroundDraft.persistNow();
-      } catch (cause) {
-        setError('La copie ne peut pas être sauvegardée localement. La correction est suspendue pour éviter sa perte : ' +
-          (cause instanceof Error ? cause.message : String(cause)));
-        setTeacherStep('copy');
-        return;
-      }
+    if (activeCorrectionAbortController.current) return;
+    const runExecution = interfaceMode === 'teacher'
+      ? existingTeacherExecution ?? teacherExecution
+      : undefined;
+    if (interfaceMode === 'teacher' && !runExecution) {
+      setError(teacherConfigurationIssue ?? 'Configurez votre serveur et choisissez un modèle principal.');
+      setShowAiSettings(true);
+      return;
     }
+    const selected = runExecution ? operationalAiConfiguration(runExecution.standard) : currentAiConfiguration;
+    const visualSettings = runExecution?.diagram;
+    const { endpoint, apiCompatible, apiKey, visionModel, analysisModel, analysisThinking, omitReasoningParameter,
+      transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty, transcriptionPenaltyParameter,
+      transcriptionFrequencyPenalty, criterionByCriterion } = selected;
+    const { correctionMethod } = selected;
+    const teacherThinking = runExecution?.standard ?? diagnosticThinking;
     if (annotationInkColor !== 'none' && !annotationInkColorApplied) {
       setError('Prévisualisez puis appliquez le retrait de la couleur des annotations avant de lancer la lecture et la correction.');
       setTeacherStep('copy');
@@ -1816,6 +1843,21 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
     }
     const abortController = new AbortController();
     activeCorrectionAbortController.current = abortController;
+    if (interfaceMode === 'teacher' && !currentBackgroundJobId && images.length > 0) {
+      // Commit all photo pages BEFORE the first network request. Otherwise a
+      // failed model call followed by Refresh can discard the only copy.
+      try {
+        await foregroundDraft.persistNow({ executionSnapshot: runExecution });
+        if (abortController.signal.aborted) { activeCorrectionAbortController.current = null; return; }
+        foregroundExecution.current = runExecution;
+      } catch (cause) {
+        activeCorrectionAbortController.current = null;
+        setError('La copie ne peut pas être sauvegardée localement. La correction est suspendue pour éviter sa perte : ' +
+          (cause instanceof Error ? cause.message : String(cause)));
+        setTeacherStep('copy');
+        return;
+      }
+    }
     const runStartedAt = Date.now();
     let readingStartedAt: number | null = null;
     let readingDurationMs: number | null = null;
@@ -1844,6 +1886,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
     let diagramImages: ImageInput[] = [];
     let diagramPageNumbers: number[] = [];
     let diagramAnalysisResult = isFreshCorrection ? null : scientificDiagramAnalysis;
+    let gradedDiagrams: Parameters<typeof mergeScientificDiagramCriteria>[3];
     let effectiveSubjectTranscription: string | null = isFreshCorrection ? null : subjectTranscription;
     let classificationWasJustCreated = false;
     const rubricRouting = partitionScientificRubric(rubric);
@@ -1892,7 +1935,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
         if (isFreshCorrection && correctionMethod !== 'visual-decision' && visionModel.trim()) modelsToCheck.add(visionModel.trim());
         if (gradingRubric.criteria.length > 0 && analysisModel.trim()) modelsToCheck.add(analysisModel.trim());
         for (const model of modelsToCheck) {
-          await service.checkReady({ endpoint, apiCompatible: false, model });
+          await service.checkReady({ endpoint, apiCompatible: false, model, apiKey }, abortController.signal);
         }
       }
       if (!isScientificDiagramAssignment && correctionMethod !== 'visual-decision' && shouldRunTeacherScientificDiagramWorkflow(interfaceMode) && diagramRubric.criteria.length > 0) {
@@ -1972,23 +2015,35 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
             setCriterionProgressMessage(`${diagramImages.length} page(s) de schéma détectée(s) · correction scientifique spécialisée…`);
             setScientificDiagramError('');
             try {
-              const diagramResult = await diagramAnalysisService.analyze({
-                images: diagramImages,
-                pageNumbers: diagramPageNumbers,
-                totalPageCount: images.length,
-                question: buildAssignmentContext({ title: assignmentTitle, description: assignmentDescription, educationLevel, question }),
-                ...(effectiveSubjectTranscription ? { subjectTranscription: effectiveSubjectTranscription } : {}),
-                rubric: diagramRubric,
-                model: visionModel,
-                endpoint,
-                apiKey,
-                apiCompatible,
-                omitReasoningParameter,
-                onDiagnosticResult: captureDiagramDiagnostic,
-                signal: abortController.signal,
-              });
-              diagramAnalysisResult = diagramResult;
-              setScientificDiagramAnalysis(diagramResult);
+              if (visualSettings && hasAdoptedDiagramStrategy(runExecution)) {
+                const context = buildAssignmentContext({ title: assignmentTitle, description: assignmentDescription, educationLevel, question });
+                const proposal = await correctScientificDiagramDirect(service, {
+                  images: diagramImages, assignmentId: activeAssignmentId, copyId: currentBackgroundJobId ?? undefined,
+                  rubric: { ...diagramRubric, criteria: diagramRubric.criteria.map(criterion => ({ ...criterion, analysisMode: 'scientific-diagram' })) },
+                  question: effectiveSubjectTranscription ? context + '\nSujet de référence : ' + effectiveSubjectTranscription : context,
+                  configuration: operationalAiConfiguration(visualSettings), signal: abortController.signal,
+                  onDiagnosticResult: captureDiagramDiagnostic,
+                });
+                gradedDiagrams = { proposal, sourcePages: diagramPageNumbers };
+              } else {
+                const diagramResult = await diagramAnalysisService.analyze({
+                  images: diagramImages,
+                  pageNumbers: diagramPageNumbers,
+                  totalPageCount: images.length,
+                  question: buildAssignmentContext({ title: assignmentTitle, description: assignmentDescription, educationLevel, question }),
+                  ...(effectiveSubjectTranscription ? { subjectTranscription: effectiveSubjectTranscription } : {}),
+                  rubric: diagramRubric,
+                  model: visualSettings?.analysisModel ?? visionModel,
+                  endpoint: visualSettings?.endpoint ?? endpoint,
+                  apiKey: visualSettings?.apiKey ?? apiKey,
+                  apiCompatible: visualSettings?.apiCompatible ?? apiCompatible,
+                  omitReasoningParameter: visualSettings?.omitReasoningParameter ?? omitReasoningParameter,
+                  onDiagnosticResult: captureDiagramDiagnostic,
+                  signal: abortController.signal,
+                });
+                diagramAnalysisResult = diagramResult;
+                setScientificDiagramAnalysis(diagramResult);
+              }
             } catch (cause) {
               if (abortController.signal.aborted) throw cause;
               const message = cause instanceof Error ? cause.message : 'La correction des schémas a échoué.';
@@ -2019,7 +2074,11 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
       if (shouldRunTextGrading && correctionMethod !== 'visual-decision' && correctionMode === 'separate' && !subjectImages.length && (isFreshCorrection || !subjectTranscription)) throw new Error('Importez le sujet de référence pour ce mode de correction.');
       let textProposal: GradingProposal | null = null;
       if (isScientificDiagramAssignment) {
-        if (diagramIssue) throw new Error(diagramIssue);
+        const settings = visualSettings ?? selected;
+        const issue = directDiagramAssignmentIssue(rubric, {
+          endpoint: settings.endpoint, analysisModel: settings.analysisModel, correctionMethod: settings.correctionMethod,
+        });
+        if (issue) throw new Error(issue);
         analysisStartedAt = Date.now();
         setAnalysisStage('grading');
         setCriterionProgressMessage('Analyse directe des dessins par le modèle génératif…');
@@ -2028,9 +2087,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
           rubric,
           question: buildAssignmentContext({ title: assignmentTitle, description: assignmentDescription, educationLevel, question }),
           configuration: {
-            ...defaultAiModelConfiguration,
-            endpoint, apiCompatible, apiKey, visionModel, analysisModel,
-            analysisThinking, analysisReasoningEffort, omitReasoningParameter, contextLength, gradingOutputTokens, analysisTemperature, analysisTopP, analysisTopK, criterionConcurrency, diagramGranularity, multimodalPrefixMode, callScheduling, sharedResponsesCorrection, sharedResponsesLab, detailedJustifications, criterionByCriterion, smartZoom, smartZoomBudget, inspectionConcurrency, smartZoomRejections, smartZoomCopyBudget, hybridVisualLogprobs, hybridVisualChoice, correctionMethod,
+            ...(visualSettings ? operationalAiConfiguration(visualSettings) : selected),
           },
           signal: abortController.signal,
           onDiagnosticResult: captureDiagramDiagnostic,
@@ -2071,7 +2128,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
         // Ollama model metadata was checked above without loading the models.
         setAnalysisStage('reading');
         if (!directGradingTranscription) setCriterionProgressMessage('Chargement du modèle de lecture, cela peut prendre quelques minutes…');
-        const provider = service.createProvider({ endpoint, apiCompatible, apiKey, visionModel, transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty, transcriptionPenaltyParameter, transcriptionFrequencyPenalty, analysisModel, ...teacherThinking, criterionByCriterion, correctionMethod, ...((interfaceMode === 'diagnostic' || (interfaceMode as string) === 'debug') ? { diagnosticStrategy: strategyOverride ?? diagnosticStrategy, secondAnalysisModel, arbitratorModel, ...(strategyOverride === 'arbitrate-only' ? { diagnosticFirstResult: previousModelResults[0]?.raw, diagnosticSecondResult: previousModelResults[1]?.raw } : {}) } : {}) });
+        const provider = service.createProvider({ ...teacherThinking, endpoint, apiCompatible, apiKey, visionModel, transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty, transcriptionPenaltyParameter, transcriptionFrequencyPenalty, analysisModel, criterionByCriterion, correctionMethod, ...((interfaceMode === 'diagnostic' || (interfaceMode as string) === 'debug') ? { diagnosticStrategy: strategyOverride ?? diagnosticStrategy, secondAnalysisModel, arbitratorModel, ...(strategyOverride === 'arbitrate-only' ? { diagnosticFirstResult: previousModelResults[0]?.raw, diagnosticSecondResult: previousModelResults[1]?.raw } : {}) } : {}) });
         const teacherAnnotationImages = detectTeacherAnnotations && correctionMethod !== 'visual-decision'
           ? await Promise.all(textPageNumbers.map(async (pageNumber) => {
             const pageIndex = pageNumber - 1;
@@ -2163,9 +2220,9 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
         setCriterionProgressMessage('Les critères graphiques sont évalués directement sur les schémas ; les critères textuels sans page rédigée restent à vérifier.');
       }
       const parsed = isScientificDiagramAssignment ? textProposal : interfaceMode === 'teacher' && correctionMethod !== 'visual-decision'
-        ? (correctionMethod === 'decision'
+        ? (correctionMethod === 'decision' && !gradedDiagrams
           ? mergeDecisionScientificDiagramCriteria(rubric, textProposal, diagramAnalysisResult)
-          : mergeScientificDiagramCriteria(rubric, textProposal, diagramAnalysisResult))
+          : mergeScientificDiagramCriteria(rubric, textProposal, diagramAnalysisResult, gradedDiagrams))
         : textProposal;
       if (!parsed) throw new Error('Aucune proposition de correction exploitable n’a été produite.');
       diagnosticProposal = parsed.scoreIncomplete ? null : parsed;
@@ -2191,10 +2248,6 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
       else setError(cause instanceof Error ? cause.message : 'La correction a échoué.');
     } finally {
       const finishedAt = Date.now();
-      if (interfaceMode === 'teacher') {
-        const rows = observedConfiguration(diagnosticResultsForHistory);
-        if (rows) setObservedAiCorrection({ assignmentId: activeAssignmentId, rows });
-      }
       if (readingDurationMs !== null) setReadingElapsedMs(readingDurationMs);
       if (analysisStartedAt !== null) setAnalysisElapsedMs(analysisDurationMs ?? Math.max(0, finishedAt - analysisStartedAt));
       const diagnosticScore = diagnosticProposal ? buildDiagnosticScore(diagnosticProposal, rubric) : null;
@@ -3858,7 +3911,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
       }];
     });
     void annotationGeneration.start(
-      (signal, onPhase) => generateCopyAnnotations(images, criteria, annotationModelSettings, signal, onPhase),
+      (signal, onPhase) => generateCopyAnnotations(images, criteria, teacherAnnotationModelSettings, signal, onPhase),
       (suggestions) => {
         const latest = latestAnnotationContext.current;
         const next = appendNewCopyAnnotations(latest.copyAnnotations, suggestions);
@@ -3939,7 +3992,9 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
     const now = new Date().toISOString();
     const id = currentCorrectionId ?? `correction-${crypto.randomUUID()}`;
     const previous = archivedCorrections.find((item) => item.id === id);
+    const execution = currentBackgroundJobId ? activeBackgroundJob?.executionSnapshot : foregroundExecution.current;
     const snapshot: CorrectionArchiveSnapshot = {
+      ...(execution ? { execution: describeExecution(execution) } : {}),
       ...(currentTimingRecordId ? { timingTraceId: currentTimingRecordId } : {}),
       assignmentTitle: assignmentTitle.trim() || 'Devoir de biologie',
       studentIdentity,
@@ -4035,6 +4090,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
 
   function captureActiveDraft(): AssignmentDraft {
     return {
+      executionSnapshot: foregroundExecution.current,
       images, originalImages, transcription, subjectImages, subjectTranscription, proposal, review, copyAnnotations,
       teacherQuestions, studentLabel, studentIdentity, currentCorrectionId, isFinalized, reviewMessage, detectTeacherAnnotations, teacherAnnotations, scientificDiagramAnalysis, scientificPageClassifications: pageClassifications,
       annotationInkColor, annotationInkColorApplied, manualRotationAngles,
@@ -4058,6 +4114,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
     setCorrectionMode(profile.correctionMode);
     setHasScientificDiagrams(profile.hasScientificDiagrams ?? false);
     const draft = assignmentDrafts[profile.id];
+    foregroundExecution.current = draft?.executionSnapshot;
     setScientificDiagramAnalysis(draft?.scientificDiagramAnalysis ?? null);
     setPageClassifications(draft?.scientificPageClassifications ?? null);
     setManualRotationAngles(draft?.manualRotationAngles ?? {});
@@ -4150,6 +4207,9 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
   }
 
   async function enqueueBackgroundCopy(files: FileList | null) {
+    const activeSettings = isScientificDiagramAssignment ? teacherDiagramSettings : teacherSettings;
+    const { endpoint, apiCompatible, apiKey, visionModel = '', analysisModel = '', thinking: analysisThinking = false,
+      correctionMethod = 'generative' } = activeSettings;
     if (!files?.length || isAnalyzing || isPreparingSeriesCopies) return;
     if (diagramIssue) { setError(diagramIssue); return; }
     if (!validation.valid) { setError(validation.errors.join(' ')); return; }
@@ -4204,7 +4264,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
           for (const job of jobs) {
             const rotation = await autoRotateScientificPages(
               job.images,
-              (pages) => diagramAnalysisService.classifyPages({ images: pages, model: visionModel, endpoint, apiKey, apiCompatible }),
+              (pages) => diagramAnalysisService.classifyPages({ images: pages, model: visionModel, endpoint, apiKey: apiKey ?? '', apiCompatible }),
               (image, degrees) => service.rotateImage(image, degrees),
             );
             automaticRotationCount += rotation.rotatedPages.length;
@@ -4216,10 +4276,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
         }
       }
       const settings = {
-        endpoint, apiCompatible, apiKey, visionModel, analysisModel,
-        ...teacherThinking, criterionByCriterion, correctionMethod, autoBackgroundCorrection,
-        transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty,
-        transcriptionPenaltyParameter, transcriptionFrequencyPenalty,
+        ...teacherRunSettings, autoBackgroundCorrection,
       };
       for (const job of preparedJobs) await backgroundService.enqueue(job, settings);
       setBackgroundCopyLabel('');
@@ -4320,10 +4377,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
       const nextImages = source.images.map((image, index) => index === pageIndex ? rotated : image);
       const nextAngles = { ...(source.rotationAngles ?? {}), [pageIndex]: nextAngle };
       await backgroundService.updateImages(job.id, nextImages, nextAngles, {
-        endpoint, apiCompatible, apiKey, visionModel, analysisModel,
-        ...teacherThinking, criterionByCriterion, correctionMethod, autoBackgroundCorrection,
-        transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty,
-        transcriptionPenaltyParameter, transcriptionFrequencyPenalty,
+        ...teacherRunSettings, autoBackgroundCorrection,
       });
       setReviewMessage(`Orientation de la page ${pageIndex + 1} de « ${job.label} » modifiée. La transcription et les évaluations précédentes ont été invalidées ; la copie sera relue avec l’image corrigée.`);
       setBackgroundJobs(await loadQueueOverviews(activeAssignmentId));
@@ -4387,6 +4441,9 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
   }
 
   async function queueCurrentCopy() {
+    const activeSettings = isScientificDiagramAssignment ? teacherDiagramSettings : teacherSettings;
+    const { visionModel = '', analysisModel = '', thinking: analysisThinking = false,
+      correctionMethod = 'generative' } = activeSettings;
     if (!images.length || isAnalyzing || proposal) return;
     if (diagramIssue) { setError(diagramIssue); return; }
     if (!validation.valid) { setError(validation.errors.join(' ')); setTeacherStep('rubric'); return; }
@@ -4421,10 +4478,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
         updatedAt: now,
       });
       await backgroundService.enqueue(job, {
-        endpoint, apiCompatible, apiKey, visionModel, analysisModel,
-        ...teacherThinking, criterionByCriterion, correctionMethod, autoBackgroundCorrection,
-        transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty,
-        transcriptionPenaltyParameter, transcriptionFrequencyPenalty,
+        ...teacherRunSettings, autoBackgroundCorrection,
       });
       // The queued job now owns these image pages durably.
       void foregroundDraft.discard().catch(() => undefined);
@@ -4493,6 +4547,9 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
   }
 
   async function regradeArchivedCorrection(correction: LocalCorrection) {
+    const activeSettings = isScientificDiagramAssignment ? teacherDiagramSettings : teacherSettings;
+    const { endpoint, visionModel = '', analysisModel = '', thinking: analysisThinking = false,
+      correctionMethod = 'generative' } = activeSettings;
     if (regradingCorrectionId) return;
     setRegradingCorrectionId(correction.id);
     setError('');
@@ -4527,10 +4584,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
           }
           await annotationWrite.current;
           await backgroundService.retry(existing.id, {
-            endpoint, apiCompatible, apiKey, visionModel, analysisModel,
-            ...teacherThinking, criterionByCriterion, correctionMethod, autoBackgroundCorrection,
-            transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty,
-            transcriptionPenaltyParameter, transcriptionFrequencyPenalty,
+            ...teacherRunSettings, autoBackgroundCorrection,
           }, scientific ? 'scientific-diagram-direct' : undefined, {
             rubric: profile.rubric, question: currentQuestion,
           });
@@ -4562,10 +4616,8 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
         now, visionModel, analysisModel, thinking: analysisThinking, correctionMethod,
       });
       const settings = {
-        endpoint, apiCompatible, apiKey, visionModel, analysisModel,
-        ...teacherThinking, criterionByCriterion, correctionMethod,
-        autoBackgroundCorrection, transcriptionTokenLimit, transcriptionPromptMode,
-        transcriptionRepeatPenalty, transcriptionPenaltyParameter, transcriptionFrequencyPenalty,
+        ...teacherRunSettings,
+        autoBackgroundCorrection,
       };
       // The new attempt is persisted before processing; failure leaves the old
       // validated correction untouched and allows recovery after refresh.
@@ -4600,10 +4652,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
       if (!currentValidation.valid) throw new Error(currentValidation.errors.join(' '));
       await annotationWrite.current;
       await backgroundService.retry(jobId, {
-        endpoint, apiCompatible, apiKey, visionModel, analysisModel,
-        ...teacherThinking, criterionByCriterion, correctionMethod, autoBackgroundCorrection,
-        transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty,
-        transcriptionPenaltyParameter, transcriptionFrequencyPenalty,
+        ...teacherRunSettings, autoBackgroundCorrection,
       }, currentAssignment.kind === 'scientific-diagram' ? 'scientific-diagram-direct' : undefined,
       {
         rubric: currentAssignment.rubric,
@@ -4627,8 +4676,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
         await annotationWrite.current;
         await backgroundService.saveReviewDraft(jobId, review, teacherQuestions, copyAnnotations);
         await backgroundService.retryDiagramCriterion(jobId, criterionId, {
-          endpoint, apiCompatible, apiKey, visionModel, analysisModel,
-          ...teacherThinking, criterionByCriterion, correctionMethod,
+          ...teacherRunSettings,
         });
         const updated = await loadFullQueuedJob(jobId);
         if (currentCopyIdRef.current === jobId && updated?.error) {
@@ -4646,15 +4694,19 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
 
   async function startSeriesCorrections() {
     if (isStartingSeriesCorrectionsRef.current) return;
-    if (diagramIssue) { setError(diagramIssue); return; }
-    const pendingCount = backgroundJobs.filter((job) => job.assignmentId === activeAssignmentId && job.status === 'pending').length;
+    const pending = backgroundJobs.filter((job) => job.assignmentId === activeAssignmentId && job.status === 'pending');
+    const pendingCount = pending.length;
     if (!pendingCount) return;
+    if (pending.some(job => !job.executionSnapshot) && !teacherExecution) {
+      setError(teacherConfigurationIssue ?? 'Configurez votre serveur et choisissez un modèle principal pour les copies en attente.');
+      return;
+    }
     isStartingSeriesCorrectionsRef.current = true;
     setIsStartingSeriesCorrections(true);
     setCopyOverviewNotice('');
     setReviewMessage(`Préparation de la première copie du devoir « ${assignmentTitle} » avant la correction de ${pendingCount} copie(s)…`);
     try {
-      await backgroundService.processPending({ endpoint, apiCompatible, apiKey, visionModel, analysisModel, ...teacherThinking, criterionByCriterion, correctionMethod, autoBackgroundCorrection: false, transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty, transcriptionPenaltyParameter, transcriptionFrequencyPenalty }, activeAssignmentId);
+      await backgroundService.processPending({ ...teacherRunSettings, autoBackgroundCorrection: false }, activeAssignmentId);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Impossible de démarrer les corrections.');
     } finally {
@@ -4739,6 +4791,9 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
   }
 
   async function startNextCopy(options: { forceNew?: boolean; stayInOverview?: boolean } = {}) {
+    const activeSettings = isScientificDiagramAssignment ? teacherDiagramSettings : teacherSettings;
+    const { visionModel = '', analysisModel = '', thinking: analysisThinking = false,
+      correctionMethod = 'generative' } = activeSettings;
     if (isAnalyzing) return false;
     restoreCurrentAssignmentSettings();
     const forceNew = options.forceNew ?? false;
@@ -4770,6 +4825,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
         const savedCriteria = savedProposal?.criteria ?? [];
         const savedJob: BackgroundCorrectionJob = {
           ...createBackgroundCorrection({
+            executionSnapshot: foregroundExecution.current || teacherExecution,
             id,
             assignmentId: activeAssignmentId,
             label,
@@ -4809,10 +4865,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
           updatedAt: now,
         };
         await backgroundService.enqueue(savedJob, {
-          endpoint, apiCompatible, apiKey, visionModel, analysisModel,
-          ...teacherThinking, criterionByCriterion, correctionMethod, autoBackgroundCorrection,
-          transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty,
-          transcriptionPenaltyParameter, transcriptionFrequencyPenalty,
+          ...teacherRunSettings, autoBackgroundCorrection,
         });
         void foregroundDraft.discard().catch(() => undefined);
         setBackgroundJobs(await loadQueueOverviews(activeAssignmentId));
@@ -4826,6 +4879,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
     setStudentLabel('');
     setStudentIdentity(null);
     setCopyAnnotations([]);
+    foregroundExecution.current = undefined;
     setImages([]);
     setOriginalImages([]);
     setDetectTeacherAnnotations(false);
@@ -5001,7 +5055,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
       if (autoBackgroundCorrection && allBackgroundJobs.some((job) => job.status === 'pending' || job.status === 'processing')) {
         setAutoBackgroundCorrection(false);
         try { window.localStorage.setItem('companion-correcteur:auto-background-correction:v1', 'false'); } catch { /* Keep the current session paused even if persistence is unavailable. */ }
-        await backgroundService.setAutomatic(false, { endpoint, apiCompatible, apiKey, visionModel, analysisModel, thinking: analysisThinking, autoBackgroundCorrection: false }, activeAssignmentId);
+        await backgroundService.setAutomatic(false, { ...teacherRunSettings, autoBackgroundCorrection: false }, activeAssignmentId);
       }
       setCopyOverviewNotice('Correction arrêtée. Les copies restent enregistrées et pourront être reprises.');
       setReviewMessage('Correction arrêtée à votre demande. Vous pouvez reprendre la correction quand vous le souhaitez.');
@@ -5414,20 +5468,12 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
       />}
       {interfaceMode === 'teacher' && showAiSettings && <section id="teacher-ai-settings-panel" className={`panel ollama-panel teacher-model-panel ai-settings-view ${gradingModelsReady ? 'setup-complete' : 'setup-needed'}`} aria-labelledby="teacher-model-title">
         <div className="workspace-heading"><h2 id="teacher-model-title">Paramètres IA</h2></div>
-        <AiConfigurationFields prefix="ai" {...aiConfigurationFieldsProps} offerScheduling={visibility.laboratory}
-          path={isScientificDiagramAssignment ? "diagram" : "copy"} criterionCount={rubric.criteria.length}
-          observed={observedAiCorrection?.assignmentId === activeAssignmentId ? observedAiCorrection.rows : undefined} profileFields={<div className="ai-profile-controls" aria-label="Profils de configuration IA">
-          <label className="field-label" htmlFor="ai-model-profile">Configuration enregistrée</label>
-          <div className="ai-profile-row">
-            <DesignSystemSelect id="ai-model-profile" disabled={connectingAi} value={selectedAiModelProfileId} onChange={(event) => { const profile = aiModelProfiles.find((item) => item.id === event.target.value); if (profile) { setAiModelProfileName(profile.name); applyAiModelProfile(profile); } else setSelectedAiModelProfileId(''); }}>
-              <option value="">Configuration actuelle</option>
-              {aiModelProfiles.map((profile) => <option key={profile.id} value={profile.id}>{profile.name} · {profile.mode === 'arbitrate' ? 'avec arbitre' : profile.mode === 'compare' ? 'comparaison' : 'un modèle'} · {profile.configuration.correctionMethod === 'visual-decision' ? 'vision + décisionnel direct' : profile.configuration.correctionMethod === 'decision' ? 'décisionnelle' : 'classique'}</option>)}
-            </DesignSystemSelect>
-            <input aria-label="Nom du profil IA" value={aiModelProfileName} onChange={(event) => setAiModelProfileName(event.target.value)} placeholder="Nom du profil" />
-          </div>
-          <div className="ai-profile-actions"><Button variant="secondary" onClick={saveAiModelProfile}>Enregistrer cette configuration</Button><Button variant="secondary" disabled={!selectedAiModelProfileId || busy || pilotBusy} onClick={() => setPendingAiProfileRemoval(aiModelProfiles.find((profile) => profile.id === selectedAiModelProfileId) ?? null)}>Supprimer cette configuration</Button><Button variant="secondary" disabled={busy || pilotBusy || aiModelProfiles.length === 0} onClick={() => setManagingAiProfiles(true)}>Gérer les configurations ({aiModelProfiles.length})</Button></div>
-          {aiModelProfileMessage && <StatusNotice tone={aiModelProfileTone}>{aiModelProfileMessage}</StatusNotice>}
-        </div>} />
+        <TeacherAiSettings configuration={operationalConfiguration} feedback={teacherConnectionFeedback}
+          disabled={busy || pilotBusy || adoptingTeacherProfile} adopting={adoptingTeacherProfile} issue={teacherSettingsMessage || teacherConfigurationIssue}
+          onChange={updateOperationalConfiguration}
+          onTest={(id, connection) => { void testTeacherConnection(id, connection); }} onCancel={cancelTeacherConnection}
+          onAdopt={publishedExecutionProfiles ? revision => { void adoptTeacherProfile(revision); } : undefined}
+          onRollback={() => updateOperationalConfiguration({ ...operationalConfiguration, adopted: operationalConfiguration.adopted.slice(0, -1) })} />
         <div className="settings-actions"><button type="button" className="primary-button" onClick={() => setShowAiSettings(false)}>Terminé, revenir au devoir</button></div>
       </section>}
       {interfaceMode === 'observability' && <ObservabilityDashboard records={observabilityRecords} storageDiagnosticsService={storageDiagnosticsService} onManageEvaluations={() => { setInterfaceMode('diagnostic'); setEvaluationWorkspaceStep('history'); }} onInspectNetworkErrors={() => { setNetworkInitialFilter('error'); setInterfaceMode('debug'); }} benchmarkRows={buildLocalDecisionBenchmark(timingHistory)} />}
@@ -6126,7 +6172,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
                     {rubricImportProgress && !readingDone && !extractionStarted && <p className="rubric-import-step-status" role="status">{rubricImportProgress.message}</p>}
                     {rubricImportVisionResponse ? <details className="rubric-import-raw-response">
                       <summary>Voir le texte lu par le modèle de vision</summary>
-                      <p>Transcription brute de « {visionModel} », avant structuration du barème.</p>
+                      <p>Transcription brute de « {teacherVisionModel} », avant structuration du barème.</p>
                       <pre>{rubricImportVisionResponse}</pre>
                       <button type="button" className="button-secondary" onClick={() => { void navigator.clipboard?.writeText(rubricImportVisionResponse); }}>Copier la transcription</button>
                     </details> : <p className="rubric-import-step-hint">Le texte reconnu apparaîtra ici dès que la lecture sera disponible.</p>}
@@ -6156,7 +6202,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
           </section>}
           {rubricImportMessage && <StatusNotice tone={rubricImportTone}>{rubricImportMessage}</StatusNotice>}
         </div></details>
-        <ContractPreparationPanel key={activeAssignmentId} assignmentId={activeAssignmentId ?? 'current'} rubric={rubric} service={service} settings={{ endpoint, apiCompatible, apiKey, omitReasoningParameter, visionModel, analysisModel: generativeModel, thinking: analysisThinking, correctionMethod: 'generative' }} disabled={busy || rubricFileImporting || rubricImageImporting} existingDocument={subjectTranscription || rubricImportVisionResponse} onApply={(next) => { setRubric(next); setProposal(null); setReview([]); setScientificDiagramAnalysis(null); }} />
+        <ContractPreparationPanel key={activeAssignmentId} assignmentId={activeAssignmentId ?? 'current'} rubric={rubric} service={service} settings={{ ...teacherSettings, visionModel: teacherVisionModel, analysisModel: teacherGenerationModel, thinking: analysisThinking, correctionMethod: 'generative' }} disabled={busy || rubricFileImporting || rubricImageImporting} existingDocument={subjectTranscription || rubricImportVisionResponse} onApply={(next) => { setRubric(next); setProposal(null); setReview([]); setScientificDiagramAnalysis(null); }} />
         <div className="rubric-editor-toolbar"><button type="button" className="primary-button" onClick={addCriterion}><CopyActionIcon name="add" />Ajouter un critère</button><span className={validation.valid ? 'validation valid' : 'validation invalid'}>{validation.valid ? '✓ Barème cohérent' : validation.errors.join(' ')}</span></div>
         <div className="criteria-list">
           {rubric.criteria.map((criterion, criterionIndex) => <details className="criterion-editor" key={criterion.id} open={expandedCriterionId === criterion.id}>
@@ -6214,7 +6260,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
       </aside>}
       </div>
 
-      {interfaceMode === 'teacher' && validation.valid && <RubricAuditPanel key={activeAssignmentId} rubric={rubric} assignmentId={activeAssignmentId} endpoint={endpoint} model={generativeModel} thinking={!apiCompatible && analysisThinking} onApply={(clarified) => { setRubric(clarified); setProposal(null); setReview([]); setScientificDiagramAnalysis(null); }} />}
+      {interfaceMode === 'teacher' && validation.valid && <RubricAuditPanel key={activeAssignmentId} rubric={rubric} assignmentId={activeAssignmentId} endpoint={teacherSettings.endpoint} model={teacherGenerationModel} thinking={!teacherSettings.apiCompatible && teacherSettings.thinking === true} onApply={(clarified) => { setRubric(clarified); setProposal(null); setReview([]); setScientificDiagramAnalysis(null); }} />}
 
       {interfaceMode === 'teacher' && <section className="panel atelier-rubric-secondary-tools" aria-labelledby="rubric-transfer-heading">
         <h3 id="rubric-transfer-heading" tabIndex={-1}>Réutiliser, importer ou exporter des critères</h3>
@@ -6266,7 +6312,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
         </div>
         <label className="analysis-thinking-option copy-annotation-option correction-series-auto" htmlFor="auto-rotate-series-diagrams"><input id="auto-rotate-series-diagrams" type="checkbox" checked={autoRotateScientificDiagrams} onChange={(event) => { setAutoRotateScientificDiagrams(event.target.checked); try { window.localStorage.setItem('companion-correcteur:auto-rotate-diagrams:v1', String(event.target.checked)); } catch { setReviewMessage('Le réglage de rotation automatique ne peut pas être conservé dans le stockage local.'); } }} /><span><strong>Rotation automatique des schémas</strong><small>Désactivée par défaut. Les pages identifiées avec une forte confiance sont tournées puis contrôlées une seconde fois avant leur correction.</small></span></label>
         <label className="analysis-thinking-option copy-annotation-option correction-series-auto"><input type="checkbox" checked={backgroundCopyDetectTeacherAnnotations} onChange={(event) => setBackgroundCopyDetectTeacherAnnotations(event.target.checked)} /><span><strong>Les copies contiennent des annotations du professeur</strong><small>Appliquez cette consigne à toutes les copies ajoutées lors de cette sélection.</small></span></label>
-        <label className="analysis-thinking-option copy-annotation-option correction-series-auto"><input type="checkbox" checked={autoBackgroundCorrection} onChange={(event) => { const enabled = event.target.checked; setAutoBackgroundCorrection(enabled); try { window.localStorage.setItem('companion-correcteur:auto-background-correction:v1', String(enabled)); } catch { /* Keep the current session preference if storage is unavailable. */ } void backgroundService.setAutomatic(enabled, { endpoint, apiCompatible, apiKey, visionModel, analysisModel, ...teacherThinking, criterionByCriterion, correctionMethod, autoBackgroundCorrection: enabled, transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty, transcriptionPenaltyParameter, transcriptionFrequencyPenalty }, activeAssignmentId); }} /><span><strong>Démarrer automatiquement la correction</strong><small>Les copies sont traitées une par une pendant que vous consultez les résultats déjà prêts.</small></span></label>
+        <label className="analysis-thinking-option copy-annotation-option correction-series-auto"><input type="checkbox" checked={autoBackgroundCorrection} onChange={(event) => { const enabled = event.target.checked; setAutoBackgroundCorrection(enabled); try { window.localStorage.setItem('companion-correcteur:auto-background-correction:v1', String(enabled)); } catch { /* Keep the current session preference if storage is unavailable. */ } void backgroundService.setAutomatic(enabled, { ...teacherRunSettings, autoBackgroundCorrection: enabled }, activeAssignmentId); }} /><span><strong>Démarrer automatiquement la correction</strong><small>Les copies sont traitées une par une pendant que vous consultez les résultats déjà prêts.</small></span></label>
         {isPreparingSeriesCopies && <p className="correction-series-feedback" role="status">Préparation des fichiers et constitution des copies…</p>}
         {!autoBackgroundCorrection && backgroundJobs.some((job) => job.status === 'pending') && <div className="correction-series-launch">
           <p><strong>{backgroundJobs.filter((job) => job.status === 'pending').length} copie(s) en attente.</strong> Les copies seront corrigées l’une après l’autre. Vous pourrez suivre leur avancement ici.</p>
@@ -6336,10 +6382,10 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
           <label className="upload-placeholder" htmlFor="copy-files"><span className="upload-icon">↑</span><strong>Choisir les pages de la copie</strong><p>JPG, PNG, WebP ou PDF · 15 Mo maximum par fichier</p><span className="primary-button">Sélectionner les pages</span><span className="upload-note">Sélectionnez uniquement les pages d’un même étudiant. Les PDF sont convertis en images dans ce navigateur (10 pages max).</span></label>
           <FilePicker id="copy-files" accept="image/jpeg,image/png,image/webp,application/pdf,.pdf" multiple
             disabled={interfaceMode === 'teacher' && !foregroundDraft.ready} onFilesSelected={(files) => { void importFiles(files); }} title="Déposer les pages de la copie ici" description="JPG, PNG, WebP ou PDF · 15 Mo maximum par fichier" actionLabel="Choisir les fichiers" />
-          {interfaceMode !== 'teacher' && <label className="analysis-thinking-option copy-annotation-option"><input type="checkbox" checked={autoBackgroundCorrection} onChange={(event) => { const enabled = event.target.checked; setAutoBackgroundCorrection(enabled); try { window.localStorage.setItem('companion-correcteur:auto-background-correction:v1', String(enabled)); } catch { /* Keep the current session preference if storage is unavailable. */ } void backgroundService.setAutomatic(enabled, { endpoint, apiCompatible, apiKey, visionModel, analysisModel, ...teacherThinking, criterionByCriterion, correctionMethod, autoBackgroundCorrection: enabled, transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty, transcriptionPenaltyParameter, transcriptionFrequencyPenalty }, activeAssignmentId); }} /><span><strong>Démarrer automatiquement la correction des copies ajoutées</strong><small>Activé par défaut. Les copies sont corrigées l’une après l’autre. Vous gardez la main pour vérifier chaque proposition.</small></span></label>}
+          {interfaceMode !== 'teacher' && <label className="analysis-thinking-option copy-annotation-option"><input type="checkbox" checked={autoBackgroundCorrection} onChange={(event) => { const enabled = event.target.checked; setAutoBackgroundCorrection(enabled); try { window.localStorage.setItem('companion-correcteur:auto-background-correction:v1', String(enabled)); } catch { /* Keep the current session preference if storage is unavailable. */ } void backgroundService.setAutomatic(enabled, { ...teacherRunSettings, autoBackgroundCorrection: enabled }, activeAssignmentId); }} /><span><strong>Démarrer automatiquement la correction des copies ajoutées</strong><small>Activé par défaut. Les copies sont corrigées l’une après l’autre. Vous gardez la main pour vérifier chaque proposition.</small></span></label>}
           {images.length > 0 && <div className="file-list"><strong>{images.length} page(s) prête(s) à analyser</strong>
              {interfaceMode === 'teacher' && <details className="copy-advanced-options copy-annotation-details"><summary>Annotations du professeur</summary><label className="analysis-thinking-option copy-annotation-option" htmlFor="copy-has-teacher-annotations"><input id="copy-has-teacher-annotations" type="checkbox" checked={detectTeacherAnnotations} onChange={(event) => setDetectTeacherAnnotations(event.target.checked)} /><span><strong>Cette copie contient déjà des annotations du professeur</strong><small>À activer uniquement pour cette copie si elle comporte des remarques, corrections, coches ou notes déjà inscrites. Leur détection reste locale et les points existants ne sont jamais additionnés automatiquement.</small></span></label></details>}{interfaceMode === 'teacher' && <details className="copy-advanced-options copy-annotation-details"><summary>Couleur des annotations</summary><div className="annotation-ink-color-control"><label className="field-label">Couleur des annotations du professeur</label><AnnotationInkColorPicker image={originalImages[0] ?? images[0]} preview={annotationInkColorPreview} selectedColor={annotationInkColor} onColorPick={(color) => { if (annotationInkColorApplied && annotationInkColor !== 'none') { setImages(originalImages); setManualRotationAngles({}); setPageClassifications(null); setScientificDiagramAnalysis(null); } setAnnotationInkColor(color); setAnnotationInkColorApplied(color === 'none'); setAnnotationInkColorPreview(null); if (color !== 'none') setDetectTeacherAnnotations(true); }} /><p className="hint">Le retrait est effectué dans le navigateur, sur la copie de travail uniquement. Les originaux restent conservés. Attention : tous les pixels de cette couleur sont concernés, y compris une éventuelle écriture de l’étudiant dans la même couleur. Vérifiez l’aperçu avant validation.</p>{annotationInkColor !== 'none' && !annotationInkColorApplied && <div className="annotation-ink-preview-actions"><button type="button" className="secondary-button" disabled={annotationInkColorBusy || !images.length} onClick={async () => { setAnnotationInkColorBusy(true); setError(''); try { const preview = await service.eraseTeacherAnnotationColor(images[0], annotationInkColor); setAnnotationInkColorPreview(preview); } catch (cause) { setError(cause instanceof Error ? cause.message : 'La prévisualisation du retrait des annotations a échoué.'); } finally { setAnnotationInkColorBusy(false); } }}>{annotationInkColorBusy ? 'Préparation…' : 'Prévisualiser le retrait'}</button>{annotationInkColorPreview && <><button type="button" className="primary-button" disabled={annotationInkColorBusy} onClick={async () => { setAnnotationInkColorBusy(true); try { const cleaned = await Promise.all(images.map((image) => service.eraseTeacherAnnotationColor(image, annotationInkColor))); setImages(cleaned); setAnnotationInkColorApplied(true); setAnnotationInkColorPreview(null); setTranscription(null); setPageClassifications(null); setScientificDiagramAnalysis(null); setProposal(null); setReview([]); setReviewMessage('Couleur des annotations retirée localement sur toutes les pages de la copie.'); } catch (cause) { setError(cause instanceof Error ? cause.message : 'Le retrait des annotations a échoué.'); } finally { setAnnotationInkColorBusy(false); } }}>Appliquer à toutes les pages</button></>}</div>}</div></details>}{interfaceMode === 'teacher' && <label className="analysis-thinking-option copy-annotation-option" htmlFor="auto-rotate-scientific-diagrams"><input id="auto-rotate-scientific-diagrams" type="checkbox" checked={autoRotateScientificDiagrams} onChange={(event) => { setAutoRotateScientificDiagrams(event.target.checked); try { window.localStorage.setItem('companion-correcteur:auto-rotate-diagrams:v1', String(event.target.checked)); } catch { setReviewMessage('Le réglage de rotation automatique ne peut pas être conservé dans le stockage local.'); } }} /><span><strong>Rotation automatique des schémas</strong><small>Désactivée par défaut. Lorsqu’elle est activée, chaque rotation est vérifiée par une seconde analyse d’orientation avant application ; sinon, une suggestion avant/après est proposée.</small></span></label>}{images.map((image, index) => <div className="file-row copy-image-row" key={`${image.fileName}-${index}`}><button type="button" className="copy-image-row-preview copy-image-preview-trigger" onClick={() => { setCopyViewerPage(index); }} aria-label={`Agrandir la page ${index + 1}`}><img src={`data:${image.mimeType};base64,${image.base64}`} alt={`Aperçu de la page ${index + 1}`} /><span>{image.fileName || `Page ${index + 1}`} · Agrandir</span></button>{originalImages[index] && originalImages[index].base64 !== image.base64 && <details className="original-image-details"><summary>Voir l’image originale non modifiée</summary><ZoomableImage src={`data:${originalImages[index].mimeType};base64,${originalImages[index].base64}`} alt={`Image originale non modifiée de la page ${index + 1}`} /></details>}{rotationSuggestions[index] && <div className="copy-rotation-suggestion" role="group" aria-label={`Suggestion de rotation pour la page ${index + 1}`}><strong>La page {index + 1} semble tournée de {rotationSuggestions[index].degrees}°</strong><div className="copy-rotation-suggestion-previews"><figure><ZoomableImage src={`data:${(originalImages[index] ?? image).mimeType};base64,${(originalImages[index] ?? image).base64}`} alt={`Page ${index + 1} avant rotation`} /><figcaption>Avant</figcaption></figure><figure><ZoomableImage src={`data:${rotationSuggestions[index].preview.mimeType};base64,${rotationSuggestions[index].preview.base64}`} alt={`Page ${index + 1} après rotation proposée`} /><figcaption>Après</figcaption></figure></div><div><button type="button" className="secondary-button" onClick={() => { void rotateCopyPage(index, rotationSuggestions[index].degrees); }}>Appliquer</button><button type="button" className="text-button" onClick={() => setRotationSuggestions((current) => { const next = { ...current }; delete next[index]; return next; })}>Ignorer</button></div></div>}<div className="copy-image-rotation-controls"><button type="button" className="text-button" aria-label={`Tourner la page ${index + 1} à gauche de 90 degrés`} disabled={isAnalyzing} onClick={() => { void rotateCopyPage(index, 270); }}>↶ 90°</button><button type="button" className="text-button" aria-label={`Tourner la page ${index + 1} à droite de 90 degrés`} disabled={isAnalyzing} onClick={() => { void rotateCopyPage(index, 90); }}>↷ 90°</button><button type="button" className="text-button" onClick={() => removeCopyPage(index)}>Retirer</button></div></div>)}<p className="copy-image-original-note">Les rotations s’appliquent uniquement à la copie de travail. Les images originales non modifiées sont conservées localement avec la correction.</p>{interfaceMode !== 'teacher' && <div className="copy-queue-actions"><button type="button" className="secondary-button" onClick={queueCurrentCopy} disabled={!images.length || Boolean(proposal) || isAnalyzing}>Mettre cette copie en file d’attente</button><button type="button" className="text-button" onClick={() => startNextCopy()}>Effacer cette copie</button></div>}</div>}
-          {(interfaceMode !== 'teacher' || correctionSessionMode === 'series') && backgroundJobs.some((job) => job.assignmentId === activeAssignmentId && job.status !== 'completed') && <section className="copy-queue" aria-label="Copies à suivre"><div className="copy-queue-heading"><div><span className="eyebrow">COPIES À SUIVRE</span><h4>{backgroundJobs.filter((job) => job.status === 'ready' || (job.status === 'reviewing' && job.completedCriteria === job.totalCriteria)).length} copie(s) prête(s) à vérifier · {backgroundJobs.filter((job) => job.status === 'pending' || job.status === 'processing').length} en attente ou en cours · {backgroundJobs.filter((job) => job.status === 'needs-review' || job.status === 'failed' || (job.status === 'reviewing' && job.completedCriteria < job.totalCriteria)).length} à reprendre</h4></div>{currentBackgroundJobId ? <button type="button" className="primary-button" onClick={() => { void finalizeReview(true); }} disabled={isAnalyzing || !proposal || !copyNavigation.nextCopyToReview}>Valider et passer à la copie suivante</button> : <button type="button" className="primary-button" onClick={() => { void loadNextQueuedCopy(); }} disabled={isAnalyzing || !copyNavigation.nextCopyToReview}>Ouvrir une copie prête</button>}</div>{!autoBackgroundCorrection && backgroundJobs.some((job) => job.status === 'pending') && <button type="button" className="secondary-button" onClick={() => { void backgroundService.processPending({ endpoint, apiCompatible, apiKey, visionModel, analysisModel, ...teacherThinking, criterionByCriterion, correctionMethod, autoBackgroundCorrection: false, transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty, transcriptionPenaltyParameter, transcriptionFrequencyPenalty }, activeAssignmentId); }}>Corriger les copies en attente</button>}<ol>{backgroundJobs.filter((job) => job.assignmentId === activeAssignmentId).map((job, index) => <li key={job.id} className={job.id === currentBackgroundJobId ? 'is-current-review' : undefined} aria-current={job.id === currentBackgroundJobId ? 'step' : undefined}><span className="queue-position">{index + 1}</span><span className="queue-copy-label"><strong>{job.label}</strong><small>{job.id === currentBackgroundJobId ? 'En cours de vérification · ' : ''}{job.images.length} page(s) · {backgroundCorrectionStatusLabel(job.status)}{job.status === 'processing' ? ` · ${job.phase === 'preparation' ? 'Préparation' : job.phase === 'reading' ? `Lecture ${job.completedPages}/${job.images.length}` : `Correction ${job.completedCriteria}/${job.totalCriteria}`}` : ''}</small>{job.error && <small role="status">{job.error}</small>}</span>{(['needs-review', 'failed'].includes(job.status) || (job.status === 'reviewing' && job.completedCriteria < job.totalCriteria && job.id !== currentBackgroundJobId)) && <><button type="button" className="text-button" disabled={isAnalyzing} onClick={() => { void loadNextQueuedCopy(job.id); }}>Ouvrir</button><button type="button" className="text-button" disabled={isAnalyzing} onClick={() => { void retryQueuedCorrection(job.id); }}>Corriger</button></>}</li>)}</ol></section>}
+          {(interfaceMode !== 'teacher' || correctionSessionMode === 'series') && backgroundJobs.some((job) => job.assignmentId === activeAssignmentId && job.status !== 'completed') && <section className="copy-queue" aria-label="Copies à suivre"><div className="copy-queue-heading"><div><span className="eyebrow">COPIES À SUIVRE</span><h4>{backgroundJobs.filter((job) => job.status === 'ready' || (job.status === 'reviewing' && job.completedCriteria === job.totalCriteria)).length} copie(s) prête(s) à vérifier · {backgroundJobs.filter((job) => job.status === 'pending' || job.status === 'processing').length} en attente ou en cours · {backgroundJobs.filter((job) => job.status === 'needs-review' || job.status === 'failed' || (job.status === 'reviewing' && job.completedCriteria < job.totalCriteria)).length} à reprendre</h4></div>{currentBackgroundJobId ? <button type="button" className="primary-button" onClick={() => { void finalizeReview(true); }} disabled={isAnalyzing || !proposal || !copyNavigation.nextCopyToReview}>Valider et passer à la copie suivante</button> : <button type="button" className="primary-button" onClick={() => { void loadNextQueuedCopy(); }} disabled={isAnalyzing || !copyNavigation.nextCopyToReview}>Ouvrir une copie prête</button>}</div>{!autoBackgroundCorrection && backgroundJobs.some((job) => job.status === 'pending') && <button type="button" className="secondary-button" onClick={() => { void backgroundService.processPending({ ...teacherRunSettings, autoBackgroundCorrection: false }, activeAssignmentId); }}>Corriger les copies en attente</button>}<ol>{backgroundJobs.filter((job) => job.assignmentId === activeAssignmentId).map((job, index) => <li key={job.id} className={job.id === currentBackgroundJobId ? 'is-current-review' : undefined} aria-current={job.id === currentBackgroundJobId ? 'step' : undefined}><span className="queue-position">{index + 1}</span><span className="queue-copy-label"><strong>{job.label}</strong><small>{job.id === currentBackgroundJobId ? 'En cours de vérification · ' : ''}{job.images.length} page(s) · {backgroundCorrectionStatusLabel(job.status)}{job.status === 'processing' ? ` · ${job.phase === 'preparation' ? 'Préparation' : job.phase === 'reading' ? `Lecture ${job.completedPages}/${job.images.length}` : `Correction ${job.completedCriteria}/${job.totalCriteria}`}` : ''}</small>{job.error && <small role="status">{job.error}</small>}</span>{(['needs-review', 'failed'].includes(job.status) || (job.status === 'reviewing' && job.completedCriteria < job.totalCriteria && job.id !== currentBackgroundJobId)) && <><button type="button" className="text-button" disabled={isAnalyzing} onClick={() => { void loadNextQueuedCopy(job.id); }}>Ouvrir</button><button type="button" className="text-button" disabled={isAnalyzing} onClick={() => { void retryQueuedCorrection(job.id); }}>Corriger</button></>}</li>)}</ol></section>}
         </article>
 
       </section>

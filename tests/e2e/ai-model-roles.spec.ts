@@ -55,21 +55,15 @@ test('models stay independent across method switches, saved profiles, reload and
   if (await resumeAssignment.isVisible()) await resumeAssignment.click();
   await settings.click();
   const panel = page.locator('#teacher-ai-settings-panel');
-  await expect(panel.getByLabel('Modèle génératif', { exact: true })).toHaveValue('qwen3.5:4b');
-  await expect(panel.getByLabel('Modèle décisionnel', { exact: true })).toHaveValue('tev1:4b');
-  await panel.getByText('Paramètres experts', { exact: true }).click();
-  const teacherReasoning = panel.getByLabel('Raisonnement', { exact: true });
-  await expect(teacherReasoning).toHaveValue('on');
-  await teacherReasoning.selectOption('off');
-  await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? '{}').analysisThinking, settingsKey)).toBe(false);
-  await panel.getByRole('radio', { name: 'Générative', exact: true }).check();
-  await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? '{}').analysisModel, settingsKey)).toBe('qwen3.5:4b');
-  await page.evaluate(() => window.scrollTo(0, 0));
-  await expect(panel.getByRole('region', { name: 'Résumé de la configuration IA' })).toBeInViewport({ ratio: 1 });
+  const mainModel = panel.getByLabel('Modèle principal', { exact: true });
+  await expect(mainModel).toBeEmpty();
+  await expect(panel.getByLabel('Modèle décisionnel facultatif', { exact: true })).toHaveCount(0);
+  await expect(panel.getByText('Paramètres experts', { exact: true })).toHaveCount(0);
+  await mainModel.fill('enseignant:4b');
+  await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? '{}').analysisModel, settingsKey)).toBe('tev1:4b');
   await page.screenshot({ path: testInfo.outputPath('ai-model-roles-desktop.png'), fullPage: true });
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(panel.getByLabel('Modèle génératif', { exact: true })).toBeVisible();
-  await expect(panel.getByLabel('Raisonnement', { exact: true })).toBeVisible();
+  await expect(mainModel).toHaveValue('enseignant:4b');
   expect(await panel.evaluate(element => element.scrollWidth - element.clientWidth)).toBeLessThanOrEqual(1);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(1);
   await page.screenshot({ path: testInfo.outputPath('ai-model-roles-mobile.png'), fullPage: true });
@@ -117,33 +111,24 @@ test('LM Studio high reasoning effort is saved and restored for biology evaluati
   await expect(editor.getByLabel('Plafond de sortie par correction (tokens)')).toHaveValue('16384');
 });
 
-test('teacher can turn off Thinking for LM Studio and keep the choice after reload', async ({ page }) => {
+test('a migrated Thinking setting stays in the Laboratory across reloads', async ({ page }) => {
   await page.addInitScript(key => {
     if (localStorage.getItem(key)) return;
     localStorage.setItem(key, JSON.stringify({
-      endpoint: 'https://macmini.local:8443/v1/chat/completions',
-      apiCompatible: true,
-      generativeModel: 'google/gemma-4-12b-qat',
-      analysisModel: 'google/gemma-4-12b-qat',
-      visionModel: 'google/gemma-4-12b-qat',
-      analysisThinking: true,
-      correctionMethod: 'generative',
+      endpoint: 'https://macmini.local:8443/api/v1/chat', apiCompatible: true,
+      analysisModel: 'google/gemma-4-12b-qat', visionModel: 'google/gemma-4-12b-qat',
+      analysisThinking: true, correctionMethod: 'generative',
     }));
   }, settingsKey);
   await page.goto('/');
   await openActiveAssignment(page);
   await page.getByRole('button', { name: /Réglages IA|Configurer l’IA/ }).click();
-  let panel = page.locator('#teacher-ai-settings-panel');
-  const thinking = panel.getByRole('switch', { name: 'Thinking' });
-  await expect(thinking).toBeChecked();
-  await thinking.uncheck();
-  await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? '{}').analysisThinking, settingsKey)).toBe(false);
+  const panel = page.locator('#teacher-ai-settings-panel');
+  await expect(panel.getByLabel('Modèle principal')).toHaveValue('google/gemma-4-12b-qat');
+  await expect(panel.getByRole('switch', { name: 'Thinking' })).toHaveCount(0);
   await page.reload();
-  await page.getByRole('button', { name: 'Réglages IA' }).click();
-  panel = page.locator('#teacher-ai-settings-panel');
-  await expect(panel.getByRole('switch', { name: 'Thinking' })).not.toBeChecked();
-  await panel.getByText('Paramètres experts', { exact: true }).click();
-  await expect(panel.getByLabel('Raisonnement', { exact: true })).toHaveValue('off');
+  const editor = await openEvaluator(page);
+  await expect(editor.getByRole('switch', { name: 'Thinking' })).toBeChecked();
 });
 
 test('a legacy decision profile keeps its reader and cannot accidentally use it for generative preparation', async ({ page }) => {
@@ -190,7 +175,7 @@ test('barème preparation uses the generator even when correction is decision ba
   expect(models).not.toContain('tev1:4b');
 });
 
-test('LM Studio detects Gemma before a model is selected and reports its declared capabilities', async ({ page }) => {
+test('LM Studio detects a model before the teacher selects it', async ({ page }) => {
   await page.route('**/api/v1/models', route => route.fulfill({
     headers: { 'Access-Control-Allow-Origin': '*' },
     json: { models: [{ type: 'llm', key: 'google/gemma', capabilities: {
@@ -201,15 +186,12 @@ test('LM Studio detects Gemma before a model is selected and reports its declare
   await openActiveAssignment(page);
   await page.getByRole('button', { name: /Réglages IA|Configurer l’IA/ }).click();
   const panel = page.locator('#teacher-ai-settings-panel');
-  await panel.getByLabel('Connexion IA').selectOption('lmstudio-chat');
-  await expect(panel.getByLabel('Modèle génératif')).toBeEmpty();
-  await panel.getByRole('button', { name: 'Tester la connexion et détecter les modèles' }).click();
-  await expect(panel.getByText(/1 modèle\(s\) disponible\(s\)/)).toBeVisible();
-  await panel.getByLabel('Modèle génératif').selectOption('google/gemma');
-  await expect(panel.getByText(/vision prise en charge.*appels d’outils/)).toBeVisible();
-  await panel.getByRole('switch', { name: 'Thinking' }).check();
-  await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? '{}'), settingsKey)).toMatchObject({
-    analysisModel: 'google/gemma', analysisThinking: true, analysisReasoningEffort: 'on',
-  });
+  await panel.getByLabel('Fournisseur IA').selectOption('lmstudio');
+  await expect(panel.getByLabel('Modèle principal')).toBeEmpty();
+  await panel.getByRole('button', { name: 'Tester la connexion' }).click();
+  await expect(panel.getByText(/1 modèle\(s\) détecté\(s\)/)).toBeVisible();
+  await panel.getByLabel('Modèle principal').selectOption('google/gemma');
+  await expect(panel.getByLabel('Modèle principal')).toHaveValue('google/gemma');
+  await expect(panel.getByRole('switch', { name: 'Thinking' })).toHaveCount(0);
   await expect(panel.getByRole('button', { name: /précharger/i })).toHaveCount(0);
 });

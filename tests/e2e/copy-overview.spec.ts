@@ -30,6 +30,7 @@ async function prepareLocalWorkspace(page: Page) {
   await expect(page.getByRole('heading', { name: 'Mes devoirs' })).toBeVisible();
   await page.evaluate(() => {
     localStorage.setItem('companion-correcteur:auto-background-correction:v1', 'false');
+    localStorage.removeItem('companion:correction-ai:v1');
     localStorage.setItem('companion-correcteur:ollama-configuration:v1', JSON.stringify({
       endpoint: 'https://ai.example/v1',
       apiCompatible: true,

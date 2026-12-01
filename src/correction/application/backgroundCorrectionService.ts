@@ -1,3 +1,5 @@
+import { correctScientificDiagramDirect } from './directScientificDiagramCorrection.ts';
+import { hasAdoptedDiagramStrategy, operationalAiConfiguration } from '../domain/operationalConfiguration.ts';
 import { supportsSharedResponsesContext } from '../../shared/domain/sharedResponsesContext.ts';
 import { resolveDiagramGranularity } from '../../shared/domain/criterionConcurrency.ts';
 import { resolveCriterionLevel } from '../../shared/domain/concurrencyCalibration.ts';
@@ -79,6 +81,12 @@ export interface BackgroundCorrectionService {
   retry(jobId: string, settings: OllamaSettings, gradingFlow?: BackgroundCorrectionJob['gradingFlow'], overrides?: { rubric: Rubric; question: string }): Promise<void>;
   retryDiagramCriterion(jobId: string, criterionId: string, settings: OllamaSettings): Promise<void>;
   setAutomatic(enabled: boolean, settings: OllamaSettings, assignmentId: string): Promise<void>;
+}
+
+function directDiagramSettings(job: BackgroundCorrectionJob, settings: OllamaSettings) {
+  const visual = job.executionSnapshot?.diagram ?? settings.executionSnapshot?.diagram ?? settings;
+  return { endpoint: visual.endpoint, analysisModel: visual.analysisModel ?? job.analysisModel,
+    correctionMethod: visual.correctionMethod ?? job.correctionMethod ?? 'generative' };
 }
 
 function mergeCriteria(previous: BackgroundCorrectionJob['partialCriteria'], next: BackgroundCorrectionJob['partialCriteria']) {
@@ -273,13 +281,18 @@ export function createBackgroundCorrectionService(
             .filter((candidate) => candidate.status === 'pending' || candidate.status === 'processing')
             .sort((left, right) => left.createdAt.localeCompare(right.createdAt))[0];
         if (!job) break;
-        // Keep model configuration fresh within this assignment only. A queued
-        // copy from a different devoir must not override its settings.
-        const jobSettings = settingsByAssignment.get(assignmentId) ?? settings;
+        const assignmentSettings = settingsByAssignment.get(assignmentId) ?? settings;
+        const executionSnapshot = job.executionSnapshot ?? assignmentSettings.executionSnapshot;
+        const jobSettings: OllamaSettings = executionSnapshot
+          ? job.gradingFlow === 'scientific-diagram-direct' ? executionSnapshot.diagram : executionSnapshot.standard
+          : assignmentSettings;
+        const diagramSettings = executionSnapshot?.diagram ?? jobSettings;
         const fingerprint = job.imageFingerprint ?? await repository.fingerprintImages(job.images);
         const cachedTranscription = job.transcription ?? null;
         let current: BackgroundCorrectionJob = {
           ...job,
+          executionSnapshot,
+          correctionMethod: executionSnapshot ? jobSettings.correctionMethod : job.correctionMethod,
           visionModel: jobSettings.visionModel?.trim() || job.visionModel,
           analysisModel: jobSettings.analysisModel?.trim() || job.analysisModel,
           thinking: jobSettings.thinking ?? job.thinking,
@@ -467,28 +480,47 @@ export function createBackgroundCorrectionService(
               };
             }
             let visualAnalysis = current.scientificDiagramAnalysis ?? null;
-            if (routing.diagramPageNumbers.length > 0 && !visualAnalysis) {
-              visualAnalysis = await withModelInactivityTimeout(requestAbortController, () => diagramAnalysis.analyze({
-                images: routing.diagramPageNumbers.map((pageNumber) => current.images[pageNumber - 1]),
-                pageNumbers: routing.diagramPageNumbers,
-                question: current.question,
-                ...(current.subjectTranscription ? { subjectTranscription: current.subjectTranscription } : {}),
-                rubric: { ...current.rubric, criteria: visualRubric.diagramCriteria },
-                model: current.visionModel,
-                endpoint: jobSettings.endpoint,
-                apiKey: jobSettings.apiKey ?? '',
-                apiCompatible: jobSettings.apiCompatible,
-                signal: requestAbortController.signal,
-              }));
+            const diagramRubric = remainingRubric({ ...current.rubric, criteria: visualRubric.diagramCriteria }, current.partialCriteria);
+            let gradedDiagrams: Parameters<typeof mergeScientificDiagramCriteria>[3];
+            if (routing.diagramPageNumbers.length > 0 && diagramRubric.criteria.length > 0) {
+              const images = routing.diagramPageNumbers.map((pageNumber) => current.images[pageNumber - 1]);
+              try {
+                if (executionSnapshot && hasAdoptedDiagramStrategy(executionSnapshot)) {
+                  const visualProposal = await withModelInactivityTimeout(requestAbortController, (onActivity) =>
+                    correctScientificDiagramDirect(workspace, {
+                      images, assignmentId: current.assignmentId, copyId: current.id,
+                      rubric: { ...diagramRubric, criteria: diagramRubric.criteria.map(criterion => ({ ...criterion, analysisMode: 'scientific-diagram' })) },
+                      question: current.subjectTranscription
+                        ? current.question + '\nSujet de référence : ' + current.subjectTranscription : current.question,
+                      configuration: operationalAiConfiguration(executionSnapshot.diagram),
+                      signal: requestAbortController.signal, onActivity,
+                    }));
+                  gradedDiagrams = { proposal: visualProposal, sourcePages: routing.diagramPageNumbers };
+                } else if (!visualAnalysis) {
+                  visualAnalysis = await withModelInactivityTimeout(requestAbortController, () => diagramAnalysis.analyze({
+                    images, pageNumbers: routing.diagramPageNumbers, question: current.question,
+                    ...(current.subjectTranscription ? { subjectTranscription: current.subjectTranscription } : {}),
+                    rubric: diagramRubric,
+                    model: executionSnapshot ? diagramSettings.analysisModel ?? current.visionModel : current.visionModel,
+                    endpoint: diagramSettings.endpoint,
+                    apiKey: diagramSettings.apiKey ?? '',
+                    apiCompatible: diagramSettings.apiCompatible,
+                    omitReasoningParameter: diagramSettings.omitReasoningParameter,
+                    signal: requestAbortController.signal,
+                  }));
+                }
+              } catch (cause) {
+                if (!executionSnapshot || requestAbortController.signal.aborted) throw cause;
+                visualAnalysis = {
+                  diagrams: routing.diagramPageNumbers.map(pageNumber => ({ id: 'page-' + pageNumber, pageNumber,
+                    diagramType: 'schéma', summary: '', criteria: [], uncertainties: [] })),
+                  criteria: [], overallUncertainties: [], warnings: ['Le modèle de schéma n’a pas pu terminer l’évaluation.'],
+                };
+              }
             }
-            const mergeVisual = (current.correctionMethod ?? 'generative') === 'decision'
-              ? mergeDecisionScientificDiagramCriteria
-              : mergeScientificDiagramCriteria;
-            const visualProposal = mergeVisual(
-              { ...current.rubric, criteria: visualRubric.diagramCriteria },
-              null,
-              visualAnalysis,
-            );
+            const mergeVisual = current.correctionMethod === 'decision' && !gradedDiagrams
+              ? mergeDecisionScientificDiagramCriteria : mergeScientificDiagramCriteria;
+            const visualProposal = mergeVisual(diagramRubric, null, visualAnalysis, gradedDiagrams);
             current = {
               ...current,
               scientificPageClassifications: classifications,
@@ -669,9 +701,12 @@ export function createBackgroundCorrectionService(
   return {
     async enqueue(job, settings) {
       autoEnabled = settings.autoBackgroundCorrection !== false;
+      const executionSnapshot = job.executionSnapshot ?? settings.executionSnapshot;
+      const snapshot = executionSnapshot ? structuredClone(executionSnapshot) : undefined;
       const fingerprint = await repository.fingerprintImages(job.images);
       await persist({
         ...job,
+        ...(snapshot ? { executionSnapshot: snapshot } : {}),
         imageFingerprint: fingerprint,
         transcription: null,
         transcriptionPageNumbers: undefined,
@@ -692,8 +727,8 @@ export function createBackgroundCorrectionService(
         if (autoEnabled) {
           // The first useful OCR request itself loads the model.
           await run(settings, job.assignmentId);
-        } else {
-          // Manual mode can prewarm while the teacher prepares the batch.
+        } else if (job.gradingFlow !== 'scientific-diagram-direct' || !snapshot) {
+          // Manual mode can prewarm reading while the teacher prepares a text batch.
           try { await this.prewarm(settings); } catch { /* The correction reports provider errors later. */ }
         }
       })();
@@ -885,10 +920,7 @@ export function createBackgroundCorrectionService(
       }
       if (!['failed', 'needs-review', 'reviewing', 'ready'].includes(job.status) && !(overrides && job.status === 'pending')) return;
       if ((gradingFlow ?? job.gradingFlow) === 'scientific-diagram-direct') {
-        const issue = directDiagramAssignmentIssue(overrides?.rubric ?? job.rubric, {
-          endpoint: settings.endpoint, analysisModel: settings.analysisModel ?? job.analysisModel,
-          correctionMethod: settings.correctionMethod ?? job.correctionMethod ?? 'generative',
-        });
+        const issue = directDiagramAssignmentIssue(overrides?.rubric ?? job.rubric, directDiagramSettings(job, settings));
         if (issue) throw new Error(issue);
       }
       await persist({
@@ -931,10 +963,7 @@ export function createBackgroundCorrectionService(
         if (!job.rubric.criteria.some(criterion => criterion.id === criterionId)
           || job.partialCriteria.some(criterion => criterion.criterionId === criterionId
             && criterion.assessmentStatus !== 'not-evaluated')) return;
-        const issue = directDiagramAssignmentIssue(job.rubric, {
-          endpoint: settings.endpoint, analysisModel: settings.analysisModel ?? job.analysisModel,
-          correctionMethod: settings.correctionMethod ?? job.correctionMethod ?? 'generative',
-        });
+        const issue = directDiagramAssignmentIssue(job.rubric, directDiagramSettings(job, settings));
         if (issue) throw new Error(issue);
         await persist({ ...job, retryDiagramCriterionId: criterionId, status: 'pending',
           phase: 'preparation', error: null, updatedAt: new Date().toISOString() });

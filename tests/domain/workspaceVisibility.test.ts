@@ -11,9 +11,9 @@ import { createLocalBackup, parseLocalBackup, restoreLocalBackup } from '../../s
 describe('workspace visibility preferences', () => {
   beforeEach(() => localStorage.clear());
 
-  it('keeps all tools visible for missing or invalid preferences and accepts partial settings', () => {
+  it('starts fresh installations in teacher mode and accepts legacy partial settings', () => {
     const defaults = { laboratory: true, radar: true, observability: true };
-    expect(readWorkspacePreferences()).toEqual(defaults);
+    expect(readWorkspacePreferences()).toEqual({ ...defaults, laboratory: false });
     localStorage.setItem(WORKSPACE_PREFERENCES_KEY, '{invalid');
     expect(readWorkspacePreferences()).toEqual(defaults);
     localStorage.setItem(WORKSPACE_PREFERENCES_KEY, JSON.stringify({ radar: false, observability: 'false' }));
