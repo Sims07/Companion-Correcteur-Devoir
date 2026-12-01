@@ -166,7 +166,7 @@ import { ZoomableImage } from '../../shared/ui/components/ZoomableImage.tsx';
 import { createQueuedCopyThumbnail } from '../../correction/ui/queuedCopyThumbnail.ts';
 import { ActiveCopyProcessingWorkspace } from '../../correction/ui/components/ActiveCopyProcessingWorkspace.tsx';
 import { TeacherWorkspaceNavigation } from '../../correction/ui/components/TeacherWorkspaceNavigation.tsx';
-import { Button, Checkbox, Dialog, StatusNotice, type StatusTone } from '../../shared/ui/design-system/index.ts';
+import { Button, Checkbox, Dialog, StatusNotice, Switch, type StatusTone } from '../../shared/ui/design-system/index.ts';
 
 import { toModelEvaluationObservabilityTraces, toDiagramLabObservabilityTraces, toBlindGraphObservabilityTrace, type ObservabilityTrace } from '../domain/observability.ts';
 import { summarizeCriterionProgress } from '../../correction/domain/criterionProgress.ts';
@@ -6761,14 +6761,13 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
             <CopyAnnotationPanel
               enabled={copyAnnotationsEnabled} listOpen={copyAnnotationListOpen} onListOpen={setCopyAnnotationListOpen}
               toggle={<label className="copy-annotation-switch">
-                <input id="copy-annotation-toggle" type="checkbox" role="switch" checked={copyAnnotationsEnabled}
+                <Switch id="copy-annotation-toggle" checked={copyAnnotationsEnabled}
                   onChange={(event) => {
                     setCopyAnnotationsEnabled(event.target.checked);
                     setCopyAnnotationEdit(null);
                     setCopyAnnotationListOpen(false);
                     if (!event.target.checked) annotationGeneration.cancel();
                   }} />
-                <span className="copy-annotation-switch-track" aria-hidden="true" />
                 <span>Annotations</span>
               </label>}
               annotations={copyAnnotations} criteria={rubric.criteria} edit={copyAnnotationEdit}

@@ -1,4 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
@@ -117,6 +118,17 @@ describe('design system foundations', () => {
     expect(markup).toContain('aria-invalid="true"');
     expect(markup).toContain('required=""');
     expect(markup).toContain('role="alert"');
+  });
+
+  it('centralizes JSX switch declarations and the switch skin in the design system', () => {
+    const sourceFiles = (directory: string): string[] => readdirSync(directory, { withFileTypes: true })
+      .flatMap(entry => entry.isDirectory() ? sourceFiles(join(directory, entry.name)) : [join(directory, entry.name)]);
+    const paths = sourceFiles('src');
+    const declarations = paths.filter(path => /\.tsx$/.test(path) && /role\s*=\s*["']switch["']/.test(read(path)));
+    expect(declarations).toEqual(['src/shared/ui/design-system/components/Switch.tsx']);
+    expect(read('src/shared/ui/components/AiConfigurationFields.css')).not.toContain('role="switch"');
+    expect(read('src/correction/ui/components/CopyAnnotationCanvas.css')).not.toContain('copy-annotation-switch-track');
+    expect(read('src/shared/ui/design-system/controls.css')).toContain('input[type="checkbox"][role="switch"]:checked');
   });
 
   it('keeps native form semantics in shared input components', () => {
