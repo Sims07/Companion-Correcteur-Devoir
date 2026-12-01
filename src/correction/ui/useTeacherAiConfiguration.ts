@@ -31,7 +31,9 @@ export function useTeacherAiConfiguration(
     catch { setTeacherSettingsMessage('Le navigateur n’a pas pu enregistrer les paramètres de correction.'); }
   }, [operationalStorage, operationalConfiguration]);
 
-  const currentRevision = operationalConfiguration.adopted.at(-1)?.revision;
+  const adopted = operationalConfiguration.adopted.at(-1);
+  // Only versions managed by the Laboratory have a revocation lifecycle.
+  const currentRevision = adopted?.profile.validatedWorkload ? adopted.revision : undefined;
   const [verification, setVerification] = useState<{ revision: string; available: boolean }>();
   useEffect(() => {
     if (!currentRevision || !readPublishedProfile) return;
