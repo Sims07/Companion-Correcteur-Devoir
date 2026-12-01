@@ -17,7 +17,10 @@ function isConnection(value: unknown): value is TeacherConnection {
 function isModel(value: unknown): value is TeacherModel {
   if (!value || typeof value !== 'object') return false;
   const model = value as Partial<TeacherModel>;
-  return typeof model.model === 'string' && (model.connection === undefined || isConnection(model.connection));
+  return typeof model.model === 'string'
+    && (model.enabled === undefined || typeof model.enabled === 'boolean')
+    && (model.useSeparateConnection === undefined || typeof model.useSeparateConnection === 'boolean')
+    && (model.connection === undefined || isConnection(model.connection));
 }
 
 export function operationalConfigurationStorage(storage: LocalStorage): OperationalConfigurationStorage {
@@ -49,4 +52,19 @@ function isRevision(value: unknown): value is ProfileRevision {
   if (!value || typeof value !== 'object') return false;
   const item = value as Partial<ProfileRevision>;
   return typeof item.revision === 'string' && Boolean(item.revision.trim()) && item.profile?.version === 1;
+}
+
+/** Prepare an older backup for the normal restore conflict policy. Keep the
+ * historical key for Laboratory settings and give a modern operational entry precedence. */
+export function migrateOperationalBackupSettings(settings: Record<string, string>): Record<string, string> {
+  const legacy = settings[LEGACY_AI_CONFIGURATION_KEY];
+  if (!legacy || Object.hasOwn(settings, OPERATIONAL_CONFIGURATION_KEY)) return settings;
+  try {
+    const value: unknown = JSON.parse(legacy);
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return settings;
+    const configuration = migrateOperationalConfiguration(parseAiModelConfiguration(legacy));
+    return { ...settings, [OPERATIONAL_CONFIGURATION_KEY]: JSON.stringify(configuration) };
+  } catch {
+    return settings;
+  }
 }

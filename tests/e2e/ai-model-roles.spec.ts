@@ -48,16 +48,16 @@ test('models stay independent across method switches, saved profiles, reload and
   const saved = await page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? '[]'), profilesKey);
   expect(saved[0].configuration).toMatchObject({ generativeModel: 'qwen3.5:4b', decisionModel: 'tev1:4b', analysisModel: 'tev1:4b', analysisThinking: true });
   await page.reload();
-  await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: 'Correction', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: 'Mes devoirs', exact: true }).click();
   const resumeAssignment = page.getByRole('button', { name: /Reprendre le devoir/ }).first();
-  const settings = page.getByRole('button', { name: /Réglages IA|Configurer l’IA/ });
+  const settings = page.getByRole('button', { name: 'Réglages IA', exact: true });
   await expect(resumeAssignment.or(settings).first()).toBeVisible();
   if (await resumeAssignment.isVisible()) await resumeAssignment.click();
   await settings.click();
   const panel = page.locator('#teacher-ai-settings-panel');
-  const mainModel = panel.getByLabel('Modèle principal', { exact: true });
+  const mainModel = panel.getByLabel('Modèle principal');
   await expect(mainModel).toBeEmpty();
-  await expect(panel.getByLabel('Modèle décisionnel facultatif', { exact: true })).toHaveCount(0);
+  await expect(panel.getByLabel('Modèle décisionnel', { exact: true })).toHaveCount(0);
   await expect(panel.getByText('Paramètres experts', { exact: true })).toHaveCount(0);
   await mainModel.fill('enseignant:4b');
   await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? '{}').analysisModel, settingsKey)).toBe('tev1:4b');
@@ -122,7 +122,7 @@ test('a migrated Thinking setting stays in the Laboratory across reloads', async
   }, settingsKey);
   await page.goto('/');
   await openActiveAssignment(page);
-  await page.getByRole('button', { name: /Réglages IA|Configurer l’IA/ }).click();
+  await page.getByRole('button', { name: 'Réglages IA', exact: true }).click();
   const panel = page.locator('#teacher-ai-settings-panel');
   await expect(panel.getByLabel('Modèle principal')).toHaveValue('google/gemma-4-12b-qat');
   await expect(panel.getByRole('switch', { name: 'Thinking' })).toHaveCount(0);
@@ -184,7 +184,7 @@ test('LM Studio detects a model before the teacher selects it', async ({ page })
   }));
   await page.goto('/');
   await openActiveAssignment(page);
-  await page.getByRole('button', { name: /Réglages IA|Configurer l’IA/ }).click();
+  await page.getByRole('button', { name: 'Réglages IA', exact: true }).click();
   const panel = page.locator('#teacher-ai-settings-panel');
   await panel.getByLabel('Fournisseur IA').selectOption('lmstudio');
   await expect(panel.getByLabel('Modèle principal')).toBeEmpty();

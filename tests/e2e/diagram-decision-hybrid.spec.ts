@@ -90,7 +90,7 @@ test('les modes hybrides restent dans le Laboratoire quand il est activé', asyn
   }, configuration);
   await page.goto('/');
   await openActiveAssignment(page);
-  await page.getByRole('button', { name: /Réglages IA|Configurer l’IA/ }).click();
+  await page.getByRole('button', { name: 'Réglages IA', exact: true }).click();
   await expect(page.getByRole('radio', { name: /Hybride/ })).toHaveCount(0);
   await expect(page.getByLabel('Modèle principal')).toHaveValue('qwen-demo');
   await expect.poll(() => page.evaluate(() => JSON.parse(

@@ -504,6 +504,7 @@ export function createOllamaProvider(
       const providerName = settings.apiCompatible ? 'API compatible OpenAI' : 'Ollama';
       const visionOnly = request.visionOnly === true;
       const directVisualDecision = !visionOnly && (request.directVisualDecision === true || settings.correctionMethod === 'visual-decision');
+      const decisionConnection = !directVisualDecision && settings.decisionConnection ? settings.decisionConnection : settings;
       const directGenerativeVision = !visionOnly && request.directGenerativeVision === true;
       const transport = aiTransport(settings.apiCompatible === true, endpoint);
       const responses = transport === 'lmstudio-responses';
@@ -531,7 +532,7 @@ export function createOllamaProvider(
       const useTwoModels = Boolean(settings.visionModel?.trim() && settings.analysisModel?.trim());
       // The explicit correction method, never the model name, selects the grading API.
       // Only local System One transports may receive a decision request.
-      if (!visionOnly && (settings.correctionMethod === 'decision' || settings.correctionMethod === 'visual-decision') && !supportsLocalSystemOne(settings)) {
+      if (!visionOnly && (settings.correctionMethod === 'decision' || settings.correctionMethod === 'visual-decision') && !supportsLocalSystemOne(decisionConnection)) {
         throw new Error('La correction décisionnelle requiert l’API /v1/systemone d’Ollama local. Choisissez Ollama local ou une adresse locale LM Studio (Chat natif ou Responses) ; aucune conversion en appel Chat n’est effectuée.');
       }
       if (directGenerativeVision && (settings.correctionMethod !== 'generative' || directVisualDecision || !request.images?.length || hasTranscription || request.detectTeacherAnnotations || request.identifyStudent)) {
@@ -1476,8 +1477,8 @@ export function createOllamaProvider(
               ...(directVisualDecision ? { visualEvidence: true, visualHints } : {}),
             });
             const result = await requestSystemOneDecision({
-              endpoint, model: analysisModel, prepared, fetchImpl,
-              lmStudio: settings.apiCompatible, apiKey: settings.apiKey,
+              endpoint: normalizedEndpoint(decisionConnection.endpoint), model: analysisModel, prepared, fetchImpl,
+              lmStudio: decisionConnection.apiCompatible, apiKey: decisionConnection.apiKey,
               ...(directVisualDecision ? { images: request.images } : {}),
               ...(signal ? { signal } : {}), onDiagnosticResult,
             });

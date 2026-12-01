@@ -1,16 +1,22 @@
 import { useEffect, useRef, useState } from 'react';
 import { awaitOrAbort } from '../../shared/domain/awaitOrAbort.ts';
 import { describeAiConnectionFailure } from '../../shared/domain/aiConnectionDiagnostic.ts';
-import type { AiModelConfiguration } from '../../shared/domain/aiModelProfiles.ts';
+import type { AiModelConfiguration, AiModelOption } from '../../shared/domain/aiModelProfiles.ts';
 import type { ExecutionProfile } from '../../ai-engine/api/profile.ts';
-import type { OllamaSettings } from '../ports/aiProvider.ts';
-import type { OperationalConfigurationStorage } from '../ports/operationalConfigurationStorage.ts';
-import type { CorrectionWorkspaceService } from '../application/correctionWorkspaceService.ts';
-import { operationalProfileStore } from '../application/adoptExecutionProfile.ts';
+import type { OllamaSettings } from '../../correction/ports/aiProvider.ts';
+import type { OperationalConfigurationStorage } from '../../correction/ports/operationalConfigurationStorage.ts';
+import type { CorrectionWorkspaceService } from '../../correction/application/correctionWorkspaceService.ts';
+import { operationalProfileStore } from '../../correction/application/adoptExecutionProfile.ts';
 import { migrateOperationalConfiguration, resolveOperationalExecution, operationalTransport, checkOperationalAddress,
   type OperationalCatalogues, type OperationalConfiguration, type CorrectionExecutionSnapshot,
-  type TeacherConnection, type CorrectionWorkload } from '../domain/operationalConfiguration.ts';
-import type { TeacherConnectionFeedback, TeacherConnectionId } from './components/TeacherAiSettings.tsx';
+  type TeacherConnection, type CorrectionWorkload } from '../../correction/domain/operationalConfiguration.ts';
+export type TeacherConnectionId = 'primary' | 'diagram' | 'decision';
+export type TeacherConnectionFeedback = {
+  status: 'running' | 'success' | 'error' | 'cancelled';
+  message: string;
+  models?: readonly AiModelOption[];
+  startedAt?: number;
+};
 
 export function useTeacherAiConfiguration(
   service: Pick<CorrectionWorkspaceService, 'discoverCompatibleModels' | 'listModels'>,

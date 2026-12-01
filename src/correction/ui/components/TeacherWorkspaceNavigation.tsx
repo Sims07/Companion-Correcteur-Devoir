@@ -20,7 +20,6 @@ export interface TeacherWorkspaceNavigationProps {
   copies: TeacherCopyNavigationItem[];
   activeCopyId: string | null;
   aiConfigured: boolean;
-  settingsExpanded: boolean;
   isAnalyzing: boolean;
   processingStatus: string;
   processingDetail: string;
@@ -45,7 +44,6 @@ export function TeacherWorkspaceNavigation({
   copies,
   activeCopyId,
   aiConfigured,
-  settingsExpanded,
   isAnalyzing,
   processingStatus,
   processingDetail,
@@ -67,8 +65,8 @@ export function TeacherWorkspaceNavigation({
   return (
     <>
       <aside className="atelier-assignment-sidebar" aria-label="Navigation du devoir">
-        <button type="button" className="atelier-sidebar-back" aria-label="Mes devoirs" onClick={onBackToAssignments} disabled={isAnalyzing}>
-          <span aria-hidden="true">←</span> Tous mes devoirs
+        <button type="button" className="atelier-sidebar-back" aria-label="Bibliothèque des devoirs" onClick={onBackToAssignments} disabled={isAnalyzing}>
+          <span aria-hidden="true">←</span> Bibliothèque des devoirs
         </button>
         <div className="atelier-sidebar-assignment">
           <strong>{assignmentTitle.trim() || 'Devoir sans titre'}</strong>
@@ -125,9 +123,9 @@ export function TeacherWorkspaceNavigation({
           {isAnalyzing && <div className="teacher-workspace-processing is-active" role="status" aria-live="polite">
             <span aria-hidden="true">◌</span><span><strong>{processingStatus}</strong><small>{processingDetail}</small></span>
           </div>}
-          <button type="button" className={aiConfigured ? 'teacher-ai-settings-button' : 'teacher-ai-settings-button is-required'} aria-expanded={settingsExpanded} aria-controls="teacher-ai-settings-panel" onClick={onOpenSettings}>
-            <span aria-hidden="true">⚙</span>{aiConfigured ? 'Réglages IA' : 'Configurer l’IA'}
-          </button>
+          {!aiConfigured && <button type="button" className="teacher-ai-settings-button is-required" onClick={onOpenSettings}>
+            <span aria-hidden="true">⚙</span>Configurer l’IA
+          </button>}
         </div>
       </header>
     </>

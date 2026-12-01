@@ -13,7 +13,6 @@ describe('navigation entre la bibliothèque de devoirs et l’espace de correcti
       copies: [],
       activeCopyId: null,
       aiConfigured: true,
-      settingsExpanded: false,
       isAnalyzing: false,
       processingStatus: 'Correction sur cet ordinateur',
       processingDetail: 'Vos copies restent sur votre serveur',
@@ -26,7 +25,7 @@ describe('navigation entre la bibliothèque de devoirs et l’espace de correcti
       nextReviewCopyLabel: null,
       onOpenNextReviewCopy: vi.fn(),
     }));
-    expect(html).toContain('Mes devoirs');
+    expect(html).toContain('Bibliothèque des devoirs');
     expect(html).toContain('Devoir de biologie');
     expect(html).toContain('Fil d’Ariane');
   });
@@ -40,7 +39,6 @@ describe('navigation entre la bibliothèque de devoirs et l’espace de correcti
       copies: [],
       activeCopyId: null,
       aiConfigured: false,
-      settingsExpanded: false,
       isAnalyzing: false,
       processingStatus: 'Correction sur cet ordinateur',
       processingDetail: 'Vos copies restent sur votre serveur',

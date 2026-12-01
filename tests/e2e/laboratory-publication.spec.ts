@@ -109,16 +109,16 @@ test('runs an isolated campaign, publishes and adopts an execution version expli
   expect(teacherState.operational.adopted).toEqual([]);
   expect(teacherState.assignments[0].rubric.title).toBe('Barème officiel');
 
-  await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: 'Correction' }).click();
+  await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: 'Mes devoirs', exact: true }).click();
   await openActiveAssignment(page);
   await page.getByRole('button', { name: 'Réglages IA' }).click();
-  const settings = page.getByRole('region', { name: 'Paramètres IA' });
+  const settings = page.getByRole('region', { name: 'Réglages de l’intelligence artificielle' });
   await settings.getByText('Profil de correction', { exact: true }).click();
   await expect(settings.getByText('Profil actif · Standard')).toBeVisible();
   await settings.getByLabel('Version publiée par le Laboratoire').fill(revision);
   await settings.getByRole('button', { name: 'Adopter cette version' }).click();
   await expect(settings.getByText('Version adoptée pour les prochaines corrections.')).toBeVisible();
-  await page.getByRole('button', { name: 'Terminé, revenir au devoir' }).click();
+  await page.getByRole('button', { name: 'Terminé', exact: true }).click();
   await page.locator('#copy-files').setInputFiles({ name: 'nouvelle.png', mimeType: 'image/png', buffer: imageBase });
   await page.getByRole('button', { name: 'Corriger', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Vérification de la copie' }).getByText('2 / 2', { exact: true })).toBeVisible();

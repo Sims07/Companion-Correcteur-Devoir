@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { migrateOperationalBackupSettings } from '../../correction/adapters/storage/operationalConfiguration.ts';
 import {
   createLocalBackup, parseLocalBackup, restoreLocalBackup, summarizeLocalBackup,
   type LocalBackup, type RestoreMode,
@@ -152,15 +153,16 @@ export function BackupRestorePanel({ onRestored, idPrefix = 'backup-restore' }: 
     let succeeded = false;
     try {
       if (largeFile && largeInspection) {
-        // Recover the 16 settings (including biology radar history) independently
-        // of large IndexedDB photo archives and their browser storage limits.
-        settingsResult = await restoreInspectedBackupSettings(largeInspection, mode);
+        // Recover settings independently of large IndexedDB photo archives and their browser storage limits.
+        const inspection = { ...largeInspection, settings: largeInspection.settings
+          ? migrateOperationalBackupSettings(largeInspection.settings) : undefined };
+        settingsResult = await restoreInspectedBackupSettings(inspection, mode);
         settingsRecovered = true;
         setMessage('Réglages et historiques locaux restaurés. Import des archives en cours…');
       }
       const result = largeFile && largeInspection
         ? await restoreLargeBackupInWorker(largeFile, largeInspection, mode, progressFor('restauration'))
-        : await restoreLocalBackup(selected!, mode);
+        : await restoreLocalBackup({ ...selected!, localStorage: migrateOperationalBackupSettings(selected!.localStorage) }, mode);
       succeeded = true;
       setRestored(true);
       const restoredRecords = mode === 'update'

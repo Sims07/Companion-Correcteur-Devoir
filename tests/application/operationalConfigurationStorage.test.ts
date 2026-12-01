@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { beforeEach, expect, it } from 'vitest';
-import { operationalConfigurationStorage } from '../../src/correction/adapters/storage/operationalConfiguration.ts';
+import { migrateOperationalBackupSettings, OPERATIONAL_CONFIGURATION_KEY, operationalConfigurationStorage } from '../../src/correction/adapters/storage/operationalConfiguration.ts';
 import { LEGACY_AI_CONFIGURATION_KEY } from '../../src/correction/ports/operationalConfigurationStorage.ts';
 import { publishedExecutionProfileStorage } from '../../src/evaluation/adapters/storage/publishedExecutionProfileStorage.ts';
 import { operationalProfileStore } from '../../src/correction/application/adoptExecutionProfile.ts';
@@ -38,4 +38,33 @@ it('publishes separately and adopts an immutable revision explicitly through the
   await published.publish('r2', { ...profile, concurrency: 2 }, ['validated']);
   expect(await operational.read()).toEqual({ revision: 'r1', profile });
   await expect(published.publish('r1', { ...profile, concurrency: 2 }, ['validated'])).rejects.toThrow('déjà');
+});
+
+it('round trips dormant model and connection settings with credentials intact', () => {
+  const repository = operationalConfigurationStorage(localStorage);
+  const configuration = { ...repository.read(),
+    diagram: { model: 'schéma', enabled: false, useSeparateConnection: false,
+      connection: { provider: 'compatible' as const, address: 'https://diagram.local/v1', token: 'privé' } },
+    decision: { model: 'tev1:4b', enabled: false },
+  };
+  repository.save(configuration);
+  expect(repository.read()).toEqual(configuration);
+});
+
+
+it('restores legacy backup connection settings while giving the operational entry precedence in modern backups', () => {
+  const legacy = { [LEGACY_AI_CONFIGURATION_KEY]: JSON.stringify({
+    endpoint: 'https://serveur.local/v1/responses', apiCompatible: true, apiKey: 'secret',
+    analysisModel: 'local:vision', visionModel: 'local:vision',
+  }) };
+  const migrated = migrateOperationalBackupSettings(legacy);
+  expect(migrated[LEGACY_AI_CONFIGURATION_KEY]).toBe(legacy[LEGACY_AI_CONFIGURATION_KEY]);
+  localStorage.setItem(OPERATIONAL_CONFIGURATION_KEY, migrated[OPERATIONAL_CONFIGURATION_KEY]);
+  expect(operationalConfigurationStorage(localStorage).read().primary).toEqual({
+    provider: 'lmstudio', address: 'https://serveur.local/v1/responses', model: 'local:vision', token: 'secret',
+  });
+  const modern = { ...legacy, [OPERATIONAL_CONFIGURATION_KEY]: migrated[OPERATIONAL_CONFIGURATION_KEY] };
+  expect(migrateOperationalBackupSettings(modern)).toBe(modern);
+  const malformed = { [LEGACY_AI_CONFIGURATION_KEY]: '{' };
+  expect(migrateOperationalBackupSettings(malformed)).toBe(malformed);
 });

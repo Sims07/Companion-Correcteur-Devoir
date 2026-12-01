@@ -63,7 +63,7 @@ function mockOllama(page: Page, requests: Record<string, any>[], failed: () => b
       'access-control-allow-methods': 'GET,POST,OPTIONS',
     };
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
-    if (path === '/api/tags') return route.fulfill({ headers, json: { models: [{ name: 'qwen3.5:4b' }] } });
+    if (path === '/api/tags') return route.fulfill({ headers, json: { models: [{ name: 'qwen3.5:4b' }, { name: 'schema-local:4b' }] } });
     if (path === '/api/show') return route.fulfill({ headers, json: { model_info: {} } });
     if (path === '/api/ps') return route.fulfill({ headers, json: { models: [] } });
     if (path === '/api/chat') {
@@ -246,6 +246,11 @@ test('a diagram devoir has the normal library, several copies, review rail and l
   await card.getByRole('button', { name: /Reprendre le devoir|Ouvrir le devoir/ }).click();
   await expect(page.getByRole('heading', { name: 'Suivi des copies' })).toBeVisible();
 
+  await page.getByRole('button', { name: 'Réglages IA' }).click();
+  await page.getByRole('switch', { name: 'Modèle pour les schémas scientifiques' }).check();
+  await page.getByLabel('Modèle spécialisé').fill('schema-local:4b');
+  await page.getByRole('button', { name: 'Terminé', exact: true }).click();
+
   const arrowPng = await page.evaluate(() => {
     const canvas = document.createElement('canvas');
     canvas.width = 200; canvas.height = 100;
@@ -261,14 +266,14 @@ test('a diagram devoir has the normal library, several copies, review rail and l
   // Copies already queued must stay runnable after clearing the active model.
   await page.getByRole('button', { name: 'Réglages IA' }).click();
   await page.getByLabel('Modèle principal').fill('');
-  await page.getByRole('button', { name: 'Terminé, revenir au devoir' }).click();
+  await page.getByRole('button', { name: 'Terminé', exact: true }).click();
   await page.locator('.copy-overview-heading').getByRole('button', { name: /Démarrer les corrections/ }).click();
   await expect(page.locator('.copy-overview-grid .correction-series-card.is-to-review')).toHaveCount(2, { timeout: 30000 });
   expect(requests).toHaveLength(6);
   const hints = requests.map(payload => String(payload.messages[0].content)).filter(prompt => prompt.includes('Pointes possibles'));
   expect(hints).toHaveLength(3);
   expect(hints[0]).toMatch(/page 1, x=\d+ %, y=\d+ %, vers droite/);
-  expect(requests.every((payload) => payload.model === 'qwen3.5:4b')).toBe(true);
+  expect(requests.every((payload) => payload.model === 'schema-local:4b')).toBe(true);
   expect(requests.every((payload) => payload.messages?.[0]?.images?.length === 1)).toBe(true);
 
   await page.locator('.copy-overview-grid .correction-series-card').first().getByRole('button', { name: 'Vérifier la copie' }).click();

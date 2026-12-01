@@ -764,8 +764,10 @@ export function createBackgroundCorrectionService(
       const operation = (async () => {
         await withModelInactivityTimeout(controller, () => workspace.checkReady({ ...settings, model: settings.visionModel }));
         // Same-model vision + analysis needs one metadata check, not two.
-        if (settings.analysisModel?.trim() && settings.analysisModel.trim() !== settings.visionModel?.trim()) {
-          await withModelInactivityTimeout(controller, () => workspace.checkReady({ ...settings, model: settings.analysisModel }));
+        const analysisConnection = settings.decisionConnection ?? settings;
+        if (!analysisConnection.apiCompatible && settings.analysisModel?.trim()
+          && (analysisConnection.endpoint !== settings.endpoint || settings.analysisModel.trim() !== settings.visionModel?.trim())) {
+          await withModelInactivityTimeout(controller, () => workspace.checkReady({ ...analysisConnection, model: settings.analysisModel }));
         }
         if (controller.signal.aborted || foregroundPriority || prewarmEpoch !== foregroundPriorityEpoch || !settings.visionModel?.trim()) return;
         await withModelInactivityTimeout(controller, async () => { await workspace.prewarmModel?.(settings, settings.visionModel!, controller.signal); });

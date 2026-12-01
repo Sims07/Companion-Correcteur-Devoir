@@ -133,6 +133,7 @@ export interface GradingProvider {
 }
 
 export interface OllamaSettings {
+  decisionConnection?: import('../domain/operationalConfiguration.ts').OperationalInferenceSettings['decisionConnection'];
   executionSnapshot?: import('../domain/operationalConfiguration.ts').CorrectionExecutionSnapshot;
   sharedResponsesCorrection?: boolean;
   callScheduling?: import('../../shared/domain/aiCallScheduling.ts').AiCallScheduling;

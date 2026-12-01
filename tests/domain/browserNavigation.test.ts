@@ -60,3 +60,8 @@ describe('navigateur : destinations de l’application', () => {
     expect(browserPageHash(appBrowserPage({ ...base, interfaceMode: 'observability' }))).toBe('#/suivi');
   });
 });
+
+it('round trips the global AI settings without assignment identifiers', () => {
+  expect(parseBrowserPage('#/reglages-ia')).toEqual({ kind: 'ai-settings' });
+  expect(browserPageHash({ kind: 'ai-settings' })).toBe('#/reglages-ia');
+});
