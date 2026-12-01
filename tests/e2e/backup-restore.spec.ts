@@ -378,3 +378,37 @@ test('Chrome shows a storage error even when IndexedDB reports an empty message 
   expect(await page.evaluate(() =>
     localStorage.getItem('companion:biology-teacher-radar:v1'))).toContain('restored-biology-observation');
 });
+
+test('restoring a pre-DDD backup updates the global AI connection after reload', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Paramètres généraux' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Paramètres généraux' });
+  await dialog.locator('#general-backup-restore-file').setInputFiles({
+    name: 'ancienne-sauvegarde.json', mimeType: 'application/json',
+    buffer: Buffer.from(JSON.stringify({
+      format: 'companion-correcteur-local-backup',
+      version: 1,
+      createdAt: '2026-11-12T19:00:00.000Z',
+      localStorage: {
+        'companion-correcteur:ollama-configuration:v1': JSON.stringify({
+          endpoint: 'https://machine.local/v1/responses', apiCompatible: true,
+          visionModel: 'vision-restauree', analysisModel: 'vision-restauree', apiKey: 'jeton-local',
+        }),
+      },
+      indexedDb: { name: 'companion-correcteur-devoir', version: 7, stores: {
+        'local-memory': [], 'local-corrections': [], 'model-evaluations': [], 'diagnostic-history': [],
+        'diagram-lab-archive': [], 'background-corrections': [], 'background-transcriptions': [], 'scientific-diagram-drafts': [],
+      } },
+    })),
+  });
+  await dialog.getByRole('checkbox', { name: /Mettre à jour les éléments/ }).check();
+  page.once('dialog', confirmation => confirmation.accept());
+  await dialog.getByRole('button', { name: 'Restaurer la sauvegarde' }).click();
+  await dialog.getByRole('button', { name: 'Recharger l’application' }).click();
+  await page.getByRole('button', { name: 'Réglages IA' }).click();
+  const settings = page.getByRole('region', { name: 'Réglages de l’intelligence artificielle' });
+  await expect(settings.getByLabel('Adresse du serveur')).toHaveValue('https://machine.local/v1/responses');
+  await expect(settings.getByLabel('Modèle principal')).toHaveValue('vision-restauree');
+  await settings.getByText('Authentification facultative').click();
+  await expect(settings.getByLabel('Jeton d’accès')).toHaveValue('jeton-local');
+});
