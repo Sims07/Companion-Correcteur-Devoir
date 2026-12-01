@@ -41,6 +41,9 @@ Le trait plein va de l’appelant vers le contexte qui expose l’API. Les point
 flowchart TB
     evaluation["Laboratoire"]
     correction["Correction des copies"]
+    engine["Moteur de correction IA"]
+    correction -->|"Exécuter les critères"| engine
+    evaluation -->|"Planifier les essais"| engine
     evaluation -->|"Appels directs à l’API de Correction"| correction
     correction -.->|"correction.proposal-produced"| evaluation
     correction -.->|"correction.response-rejected"| evaluation
@@ -59,10 +62,13 @@ La dépendance de code va d’Évaluation vers Correction. Pour un essai de nota
 | --- | --- |
 | `src/correction/` | Devoirs, barèmes, copies, propositions justifiées, annotations et décision de l’enseignant. |
 | `src/evaluation/` | Protocoles, images de référence dans `assets/pilot/`, campagnes, comparaisons et radars. |
+| `src/ai-engine/` | Planification, exécution, capacités, reprises et observation des appels IA. |
 | `src/shared/` | Fondations communes dont la configuration IA, la lecture de pixels, le design system et l’ouverture de la base IndexedDB. |
 | `src/shell/` | Navigation, assemblage des parcours, observabilité transversale et livraison des événements entre contextes. |
 
-Chaque contexte possède son `domain/`, ses cas d’usage dans `application/`, ses contrats dans `ports/`, ses implémentations dans `adapters/` et ses composants dans `ui/`. Les dépôts de correction et d’évaluation ouvrent la même base locale et conservent son schéma et ses clés.
+Les décisions et les points d’intégration des lots 2 et 3 sont décrits dans [l’ADR du moteur](./adr/ai-engine.md).
+
+Chaque contexte fonctionnel avec interface possède son `domain/`, ses cas d’usage dans `application/`, ses contrats dans `ports/`, ses implémentations dans `adapters/` et ses composants dans `ui/`. Les dépôts de correction et d’évaluation ouvrent la même base locale et conservent son schéma et ses clés.
 
 ### API entre contextes
 

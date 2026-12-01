@@ -1,10 +1,9 @@
 import { supportsSharedResponsesContext } from '../../shared/domain/sharedResponsesContext.ts';
 import { DiagramFactsEditor } from '../../correction/ui/components/DiagramFactsEditor.tsx';
 import { scientificDiagramFactTrialRubric } from '../../evaluation/domain/scientificDiagramFixtures.ts';
-import { CONTROLLED_DIAGRAM_CONCURRENCY } from '../../evaluation/domain/radarControlledBenchmark.ts';
+import { diagramExecutionPlan } from '../../evaluation/application/diagramExecutionPlan.ts';
 import { isInspectionStrategy } from '../../evaluation/domain/inspectionStrategies.ts';
-import { resolveCriterionLevel } from '../../shared/domain/concurrencyCalibration.ts';
-import { resolveDiagramGranularity, type CriterionLevel, type DiagramGranularity } from '../../shared/domain/criterionConcurrency.ts';
+import type { CriterionLevel, DiagramGranularity } from '../../shared/domain/criterionConcurrency.ts';
 import { DiagramConcurrencyPanel } from '../../evaluation/ui/components/DiagramConcurrencyPanel.tsx';
 import { canTryVisualDecision } from '../../shared/domain/decisionModelCapabilities.ts';
 import { supportsLocalSystemOne, aiTransport, endpointForTransport, type AiTransport } from '../../shared/domain/lmStudioTransport.ts';
@@ -2308,13 +2307,6 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
     const decisionHybrid = diagramMethod === decisionHybridDiagramMethod;
     const controlledDiagram = Boolean(options?.diagram && radarTrial.current?.comparisonId);
     const hybridDiagram = decisionHybrid || diagramMethod === 'direct-image-hybrid' || diagramMethod === 'direct-image-hybrid-zoom';
-    const diagramExecution = (profile: AiModelProfile): Pick<ModelEvaluationConfiguration, 'parallelLevel' | 'diagramGranularity'> => {
-      if (diagramMethod === 'direct-image-batch') return { parallelLevel: CONTROLLED_DIAGRAM_CONCURRENCY, diagramGranularity: 'criterion' as const };
-      if (!inspectionStrategy && !hybridDiagram && !(diagramMethod && (profile.configuration.multimodalPrefixMode || profile.configuration.callScheduling === 'synchronized-waves' || profile.configuration.sharedResponsesCorrection) && profile.configuration.criterionByCriterion)) return {};
-      const parallelLevel = controlledDiagram ? CONTROLLED_DIAGRAM_CONCURRENCY : resolveCriterionLevel(profile.configuration, runRubric.criteria.length);
-      return { parallelLevel, diagramGranularity: inspectionStrategy || decisionHybrid ? 'subcriterion' as const
-        : resolveDiagramGranularity(profile.configuration.diagramGranularity, parallelLevel, runRubric.criteria.length) };
-    };
     const evaluationEndpoint = (profile: AiModelProfile) => {
       const { endpoint, apiCompatible } = profile.configuration;
       const transport = aiTransport(apiCompatible, endpoint);
@@ -2404,7 +2396,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
         multimodalPrefixMode: diagramMethod ? profile.configuration.multimodalPrefixMode : undefined,
         callScheduling: diagramMethod ? profile.configuration.callScheduling : undefined,
         sharedResponsesCorrection: Boolean(diagramMethod && profile.configuration.sharedResponsesCorrection),
-        ...diagramExecution(profile),
+        ...diagramExecutionPlan(profile.configuration, diagramMethod, controlledDiagram, runRubric.criteria.length),
         inspectionConcurrency: profile.configuration.inspectionConcurrency,
         smartZoomRejections: profile.configuration.smartZoomRejections,
         smartZoomCopyBudget: profile.configuration.smartZoomCopyBudget,
@@ -2792,7 +2784,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
         multimodalPrefixMode: diagramMethod ? profile.configuration.multimodalPrefixMode : undefined,
         callScheduling: diagramMethod ? profile.configuration.callScheduling : undefined,
         sharedResponsesCorrection: Boolean(diagramMethod && profile.configuration.sharedResponsesCorrection),
-        ...diagramExecution(profile),
+        ...diagramExecutionPlan(profile.configuration, diagramMethod, controlledDiagram, runRubric.criteria.length),
         inspectionConcurrency: profile.configuration.inspectionConcurrency,
         smartZoomRejections: profile.configuration.smartZoomRejections,
         smartZoomCopyBudget: profile.configuration.smartZoomCopyBudget,

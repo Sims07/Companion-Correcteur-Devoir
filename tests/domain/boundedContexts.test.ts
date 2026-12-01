@@ -7,6 +7,12 @@ const domain = fileURLToPath(new URL('../../src/', import.meta.url));
 const correction = resolve(domain, 'correction');
 const evaluation = resolve(domain, 'evaluation');
 
+// Historical module paths may only forward exports to the engine's public API.
+function engineForwarder(path: string, target: string) {
+  return target.startsWith(resolve(domain, 'ai-engine/api') + sep)
+    && /^export \* from '[^']+';\s*$/.test(readFileSync(path, 'utf8'));
+}
+
 function sourceFiles(directory: string): string[] {
   return readdirSync(directory, { withFileTypes: true }).flatMap(entry => {
     const path = resolve(directory, entry.name);
@@ -29,7 +35,7 @@ it('keeps correction independent of evaluation, including indirect and type-only
       const route = [...chain, relative(domain, target)];
       expect(target.startsWith(evaluation + sep), route.join(' → ')).toBe(false);
       if (path.startsWith(resolve(correction, 'domain') + sep)) {
-        expect(target.startsWith(resolve(correction, 'domain') + sep) || target.startsWith(resolve(domain, 'shared/domain') + sep), route.join(' → ')).toBe(true);
+        expect(target.startsWith(resolve(correction, 'domain') + sep) || target.startsWith(resolve(domain, 'shared/domain') + sep) || engineForwarder(path, target), route.join(' → ')).toBe(true);
       }
       if (/\.tsx?$/.test(target)) visit(target, route);
     }
@@ -55,7 +61,7 @@ it.each([
 it('keeps the common foundation independent of features and the composition shell', () => {
   for (const path of sourceFiles(resolve(domain, 'shared'))) {
     for (const target of dependencies(path)) {
-      expect(target.startsWith(resolve(domain, 'shared') + sep), relative(domain, path)).toBe(true);
+      expect(target.startsWith(resolve(domain, 'shared') + sep) || engineForwarder(path, target), relative(domain, path)).toBe(true);
     }
   }
 });
