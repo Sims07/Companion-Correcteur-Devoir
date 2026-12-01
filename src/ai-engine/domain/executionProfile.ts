@@ -4,7 +4,7 @@ import { criterionLevels, type CriterionLevel, type DiagramGranularity } from '.
 export interface ModelBinding { connectionId: string; model: string }
 export type ModelRole = 'generation' | 'diagram' | 'decision' | 'transcription';
 export type ExecutionStrategy = 'generative' | 'decision' | 'visual-decision' | 'hybrid-choice' | 'hybrid-logprobs';
-export type Capability = 'generation' | 'decision' | 'vision' | 'visual-choice' | 'logprobs';
+export type Capability = 'generation' | 'decision' | 'vision' | 'visual-choice' | 'logprobs' | 'shared-context' | 'zoom';
 export interface InferenceParameters {
   thinking?: boolean;
   reasoningEffort?: 'on' | 'low' | 'medium' | 'high';
@@ -51,17 +51,20 @@ export function resolveExecutionPlan(profile: ExecutionProfile, diagram: boolean
     for (const capability of required) if (!available.includes(capability)) throw new Error('Capacité manquante : ' + capability);
     return { binding, capabilities: required };
   }
+  const generationCapabilities: Capability[] = ['generation'];
+  if (profile.parameters?.smartZoom) generationCapabilities.push('zoom');
+  if (profile.parameters?.sharedContext) generationCapabilities.push('shared-context');
   const hybrid = profile.strategy === 'hybrid-choice' || profile.strategy === 'hybrid-logprobs';
   if (!['none', 'generate-on-abstention'].includes(profile.fallback) || (!hybrid && profile.fallback !== 'none'))
     throw new Error('Repli incompatible avec la stratégie.');
   let primary: ModelStep;
   switch (profile.strategy) {
-    case 'generative': primary = step(generation, ['generation']); break;
+    case 'generative': primary = step(generation, generationCapabilities); break;
     case 'visual-decision': primary = step(decision, ['vision', 'decision']); break;
     case 'decision': primary = step(decision, ['decision']); break;
     case 'hybrid-choice': primary = step(decision, ['vision', 'visual-choice']); break;
     case 'hybrid-logprobs': primary = step(decision, ['vision', 'logprobs']); break;
     default: throw new Error('Stratégie inconnue.');
   }
-  return { primary, profile, fallback: profile.fallback === 'generate-on-abstention' ? step(generation, ['generation']) : undefined };
+  return { primary, profile, fallback: profile.fallback === 'generate-on-abstention' ? step(generation, generationCapabilities) : undefined };
 }

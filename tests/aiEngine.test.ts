@@ -20,6 +20,9 @@ describe('profils et frontières du moteur', () => {
     expect(resolveExecutionPlan(operational, false, () => ['generation']).primary.binding).toEqual(model);
     expect(operational.parameters?.sharedContext).toBeFalsy();
     expect(projectExecutionProfile(config, 'local', 4, 'laboratory').parameters?.sharedContext).toBe(true);
+    const hybrid = projectExecutionProfile({ ...config, hybridVisualChoice: true }, 'local', 4, 'correction');
+    expect(hybrid.roles.decision).toEqual(model);
+    expect(hybrid.fallback).toBe('generate-on-abstention');
     expect(config).toEqual(original);
     expect(diagramExecutionPlan(config, 'direct-image-batch', false, 4)).toEqual({parallelLevel: 4, diagramGranularity: 'criterion'});
     expect(diagramExecutionPlan(config, undefined, false, 4)).toEqual({});
@@ -30,6 +33,7 @@ describe('profils et frontières du moteur', () => {
     expect(resolveExecutionPlan(p, true, () => ['vision', 'generation']).primary.binding).toEqual(p.roles.diagram);
     expect(() => resolveExecutionPlan({...p, strategy: 'hybrid-choice', fallback: 'generate-on-abstention'}, true,
       () => ['vision', 'visual-choice'])).toThrow('generation');
+    expect(() => resolveExecutionPlan({...p, parameters: {smartZoom: true}}, true, () => ['generation', 'vision'])).toThrow('zoom');
     expect(() => resolveExecutionPlan({...p, version: 2} as unknown as ExecutionProfile, false, () => [])).toThrow('Version');
   });
 

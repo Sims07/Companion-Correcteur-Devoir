@@ -8,11 +8,14 @@ export function projectExecutionProfile(config: AiModelConfiguration, connection
   const { generativeModel, decisionModel } = aiModelRoles(config);
   const bind = (model: string) => ({ connectionId, model });
   const strategy = configuredMethod(config);
+  // Historical visual probes ran on the active analysis model, even when a native
+  // decision model was remembered for the next method switch.
+  const activeDecision = isHybridMethod(strategy) ? config.analysisModel : decisionModel;
   return {
     version: 1, strategy,
     roles: {
       ...(generativeModel && { generation: bind(generativeModel) }),
-      ...(decisionModel && { decision: bind(decisionModel) }),
+      ...(activeDecision && { decision: bind(activeDecision) }),
       ...(config.visionModel && { transcription: bind(config.visionModel) }),
     },
     scheduling: config.callScheduling ?? 'continuous',
