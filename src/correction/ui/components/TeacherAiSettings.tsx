@@ -1,3 +1,4 @@
+import { useEffect, useState } from 'react';
 import { DesignSystemSelect, StatusNotice } from '../../../shared/ui/design-system/index.ts';
 import './TeacherAiSettings.css';
 import { defaultTeacherAddress, standardRevision, type OperationalConfiguration, type TeacherConnection, type TeacherModel, type TeacherProvider } from '../../domain/operationalConfiguration.ts';
@@ -7,6 +8,7 @@ export type TeacherConnectionFeedback = {
   status: 'running' | 'success' | 'error' | 'cancelled';
   message: string;
   models?: readonly AiModelOption[];
+  startedAt?: number;
 };
 export type TeacherConnectionId = 'primary' | 'diagram' | 'decision';
 
@@ -25,7 +27,15 @@ interface Props {
 
 export function TeacherAiSettings({ configuration, feedback, onChange, onTest, onCancel, onAdopt, onRollback, issue, disabled, adopting }: Props) {
   const { primary, diagram, decision, adopted } = configuration;
-  const connecting = Object.values(feedback).some(result => result?.status === 'running');
+  const testStartedAt = Object.values(feedback).find(result => result?.status === 'running')?.startedAt;
+  const connecting = testStartedAt !== undefined;
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    if (!connecting) return;
+    const timer = window.setInterval(() => setNow(Date.now()), 1000);
+    return () => window.clearInterval(timer);
+  }, [connecting]);
+  const testSeconds = testStartedAt === undefined ? 0 : Math.max(0, Math.floor((now - testStartedAt) / 1000));
   const currentRevision = adopted.at(-1)?.revision ?? standardRevision;
 
   function connectionFields(id: TeacherConnectionId, item: TeacherConnection, change: (item: TeacherConnection) => void) {
@@ -49,7 +59,7 @@ export function TeacherAiSettings({ configuration, feedback, onChange, onTest, o
       </details>}
       <div className="settings-actions">
         <button type="button" className="primary-button" disabled={connecting || !item.address.trim()} onClick={() => onTest(id, item)}>
-          {status?.status === 'running' ? 'Connexion en cours…' : 'Tester la connexion'}
+          {status?.status === 'running' ? <>Connexion en cours… <span aria-hidden="true">· {testSeconds} s</span></> : 'Tester la connexion'}
         </button>
         {status?.status === 'running' && <button type="button" className="secondary-button" onClick={onCancel}>Arrêter</button>}
       </div>

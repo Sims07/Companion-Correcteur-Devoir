@@ -69,7 +69,7 @@ export function useTeacherAiConfiguration(
     const controller = new AbortController();
     teacherConnectionRequest.current = { id, controller };
     const write = (value: TeacherConnectionFeedback) => setTeacherConnectionFeedback(current => ({ ...current, [id]: value }));
-    write({ status: 'running', message: 'Test en cours · lecture des modèles du serveur…' });
+    write({ status: 'running', startedAt: Date.now(), message: 'Test en cours · lecture des modèles du serveur…' });
     const { endpoint, apiCompatible, apiKey } = operationalTransport(connection);
     try {
       checkOperationalAddress(connection);

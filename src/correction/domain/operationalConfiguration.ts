@@ -181,7 +181,7 @@ export function resolveOperationalExecution(configuration: OperationalConfigurat
   if ((standardProfile.strategy === 'decision' && standardPlan.primary.binding.connectionId !== standardBinding.connectionId)
     || (diagramPlan && (diagramPlan.primary.binding.model !== diagramBinding.model
       || diagramPlan.primary.binding.connectionId !== diagramBinding.connectionId))
-    || (hybrid && !diagramPlan?.fallback)) {
+    || (diagramPlan && hybrid && !diagramPlan.fallback)) {
     throw new Error('Ce profil utilise une combinaison de modèles non prise en charge pour la correction.');
   }
   checkOperationalAddress(configuration.primary);

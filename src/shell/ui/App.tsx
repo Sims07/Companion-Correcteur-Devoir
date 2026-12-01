@@ -1744,6 +1744,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
   }
 
   function removeCopyPage(pageIndex: number) {
+    if (!currentBackgroundJobId && images.length === 1) foregroundExecution.current = undefined;
     persistCopyAnnotations(placeAnnotationsAfterPageRemoval(copyAnnotations, pageIndex + 1));
     setImages((current) => current.filter((_, index) => index !== pageIndex));
     setAnnotationInkColorPreview(null);

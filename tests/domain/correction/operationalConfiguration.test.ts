@@ -68,5 +68,8 @@ describe('operational execution profiles', () => {
     expect(run.diagram.hybridVisualChoice).toBe(true);
     expect(run.diagram.analysisModel).toBe(primary.model);
     expect(run.standard.hybridVisualChoice).toBe(false);
+    const textual = resolveOperationalExecution(adopted, {}, 'standard');
+    expect(textual.revision).toBe('hybrid-1');
+    expect(textual.standard).toMatchObject({ correctionMethod: 'generative', hybridVisualChoice: false });
   });
 });
