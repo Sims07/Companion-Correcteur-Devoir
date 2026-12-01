@@ -4,8 +4,8 @@ import type { ExperimentalLabRepository } from '../../evaluation/ports/experimen
 import type { EvaluationPageStep } from '../domain/browserNavigation.ts';
 import { operationalAiConfiguration, describeExecution, hasAdoptedDiagramStrategy, type CorrectionExecutionSnapshot } from '../../correction/domain/operationalConfiguration.ts';
 import type { OperationalConfigurationStorage } from '../../correction/ports/operationalConfigurationStorage.ts';
-import { useTeacherAiConfiguration } from '../../correction/ui/useTeacherAiConfiguration.ts';
-import { TeacherAiSettings } from '../../correction/ui/components/TeacherAiSettings.tsx';
+import { useTeacherAiConfiguration } from './useTeacherAiConfiguration.ts';
+import { TeacherAiSettings } from './TeacherAiSettings.tsx';
 import type { PublishedExecutionProfiles } from '../../evaluation/ports/publishedExecutionProfiles.ts';
 import { supportsSharedResponsesContext } from '../../shared/domain/sharedResponsesContext.ts';
 import { DiagramFactsEditor } from '../../correction/ui/components/DiagramFactsEditor.tsx';

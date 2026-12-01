@@ -246,6 +246,11 @@ test('a diagram devoir has the normal library, several copies, review rail and l
   await card.getByRole('button', { name: /Reprendre le devoir|Ouvrir le devoir/ }).click();
   await expect(page.getByRole('heading', { name: 'Suivi des copies' })).toBeVisible();
 
+  await page.getByRole('button', { name: 'Réglages IA' }).click();
+  await page.getByRole('switch', { name: 'Modèle pour les schémas scientifiques' }).check();
+  await page.getByLabel('Modèle spécialisé').fill('schema-local:4b');
+  await page.getByRole('button', { name: 'Terminé', exact: true }).click();
+
   const arrowPng = await page.evaluate(() => {
     const canvas = document.createElement('canvas');
     canvas.width = 200; canvas.height = 100;
@@ -268,7 +273,7 @@ test('a diagram devoir has the normal library, several copies, review rail and l
   const hints = requests.map(payload => String(payload.messages[0].content)).filter(prompt => prompt.includes('Pointes possibles'));
   expect(hints).toHaveLength(3);
   expect(hints[0]).toMatch(/page 1, x=\d+ %, y=\d+ %, vers droite/);
-  expect(requests.every((payload) => payload.model === 'qwen3.5:4b')).toBe(true);
+  expect(requests.every((payload) => payload.model === 'schema-local:4b')).toBe(true);
   expect(requests.every((payload) => payload.messages?.[0]?.images?.length === 1)).toBe(true);
 
   await page.locator('.copy-overview-grid .correction-series-card').first().getByRole('button', { name: 'Vérifier la copie' }).click();

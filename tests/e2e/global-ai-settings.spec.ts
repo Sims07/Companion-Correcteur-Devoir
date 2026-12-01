@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { openCustomTests } from './helpers/evaluation-models.ts';
 
 const endpoint = 'http://localhost:11434';
 const settingsTitle = 'Réglages de l’intelligence artificielle';
@@ -37,6 +38,15 @@ test('global settings survive navigation, reload and disabled specialist switche
 
   await navigation.getByRole('button', { name: 'Laboratoire' }).click();
   await expect(settings).toHaveCount(0);
+  await openCustomTests(page);
+  await page.getByRole('button', { name: 'Gérer les configurations' }).click();
+  await page.getByRole('button', { name: 'Modifier les réglages courants' }).click();
+  const experiment = page.getByRole('dialog', { name: 'Créer ou modifier une configuration IA' });
+  await experiment.getByRole('button', { name: 'Reprendre la connexion et les modèles du professeur' }).click();
+  const experimentalModel = experiment.getByLabel('Modèle génératif', { exact: true });
+  await expect(experimentalModel).toHaveValue('vision-locale');
+  await experimentalModel.fill('modele-experimental');
+  await experiment.getByRole('button', { name: 'Fermer', exact: true }).click();
   await navigation.getByRole('button', { name: 'Réglages IA' }).click();
   await page.reload();
   await expect(settings.getByLabel('Modèle principal')).toHaveValue('vision-locale');

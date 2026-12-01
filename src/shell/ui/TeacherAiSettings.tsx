@@ -1,17 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Button, DesignSystemSelect, Field, StatusNotice, Switch, TextInput } from '../../../shared/ui/design-system/index.ts';
-import { defaultTeacherAddress, standardRevision, type OperationalConfiguration, type TeacherConnection, type TeacherModel, type TeacherProvider } from '../../domain/operationalConfiguration.ts';
-import type { AiModelOption } from '../../../shared/domain/aiModelProfiles.ts';
+import { Button, DesignSystemSelect, Field, StatusNotice, Switch, TextInput } from '../../shared/ui/design-system/index.ts';
+import { defaultTeacherAddress, standardRevision, type OperationalConfiguration, type TeacherConnection, type TeacherModel, type TeacherProvider } from '../../correction/domain/operationalConfiguration.ts';
+import type { TeacherConnectionFeedback, TeacherConnectionId } from './useTeacherAiConfiguration.ts';
 import './TeacherAiSettings.css';
 
-export type TeacherConnectionFeedback = {
-  status: 'running' | 'success' | 'error' | 'cancelled';
-  message: string;
-  models?: readonly AiModelOption[];
-  startedAt?: number;
-};
-
-export type TeacherConnectionId = 'primary' | 'diagram' | 'decision';
 
 interface Props {
   configuration: OperationalConfiguration;
@@ -70,7 +62,7 @@ export function TeacherAiSettings({ configuration, feedback, onChange, onTest, o
       </div>
       {status && <div className="teacher-ai-connection-status">
         <StatusNotice tone={status.status === 'error' ? 'error' : status.status === 'success' ? 'success' : 'info'}>
-          {status.status === 'error' ? 'Connexion impossible. Vérifiez que le serveur fonctionne et que son adresse est correcte.' : status.message}
+          {status.status === 'error' ? 'Impossible de joindre le serveur IA. Vérifiez que le serveur fonctionne et que son adresse est correcte.' : status.message}
         </StatusNotice>
         {status.status === 'error' && <details><summary>Détails techniques</summary><p>{status.message}</p></details>}
       </div>}
