@@ -15,3 +15,10 @@ export { createHybridDiagramShortcut } from '../ports/hybridDiagramShortcut.ts';
 export type { GradingProvider, OllamaSettings } from '../ports/aiProvider.ts';
 
 export { createDecisionDiagramShortcut, decisionHybridDiagramMethod, decisionHybridDiagramLabel, type DiagramDecisionRun } from '../ports/decisionDiagramShortcut.ts';
+export { correctScientificDiagramDirect } from '../application/directScientificDiagramCorrection.ts';
+export { transcribeSubjectReference } from '../application/transcribeSubjectReference.ts';
+export { mergeScientificDiagramCriteria, partitionScientificRubric } from '../domain/scientificRubricRouting.ts';
+export { routeScientificPages } from '../domain/scientificPageClassification.ts';
+export type { CorrectionWorkspaceService } from '../application/correctionWorkspaceService.ts';
+export type { ScientificDiagramAnalysisService } from '../application/scientificDiagramAnalysisService.ts';
+export type { DiagnosticModelResult } from '../ports/aiProvider.ts';

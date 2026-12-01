@@ -14,7 +14,7 @@ export function adoptExecutionProfile(
   }
   const next = configuration.adopted.at(-1)?.revision === candidate.revision ? configuration
     : { ...configuration, adopted: [...configuration.adopted, structuredClone(candidate)] };
-  resolveOperationalExecution(next, catalogues);
+  resolveOperationalExecution(next, catalogues, candidate.profile.validatedWorkload);
   return next;
 }
 

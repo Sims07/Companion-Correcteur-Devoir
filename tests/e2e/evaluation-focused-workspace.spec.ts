@@ -13,7 +13,7 @@ test('evaluation starts with one compact workspace rather than stacked cards', a
   await expect(page.getByRole('navigation', { name: 'Espaces de l’évaluation' })).toBeVisible();
 
   const views = page.getByRole('navigation', { name: 'Espaces de l’évaluation' });
-  await expect(views.getByRole('button')).toHaveCount(3);
+  await expect(views.getByRole('button')).toHaveCount(6);
   await expect(views.getByRole('button', { name: 'Radars' })).toBeVisible();
   const families = page.getByRole('group', { name: 'Parcours de test' });
   await expect(families.getByRole('button')).toHaveCount(3);

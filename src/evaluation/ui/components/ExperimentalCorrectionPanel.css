@@ -1,0 +1,43 @@
+.experimental-correction {
+  max-width: 76rem;
+  margin: 0 auto 1rem;
+}
+.experimental-fields,
+.experimental-result,
+.experimental-record {
+  display: grid;
+  gap: .75rem;
+  margin-block: 1rem;
+}
+.experimental-correction label:not(:has(input[type="checkbox"])) {
+  display: grid;
+  gap: .35rem;
+}
+.experimental-fields > button,
+.experimental-result > button,
+.experimental-record > button {
+  justify-self: start;
+}
+.experimental-correction details {
+  padding: .5rem .75rem;
+}
+.experimental-correction summary {
+  cursor: pointer;
+}
+.experimental-record {
+  border-block-start: 1px solid var(--border, #b9c3cf);
+  padding-block-start: .75rem;
+}
+.experimental-references,
+.experimental-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: .75rem;
+}
+.experimental-metrics dd {
+  margin: .25rem 0 0;
+  font-weight: 650;
+}
+.experimental-correction code {
+  overflow-wrap: anywhere;
+}
