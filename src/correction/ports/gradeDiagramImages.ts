@@ -1,21 +1,20 @@
-import { createAiWaveScheduler, observeAiCalls, type ScheduledAiCall, type AiCallScheduling, type AiCallScope, type AiCallTiming, type AiWave, type ScheduleAiCall } from '../../shared/domain/aiCallScheduling.ts';
+import { dispatchCriteria, createAiWaveScheduler, observeAiCalls, type ScheduledAiCall, type AiCallScheduling, type AiCallScope, type AiCallTiming, type AiWave, type ScheduleAiCall } from '../../ai-engine/api/execution.ts';
 import type { VisualChoiceContext } from '../../shared/ports/visualChoiceProbe.ts';
 import { SharedResponsesContextLost, type ResponsesRoundMetrics } from '../../shared/domain/sharedResponsesContext.ts';
-import { sharedDiagramParent, type SharedDiagramEvent } from './sharedDiagramParent.ts';
+import { sharedDiagramParent, type SharedDiagramEvent } from '../../ai-engine/api/execution.ts';
 import { gradingTarget, publishGradingDiagnostic, type GradingResult, type GradingTarget } from '../../shared/ports/gradingDiagnostics.ts';
 import type { MultimodalPrefixMode } from '../../shared/domain/multimodalPrefix.ts';
 import { arrowContext } from '../../shared/adapters/image/arrowContext.ts';
 import { prepareVisionPages } from '../../shared/adapters/image/resizeVisionImage.ts';
-import { runInspectionWorkers } from '../../shared/domain/inspectionWorkers.ts';
 import { assembleDiagramParent, assembleDiagramProposal, diagramSubcriterionPlan } from '../domain/diagramSubcriterionPlan.ts';
 import type { CriterionProposal } from '../domain/grading.ts';
-import { runCriterionWorkers, type CriterionWorkerLevel } from '../../shared/domain/criterionConcurrency.ts';
+import type { CriterionWorkerLevel } from '../../ai-engine/api/execution.ts';
 import type { DiagnosticModelResult, GradingProvider, ImageInput } from './aiProvider.ts';
 import { parseGradingProposal, type GradingProposal } from '../domain/grading.ts';
 import { sumGradeScores } from '../../shared/domain/scorePrecision.ts';
 import { getRubricSubcriteria, type Rubric, type RubricCriterion } from '../domain/rubric.ts';
 import { checkDiagramModelWithBackoff, diagramRetryDelayMs, isDiagramModelUnavailable, isRetryableDiagramFailure,
-  MAX_DIAGRAM_CRITERION_ATTEMPTS, waitForDiagramRetry } from '../domain/diagramRetryPolicy.ts';
+  MAX_DIAGRAM_CRITERION_ATTEMPTS, waitForDiagramRetry } from '../../ai-engine/api/execution.ts';
 
 export interface DiagramImageGradingInput {
   diagnosticCorrectionId?: string;
@@ -257,33 +256,11 @@ export async function gradeDiagramImages(provider: GradingProvider,
   const scopes = request.callScopes ?? groups.map((criteria, index) => ({
     criterionId: criteria[0]?.id ?? rubric.title, criterionPosition: index,
   }));
-  let active = 0;
-  const adjust = (change: number) => request.onActiveDiagramWorkers?.(active += change);
-  const visit = async (index: number, enterInspection?: () => Promise<void>) => {
-    adjust(1);
-    try {
-      await grade(index, enterInspection && (async () => {
-        adjust(-1);
-        try { await enterInspection(); }
-        finally { adjust(1); }
-      }), request.onAiCall ? observeAiCalls(signal, request.onAiCall, scopes[index]) : undefined);
-    } finally { adjust(-1); }
-  };
-  const runWorkers = (start: number, count: number, concurrency: CriterionWorkerLevel) =>
-    waves ? waves.run(scopes.slice(start, start + count), (index, schedule) =>
-      grade(start + index, allowSmartZoom && isolated && !shared && split && !request.historicalZoom
-        ? async () => {} : undefined, schedule), concurrency)
-    : allowSmartZoom && isolated && !shared && split && !request.historicalZoom
-      ? runInspectionWorkers(count, concurrency, request.inspectionConcurrency ?? 2, signal,
-        (index, inspect) => visit(start + index, inspect))
-      : runCriterionWorkers(count, concurrency, signal, index => visit(start + index));
   try {
-    if (mode === 'first-useful' && level > 1 && groups.length > 1) {
-      await runWorkers(0, 1, 1);
-      await runWorkers(1, groups.length - 1, level);
-    } else {
-      await runWorkers(0, groups.length, level);
-    }
+    await dispatchCriteria({ scopes, level, firstUseful: mode === 'first-useful',
+      inspection: Boolean(allowSmartZoom && isolated && !shared && split && !request.historicalZoom),
+      inspectionConcurrency: request.inspectionConcurrency ?? 2, waves, signal,
+      onCall: request.onAiCall, onActive: request.onActiveDiagramWorkers }, grade);
   } finally {
     // Drain the shared probe even if the final running task used its last attempt.
     await readiness?.catch(() => {});
