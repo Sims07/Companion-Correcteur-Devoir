@@ -673,7 +673,7 @@ body:has(.teacher-flow-shell .copy-review-validation-bar) .memory-fab {
   border-color: var(--ds-color-border);
   background: var(--ds-color-surface);
   color: var(--ds-color-text);
-  box-shadow: var(--app-surface-shadow);
+  box-shadow: var(--ds-shadow-surface);
   font-size: 11px;
 }
 @media (max-width: 760px) {

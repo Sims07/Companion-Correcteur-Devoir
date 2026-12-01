@@ -6,6 +6,11 @@
 - Ne considérer la fonctionnalité terminée qu'après CI verte, relecture du diff et fusion de la PR.
 - Préserver la confidentialité des copies et privilégier l'exécution locale avec Ollama.
 
+## Design System
+- Composer les écrans métier avec les composants et les tokens partagés. Les feuilles métier gèrent la disposition et ne redéfinissent ni palette ni apparence des contrôles partagés.
+- Utiliser le thème clair sur tous les écrans, indépendamment des préférences système. Toute évolution fonctionnelle du thème doit faire l’objet d’un lot explicitement validé et être centralisée dans le Design System.
+- Voir les [conventions du Design System](docs/design-system.md).
+
 ## Contrat UX obligatoire pour toute action asynchrone
 Toute action susceptible d'attendre un chargement, un appel IA ou réseau, un import, un calcul ou une sauvegarde doit offrir :
 1. **Avant lancement :** une action principale facilement repérable, avec un libellé explicite et un contraste suffisant (pas de petit lien perdu en haut d'une carte).

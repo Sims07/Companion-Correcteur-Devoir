@@ -3,11 +3,9 @@
  * with the shared design-system tokens introduced in the foundations lot.
  */
 :root {
-  color-scheme: light;
+  color-scheme: only light;
   --app-page-width: 1480px;
   --app-page-gutter: clamp(16px, 3vw, 42px);
-  --app-surface-shadow: 0 2px 10px rgb(70 41 26 / 4%);
-  --app-panel-shadow: 0 4px 18px rgb(70 41 26 / 5%);
 }
 
 html {
@@ -45,7 +43,7 @@ body {
   border-color: var(--ds-color-border);
   border-radius: var(--ds-radius-lg);
   background: var(--ds-color-surface);
-  box-shadow: var(--app-surface-shadow);
+  box-shadow: var(--ds-shadow-surface);
 }
 
 .panel,
@@ -61,7 +59,7 @@ body {
 .assignment-overview-card:hover,
 .observability-kpi:hover {
   border-color: var(--ds-color-border-strong);
-  box-shadow: var(--app-panel-shadow);
+  box-shadow: var(--ds-shadow-panel-hover);
 }
 
 .primary-button,
@@ -79,7 +77,7 @@ body {
 .assignment-open-button {
   border-radius: var(--ds-radius-md);
   background: var(--ds-color-brand-700);
-  color: #fff;
+  color: var(--ds-color-text-on-brand);
 }
 
 .primary-button:hover:not(:disabled),
@@ -127,13 +125,13 @@ body {
 
 .copy-review-header {
   border-color: var(--ds-color-border);
-  background: rgb(255 253 249 / 96%);
+  background: var(--ds-color-surface-overlay);
 }
 
 .copy-review-validation-bar {
   border-color: var(--ds-color-border);
-  background: rgb(255 253 249 / 96%);
-  box-shadow: 0 -6px 20px rgb(70 41 26 / 5%);
+  background: var(--ds-color-surface-overlay);
+  box-shadow: var(--ds-shadow-sticky-bar);
 }
 
 .observability-workspace {
@@ -189,7 +187,7 @@ body {
 }
 
 .view-switch {
-  border-color: var(--ds-color-border);
+  border: 1px solid var(--ds-color-border);
   border-radius: var(--ds-radius-md);
   background: var(--ds-color-surface);
 }
@@ -199,9 +197,14 @@ body {
   color: var(--ds-color-text-muted);
 }
 
+.view-switch-button:hover:not(.active) {
+  background: var(--ds-color-surface-subtle);
+  color: var(--ds-color-text);
+}
+
 .view-switch-button.active {
   background: var(--ds-color-brand-700);
-  color: #fff;
+  color: var(--ds-color-text-on-brand);
   box-shadow: none;
 }
 
@@ -223,7 +226,7 @@ body {
 .evaluation-history-chart,
 .evaluation-history-transcriptions {
   background: var(--ds-color-surface);
-  box-shadow: var(--app-surface-shadow);
+  box-shadow: var(--ds-shadow-surface);
 }
 
 .evaluation-step-nav button:hover:not(:disabled) {
@@ -343,7 +346,7 @@ body { font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", 
 }
 .brand-mark {
   background: var(--ds-color-brand-700);
-  color: #fff;
+  color: var(--ds-color-text-on-brand);
   border-radius: var(--ds-radius-sm);
 }
 .eyebrow, .observability-eyebrow {
@@ -351,11 +354,11 @@ body { font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", 
   font-weight: 750;
 }
 .teacher-flow-shell .teacher-sidebar {
-  background: #f7f0e6;
+  background: var(--ds-color-surface-rail);
   border-color: var(--ds-color-border);
 }
 .primary-button, .assignment-open-button, .ds-button--primary {
-  color: #fff;
+  color: var(--ds-color-text-on-brand);
   background: var(--ds-color-brand-700);
 }
 .primary-button {
@@ -367,8 +370,8 @@ body { font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", 
 .primary-button:hover:not(:disabled),
 .assignment-open-button:hover:not(:disabled),
 .ds-button--primary:hover:not(:disabled) {
-  color: #fff;
-  background: #8b3f2e;
+  color: var(--ds-color-text-on-brand);
+  background: var(--ds-color-action-primary-hover);
 }
 .secondary-button, .ds-button--secondary {
   background: var(--ds-color-brand-100);
@@ -381,14 +384,20 @@ body { font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", 
   color: var(--ds-color-brand-700);
 }
 .copy-review-header, .copy-review-validation-bar {
-  background: rgb(255 253 249 / 96%);
+  background: var(--ds-color-surface-overlay);
 }
 @media (prefers-reduced-motion: reduce) {
   .ds-button, .assignment-overview-card, .primary-button, .secondary-button { transition: none; }
 }
 
-/* Legacy correction-flow variables follow the same semantic source of truth. */
+/* Compatibility aliases for the legacy workspace styles. */
 :root {
+  --surface: var(--ds-color-surface);
+  --surface-subtle: var(--ds-color-surface-subtle);
+  --border: var(--ds-color-border);
+  --text-primary: var(--ds-color-text);
+  --text-secondary: var(--ds-color-text-muted);
+  --focus-ring: var(--ds-color-brand-700);
   --flow-surface: var(--ds-color-surface);
   --flow-subtle: var(--ds-color-surface-subtle);
   --flow-border: var(--ds-color-border);
@@ -401,7 +410,7 @@ body { font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", 
 }
 .assignment-overview-card.is-active {
   border-color: var(--ds-color-brand-700);
-  box-shadow: inset 0 0 0 1px var(--ds-color-brand-700), var(--app-surface-shadow);
+  box-shadow: inset 0 0 0 1px var(--ds-color-brand-700), var(--ds-shadow-surface);
 }
 .teacher-step.active, .teacher-workspace-tabs button.is-active {
   border-color: var(--ds-color-border-strong);
@@ -412,7 +421,7 @@ body { font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", 
 .teacher-step.active .teacher-step-number {
   border-color: var(--ds-color-brand-700);
   background: var(--ds-color-brand-700);
-  color: #fff;
+  color: var(--ds-color-text-on-brand);
 }
 
 

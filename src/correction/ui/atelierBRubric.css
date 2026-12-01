@@ -292,7 +292,7 @@ body:has(.atelier-rubric-grid:not(.is-diagnostic)) .memory-fab {
   border: 1px solid var(--ds-color-border);
   border-radius: var(--ds-radius-sm);
   background: var(--ds-color-surface);
-  box-shadow: var(--app-surface-shadow);
+  box-shadow: var(--ds-shadow-surface);
   color: var(--ds-color-text);
   font-size: 11px;
 }

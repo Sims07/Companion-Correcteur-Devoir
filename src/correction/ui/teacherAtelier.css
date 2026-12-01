@@ -43,7 +43,7 @@
   border-color: var(--ds-color-border-strong);
   border-top-color: var(--ds-color-brand-700);
   transform: none;
-  box-shadow: var(--app-surface-shadow);
+  box-shadow: var(--ds-shadow-surface);
 }
 .assignment-overview-card.is-active {
   border-color: var(--ds-color-brand-700);
@@ -86,7 +86,7 @@
   background: var(--ds-color-surface);
   border: 1px solid var(--ds-color-border);
   border-top: 3px solid var(--ds-color-brand-700);
-  box-shadow: var(--app-surface-shadow);
+  box-shadow: var(--ds-shadow-surface);
 }
 .assignment-creation-heading h3 {
   font-family: var(--ds-font-editorial);
