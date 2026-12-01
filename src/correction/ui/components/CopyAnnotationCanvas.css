@@ -89,46 +89,10 @@
   align-items: center;
   gap: .55rem;
   flex: 0 0 auto;
-  min-height: 36px;
+  min-height: 44px;
   font-size: .82rem;
   font-weight: 650;
   cursor: pointer;
-}
-.copy-annotation-switch input {
-  position: absolute;
-  opacity: 0;
-  width: 2.5rem;
-  height: 1.4rem;
-  margin: 0;
-  cursor: pointer;
-}
-.copy-annotation-switch-track {
-  width: 2.5rem;
-  height: 1.4rem;
-  border-radius: 1rem;
-  background: var(--ds-color-border-strong);
-  border: 1px solid var(--ds-color-text-muted);
-  display: inline-flex;
-  align-items: center;
-  padding: 2px;
-  box-sizing: border-box;
-}
-.copy-annotation-switch-track::after {
-  content: '';
-  width: 1rem;
-  height: 1rem;
-  border-radius: 50%;
-  background: white;
-  box-shadow: 0 1px 3px rgb(0 0 0 / 20%);
-}
-.copy-annotation-switch input:checked + .copy-annotation-switch-track {
-  background: var(--ds-color-brand-700);
-  border-color: var(--ds-color-brand-700);
-  justify-content: flex-end;
-}
-.copy-annotation-switch input:focus-visible + .copy-annotation-switch-track {
-  outline: 3px solid var(--ds-color-brand-700);
-  outline-offset: 3px;
 }
 .copy-annotation-toolbar-actions {
   display: flex;

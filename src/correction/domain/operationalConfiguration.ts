@@ -8,7 +8,12 @@ import type { CorrectionMethod } from '../../shared/domain/correctionMethod.ts';
 
 export type TeacherProvider = 'ollama' | 'lmstudio' | 'compatible';
 export interface TeacherConnection { provider: TeacherProvider; address: string; token: string }
-export interface TeacherModel { model: string; connection?: TeacherConnection }
+export interface TeacherModel {
+  model: string;
+  enabled?: boolean;
+  connection?: TeacherConnection;
+  useSeparateConnection?: boolean;
+}
 export interface ProfileRevision { revision: string; profile: ExecutionProfile }
 export interface OperationalConfiguration {
   primary: TeacherConnection & { model: string };
@@ -24,6 +29,7 @@ export type OperationalInferenceSettings = Pick<AiModelConfiguration,
   | 'smartZoom' | 'smartZoomBudget' | 'multimodalPrefixMode' | 'sharedResponsesCorrection'
   | 'hybridVisualChoice' | 'hybridVisualLogprobs'> & {
   correctionMethod: CorrectionMethod;
+  decisionConnection?: ReturnType<typeof operationalTransport>;
   thinking: boolean;
   thinkingLevel?: AiModelConfiguration['analysisReasoningEffort'];
 };
@@ -75,20 +81,27 @@ export function checkOperationalAddress(connection: TeacherConnection) {
   }
 }
 
+function bindingFor(id: 'diagram' | 'decision', model: TeacherModel | undefined): ModelBinding | undefined {
+  if (!model?.model.trim() || model.enabled === false) return;
+  return { connectionId: model.connection && model.useSeparateConnection !== false ? id : 'primary', model: model.model };
+}
+
 function bindings(configuration: OperationalConfiguration) {
-  const bind = (id: string, model: string): ModelBinding => ({ connectionId: id, model });
-  const primary = bind('primary', configuration.primary.model);
+  const primary = { connectionId: 'primary', model: configuration.primary.model };
+  const decision = bindingFor('decision', configuration.decision);
   return {
     generation: primary,
-    diagram: configuration.diagram?.model ? bind(configuration.diagram.connection ? 'diagram' : 'primary', configuration.diagram.model) : primary,
-    transcription: bind('primary', configuration.transcription || primary.model),
-    ...(configuration.decision?.model ? { decision: bind(configuration.decision.connection ? 'decision' : 'primary', configuration.decision.model) } : {}),
+    diagram: bindingFor('diagram', configuration.diagram) ?? primary,
+    transcription: { ...primary, model: configuration.transcription || primary.model },
+    ...(decision && { decision }),
   };
 }
 
 function connectionFor(configuration: OperationalConfiguration, binding: ModelBinding) {
-  if (binding.connectionId === 'diagram' && configuration.diagram?.connection) return configuration.diagram.connection;
-  if (binding.connectionId === 'decision' && configuration.decision?.connection) return configuration.decision.connection;
+  if (binding.connectionId === 'diagram' || binding.connectionId === 'decision') {
+    const model = configuration[binding.connectionId];
+    if (model?.connection && model.enabled !== false && model.useSeparateConnection !== false) return model.connection;
+  }
   return configuration.primary;
 }
 
@@ -140,16 +153,26 @@ export type CorrectionWorkload = 'standard' | 'diagram' | 'mixed';
 export function resolveOperationalExecution(configuration: OperationalConfiguration, catalogues: OperationalCatalogues = {}, workload?: CorrectionWorkload): CorrectionExecutionSnapshot {
   const candidate = configuration.adopted.at(-1);
   const validatedWorkload = candidate?.profile.validatedWorkload;
-  const saved = workload && validatedWorkload && validatedWorkload !== workload ? undefined : candidate;
+  const disabledModel = candidate && (
+    (configuration.decision?.enabled === false && ['decision', 'visual-decision'].includes(candidate.profile.strategy))
+    || (configuration.diagram?.enabled === false && candidate.profile.roles.diagram?.model
+      && candidate.profile.roles.diagram.model !== configuration.primary.model)
+    || (configuration.decision?.enabled === false && candidate.profile.roles.decision?.model
+      && candidate.profile.roles.decision.model !== (bindingFor('diagram', configuration.diagram)?.model ?? configuration.primary.model))
+  );
+  const saved = disabledModel || (workload && validatedWorkload && validatedWorkload !== workload) ? undefined : candidate;
   const stable = defaultProfile(configuration);
   const configured = bindings(configuration);
   const configuredDecision = configured.decision ?? (
     saved?.profile.strategy === 'hybrid-choice' || saved?.profile.strategy === 'hybrid-logprobs'
       ? configured.diagram : configured.generation
   );
+  const capabilities = (binding: ModelBinding) => catalogueFor(configuration, catalogues, binding);
+  const optionalDecision = configuration.decision?.enabled === true && configured.decision && workload !== 'diagram'
+    && capabilities(configured.decision).includes('decision') ? configured.decision : undefined;
   const profile: ExecutionProfile = saved ? {
     ...saved.profile, roles: { ...stable.roles, ...(saved.profile.roles.decision && { decision: configuredDecision }) },
-  } : stable;
+  } : optionalDecision ? { ...stable, roles: { ...stable.roles, decision: optionalDecision }, strategy: 'decision' } : stable;
   if (saved) {
     const transport = saved.profile.validatedTransport;
     const connectionIds = new Set([configured.generation.connectionId,
@@ -166,7 +189,6 @@ export function resolveOperationalExecution(configuration: OperationalConfigurat
         throw new Error(`Ce profil requiert le modèle « ${expected} ». Choisissez-le dans les paramètres de correction.`);
     }
   }
-  const capabilities = (binding: ModelBinding) => catalogueFor(configuration, catalogues, binding);
   const hybrid = profile.strategy === 'hybrid-choice' || profile.strategy === 'hybrid-logprobs';
   const decision = profile.strategy === 'decision' || profile.strategy === 'visual-decision';
   const standardProfile: ExecutionProfile = hybrid || (workload === 'mixed' && profile.strategy === 'visual-decision') ? stable : {
@@ -189,8 +211,7 @@ export function resolveOperationalExecution(configuration: OperationalConfigurat
   if (workload !== 'diagram' && standardProfile.strategy !== 'visual-decision' && !capabilities(transcription).includes('vision')) {
     throw new Error('Le modèle de lecture doit accepter les images.');
   }
-  if ((standardProfile.strategy === 'decision' && standardPlan.primary.binding.connectionId !== standardBinding.connectionId)
-    || (diagramPlan && (diagramPlan.primary.binding.model !== diagramBinding.model
+  if ((diagramPlan && (diagramPlan.primary.binding.model !== diagramBinding.model
       || diagramPlan.primary.binding.connectionId !== diagramBinding.connectionId))
     || (diagramPlan && hybrid && !diagramPlan.fallback)) {
     throw new Error('Ce profil utilise une combinaison de modèles non prise en charge pour la correction.');
@@ -198,10 +219,17 @@ export function resolveOperationalExecution(configuration: OperationalConfigurat
   checkOperationalAddress(configuration.primary);
   if (diagramPlan) checkOperationalAddress(connectionFor(configuration, diagramBinding));
   if (standardPlan.primary.binding.connectionId !== standardBinding.connectionId) checkOperationalAddress(connectionFor(configuration, standardPlan.primary.binding));
+  const standardSettings = settingsFor(configuration, standardProfile, standardPlan.primary.binding, transcription.model);
+  if (standardProfile.strategy === 'decision') {
+    // Read images on the primary server and send only the transcription to System One.
+    Object.assign(standardSettings, operationalTransport(connectionFor(configuration, standardBinding)), {
+      decisionConnection: operationalTransport(connectionFor(configuration, standardPlan.primary.binding)),
+    });
+  }
   return {
     revision: saved?.revision ?? standardRevision,
     profile: structuredClone(profile),
-    standard: settingsFor(configuration, standardProfile, standardPlan.primary.binding, transcription.model),
+    standard: standardSettings,
     diagram: settingsFor(configuration, diagramProfile, diagramBinding, diagramBinding.model),
   };
 }
@@ -219,7 +247,11 @@ export function operationalAiConfiguration(settings: OperationalInferenceSetting
 
 export function describeExecution(snapshot: CorrectionExecutionSnapshot) {
   const { standard, diagram, ...identity } = snapshot;
-  const redact = ({ apiKey: _token, ...settings }: OperationalInferenceSettings) => settings;
+  const redact = ({ apiKey: _token, decisionConnection, ...settings }: OperationalInferenceSettings) => {
+    if (!decisionConnection) return settings;
+    const { apiKey: _decisionToken, ...connection } = decisionConnection;
+    return { ...settings, decisionConnection: connection };
+  };
   return { ...identity, standard: redact(standard), diagram: redact(diagram) };
 }
 

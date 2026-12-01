@@ -24,7 +24,6 @@ describe('navigation de l’espace enseignant', () => {
       copies: [],
       activeCopyId: null,
       aiConfigured: true,
-      settingsExpanded: false,
       isAnalyzing: false,
       processingStatus: 'Correction sur cet ordinateur',
       processingDetail: 'Vos copies restent sur votre serveur',
@@ -38,7 +37,7 @@ describe('navigation de l’espace enseignant', () => {
     expect(html).toContain('aria-selected="true"');
     expect(html).toContain('Copies');
     expect(html).toContain('Barème et consignes');
-    expect(html).toContain('Réglages IA');
+    expect(html).not.toContain('Réglages IA');
     expect(html).not.toContain('Étapes du devoir');
   });
 
@@ -51,7 +50,6 @@ describe('navigation de l’espace enseignant', () => {
       copies: [{ id: 'copy-1', label: 'Marie Dupont', status: 'À vérifier', score: '14,5 / 20' }],
       activeCopyId: 'copy-1',
       aiConfigured: false,
-      settingsExpanded: false,
       isAnalyzing: false,
       processingStatus: 'Correction sur cet ordinateur',
       processingDetail: 'Vos copies restent sur votre serveur',
@@ -78,7 +76,6 @@ describe('navigation de l’espace enseignant', () => {
       copies: [{ id: 'copy-1', label: 'Marie Dupont', status: 'Analyse en cours' }],
       activeCopyId: 'copy-1',
       aiConfigured: true,
-      settingsExpanded: true,
       isAnalyzing: true,
       processingStatus: 'Lecture de la copie',
       processingDetail: '00:42 écoulées',

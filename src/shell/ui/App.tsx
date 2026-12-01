@@ -166,7 +166,7 @@ import { ZoomableImage } from '../../shared/ui/components/ZoomableImage.tsx';
 import { createQueuedCopyThumbnail } from '../../correction/ui/queuedCopyThumbnail.ts';
 import { ActiveCopyProcessingWorkspace } from '../../correction/ui/components/ActiveCopyProcessingWorkspace.tsx';
 import { TeacherWorkspaceNavigation } from '../../correction/ui/components/TeacherWorkspaceNavigation.tsx';
-import { Button, Checkbox, Dialog, StatusNotice, type StatusTone } from '../../shared/ui/design-system/index.ts';
+import { Button, Checkbox, Dialog, StatusNotice, Switch, type StatusTone } from '../../shared/ui/design-system/index.ts';
 
 import { toModelEvaluationObservabilityTraces, toDiagramLabObservabilityTraces, toBlindGraphObservabilityTrace, type ObservabilityTrace } from '../domain/observability.ts';
 import { summarizeCriterionProgress } from '../../correction/domain/criterionProgress.ts';
@@ -526,7 +526,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
     }
     return getTeacherEntryStep(readActiveAssignmentProfile().rubric) === 'copies' ? 'overview' : 'rubric';
   });
-  const [showAiSettings, setShowAiSettings] = useState(false);
+  const [showAiSettings, setShowAiSettings] = useState(() => parseBrowserPage(window.location.hash)?.kind === 'ai-settings');
   const [rubric, setRubric, teacherRubric] = useLaboratoryInput<Rubric>(inLaboratory, () => readActiveAssignmentProfile().rubric, () => structuredClone(initialRubric));
   const foregroundExecution = useRef<CorrectionExecutionSnapshot | undefined>(undefined);
   const publishedProfileReader = useMemo(() => publishedExecutionProfiles?.read.bind(publishedExecutionProfiles), [publishedExecutionProfiles]);
@@ -1372,6 +1372,24 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
     setTranscription(null);
   }
 
+  function useTeacherConnectionInLaboratory() {
+    applyAiModelProfile({
+      id: '',
+      name: 'Réglages IA du professeur',
+      mode: 'single',
+      updatedAt: '',
+      configuration: {
+        ...currentAiConfiguration,
+        ...teacherConnection,
+        visionModel: operationalConfiguration.transcription || teacherGenerationModel,
+        analysisModel: teacherGenerationModel,
+        generativeModel: teacherGenerationModel,
+        correctionMethod: 'generative',
+      },
+    });
+    setAiModelProfileName('');
+  }
+
   function createNewAiModelProfile() {
     setSelectedAiModelProfileId('');
     setAiModelProfileName('');
@@ -1945,12 +1963,14 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
           ? 'TEV1 ne prend pas en charge les photos via System One. Choisissez « Décisionnelle — Vision puis System One texte » ou un modèle visuel comme Clef-Flash.'
           : 'Le modèle d’analyse ne prend pas en charge l’entrée image System One. Sélectionnez un modèle compatible comme Clef-Flash.');
       }
-      if (!apiCompatible && strategyOverride !== 'arbitrate-only' && !isScientificDiagramAssignment) {
-        const modelsToCheck = new Set<string>();
-        if (isFreshCorrection && correctionMethod !== 'visual-decision' && visionModel.trim()) modelsToCheck.add(visionModel.trim());
-        if (gradingRubric.criteria.length > 0 && analysisModel.trim()) modelsToCheck.add(analysisModel.trim());
-        for (const model of modelsToCheck) {
-          await service.checkReady({ endpoint, apiCompatible: false, model, apiKey }, abortController.signal);
+      if (strategyOverride !== 'arbitrate-only' && !isScientificDiagramAssignment) {
+        const reading = { endpoint, apiCompatible, apiKey };
+        const analysis = runExecution?.standard.decisionConnection ?? reading;
+        const checkReading = !reading.apiCompatible && isFreshCorrection && correctionMethod !== 'visual-decision' && visionModel.trim();
+        if (checkReading) await service.checkReady({ ...reading, model: visionModel.trim() }, abortController.signal);
+        if (!analysis.apiCompatible && gradingRubric.criteria.length > 0 && analysisModel.trim()
+          && (!checkReading || analysis.endpoint !== reading.endpoint || analysisModel.trim() !== visionModel.trim())) {
+          await service.checkReady({ ...analysis, model: analysisModel.trim() }, abortController.signal);
         }
       }
       if (!isScientificDiagramAssignment && correctionMethod !== 'visual-decision' && shouldRunTeacherScientificDiagramWorkflow(interfaceMode) && diagramRubric.criteria.length > 0) {
@@ -2968,10 +2988,12 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
       setEvaluationWorkspaceStep(item.journey === 'custom' ? 'results' : 'configuration');
       if (item.targetId) setEvaluationJumpTarget(item.targetId);
     } else if (item.target === 'correction') {
+      setShowAiSettings(false);
       setInterfaceMode('teacher');
       setShowAssignmentsHome(false);
       setTeacherStep('overview');
     } else if (item.target === 'diagnostic' && visibility.observability) {
+      setShowAiSettings(false);
       setInterfaceMode('observability');
     }
   }
@@ -5092,7 +5114,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
     evaluationJourney === 'biology' && !biologyRadarOpen && pilotBusy && evaluationBiologyScenario !== 'copies';
 
 
-  const visibleBrowserPage = appBrowserPage({
+  const visibleBrowserPage: BrowserPage = showAiSettings ? { kind: 'ai-settings' } : appBrowserPage({
     interfaceMode, showAssignmentsHome, activeAssignmentId, teacherStep,
     showCopyIntake, currentCopyId, evaluationWorkspaceStep, evaluationJourney,
     diagramLabView, biologyRadarOpen,
@@ -5117,7 +5139,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
   // Auto batteries are sequenced by ScientificDiagramProtocolPanel. Keep its
   // instance alive through navigation, including the gap between batteries.
   const keepingScientificCampaign = radarAutoBusy || Boolean(radarAutoRequest);
-  const showingWorkspaceContent = interfaceMode !== 'debug' && !(interfaceMode === 'teacher' && showAssignmentsHome);
+  const showingWorkspaceContent = !showAiSettings && interfaceMode !== 'debug' && !(interfaceMode === 'teacher' && showAssignmentsHome);
 
   useEffect(() => {
     const onLocationChange = () => {
@@ -5182,6 +5204,10 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
     }
     if (visibleBrowserHash === browserPageHash(destination)) return;
 
+    if (destination.kind === 'ai-settings') {
+      setShowAiSettings(true);
+      return;
+    }
     if (destination.kind === 'assignments') {
       setInterfaceMode('teacher');
       setShowAiSettings(false);
@@ -5364,32 +5390,35 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
   };
 
   return (
-    <main className={interfaceMode === 'teacher' ? `app-shell teacher-flow-shell${showAssignmentsHome ? ' teacher-assignments-home' : ''}` : interfaceMode === 'diagnostic' ? 'app-shell evaluation-workspace-shell ai-tools-view' : 'app-shell ai-tools-view'}>
+    <main className={showAiSettings ? 'app-shell global-ai-settings-shell' : interfaceMode === 'teacher' ? `app-shell teacher-flow-shell${showAssignmentsHome ? ' teacher-assignments-home' : ''}` : interfaceMode === 'diagnostic' ? 'app-shell evaluation-workspace-shell ai-tools-view' : 'app-shell ai-tools-view'}>
       <header className="topbar">
         <div className="brand-mark" aria-hidden="true">CC</div>
         <div><p className="eyebrow">ASSISTANT PÉDAGOGIQUE</p><h1>Compagnon Correcteur de Devoirs</h1></div>
         <AppVersionBadge />
         <div className="topbar-actions"><NotificationCenter onNavigate={openNotification} showEvaluation={visibility.laboratory} showDiagnostic={visibility.observability} />{hasRunningCorrections && <button type="button" className="context-stop-button topbar-stop-button" aria-label="Arrêter les corrections en cours" title="Interrompre les corrections en cours" disabled={isStoppingOperation} onClick={() => { void stopCurrentOperations(); }}>{isStoppingOperation ? 'Arrêt en cours…' : 'Arrêter'}</button>}{interfaceMode === 'teacher' && (activeQueueCopy || isAnalyzing) && <button type="button" className="teacher-processing-copy-link" onClick={() => { setShowAssignmentsHome(false); setShowAiSettings(false); if (activeQueueCopy) void loadNextQueuedCopy(activeQueueCopy.id); else setTeacherStep(proposal ? 'review' : 'copy'); }}><span aria-hidden="true">◌</span> {activeQueueCopy ? (processingCopy ? 'Copie en cours' : 'Préparation de la copie') : 'Copie en cours'} : {activeQueueCopy?.label || studentLabel || images[0]?.fileName || 'Copie sans nom'} <span aria-hidden="true">→</span></button>}<nav className="view-switch" aria-label="Navigation principale">
-          <button type="button" className={interfaceMode === 'teacher' ? 'view-switch-button active' : 'view-switch-button'}
-            aria-current={interfaceMode === 'teacher' ? 'page' : undefined}
-            onClick={() => setInterfaceMode('teacher')}>Correction</button>
-          {visibility.laboratory && <button type="button" className={interfaceMode === 'diagnostic' ? 'view-switch-button active' : 'view-switch-button'}
-            aria-current={interfaceMode === 'diagnostic' ? 'page' : undefined}
+          <button type="button" className={interfaceMode === 'teacher' && !showAiSettings ? 'view-switch-button active' : 'view-switch-button'}
+            aria-current={interfaceMode === 'teacher' && !showAiSettings ? 'page' : undefined}
+            onClick={() => { setShowAiSettings(false); setShowAssignmentsHome(true); setInterfaceMode('teacher'); }}>Mes devoirs</button>
+          <button type="button" className={showAiSettings ? 'view-switch-button active' : 'view-switch-button'}
+            aria-current={showAiSettings ? 'page' : undefined}
+            onClick={() => setShowAiSettings(true)}>Réglages IA</button>
+          {visibility.laboratory && <button type="button" className={!showAiSettings && interfaceMode === 'diagnostic' ? 'view-switch-button active' : 'view-switch-button'}
+            aria-current={!showAiSettings && interfaceMode === 'diagnostic' ? 'page' : undefined}
             aria-label="Laboratoire" title="Laboratoire"
             onClick={() => { setShowAiSettings(false); setShowAssignmentsHome(false); setInterfaceMode('diagnostic'); setEvaluationWorkspaceStep(laboratoryHomeStep); setDashboardModel(restoredModelId()); }}>
             <svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M9 3h6m-5 0v7l-6 8a2 2 0 0 0 1.6 3h12.8a2 2 0 0 0 1.6-3l-6-8V3M7 15h10" /></svg>
             Laboratoire
           </button>}
-          {visibility.observability && <button type="button" className={interfaceMode === 'observability' || interfaceMode === 'debug' ? 'view-switch-button active' : 'view-switch-button'}
-            aria-current={interfaceMode === 'observability' || interfaceMode === 'debug' ? 'page' : undefined}
+          {visibility.observability && <button type="button" className={!showAiSettings && (interfaceMode === 'observability' || interfaceMode === 'debug') ? 'view-switch-button active' : 'view-switch-button'}
+            aria-current={!showAiSettings && (interfaceMode === 'observability' || interfaceMode === 'debug') ? 'page' : undefined}
             onClick={() => { setShowAiSettings(false); setShowAssignmentsHome(false); setNetworkInitialFilter('all'); setInterfaceMode('debug'); }}>Suivi & diagnostic</button>}
+          <button type="button" className="view-switch-button" onClick={() => setShowWorkspaceSettings(true)}>Paramètres généraux</button>
         </nav>
-        <Button variant="secondary" onClick={() => setShowWorkspaceSettings(true)}>Paramètres généraux</Button>
         </div>
       </header>
 
-      {interfaceMode !== 'teacher' && <DeveloperToolsNavigation activeTool={interfaceMode} traces={observabilityRecords} onNavigate={(tool: DeveloperTool) => { setShowAiSettings(false); setShowAssignmentsHome(false); if (tool === 'debug') setNetworkInitialFilter('all'); setInterfaceMode(tool); }} />}
-      {interfaceMode !== 'teacher' && (diagramFixtureReport || diagramProtocolReport || diagramSensitivityReport || diagramBlindGraphReport) && <section className="diagram-protocol-export-strip" aria-label="Rapports des schémas scientifiques">
+      {!showAiSettings && interfaceMode !== 'teacher' && <DeveloperToolsNavigation activeTool={interfaceMode} traces={observabilityRecords} onNavigate={(tool: DeveloperTool) => { setShowAiSettings(false); setShowAssignmentsHome(false); if (tool === 'debug') setNetworkInitialFilter('all'); setInterfaceMode(tool); }} />}
+      {!showAiSettings && interfaceMode !== 'teacher' && (diagramFixtureReport || diagramProtocolReport || diagramSensitivityReport || diagramBlindGraphReport) && <section className="diagram-protocol-export-strip" aria-label="Rapports des schémas scientifiques">
         <details className="diagram-protocol-export-details">
           <summary>Rapports de schémas disponibles · afficher les exports</summary>
           <div className="diagram-protocol-export-actions">
@@ -5408,8 +5437,8 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
           </div>
         </details>
       </section>}
-      {interfaceMode === 'debug' && <NetworkInspector initialFilter={networkInitialFilter} hasRunningCorrections={hasRunningCorrections} isStoppingCorrections={isStoppingOperation} onStopCorrections={() => { void stopCurrentOperations(); }} />}
-      {interfaceMode === 'teacher' && showAssignmentsHome && <AssignmentsHome
+      {!showAiSettings && interfaceMode === 'debug' && <NetworkInspector initialFilter={networkInitialFilter} hasRunningCorrections={hasRunningCorrections} isStoppingCorrections={isStoppingOperation} onStopCorrections={() => { void stopCurrentOperations(); }} />}
+      {!showAiSettings && interfaceMode === 'teacher' && showAssignmentsHome && <AssignmentsHome
         assignments={assignmentProfiles}
         activeAssignmentId={activeAssignmentId}
         archivedCorrections={archivedCorrections}
@@ -5424,6 +5453,20 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
       />}
 
 
+
+      {showAiSettings && <section id="teacher-ai-settings-panel" className="global-ai-settings" aria-labelledby="teacher-model-title">
+        <header>
+          <h2 id="teacher-model-title">Réglages de l’intelligence artificielle</h2>
+          <p>Configurez les modèles d’intelligence artificielle utilisés pour corriger vos devoirs. Ces réglages s’appliquent à l’ensemble de vos devoirs.</p>
+        </header>
+        <TeacherAiSettings configuration={operationalConfiguration} feedback={teacherConnectionFeedback}
+          disabled={adoptingTeacherProfile} adopting={adoptingTeacherProfile} issue={teacherSettingsMessage || teacherConfigurationIssue}
+          onChange={updateOperationalConfiguration}
+          onTest={(id, connection) => { void testTeacherConnection(id, connection); }} onCancel={cancelTeacherConnection}
+          onAdopt={publishedExecutionProfiles ? revision => { void adoptTeacherProfile(revision); } : undefined}
+          onRollback={() => updateOperationalConfiguration({ ...operationalConfiguration, adopted: operationalConfiguration.adopted.slice(0, -1) })} />
+        <div className="global-ai-settings-footer"><span>Les modifications sont enregistrées automatiquement sur cet appareil.</span><Button onClick={() => setShowAiSettings(false)}>Terminé</Button></div>
+      </section>}
 
       <div hidden={!showingWorkspaceContent} className={interfaceMode === 'teacher' ? 'teacher-content-column' + (compactReview ? ' compact-review' : '') : 'diagnostic-content-column'}>
       {showingWorkspaceContent && <>
@@ -5444,7 +5487,6 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
         }))}
         activeCopyId={currentCopyId}
         aiConfigured={gradingModelsReady}
-        settingsExpanded={showAiSettings}
         isAnalyzing={isAnalyzing}
         processingStatus={isAnalyzing ? analysisStage === 'checking' ? 'Préparation de la correction' : analysisStage === 'reading' ? 'Lecture de la copie' : 'Correction des réponses' : 'Aucune correction en cours'}
         processingDetail={isAnalyzing ? formatElapsed(elapsedSeconds) + ' écoulées' : 'Sélectionnez une copie à corriger'}
@@ -5480,16 +5522,6 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
         editDisabled={isAnalyzing}
         onEdit={() => { restoreCurrentAssignmentSettings(); setShowAiSettings(false); setTeacherStep('rubric'); }}
       />}
-      {interfaceMode === 'teacher' && showAiSettings && <section id="teacher-ai-settings-panel" className={`panel ollama-panel teacher-model-panel ai-settings-view ${gradingModelsReady ? 'setup-complete' : 'setup-needed'}`} aria-labelledby="teacher-model-title">
-        <div className="workspace-heading"><h2 id="teacher-model-title">Paramètres IA</h2></div>
-        <TeacherAiSettings configuration={operationalConfiguration} feedback={teacherConnectionFeedback}
-          disabled={busy || pilotBusy || adoptingTeacherProfile} adopting={adoptingTeacherProfile} issue={teacherSettingsMessage || teacherConfigurationIssue}
-          onChange={updateOperationalConfiguration}
-          onTest={(id, connection) => { void testTeacherConnection(id, connection); }} onCancel={cancelTeacherConnection}
-          onAdopt={publishedExecutionProfiles ? revision => { void adoptTeacherProfile(revision); } : undefined}
-          onRollback={() => updateOperationalConfiguration({ ...operationalConfiguration, adopted: operationalConfiguration.adopted.slice(0, -1) })} />
-        <div className="settings-actions"><button type="button" className="primary-button" onClick={() => setShowAiSettings(false)}>Terminé, revenir au devoir</button></div>
-      </section>}
       {interfaceMode === 'observability' && <ObservabilityDashboard records={observabilityRecords} storageDiagnosticsService={storageDiagnosticsService} onManageEvaluations={() => { setInterfaceMode('diagnostic'); setEvaluationWorkspaceStep('history'); }} onInspectNetworkErrors={() => { setNetworkInitialFilter('error'); setInterfaceMode('debug'); }} benchmarkRows={buildLocalDecisionBenchmark(timingHistory)} />}
       {interfaceMode === 'diagnostic' && <h2 id="evaluation-page-title" className="evaluation-visually-hidden">Laboratoire</h2>}
       {interfaceMode === 'diagnostic' && <nav className="evaluation-step-nav" data-journey={evaluationJourney} aria-label="Espaces de l’évaluation">
@@ -6761,14 +6793,13 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
             <CopyAnnotationPanel
               enabled={copyAnnotationsEnabled} listOpen={copyAnnotationListOpen} onListOpen={setCopyAnnotationListOpen}
               toggle={<label className="copy-annotation-switch">
-                <input id="copy-annotation-toggle" type="checkbox" role="switch" checked={copyAnnotationsEnabled}
+                <Switch id="copy-annotation-toggle" checked={copyAnnotationsEnabled}
                   onChange={(event) => {
                     setCopyAnnotationsEnabled(event.target.checked);
                     setCopyAnnotationEdit(null);
                     setCopyAnnotationListOpen(false);
                     if (!event.target.checked) annotationGeneration.cancel();
                   }} />
-                <span className="copy-annotation-switch-track" aria-hidden="true" />
                 <span>Annotations</span>
               </label>}
               annotations={copyAnnotations} criteria={rubric.criteria} edit={copyAnnotationEdit}
@@ -7075,6 +7106,8 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
         <div className="evaluation-config-editor">
 
           <div className="evaluation-config-editor-heading"><div><h3>Paramètres du modèle</h3><p>Les réglages de cette configuration s’appliqueront aux prochains tests. Les copies restent sur le serveur sélectionné.</p></div><button type="button" className="secondary-button" disabled={busy} onClick={createNewAiModelProfile}>＋ Nouvelle configuration</button></div>
+          {teacherGenerationModel && <Button variant="secondary" disabled={busy || pilotBusy || connectingAi}
+            onClick={useTeacherConnectionInLaboratory}>Reprendre la connexion et les modèles du professeur</Button>}
           <AiConfigurationFields prefix="evaluation" offerLaboratoryContext {...aiConfigurationFieldsProps}
             path={evaluationJourney === "diagrams" || evaluationWorkspaceStep === "experimental" ? "laboratory" : "evaluation"} criterionCount={evaluationJourney === "diagrams" ? 4 : undefined}
             observed={selectedAiProfile ? observedConfiguration(modelEvaluationResults.find(

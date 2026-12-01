@@ -11,7 +11,7 @@ describe('full-width consistency between Correction, Laboratoire and Suivi & dia
     expect(app).toContain('app-shell teacher-flow-shell');
     expect(app).toContain('app-shell evaluation-workspace-shell ai-tools-view');
     expect(app).toContain("'app-shell ai-tools-view'");
-    expect(app).toContain('>Correction</button>');
+    expect(app).toContain('>Mes devoirs</button>');
     expect(app).toContain('aria-label="Laboratoire"');
     expect(app).toContain('>Suivi & diagnostic</button>');
   });

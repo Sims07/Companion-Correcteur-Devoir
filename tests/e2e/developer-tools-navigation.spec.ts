@@ -5,8 +5,8 @@ test('application offers evaluation and diagnostics as top-level destinations', 
   await page.goto('/');
 
   const primaryNavigation = page.getByRole('navigation', { name: 'Navigation principale' });
-  await expect(primaryNavigation.getByRole('button')).toHaveCount(3);
-  await expect(primaryNavigation.getByRole('button', { name: 'Correction' })).toHaveAttribute('aria-current', 'page');
+  await expect(primaryNavigation.getByRole('button')).toHaveCount(5);
+  await expect(primaryNavigation.getByRole('button', { name: 'Mes devoirs', exact: true })).toHaveAttribute('aria-current', 'page');
   await expect(page.getByRole('navigation', { name: 'Navigation des outils IA' })).toHaveCount(0);
 
   await primaryNavigation.getByRole('button', { name: 'Laboratoire' }).click();
@@ -40,11 +40,11 @@ test('application offers evaluation and diagnostics as top-level destinations', 
   await primaryNavigation.getByRole('button', { name: 'Laboratoire' }).click();
   await openCustomTests(page);
   await expect(page.getByRole('navigation', { name: 'Détails du suivi' })).toHaveCount(0);
-  await primaryNavigation.getByRole('button', { name: 'Correction' }).click();
-  await expect(primaryNavigation.getByRole('button', { name: 'Correction' })).toHaveAttribute('aria-current', 'page');
+  await primaryNavigation.getByRole('button', { name: 'Mes devoirs', exact: true }).click();
+  await expect(primaryNavigation.getByRole('button', { name: 'Mes devoirs', exact: true })).toHaveAttribute('aria-current', 'page');
 
   await page.setViewportSize({ width: 390, height: 844 });
-  await expect(primaryNavigation.getByRole('button')).toHaveCount(3);
+  await expect(primaryNavigation.getByRole('button')).toHaveCount(5);
   expect(await page.evaluate(() =>
     document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });

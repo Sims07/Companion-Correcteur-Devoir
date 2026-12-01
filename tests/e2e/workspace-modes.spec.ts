@@ -39,7 +39,7 @@ test('legacy settings keep all tools, Teacher mode redirects old links and resto
   await expect(settings.getByRole('status').filter({ hasText: 'Mode actuel' })).toHaveText('Mode actuel · Professeur');
   await expect(settings.getByRole('heading', { name: 'Sauvegarde et transfert' })).toBeVisible();
   await settings.getByRole('button', { name: 'Fermer la fenêtre' }).click();
-  await expect(nav.getByRole('button')).toHaveCount(1);
+  await expect(nav.getByRole('button')).toHaveCount(3);
   await expect(page).toHaveURL(/#\/devoirs$/);
 
   await page.setViewportSize({ width: 390, height: 844 });
@@ -117,19 +117,11 @@ test('a fresh installation starts in Teacher mode and corrects a copy using one 
   });
   await page.goto('/');
   const nav = page.getByRole('navigation', { name: 'Navigation principale' });
-  await expect(nav.getByRole('button')).toHaveCount(1);
+  await expect(nav.getByRole('button')).toHaveCount(3);
   await page.reload();
-  await expect(nav.getByRole('button')).toHaveCount(1);
-  await page.evaluate(() => localStorage.setItem('companion-correcteur:assignments:v1', JSON.stringify([{
-    id: 'assignment-default', title: 'Biologie cellulaire', question: 'Quel est le rôle de la membrane ?',
-    correctionMode: 'integrated', rubric: { title: 'Membrane', criteria: [{
-      id: 'membrane', title: 'Fonction de la membrane', description: 'Décrire les échanges.', maxPoints: 2,
-    }] },
-  }])));
-  await page.reload();
-  await openActiveAssignment(page);
-  await page.getByRole('button', { name: 'Configurer l’IA' }).click();
-  const panel = page.getByRole('region', { name: 'Paramètres IA' });
+  await expect(nav.getByRole('button')).toHaveCount(3);
+  await nav.getByRole('button', { name: 'Réglages IA' }).click();
+  const panel = page.getByRole('region', { name: 'Réglages de l’intelligence artificielle' });
   const connect = panel.getByRole('button', { name: 'Tester la connexion' });
   await connect.dblclick();
   await expect(panel.getByRole('button', { name: 'Connexion en cours…' })).toBeDisabled();
@@ -141,7 +133,15 @@ test('a fresh installation starts in Teacher mode and corrects a copy using one 
   await panel.getByLabel('Modèle principal').selectOption('local:4b');
   await expect(panel.getByText('Paramètres experts')).toHaveCount(0);
   await expect(panel.getByLabel('Raisonnement')).toHaveCount(0);
-  await page.getByRole('button', { name: 'Terminé, revenir au devoir' }).click();
+  await page.getByRole('button', { name: 'Terminé', exact: true }).click();
+  await page.evaluate(() => localStorage.setItem('companion-correcteur:assignments:v1', JSON.stringify([{
+    id: 'assignment-default', title: 'Biologie cellulaire', question: 'Quel est le rôle de la membrane ?',
+    correctionMode: 'integrated', rubric: { title: 'Membrane', criteria: [{
+      id: 'membrane', title: 'Fonction de la membrane', description: 'Décrire les échanges.', maxPoints: 2,
+    }] },
+  }])));
+  await page.reload();
+  await openActiveAssignment(page);
   await page.locator('#copy-files').setInputFiles({
     name: 'copie-test.png', mimeType: 'image/png',
     buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jxioAAAAASUVORK5CYII=', 'base64'),

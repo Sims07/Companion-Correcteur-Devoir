@@ -90,10 +90,14 @@ test('teacher can opt in, place, move and hide a synthetic remark without any LL
   const toggle = page.getByRole('switch', { name: 'Annotations' });
   const criterion = page.locator('.review-card').filter({ has: page.getByRole('heading', { name: 'Membrane' }) });
   await expect(toggle).not.toBeChecked();
+  await expect(toggle).toHaveCSS('background-color', 'rgb(107, 114, 128)');
+  await expect(toggle).toHaveCSS('box-shadow', 'none');
   const requestsBeforeAnnotations = requests.length;
   const annotations = page.getByRole('region', { name: 'Annotations de la copie' });
   await expect(criterion.getByRole('button', { name: 'Annoter la copie' })).toHaveCount(0);
   await toggle.check();
+  await expect(toggle).toHaveCSS('background-color', 'rgb(22, 128, 61)');
+  await expect(toggle).not.toHaveCSS('box-shadow', 'none');
   await expect(annotations.getByRole('button', { name: 'Annotations (0)' })).toHaveAttribute('aria-expanded', 'false');
   await criterion.getByRole('button', { name: 'Annoter la copie' }).click();
   await expect(annotations.getByRole('textbox', { name: 'Remarque' })).toHaveValue('Préciser la membrane.');
@@ -182,7 +186,7 @@ test('generates reviewable suggestions, survives tab navigation and supports can
   await expect.poll(() => calls).toBe(1);
   await expect(generate).toBeDisabled();
   await page.getByRole('button', { name: 'Laboratoire' }).click();
-  await page.getByRole('button', { name: 'Correction', exact: true }).click();
+  await page.goBack();
   await expect(panel.getByRole('status')).toContainText('Attente du modèle local');
   await panel.getByRole('button', { name: 'Arrêter' }).click();
   release();

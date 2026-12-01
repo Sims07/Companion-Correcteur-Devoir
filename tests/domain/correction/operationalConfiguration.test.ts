@@ -73,3 +73,30 @@ describe('operational execution profiles', () => {
     expect(textual.standard).toMatchObject({ correctionMethod: 'generative', hybridVisualChoice: false });
   });
 });
+
+it('ignores inactive models and retained connections without changing snapshots already taken', () => {
+  const connection = { provider: 'lmstudio' as const, address: 'http://localhost:1234', token: 'diagram-secret' };
+  const diagram = { model: 'diagrammes', connection };
+  const configuration = { primary, diagram, adopted: [] };
+  const previous = resolveOperationalExecution(configuration);
+  const shared = resolveOperationalExecution({ ...configuration, diagram: { ...diagram, useSeparateConnection: false } });
+  const primaryOnly = resolveOperationalExecution({ ...configuration, diagram: { ...diagram, enabled: false } });
+  expect(previous.diagram).toMatchObject({ analysisModel: diagram.model, apiKey: connection.token });
+  expect(shared.diagram).toMatchObject({ analysisModel: diagram.model, endpoint: primary.address });
+  expect(primaryOnly.diagram).toMatchObject({ analysisModel: primary.model, endpoint: primary.address });
+});
+
+it('uses an explicitly enabled local decision model for text and preserves the primary image reader', () => {
+  const connection = { provider: 'ollama' as const, address: 'http://localhost:11435', token: 'decision-secret' };
+  const decision = { model: 'tev1:4b', enabled: true, connection };
+  const configuration = { primary, decision, adopted: [] };
+  const run = resolveOperationalExecution(configuration, {}, 'standard');
+  expect(run.standard).toMatchObject({ correctionMethod: 'decision', visionModel: primary.model,
+    endpoint: primary.address, analysisModel: decision.model, decisionConnection: { endpoint: connection.address } });
+  expect(JSON.stringify(describeExecution(run))).not.toContain(connection.token);
+  expect(resolveOperationalExecution(configuration, {}, 'diagram').diagram.correctionMethod).toBe('generative');
+  expect(resolveOperationalExecution({ ...configuration, decision: { ...decision, enabled: false } }).standard)
+    .toMatchObject({ correctionMethod: 'generative', analysisModel: primary.model });
+  expect(resolveOperationalExecution({ ...configuration, decision: { ...decision, useSeparateConnection: false } }).standard.decisionConnection?.endpoint)
+    .toBe(primary.address);
+});

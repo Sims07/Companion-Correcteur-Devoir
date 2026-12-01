@@ -39,7 +39,7 @@ test('teacher settings reports connection failure inline instead of a distant er
   await page.goto('/');
   await page.locator('.assignment-overview-card').first()
     .getByRole('button', { name: /Reprendre le devoir/ }).click();
-  await page.getByRole('button', { name: /Réglages IA|Configurer l’IA/ }).click();
+  await page.getByRole('button', { name: 'Réglages IA', exact: true }).click();
   await page.route('http://localhost:11434/api/tags', route => route.abort('failed'));
   const panel = page.locator('#teacher-ai-settings-panel');
   await panel.getByRole('button', { name: 'Tester la connexion' }).click();

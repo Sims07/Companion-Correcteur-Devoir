@@ -66,7 +66,7 @@ test('model removal requires confirmation and keeps local evaluation selection c
 test('deleting a Laboratory profile keeps the teacher configuration and updates the editor', async ({ page }) => {
   await page.goto('/');
   await page.locator('.assignment-overview-card').first().getByRole('button', { name: /Reprendre le devoir/ }).click();
-  await page.getByRole('button', { name: /Réglages IA|Configurer l’IA/ }).click();
+  await page.getByRole('button', { name: 'Réglages IA', exact: true }).click();
   const teacherPanel = page.locator('#teacher-ai-settings-panel');
   await teacherPanel.getByLabel('Modèle principal').fill('modele-professeur');
   await expect(teacherPanel.getByRole('button', { name: /supprimer.*configuration/i })).toHaveCount(0);

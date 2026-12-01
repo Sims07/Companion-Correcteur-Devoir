@@ -39,3 +39,14 @@ it('publishes separately and adopts an immutable revision explicitly through the
   expect(await operational.read()).toEqual({ revision: 'r1', profile });
   await expect(published.publish('r1', { ...profile, concurrency: 2 }, ['validated'])).rejects.toThrow('déjà');
 });
+
+it('round trips dormant model and connection settings with credentials intact', () => {
+  const repository = operationalConfigurationStorage(localStorage);
+  const configuration = { ...repository.read(),
+    diagram: { model: 'schéma', enabled: false, useSeparateConnection: false,
+      connection: { provider: 'compatible' as const, address: 'https://diagram.local/v1', token: 'privé' } },
+    decision: { model: 'tev1:4b', enabled: false },
+  };
+  repository.save(configuration);
+  expect(repository.read()).toEqual(configuration);
+});

@@ -167,6 +167,57 @@ textarea.ds-textarea {
   border-radius: 3px;
 }
 
+/* Native checkbox semantics, shared switch skin even for legacy role=switch inputs.
+   A background-painted thumb avoids browser-dependent pseudo-elements on inputs. */
+input[type="checkbox"][role="switch"] {
+  -webkit-appearance: none;
+  appearance: none;
+  display: inline-block;
+  box-sizing: border-box;
+  flex: 0 0 auto;
+  inline-size: 44px;
+  block-size: 26px;
+  min-height: 0;
+  padding: 0;
+  margin: 0;
+  border: 2px solid var(--ds-switch-off);
+  border-radius: var(--ds-radius-pill);
+  background-color: var(--ds-switch-off);
+  background-image: radial-gradient(circle, var(--ds-switch-thumb) 0 8px, transparent 9px);
+  background-size: 20px 20px;
+  background-position: left 1px center;
+  background-repeat: no-repeat;
+  vertical-align: middle;
+  cursor: pointer;
+}
+
+input[type="checkbox"][role="switch"]:checked {
+  border-color: var(--ds-switch-on);
+  background-color: var(--ds-switch-on);
+  background-position: right 1px center;
+  box-shadow: var(--ds-switch-halo);
+}
+
+input[type="checkbox"][role="switch"]:focus-visible {
+  outline: 2px solid var(--ds-color-text);
+  outline-offset: 4px;
+}
+
+input[type="checkbox"][role="switch"]:disabled {
+  opacity: .55;
+  box-shadow: none;
+  cursor: not-allowed;
+}
+
+@media (forced-colors: active) {
+  input[type="checkbox"][role="switch"] {
+    -webkit-appearance: auto;
+    appearance: auto;
+    background: none;
+    box-shadow: none;
+  }
+}
+
 .ds-button {
   display: inline-flex;
   align-items: center;

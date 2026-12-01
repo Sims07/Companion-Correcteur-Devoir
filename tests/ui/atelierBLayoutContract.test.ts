@@ -14,7 +14,6 @@ const navigation = () => renderToStaticMarkup(createElement(TeacherWorkspaceNavi
   copies: [{ id: 'copy-1', label: 'Camille Bernard', status: 'À vérifier', score: '14,5 / 20' }],
   activeCopyId: 'copy-1',
   aiConfigured: true,
-  settingsExpanded: false,
   isAnalyzing: false,
   processingStatus: 'Correction sur cet ordinateur',
   processingDetail: 'Fournisseur configuré',
@@ -44,7 +43,7 @@ describe('Atelier B : organisation réelle du poste enseignant', () => {
     expect(markup).toContain('role="tab" aria-label="Barème"');
     expect(markup).toContain('role="tab" aria-label="Copies"');
     expect(markup).toContain('aria-selected="true"');
-    expect(markup).toContain('aria-label="Mes devoirs"');
+    expect(markup).toContain('aria-label="Bibliothèque des devoirs"');
     expect(markup).not.toContain('class="teacher-workspace-tabs"');
   });
 

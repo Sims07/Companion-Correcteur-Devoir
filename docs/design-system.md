@@ -135,3 +135,7 @@ Le code ne doit pas déduire un état métier de la couleur de marque. Les carte
 ### Messages de statut
 
 Les messages inline de confirmation, d'information, d'avertissement et d'erreur utilisent le composant partagé `StatusNotice` (tokens `--ds-color-success`, `--ds-color-text-muted`, `--ds-color-warning`, `--ds-color-danger`). La couleur terre cuite représente une interaction ou une sélection, jamais une confirmation. Ne pas déduire l'état du message à partir de son texte : le composant reçoit explicitement `tone="success" | "info" | "warning" | "error"`. Les erreurs portent `role="alert"`, les autres messages `role="status"`. Les messages ne doivent jamais se fondre dans un fond coloré massif.
+
+## Interrupteurs binaires
+
+Utiliser `Switch` du Design System pour les réglages activés/désactivés, avec un libellé associé. `ConfigurationToggle` compose ce contrôle et fournit sa description ainsi que le libellé d’état. Les cases à cocher de sélection restent des cases à cocher. Le fond vert et son halo fixe indiquent l’activation, le gris indique la désactivation ; la position du curseur distingue aussi les états sans couleur. Un interrupteur indisponible conserve sa position, sans halo. Le focus clavier reste visible et les couleurs forcées utilisent le contrôle natif. Aucun style métier ne doit redéfinir la piste du switch.

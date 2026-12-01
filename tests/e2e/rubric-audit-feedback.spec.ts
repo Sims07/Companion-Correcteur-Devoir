@@ -63,7 +63,7 @@ test('rubric audit stays visible across diagnostics, blocks duplicates and compl
     expect(tokenBudgets).toEqual([{ temperature: 0, num_predict: 3584 }]);
 
     await page.getByRole('button', { name: 'Suivi & diagnostic' }).click();
-    await page.getByRole('button', { name: 'Correction', exact: true }).click();
+    await page.goBack();
     await page.getByRole('tab', { name: 'Barème' }).click();
     await expect(page.locator('.rubric-audit-live').getByText('Vérification du barème en cours', { exact: true })).toBeVisible();
     await expect(launch).toBeDisabled();
@@ -183,7 +183,7 @@ test('AI recommendations become a guided teacher dialogue even if the result arr
   try {
     release(); // The model finishes while the teacher is on another screen.
     await expect.poll(() => requests).toBe(1);
-    await page.getByRole('button', { name: 'Correction', exact: true }).click();
+    await page.goBack();
     await page.getByRole('tab', { name: 'Barème' }).click();
     await expect(page.getByRole('heading', { name: 'Questions à discuter avec le professeur' })).toBeVisible();
     await expect(page.getByText('Quels éléments spécifiques rendent un dessin propre ?')).toBeVisible();

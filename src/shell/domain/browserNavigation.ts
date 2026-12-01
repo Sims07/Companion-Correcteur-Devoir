@@ -9,6 +9,7 @@ export type DiagramLabView = 'protocols' | 'history' | 'radar';
 
 export type BrowserPage =
   | { kind: 'assignments' }
+  | { kind: 'ai-settings' }
   | { kind: 'teacher'; assignmentId: string; section: 'rubric' | 'copies' | 'add' | 'new-copy' | 'copy'; copyId?: string }
   | { kind: 'evaluation'; step: EvaluationPageStep; journey: EvaluationJourney; view: DiagramLabView | 'biology-radar' }
   | { kind: 'observability'; view: 'observability' | 'debug' };
@@ -29,6 +30,7 @@ function fromSegment(value: string): string | null {
 export function parseBrowserPage(hash: string): BrowserPage | null {
   if (!hash.startsWith('#/')) return null;
   const segments = hash.slice(2).split('/');
+  if (segments.length === 1 && segments[0] === 'reglages-ia') return { kind: 'ai-settings' };
   if (segments.length === 1 && segments[0] === 'devoirs') return { kind: 'assignments' };
   if (segments[0] === 'devoir' && segments.length >= 3 && segments.length <= 4) {
     const assignmentId = fromSegment(segments[1]);
@@ -56,6 +58,7 @@ export function parseBrowserPage(hash: string): BrowserPage | null {
 }
 
 export function browserPageHash(page: BrowserPage): string {
+  if (page.kind === 'ai-settings') return '#/reglages-ia';
   if (page.kind === 'assignments') return '#/devoirs';
   if (page.kind === 'observability') return page.view === 'debug' ? '#/reseau' : '#/suivi';
   if (page.kind === 'evaluation') {

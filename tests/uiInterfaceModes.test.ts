@@ -93,13 +93,13 @@ describe('teacher and AI diagnostic interface modes', () => {
   it('defaults to the teacher correction view', () => {
     expect(app()).toContain("useState<'teacher' | 'diagnostic' | 'debug' | 'observability'>(() => {");
     expect(app()).toContain("return page?.kind === 'evaluation' ? 'diagnostic' : page?.kind === 'observability' ? page.view : 'teacher'");
-    expect(app()).toContain("interfaceMode === 'teacher' ? 'view-switch-button active' : 'view-switch-button'");
+    expect(app()).toContain("interfaceMode === 'teacher' && !showAiSettings ? 'view-switch-button active' : 'view-switch-button'");
   });
 
   it('exposes an independent local observability workspace with privacy-safe trace exploration', () => {
     const text = app();
     expect(text).toContain('>Suivi & diagnostic</button>');
-    expect(text).toContain("interfaceMode === 'observability' || interfaceMode === 'debug' ? 'page' : undefined");
+    expect(text).toContain("!showAiSettings && (interfaceMode === 'observability' || interfaceMode === 'debug') ? 'page' : undefined");
     expect(text).toContain('<ObservabilityDashboard records={observabilityRecords} storageDiagnosticsService={storageDiagnosticsService} onManageEvaluations=');
     expect(text).toContain('const timingHistoryLimit = 100;');
   });
@@ -185,7 +185,7 @@ describe('teacher and AI diagnostic interface modes', () => {
     expect(text).toContain('aria-label="Laboratoire"');
     expect(navigation).toContain('Inspecteur réseau');
     expect(navigation).toContain('aria-label="Détails du suivi"');
-    expect(text).toContain("{interfaceMode === 'debug' && <NetworkInspector initialFilter={networkInitialFilter} hasRunningCorrections={hasRunningCorrections}");
+    expect(text).toContain("{!showAiSettings && interfaceMode === 'debug' && <NetworkInspector initialFilter={networkInitialFilter} hasRunningCorrections={hasRunningCorrections}");
     expect(text).toContain("import { NetworkInspector } from './NetworkInspector.tsx'");
     expect(text).toContain('<NetworkInspector initialFilter={networkInitialFilter} hasRunningCorrections={hasRunningCorrections}');
     expect(bootstrap.startsWith("import './instrumentation.ts';")).toBe(true);
@@ -195,9 +195,9 @@ describe('teacher and AI diagnostic interface modes', () => {
   it('exposes an accessible switch whose buttons reflect the selected mode', () => {
     const text = app();
     expect(text).toContain('<nav className="view-switch" aria-label="Navigation principale">');
-    expect(text).toContain("aria-current={interfaceMode === 'teacher' ? 'page' : undefined}");
-    expect(text).toContain("aria-current={interfaceMode === 'diagnostic' ? 'page' : undefined}");
-    expect(text).toContain("onClick={() => setInterfaceMode('teacher')}");
+    expect(text).toContain("aria-current={interfaceMode === 'teacher' && !showAiSettings ? 'page' : undefined}");
+    expect(text).toContain("aria-current={!showAiSettings && interfaceMode === 'diagnostic' ? 'page' : undefined}");
+    expect(text).toContain("setShowAssignmentsHome(true); setInterfaceMode('teacher');");
     expect(text).toContain("setNetworkInitialFilter('all'); setInterfaceMode('debug'); }}>Suivi & diagnostic</button>");
     const switcher = text.slice(text.indexOf('<nav className="view-switch"'), text.indexOf('</nav>', text.indexOf('<nav className="view-switch"')));
     expect(switcher).not.toContain('>Inspecteur réseau</button>');
@@ -230,11 +230,10 @@ describe('teacher and AI diagnostic interface modes', () => {
     expect(text).toContain('<AiConfigurationFields prefix="evaluation"');
     expect(text).toContain('className="debug-advanced-settings"');
     expect(text).toContain('id="diagnostic-strategy"');
-    expect(text).toContain("interfaceMode === 'teacher' && showAiSettings && <section id=");
-    expect(text).toContain('Paramètres IA');
-    expect(text).toContain('settingsExpanded={showAiSettings}');
-    expect(teacherNavigation()).toContain('aria-expanded={settingsExpanded}');
-    expect(teacherNavigation()).toContain('aria-controls="teacher-ai-settings-panel"');
+    expect(text).toContain("showAiSettings && <section id=");
+    expect(text).toContain('Réglages de l’intelligence artificielle');
+    expect(teacherNavigation()).toContain('Configurer l’IA');
+    expect(teacherNavigation()).not.toContain('Réglages IA');
     expect(text).toContain('id="teacher-ai-settings-panel"');
   });
 

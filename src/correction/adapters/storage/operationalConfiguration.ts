@@ -17,7 +17,10 @@ function isConnection(value: unknown): value is TeacherConnection {
 function isModel(value: unknown): value is TeacherModel {
   if (!value || typeof value !== 'object') return false;
   const model = value as Partial<TeacherModel>;
-  return typeof model.model === 'string' && (model.connection === undefined || isConnection(model.connection));
+  return typeof model.model === 'string'
+    && (model.enabled === undefined || typeof model.enabled === 'boolean')
+    && (model.useSeparateConnection === undefined || typeof model.useSeparateConnection === 'boolean')
+    && (model.connection === undefined || isConnection(model.connection));
 }
 
 export function operationalConfigurationStorage(storage: LocalStorage): OperationalConfigurationStorage {
