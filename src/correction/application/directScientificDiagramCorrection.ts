@@ -12,6 +12,7 @@ export { isLoopbackDiagramEndpoint, directDiagramAssignmentIssue } from '../doma
 
 export interface DirectScientificDiagramRequest extends DiagramImageGradingInput {
   configuration: AiModelConfiguration;
+  onActivity?: () => void;
 }
 
 export async function correctScientificDiagramDirect(
@@ -67,5 +68,5 @@ export async function correctScientificDiagramDirect(
   const localSharedDiagramContext = configuration.sharedResponsesCorrection === true && !configuration.hybridVisualLogprobs &&
     settings.criterionByCriterion && supportsSharedResponsesContext(settings);
   const granularity = configuration.hybridVisualChoice || localSharedDiagramContext ? 'subcriterion' : resolveDiagramGranularity(configuration.diagramGranularity, level, rubric.criteria.length);
-  return gradeDiagramImages(createProvider(), { ...request, callScheduling: configuration.callScheduling, localSharedDiagramContext, multimodalPrefixMode: configuration.multimodalPrefixMode, inspectionConcurrency: configuration.inspectionConcurrency, smartZoomCopyBudget: configuration.smartZoomCopyBudget, smartZoomRejections: configuration.smartZoomRejections, execution: { level, granularity, createProvider } }, settings.criterionByCriterion, undefined, configuration.smartZoom === true, shortcut);
+  return gradeDiagramImages(createProvider(), { ...request, callScheduling: configuration.callScheduling, localSharedDiagramContext, multimodalPrefixMode: configuration.multimodalPrefixMode, inspectionConcurrency: configuration.inspectionConcurrency, smartZoomCopyBudget: configuration.smartZoomCopyBudget, smartZoomRejections: configuration.smartZoomRejections, execution: { level, granularity, createProvider } }, settings.criterionByCriterion, request.onActivity, configuration.smartZoom === true, shortcut);
 }

@@ -6,6 +6,8 @@ export type ModelRole = 'generation' | 'diagram' | 'decision' | 'transcription';
 export type ExecutionStrategy = 'generative' | 'decision' | 'visual-decision' | 'hybrid-choice' | 'hybrid-logprobs';
 export type Capability = 'generation' | 'decision' | 'vision' | 'visual-choice' | 'logprobs' | 'shared-context' | 'zoom';
 export interface InferenceParameters {
+  /** Group all graphical criteria in one model call when supported. */
+  criterionByCriterion?: boolean;
   thinking?: boolean;
   reasoningEffort?: 'on' | 'low' | 'medium' | 'high';
   omitReasoningParameter?: boolean;

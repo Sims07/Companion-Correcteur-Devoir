@@ -1,3 +1,4 @@
+import { openCustomTests } from './helpers/evaluation-models.ts';
 import { expect, test } from '@playwright/test';
 import { defaultAiModelConfiguration } from '../../src/shared/domain/aiModelProfiles.ts';
 
@@ -101,7 +102,7 @@ test('un même Gemma Think Off avec T0 et T1 reste sélectionnable par configura
 });
 
 
-test('le contexte LM Studio Chat est facultatif et sauvegardé dans les réglages enseignant', async ({ page }) => {
+test('le contexte LM Studio Chat est facultatif et sauvegardé dans les réglages du Laboratoire', async ({ page }) => {
   await page.goto('/');
   await page.evaluate(configuration => {
     localStorage.setItem('companion-correcteur:ollama-configuration:v1', JSON.stringify({
@@ -111,10 +112,14 @@ test('le contexte LM Studio Chat est facultatif et sauvegardé dans les réglage
     }));
   }, defaultAiModelConfiguration);
   await page.reload();
-  await page.locator('.assignment-overview-card').first().getByRole('button', { name: /Reprendre le devoir/ }).click();
-  await page.getByRole('button', { name: /Réglages IA|Configurer l’IA/ }).click();
-  await page.locator('#teacher-ai-settings-panel').getByText('Paramètres experts', { exact: true }).click();
-  const input = page.locator('#ai-context-length');
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
+  await openCustomTests(page);
+  await page.getByRole('button', { name: 'Gérer les configurations' }).click();
+  await page.getByRole('dialog', { name: 'Gérer les configurations IA' })
+    .getByRole('button', { name: 'Modifier les réglages courants' }).click();
+  const editor = page.getByRole('dialog', { name: 'Créer ou modifier une configuration IA' });
+  await editor.getByText('Paramètres experts', { exact: true }).click();
+  const input = editor.locator('#evaluation-context-length');
   await expect(input).toHaveValue('16384');
   await input.fill('');
   await expect.poll(async () => page.evaluate(() =>

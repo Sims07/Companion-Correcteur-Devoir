@@ -82,24 +82,19 @@ test('le Radar et le Laboratoire proposent la méthode hybride sans logprobs et 
   await expect(page.getByText(/décision visuelle sans logprobs/i).first()).toBeVisible();
 });
 
-test('Correction mémorise le choix expérimental et applique l’exclusivité des deux modes hybrides', async ({ page }) => {
-  await page.addInitScript((config) => {
-    if (!localStorage.getItem('companion-correcteur:ollama-configuration:v1'))
-      localStorage.setItem('companion-correcteur:ollama-configuration:v1', JSON.stringify(config));
+test('les modes hybrides restent dans le Laboratoire quand il est activé', async ({ page }) => {
+  await page.addInitScript(config => {
+    localStorage.setItem('companion-correcteur:ollama-configuration:v1', JSON.stringify({
+      ...config, hybridVisualChoice: true,
+    }));
   }, configuration);
   await page.goto('/');
   await openActiveAssignment(page);
-  await page.getByRole('button', { name: 'Configurer l’IA' }).click();
-  const decision = page.getByRole('radio', { name: 'Hybride décisionnelle' });
-  const logprobs = page.getByRole('radio', { name: 'Hybride logprobs' });
-  await expect(decision).not.toBeChecked();
-  await logprobs.check();
-  await decision.check();
-  await expect(logprobs).not.toBeChecked();
-  await page.getByRole('button', { name: 'Terminé, revenir au devoir' }).click();
-  await page.reload();
   await page.getByRole('button', { name: /Réglages IA|Configurer l’IA/ }).click();
-  await expect(decision).toBeChecked();
+  await expect(page.getByRole('radio', { name: /Hybride/ })).toHaveCount(0);
+  await expect(page.getByLabel('Modèle principal')).toHaveValue('qwen-demo');
+  await expect.poll(() => page.evaluate(() => JSON.parse(
+    localStorage.getItem('companion-correcteur:ollama-configuration:v1') ?? '{}').hybridVisualChoice)).toBe(true);
 });
 
 test('un arrêt conserve la décision acquise du schéma en cours dans le rapport sans publier de note finale', async ({ page }) => {

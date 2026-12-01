@@ -85,42 +85,63 @@ test('Radar and Observability can be hidden independently and survive switching 
   await expect(page.getByRole('button', { name: 'Laboratoire' })).toBeVisible();
 });
 
-test('Teacher mode runs a normal local correction and displays its result', async ({ page }) => {
+test('a fresh installation starts in Teacher mode and corrects a copy using one local model', async ({ page }) => {
   await page.addInitScript(() => {
-    localStorage.setItem('companion-correcteur:ollama-configuration:v1', JSON.stringify({
-      endpoint: 'http://localhost:11434', apiCompatible: false,
-      visionModel: 'vision:4b', analysisModel: 'analysis:4b',
-    }));
-    localStorage.setItem('companion-correcteur:assignments:v1', JSON.stringify([{
-      id: 'assignment-default', title: 'Biologie cellulaire', question: 'Quel est le rôle de la membrane ?',
-      correctionMode: 'integrated', rubric: { title: 'Membrane', criteria: [{
-        id: 'membrane', title: 'Fonction de la membrane', description: 'Décrire les échanges.', maxPoints: 2,
-      }] },
-    }]));
+    if (sessionStorage.getItem('fresh-teacher-fixture')) return;
+    sessionStorage.setItem('fresh-teacher-fixture', 'true');
+    localStorage.removeItem('companion:workspace-visibility:v1');
   });
   const calls: string[] = [];
+  let discovery = 0;
+  let releaseCatalogue!: () => void;
+  const catalogue = new Promise<void>(resolve => { releaseCatalogue = resolve; });
   await page.route('http://localhost:11434/**', async route => {
     const path = new URL(route.request().url()).pathname;
-    if (path === '/api/tags') return route.fulfill({ json: { models: [{ name: 'vision:4b' }, { name: 'analysis:4b' }] } });
+    if (path === '/api/tags') {
+      discovery++;
+      if (discovery === 1) await catalogue;
+      return route.fulfill({ json: { models: [{ name: 'local:4b' }] } }).catch(() => undefined);
+    }
     if (path === '/api/show') return route.fulfill({ json: { capabilities: ['completion', 'vision'] } });
     if (path !== '/api/chat') return route.fulfill({ status: 404, body: '{}' });
-    const { model, stream } = route.request().postDataJSON();
+    const { model, stream, messages } = route.request().postDataJSON();
     if (!stream) return route.fulfill({ json: { message: { content: 'OK' } } });
     calls.push(model);
-    const content = model === 'vision:4b' ? 'La membrane contrôle les échanges avec le milieu.' : JSON.stringify({
-      criterionId: 'membrane', points: 2, rationale: 'Le contrôle des échanges est identifié.',
-      evidence: 'La membrane contrôle les échanges', confidence: 'high',
-      summary: 'Réponse correcte', questionsForTeacher: [], finalScore: 2,
-      criteria: [{ criterionId: 'membrane', points: 2, rationale: 'Le contrôle des échanges est identifié.',
-        evidence: 'La membrane contrôle les échanges', confidence: 'high' }],
-    });
+    const criterion = { criterionId: 'membrane', points: 2, rationale: 'Le contrôle des échanges est identifié.',
+      evidence: 'La membrane contrôle les échanges', confidence: 'high' };
+    const content = messages.some((message: { images?: string[] }) => message.images?.length)
+      ? 'La membrane contrôle les échanges avec le milieu.' : JSON.stringify({
+        ...criterion, summary: 'Réponse correcte', questionsForTeacher: [], finalScore: 2, criteria: [criterion],
+      });
     return route.fulfill({ contentType: 'application/x-ndjson', body: JSON.stringify({ message: { content }, done: true }) + '\n' });
   });
   await page.goto('/');
-  const settings = await openSettings(page);
-  await settings.getByRole('switch', { name: 'Mode Laboratoire' }).uncheck();
-  await settings.getByRole('button', { name: 'Fermer la fenêtre' }).click();
+  const nav = page.getByRole('navigation', { name: 'Navigation principale' });
+  await expect(nav.getByRole('button')).toHaveCount(1);
+  await page.reload();
+  await expect(nav.getByRole('button')).toHaveCount(1);
+  await page.evaluate(() => localStorage.setItem('companion-correcteur:assignments:v1', JSON.stringify([{
+    id: 'assignment-default', title: 'Biologie cellulaire', question: 'Quel est le rôle de la membrane ?',
+    correctionMode: 'integrated', rubric: { title: 'Membrane', criteria: [{
+      id: 'membrane', title: 'Fonction de la membrane', description: 'Décrire les échanges.', maxPoints: 2,
+    }] },
+  }])));
+  await page.reload();
   await openActiveAssignment(page);
+  await page.getByRole('button', { name: 'Configurer l’IA' }).click();
+  const panel = page.getByRole('region', { name: 'Paramètres IA' });
+  const connect = panel.getByRole('button', { name: 'Tester la connexion' });
+  await connect.dblclick();
+  await expect(panel.getByRole('button', { name: 'Connexion en cours…' })).toBeDisabled();
+  await expect.poll(() => discovery).toBe(1);
+  await panel.getByRole('button', { name: 'Arrêter', exact: true }).click();
+  await expect(panel.getByRole('status')).toContainText('Test de connexion interrompu');
+  releaseCatalogue();
+  await connect.click();
+  await panel.getByLabel('Modèle principal').selectOption('local:4b');
+  await expect(panel.getByText('Paramètres experts')).toHaveCount(0);
+  await expect(panel.getByLabel('Raisonnement')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Terminé, revenir au devoir' }).click();
   await page.locator('#copy-files').setInputFiles({
     name: 'copie-test.png', mimeType: 'image/png',
     buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jxioAAAAASUVORK5CYII=', 'base64'),
@@ -128,6 +149,14 @@ test('Teacher mode runs a normal local correction and displays its result', asyn
   await page.getByRole('button', { name: 'Corriger', exact: true }).click();
   await expect(page.getByRole('region', { name: 'Vérification de la copie' }).getByText('2 / 2', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Valider et passer à la suivante' })).toBeEnabled();
-  expect(calls[0]).toBe('vision:4b');
-  expect(calls.filter(model => model === 'analysis:4b')).toHaveLength(1);
+  expect(calls.length).toBeGreaterThanOrEqual(2);
+  expect(new Set(calls)).toEqual(new Set(['local:4b']));
+
+  const settings = await openSettings(page);
+  await settings.getByRole('switch', { name: 'Mode Laboratoire' }).check();
+  await settings.getByRole('button', { name: 'Fermer la fenêtre' }).click();
+  await expect(nav.getByRole('button', { name: 'Laboratoire' })).toBeVisible();
+  await page.getByRole('button', { name: 'Réglages IA' }).click();
+  await expect(panel.getByLabel('Modèle principal')).toHaveValue('local:4b');
+  await expect(panel.getByLabel('Raisonnement')).toHaveCount(0);
 });

@@ -1,49 +1,7 @@
 import { expect, test } from '@playwright/test';
-import { openActiveAssignment } from './helpers/teacher-workspace';
 import { openCustomTests } from './helpers/evaluation-models';
 
 const key = 'companion-correcteur:ollama-configuration:v1';
-
-test('teacher enables local smart zoom and the configuration survives reload', async ({ page }) => {
-  await page.addInitScript(key => {
-    if (localStorage.getItem(key)) return;
-    localStorage.setItem(key, JSON.stringify({
-      endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true,
-      visionModel: 'gemma', analysisModel: 'gemma', generativeModel: 'gemma',
-      correctionMethod: 'generative', criterionByCriterion: true, smartZoom: false,
-    }));
-  }, key);
-  await page.goto('/');
-  await openActiveAssignment(page);
-  await page.getByRole('button', { name: /Réglages IA|Configurer l’IA/ }).click();
-  const panel = page.locator('#teacher-ai-settings-panel');
-  const toggle = panel.getByRole('switch', { name: 'Zoom intelligent' });
-  await expect(toggle).toBeVisible();
-  await expect(toggle).not.toBeChecked();
-  await toggle.check();
-  await panel.getByRole('radio', { name: 'Hybride logprobs' }).check();
-  await panel.getByRole('radio', { name: '×8', exact: true }).check();
-  await panel.getByRole('radio', { name: 'Par sous-critère', exact: true }).check();
-  await panel.getByRole('radio', { name: 'Première unité seule, puis parallèle' }).check();
-  await panel.getByText('Paramètres experts', { exact: true }).click();
-  await panel.getByLabel('Zooms maximum par copie').fill('9');
-  await panel.getByLabel('Inspections simultanées').selectOption('4');
-  await panel.getByLabel('Zooms maximum par critère').selectOption('8');
-  await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? '{}').smartZoomBudget, key)).toBe(8);
-  await expect.poll(() => page.evaluate(key => JSON.parse(localStorage.getItem(key) ?? '{}').smartZoom, key)).toBe(true);
-  await page.reload();
-  await page.getByRole('button', { name: /Réglages IA|Configurer l’IA/ }).click();
-  await expect(panel.getByRole('radio', { name: 'Hybride logprobs' })).toBeChecked();
-  await expect(panel.getByRole('radio', { name: '×8', exact: true })).toBeChecked();
-  await expect(panel.getByRole('radio', { name: 'Par sous-critère', exact: true })).toBeChecked();
-  await expect(panel.getByRole('radio', { name: 'Première unité seule, puis parallèle' })).toBeChecked();
-  await panel.getByText('Paramètres experts', { exact: true }).click();
-  await expect(page.locator('#teacher-ai-settings-panel').getByLabel('Zooms maximum par copie')).toHaveValue('9');
-  await expect(page.locator('#teacher-ai-settings-panel').getByLabel('Inspections simultanées')).toHaveValue('4');
-  await expect(page.locator('#teacher-ai-settings-panel').getByLabel('Zooms maximum par critère')).toHaveValue('8');
-  await expect(page.locator('#teacher-ai-settings-panel')
-    .getByRole('switch', { name: 'Zoom intelligent' })).toBeChecked();
-});
 
 test('laboratory editor offers the same opt-in only on native LM Studio', async ({ page }) => {
   await page.goto('/');

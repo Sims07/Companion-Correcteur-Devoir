@@ -63,21 +63,26 @@ test('model removal requires confirmation and keeps local evaluation selection c
   await expect(selection).toContainText('Configuration à conserver');
 });
 
-test('teacher deletion is reflected in the evaluation manager and edit modal', async ({ page }) => {
+test('deleting a Laboratory profile keeps the teacher configuration and updates the editor', async ({ page }) => {
   await page.goto('/');
   await page.locator('.assignment-overview-card').first().getByRole('button', { name: /Reprendre le devoir/ }).click();
   await page.getByRole('button', { name: /Réglages IA|Configurer l’IA/ }).click();
   const teacherPanel = page.locator('#teacher-ai-settings-panel');
-  await teacherPanel.locator('#ai-model-profile').selectOption('saved-one');
-  await teacherPanel.getByRole('button', { name: 'Supprimer cette configuration' }).click();
-  await page.getByRole('dialog', { name: 'Supprimer cette configuration IA ?' })
-    .getByRole('button', { name: 'Supprimer la configuration' }).click();
-  await expect(teacherPanel.locator('#ai-model-profile option')).toHaveCount(2);
+  await teacherPanel.getByLabel('Modèle principal').fill('modele-professeur');
+  await expect(teacherPanel.getByRole('button', { name: /supprimer.*configuration/i })).toHaveCount(0);
 
   await page.getByRole('button', { name: 'Laboratoire' }).click();
   await openCustomTests(page);
   await page.getByRole('button', { name: 'Gérer les configurations' }).click();
   const selection = page.getByRole('dialog', { name: 'Gérer les configurations IA' });
+  await selection.getByRole('button', { name: 'Supprimer des configurations' }).click();
+  const manager = page.getByRole('dialog', { name: 'Gérer mes configurations IA' });
+  await manager.getByRole('checkbox', { name: /Configuration à supprimer/ }).check();
+  await manager.getByRole('button', { name: /Supprimer 1 configuration/ }).click();
+  await page.getByRole('dialog', { name: 'Confirmer la suppression des configurations' })
+    .getByRole('button', { name: 'Confirmer la suppression de 1 configuration(s)' }).click();
+  await page.getByRole('button', { name: 'Gérer les configurations' }).click();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('companion:correction-ai:v1') ?? '{}').primary.model)).toBe('modele-professeur');
   await expect(selection).not.toContainText('Configuration à supprimer');
   await expect(selection).toContainText('Configuration à conserver');
   await selection.getByRole('button', { name: 'Modifier', exact: true }).click();

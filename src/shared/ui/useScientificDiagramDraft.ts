@@ -86,14 +86,18 @@ export function useScientificDiagramDraft<T extends { images: ImageInput[] }>(
   // The teacher must not start an expensive model request until the source
   // images have been durably committed. This also guards an immediate refresh
   // right after a failed request (before the autosave debounce has run).
-  async function persistNow(): Promise<void> {
+  async function persistNow(override?: Partial<T>): Promise<void> {
     if (!ready || !enabled || loadFailedId.current === id) {
       throw new Error('Le chargement du brouillon local n’est pas terminé. Réessayez après sa restauration.');
     }
     const revision = ++sequence.current;
     setStatus('saving');
     setError('');
-    await enqueueWrite(id, latestSnapshot.current, revision);
+    if (pendingTimer.current !== null) {
+      window.clearTimeout(pendingTimer.current);
+      pendingTimer.current = null;
+    }
+    await enqueueWrite(id, override ? { ...latestSnapshot.current, ...override } : latestSnapshot.current, revision);
   }
 
   async function discard(): Promise<void> {

@@ -12,6 +12,7 @@ test('rubric audit stays visible across diagnostics, blocks duplicates and compl
       }] },
     }]));
     localStorage.setItem('companion-correcteur:active-assignment:v1', 'assignment-default');
+    localStorage.removeItem('companion:correction-ai:v1');
     localStorage.setItem('companion-correcteur:ollama-configuration:v1', JSON.stringify({
       endpoint: 'http://localhost:11434', apiCompatible: false,
       visionModel: 'qwen-local', analysisModel: 'qwen-local', analysisThinking: true,
@@ -93,6 +94,7 @@ test('teacher can cancel a pending rubric audit and retains the option to retry'
       }] },
     }]));
     localStorage.setItem('companion-correcteur:active-assignment:v1', 'assignment-default');
+    localStorage.removeItem('companion:correction-ai:v1');
     localStorage.setItem('companion-correcteur:ollama-configuration:v1', JSON.stringify({
       endpoint: 'http://localhost:11434', apiCompatible: false,
       visionModel: 'qwen-local', analysisModel: 'qwen-local',
@@ -142,6 +144,7 @@ test('AI recommendations become a guided teacher dialogue even if the result arr
       ] },
     }]));
     localStorage.setItem('companion-correcteur:active-assignment:v1', 'assignment-default');
+    localStorage.removeItem('companion:correction-ai:v1');
     localStorage.setItem('companion-correcteur:ollama-configuration:v1', JSON.stringify({
       endpoint: 'http://localhost:11434', apiCompatible: false,
       visionModel: 'qwen-local', analysisModel: 'qwen-local',

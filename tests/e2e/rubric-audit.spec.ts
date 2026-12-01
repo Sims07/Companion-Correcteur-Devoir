@@ -10,6 +10,7 @@ test('teacher audits a rubric locally and retains their choice after refresh', a
         description: '', analysisMode: 'scientific-diagram', maxPoints: 2 }] },
     }]));
     localStorage.setItem('companion-correcteur:active-assignment:v1', 'assignment-default');
+    localStorage.removeItem('companion:correction-ai:v1');
     localStorage.setItem('companion-correcteur:ollama-configuration:v1', JSON.stringify({
       endpoint: 'http://localhost:11434', apiCompatible: false,
       visionModel: 'qwen', analysisModel: 'qwen',
@@ -89,6 +90,7 @@ test('scientific enrichment is reviewed beside the original, previewed, applied 
       }] },
     }]));
     localStorage.setItem('companion-correcteur:active-assignment:v1', 'assignment-default');
+    localStorage.removeItem('companion:correction-ai:v1');
     localStorage.setItem('companion-correcteur:ollama-configuration:v1', JSON.stringify({
       endpoint: 'http://localhost:11434', apiCompatible: false,
       visionModel: 'qwen-local', analysisModel: 'qwen-local',

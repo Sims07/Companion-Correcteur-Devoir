@@ -15,6 +15,7 @@ test('reopens a partial diagram and retries only the ungraded criterion', async 
     }]));
     localStorage.setItem('companion-correcteur:active-assignment:v1', 'assignment-default');
     localStorage.setItem('companion-correcteur:auto-background-correction:v1', 'false');
+    localStorage.removeItem('companion:correction-ai:v1');
     localStorage.setItem('companion-correcteur:ollama-configuration:v1', JSON.stringify({
       endpoint: 'http://127.0.0.1:11434', generativeModel: 'analysis', correctionMethod: 'generative',
     }));

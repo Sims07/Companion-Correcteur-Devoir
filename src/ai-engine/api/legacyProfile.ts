@@ -22,6 +22,7 @@ export function projectExecutionProfile(config: AiModelConfiguration, connection
     concurrency: config.criterionConcurrency === 'auto' ? automaticLevel : config.criterionConcurrency ?? 1,
     granularity: config.diagramGranularity ?? 'auto',
     parameters: {
+      criterionByCriterion: config.criterionByCriterion,
       thinking: config.analysisThinking, reasoningEffort: config.analysisReasoningEffort,
       omitReasoningParameter: config.omitReasoningParameter, contextLength: config.contextLength,
       outputTokens: config.gradingOutputTokens, temperature: config.analysisTemperature, topP: config.analysisTopP,

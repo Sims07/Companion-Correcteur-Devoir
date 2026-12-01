@@ -7,6 +7,15 @@ export default defineConfig({
   use: {
     baseURL: 'http://127.0.0.1:4173',
     trace: 'retain-on-failure',
+    // Existing workspace scenarios exercise an installation that opted into the Laboratory.
+    storageState: {
+      cookies: [],
+      origins: ['http://127.0.0.1:4173', 'http://localhost:4173'].map(origin => ({
+        origin,
+        localStorage: [{ name: 'companion:workspace-visibility:v1',
+          value: JSON.stringify({ laboratory: true, radar: true, observability: true }) }],
+      })),
+    },
   },
   projects: [
     {

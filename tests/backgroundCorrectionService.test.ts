@@ -1,3 +1,4 @@
+import { resolveOperationalExecution } from '../src/correction/domain/operationalConfiguration.ts';
 import { describe, expect, it, vi } from 'vitest';
 import { toReviewedCriteria } from '../src/correction/domain/grading.ts';
 import { validateReviewedCorrection } from '../src/correction/domain/reviewFinalization.ts';
@@ -76,6 +77,21 @@ function fixture() {
 }
 
 describe('background correction service', () => {
+  it('uses the captured endpoint, model and revision after recreating the worker', async () => {
+    const f = fixture();
+    const settings = { provider: 'ollama' as const, address: 'http://localhost:11434', model: 'avant', token: '' };
+    const current = resolveOperationalExecution({ primary: settings, adopted: [] });
+    const initial = createBackgroundCorrectionService(f.repository, f.workspace);
+    await initial.enqueue(f.job, { ...current.standard, executionSnapshot: current, autoBackgroundCorrection: false });
+    settings.address = 'http://localhost:8888';
+    settings.model = 'après';
+    const updated = resolveOperationalExecution({ primary: settings, adopted: [] });
+    const reloaded = createBackgroundCorrectionService(f.repository, f.workspace);
+    await reloaded.processPending({ ...updated.standard, executionSnapshot: updated }, f.job.assignmentId);
+    expect(f.createProvider).toHaveBeenCalledWith(expect.objectContaining({ endpoint: 'http://localhost:11434', analysisModel: 'avant' }));
+    expect(f.jobs.get(f.job.id)).toMatchObject({ status: 'ready', executionSnapshot: current });
+  });
+
   it('persists a teacher-renamed queued copy and protects it against automatic identity recovery', async () => {
     const f = fixture();
     f.jobs.set(f.job.id, {
@@ -1094,7 +1110,7 @@ describe('background correction service', () => {
     expect(order).toEqual(['sujet', 'schéma']);
   });
 
-  it('routes mixed scientific pages to high-detail Vision and sends only text pages to OCR', async () => {
+  it.each([false, true])('routes graphical and textual pages separately (specialized connection %s)', async (specialized) => {
     const f = fixture();
     const diagramPage = { base64: 'ZGlhZ3JhbQ==', mimeType: 'image/png', fileName: 'schema.png' };
     const textPage = { base64: 'dGV4dA==', mimeType: 'image/png', fileName: 'answer.png' };
@@ -1121,11 +1137,22 @@ describe('background correction service', () => {
       })),
     };
     const service = createBackgroundCorrectionService(f.repository, f.workspace, diagramAnalysis);
-    await service.enqueue(job, { endpoint: 'http://localhost:11434', visionModel: 'vision:4b', analysisModel: 'analysis:4b' });
+    const settings = { endpoint: 'http://localhost:11434', visionModel: 'vision:4b', analysisModel: 'analysis:4b' };
+    const executionSnapshot = specialized ? resolveOperationalExecution({
+      primary: { provider: 'ollama', address: settings.endpoint, model: settings.analysisModel, token: '' },
+      transcription: settings.visionModel, adopted: [],
+      diagram: { model: 'diagram:8b', connection: { provider: 'compatible', address: 'https://diagram.local/v1', token: 'diagram-token' } },
+    }, {}, 'mixed') : undefined;
+    await service.enqueue(job, { ...settings, executionSnapshot });
     for (let attempt = 0; attempt < 50 && f.jobs.get('copy-1')?.status !== 'ready'; attempt += 1) await new Promise((resolve) => setTimeout(resolve, 0));
 
     expect(diagramAnalysis.classifyPages).toHaveBeenCalledWith(expect.objectContaining({ images: [diagramPage, textPage], model: 'vision:4b' }));
-    expect(diagramAnalysis.analyze).toHaveBeenCalledWith(expect.objectContaining({ images: [diagramPage], pageNumbers: [1], model: 'vision:4b' }));
+    expect(diagramAnalysis.analyze).toHaveBeenCalledWith(expect.objectContaining({
+      images: [diagramPage], pageNumbers: [1], model: specialized ? 'diagram:8b' : 'vision:4b',
+      endpoint: specialized ? 'https://diagram.local/v1/chat/completions' : settings.endpoint,
+    }));
+    expect(f.createProvider).toHaveBeenCalledWith(expect.objectContaining({ endpoint: settings.endpoint, analysisModel: settings.analysisModel }));
+
     expect(f.requests[0].images).toEqual([textPage]);
     expect(f.requests[0].pageNumbers).toEqual([2]);
     expect(f.requests[0].transcription).toBeUndefined();
