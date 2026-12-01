@@ -1,3 +1,13 @@
+.app-shell.global-ai-settings-shell {
+  width: 100%;
+  max-width: none;
+  padding: 0 var(--app-page-gutter);
+}
+
+.global-ai-settings-shell > .topbar {
+  margin-inline: calc(-1 * var(--app-page-gutter));
+}
+
 .global-ai-settings {
   display: grid;
   gap: var(--ds-space-4);

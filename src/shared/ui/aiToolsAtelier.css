@@ -127,33 +127,17 @@
    Specificity intentionally overrides the legacy 1240px app-shell and the
    1560px evaluation-workspace-shell rules loaded after this stylesheet. */
 .ai-tools-view.app-shell {
-  --ai-tools-page-gutter: clamp(20px, 2.4vw, 36px);
+  --ai-tools-page-gutter: var(--app-topbar-gutter);
   width: 100%;
   max-width: none;
   min-width: 0;
   padding: 0 var(--ai-tools-page-gutter) 36px;
 }
 .ai-tools-view.app-shell > .topbar {
-  display: flex;
-  align-items: center;
-  min-height: 76px;
   margin-inline: calc(-1 * var(--ai-tools-page-gutter));
-  padding: 12px var(--ai-tools-page-gutter);
-  background: var(--ds-color-surface);
-  border-bottom: 1px solid var(--ds-color-border);
-}
-.ai-tools-view.app-shell > .topbar h1 {
-  font-family: var(--ds-font-editorial);
-  font-size: clamp(17px, 1.5vw, 21px);
-  letter-spacing: -.025em;
-}
-.ai-tools-view.app-shell > .topbar .brand-mark {
-  width: 44px;
-  height: 44px;
-  border-radius: 4px;
 }
 @media (max-width: 720px) {
-  .ai-tools-view.app-shell { --ai-tools-page-gutter: 16px; }
+  .ai-tools-view.app-shell { --app-topbar-gutter: 16px; }
   .ai-tools-view.app-shell > .topbar { flex-wrap: wrap; }
   .ai-tools-view.app-shell .topbar-actions {
     min-width: 0;

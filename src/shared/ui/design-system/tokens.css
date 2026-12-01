@@ -55,5 +55,6 @@
   --ds-color-dialog-backdrop: rgb(38 31 29 / 66%);
   --ds-focus-ring: 0 0 0 3px rgb(161 77 55 / 30%);
   --ds-transition-fast: 140ms ease;
+  --ds-font-body: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --ds-font-editorial: Georgia, "Times New Roman", serif;
 }

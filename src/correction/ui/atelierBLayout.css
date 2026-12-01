@@ -11,22 +11,6 @@
   padding: 0;
   background: var(--ds-color-surface-subtle);
 }
-.teacher-flow-shell > .topbar,
-.teacher-flow-shell.teacher-assignments-home > .topbar {
-  display: flex;
-  align-items: center;
-  min-height: 76px;
-  margin: 0;
-  padding: 12px clamp(20px, 2.4vw, 36px);
-  background: var(--ds-color-surface);
-  border-bottom: 1px solid var(--ds-color-border);
-}
-.teacher-flow-shell .topbar h1 {
-  font-family: var(--ds-font-editorial);
-  font-size: clamp(17px, 1.5vw, 21px);
-  letter-spacing: -.025em;
-}
-.teacher-flow-shell .brand-mark { width: 44px; height: 44px; border-radius: 4px; }
 .teacher-flow-shell .topbar-actions { gap: 12px; }
 
 /* La bibliothèque occupe une largeur généreuse et exactement 3 colonnes sur desktop. */

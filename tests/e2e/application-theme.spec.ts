@@ -19,9 +19,16 @@ async function expectLightShell(page: Page) {
   await page.mouse.move(0, 0);
   const navigation = page.getByRole('navigation', { name: 'Navigation principale' });
   await expect(page.locator('html')).toHaveCSS('color-scheme', lightOnly);
+  await expect(page.locator('html')).toHaveCSS('background-color', lightPalette.canvas);
   await expect(page.locator('body')).toHaveCSS('background-color', lightPalette.canvas);
   await expect(page.locator('body')).toHaveCSS('color', lightPalette.text);
-  await expect(page.locator('.topbar')).toHaveCSS('background-color', lightPalette.surface);
+  const header = page.locator('.topbar');
+  await expect(header).toHaveCSS('background-color', lightPalette.surface);
+  const position = await header.evaluate(element => {
+    const { x, y, width } = element.getBoundingClientRect();
+    return { x, y: y + window.scrollY, width, viewport: document.documentElement.clientWidth };
+  });
+  expect(position).toEqual({ x: 0, y: 0, width: position.viewport, viewport: position.viewport });
   await expect(navigation).toHaveCSS('background-color', lightPalette.surface);
   await expect(navigation).toHaveCSS('border-top-color', lightPalette.border);
   await expect(navigation.locator('button[aria-current="page"]')).toHaveCSS('background-color', lightPalette.active);
