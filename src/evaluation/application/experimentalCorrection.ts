@@ -141,13 +141,15 @@ async function runCopy(
   if (textPages.length && textRubric.criteria.length) {
     report('Lecture et notation');
     await gateway.checkReady({ ...settings, model: configuration.analysisModel }, signal);
+    let transcription: string | undefined;
     const raw = await provider.generate({
       question: input.question, images: textPages.map(page => images[page - 1]), pageNumbers: textPages,
       totalPageCount: images.length, rubric: JSON.stringify(textRubric, null, 2),
       subjectImages: directDecision ? undefined : input.subjectImages, subjectTranscription, directVisualDecision: directDecision,
     }, undefined, stage => report(stage === 'reading' ? 'Lecture de la copie' : 'Notation des critères'),
-    undefined, diagnostic, undefined, undefined, undefined, signal);
-    textProposal = parseGradingProposal(raw, textRubric);
+    (text, kind) => { if (!kind || kind === 'copy') transcription = text; },
+    diagnostic, undefined, undefined, undefined, signal);
+    textProposal = parseGradingProposal(raw, textRubric, configuration.correctionMethod === 'generative' ? transcription : undefined);
   }
   signal.throwIfAborted();
   if (wholeCopy && textProposal) return textProposal;
@@ -175,7 +177,7 @@ export async function runExperimentalCorrection(
   if (!input.copies.length || new Set(input.copies.map(copy => copy.id)).size !== input.copies.length || input.copies.some(copy => !copy.images.length)) throw new Error('Ajoutez les pages de chaque copie de test.');
   if (!input.question.trim() && !input.subjectImages.length) throw new Error('Saisissez ou importez le sujet.');
   if (!input.configuration.analysisModel.trim()) throw new Error('Sélectionnez un modèle d’analyse dans les configurations expertes.');
-  const question = input.question.trim();
+  const question = input.question.trim() || 'Évaluez la copie selon le sujet de référence et le barème fourni.';
   const targets = validationTargets(input.rubric);
   const plan = planExperiment(input);
   const { textCriteria, diagramCriteria } = plan;
