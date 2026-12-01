@@ -63,7 +63,7 @@ function mockOllama(page: Page, requests: Record<string, any>[], failed: () => b
       'access-control-allow-methods': 'GET,POST,OPTIONS',
     };
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
-    if (path === '/api/tags') return route.fulfill({ headers, json: { models: [{ name: 'qwen3.5:4b' }] } });
+    if (path === '/api/tags') return route.fulfill({ headers, json: { models: [{ name: 'qwen3.5:4b' }, { name: 'schema-local:4b' }] } });
     if (path === '/api/show') return route.fulfill({ headers, json: { model_info: {} } });
     if (path === '/api/ps') return route.fulfill({ headers, json: { models: [] } });
     if (path === '/api/chat') {

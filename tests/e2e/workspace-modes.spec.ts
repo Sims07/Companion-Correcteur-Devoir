@@ -119,6 +119,7 @@ for (const withDecision of [false, true]) {
     const decisions: string[] = [];
     if (withDecision) await page.route('http://localhost:11435/**', route => {
       const path = new URL(route.request().url()).pathname;
+      if (path === '/api/tags') return route.fulfill({ json: { models: [{ name: 'tev1:4b' }] } });
       if (path === '/api/show') return route.fulfill({ json: { capabilities: ['completion'] } });
       if (path !== '/v1/systemone') return route.fulfill({ status: 404, json: {} });
       const { model, questions, images } = route.request().postDataJSON();
