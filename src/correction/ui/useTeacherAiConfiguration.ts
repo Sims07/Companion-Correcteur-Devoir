@@ -17,6 +17,7 @@ export function useTeacherAiConfiguration(
   workload: CorrectionWorkload, readLegacyConfiguration: () => AiModelConfiguration,
   operationalStorage?: OperationalConfigurationStorage,
   readPublishedProfile?: (revision: string) => Promise<ExecutionProfile | undefined>,
+  subscribeToPublishedProfiles?: (listener: () => void) => () => void,
 ) {
   const [operationalConfiguration, setOperationalConfiguration] = useState(() => operationalStorage?.read() ?? migrateOperationalConfiguration(readLegacyConfiguration()));
   const [teacherConnectionFeedback, setTeacherConnectionFeedback] = useState<Partial<Record<TeacherConnectionId, TeacherConnectionFeedback>>>({});
@@ -30,6 +31,32 @@ export function useTeacherAiConfiguration(
     catch { setTeacherSettingsMessage('Le navigateur n’a pas pu enregistrer les paramètres de correction.'); }
   }, [operationalStorage, operationalConfiguration]);
 
+  const adopted = operationalConfiguration.adopted.at(-1);
+  // Only versions managed by the Laboratory have a revocation lifecycle.
+  const currentRevision = adopted?.profile.validatedWorkload ? adopted.revision : undefined;
+  const [verification, setVerification] = useState<{ revision: string; available: boolean }>();
+  useEffect(() => {
+    if (!currentRevision || !readPublishedProfile) return;
+    let active = true;
+    let request = 0;
+    const refresh = () => {
+      const ticket = ++request;
+      void readPublishedProfile(currentRevision).then(profile => {
+        if (active && request === ticket) setVerification({ revision: currentRevision, available: Boolean(profile) });
+      }).catch(() => {
+        if (active && request === ticket) setVerification({ revision: currentRevision, available: false });
+      });
+    };
+    refresh();
+    const unsubscribe = subscribeToPublishedProfiles?.(refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      active = false;
+      unsubscribe?.();
+      window.removeEventListener('focus', refresh);
+    };
+  }, [currentRevision, readPublishedProfile, subscribeToPublishedProfiles]);
+
   const operationalCatalogues: OperationalCatalogues = {
     primary: teacherConnectionFeedback.primary?.models,
     diagram: teacherConnectionFeedback.diagram?.models,
@@ -38,6 +65,9 @@ export function useTeacherAiConfiguration(
   let teacherExecution: CorrectionExecutionSnapshot | undefined;
   let teacherConfigurationIssue: string | undefined;
   try {
+    const check = currentRevision && readPublishedProfile;
+    if (check && verification?.revision !== currentRevision) throw new Error('Vérification de la version publiée…');
+    if (check && verification?.available === false) throw new Error('Cette version est indisponible ou révoquée. Revenez au profil précédent dans les réglages de correction.');
     teacherExecution = resolveOperationalExecution(operationalConfiguration, operationalCatalogues, workload);
   } catch (cause) {
     if (operationalConfiguration.primary.model || operationalConfiguration.diagram?.model)

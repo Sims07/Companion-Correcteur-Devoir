@@ -1,4 +1,5 @@
 import './instrumentation.ts';
+import { experimentalLabRepository } from './evaluation/adapters/storage/experimentalLabRepository.ts';
 import { publishedExecutionProfileStorage } from './evaluation/adapters/storage/publishedExecutionProfileStorage.ts';
 import { operationalConfigurationStorage } from './correction/adapters/storage/operationalConfiguration.ts';
 import { discoverCompatibleModels } from './shared/adapters/ai/compatibleModelDiscovery.ts';
@@ -51,7 +52,7 @@ import './evaluation/ui/modelEvaluationWorkspace.css';
 import './correction/ui/atelierBProcessing.css';
 
 const operationalStorage = operationalConfigurationStorage(window.localStorage);
-const publishedExecutionProfiles = publishedExecutionProfileStorage(window.localStorage);
+const laboratory = experimentalLabRepository(publishedExecutionProfileStorage(window.localStorage));
 const workspacePreferencesStorage = { read: readWorkspacePreferences, save: saveWorkspacePreferences };
 const localCorrectionRepository = new IndexedDbLocalCorrectionRepository();
 const localCorrectionService = createLocalCorrectionService(localCorrectionRepository);
@@ -79,7 +80,7 @@ const evaluationVision = createEvaluationVisionService({
 
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
-    <App publishedExecutionProfiles={publishedExecutionProfiles} operationalStorage={operationalStorage} workspacePreferencesStorage={workspacePreferencesStorage} evaluationVision={evaluationVision} service={correctionWorkspaceService} archiveService={localCorrectionService} evaluationService={modelEvaluationService} diagramLabArchive={diagramLabArchive} storageDiagnosticsService={storageDiagnosticsService} backgroundCorrectionService={backgroundCorrectionService} diagramAnalysisService={scientificDiagramAnalysisService} releasePilotModels={unloadPilotOllamaModels} />
+    <App experimentalLab={laboratory} publishedExecutionProfiles={laboratory} operationalStorage={operationalStorage} workspacePreferencesStorage={workspacePreferencesStorage} evaluationVision={evaluationVision} service={correctionWorkspaceService} archiveService={localCorrectionService} evaluationService={modelEvaluationService} diagramLabArchive={diagramLabArchive} storageDiagnosticsService={storageDiagnosticsService} backgroundCorrectionService={backgroundCorrectionService} diagramAnalysisService={scientificDiagramAnalysisService} releasePilotModels={unloadPilotOllamaModels} />
     <LocalMemoryCompanion service={localCorrectionService} />
   </React.StrictMode>,
 );

@@ -21,8 +21,12 @@ export interface InferenceParameters {
   prefixMode?: 'parallel' | 'first-useful' | 'sequential';
   sharedContext?: boolean;
 }
+export type ValidatedWorkload = 'standard' | 'diagram' | 'mixed';
+
 export interface ExecutionProfile {
   version: 1;
+  validatedWorkload?: ValidatedWorkload;
+  validatedTransport?: import('./lmStudioTransport.ts').AiTransport;
   roles: Partial<Record<ModelRole, ModelBinding>>;
   strategy: ExecutionStrategy;
   scheduling: AiCallScheduling;

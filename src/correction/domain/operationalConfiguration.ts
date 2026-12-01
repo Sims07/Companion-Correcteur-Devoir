@@ -138,7 +138,9 @@ function settingsFor(configuration: OperationalConfiguration, profile: Execution
 export type CorrectionWorkload = 'standard' | 'diagram' | 'mixed';
 
 export function resolveOperationalExecution(configuration: OperationalConfiguration, catalogues: OperationalCatalogues = {}, workload?: CorrectionWorkload): CorrectionExecutionSnapshot {
-  const saved = configuration.adopted.at(-1);
+  const candidate = configuration.adopted.at(-1);
+  const validatedWorkload = candidate?.profile.validatedWorkload;
+  const saved = workload && validatedWorkload && validatedWorkload !== workload ? undefined : candidate;
   const stable = defaultProfile(configuration);
   const configured = bindings(configuration);
   const configuredDecision = configured.decision ?? (
@@ -149,6 +151,15 @@ export function resolveOperationalExecution(configuration: OperationalConfigurat
     ...saved.profile, roles: { ...stable.roles, ...(saved.profile.roles.decision && { decision: configuredDecision }) },
   } : stable;
   if (saved) {
+    const transport = saved.profile.validatedTransport;
+    const connectionIds = new Set([configured.generation.connectionId,
+      ...(validatedWorkload !== 'standard' ? [configured.diagram.connectionId] : []),
+      ...(saved.profile.roles.decision ? [configuredDecision.connectionId] : []),
+    ]);
+    if (transport && [...connectionIds].some(connectionId => {
+      const connection = operationalTransport(connectionFor(configuration, { connectionId, model: '' }));
+      return aiTransport(connection.apiCompatible, connection.endpoint) !== transport;
+    })) throw new Error('Cette version requiert le protocole de connexion « ' + transport + ' ».');
     for (const role of ['generation', 'diagram', 'decision', 'transcription'] as const) {
       const expected = saved.profile.roles[role]?.model;
       if (expected && profile.roles[role]?.model !== expected)

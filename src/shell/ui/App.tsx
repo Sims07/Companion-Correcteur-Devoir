@@ -1,5 +1,9 @@
+import { ExperimentalCorrectionPanel } from '../../evaluation/ui/components/ExperimentalCorrectionPanel.tsx';
+import { EXPERT_CONFIGURATION_KEY } from '../../evaluation/ports/expertConfiguration.ts';
+import type { ExperimentalLabRepository } from '../../evaluation/ports/experimentalLabRepository.ts';
+import type { EvaluationPageStep } from '../domain/browserNavigation.ts';
 import { operationalAiConfiguration, describeExecution, hasAdoptedDiagramStrategy, type CorrectionExecutionSnapshot } from '../../correction/domain/operationalConfiguration.ts';
-import { LEGACY_AI_CONFIGURATION_KEY, type OperationalConfigurationStorage } from '../../correction/ports/operationalConfigurationStorage.ts';
+import type { OperationalConfigurationStorage } from '../../correction/ports/operationalConfigurationStorage.ts';
 import { useTeacherAiConfiguration } from '../../correction/ui/useTeacherAiConfiguration.ts';
 import { TeacherAiSettings } from '../../correction/ui/components/TeacherAiSettings.tsx';
 import type { PublishedExecutionProfiles } from '../../evaluation/ports/publishedExecutionProfiles.ts';
@@ -243,12 +247,11 @@ type AssignmentDraft = {
   annotationInkColorApplied?: boolean;
 };
 
-const aiModelConfigurationKey = LEGACY_AI_CONFIGURATION_KEY;
 const aiModelProfilesKey = 'companion-correcteur:ollama-profiles:v1';
 const evaluationSelectionKey = 'companion-correcteur:evaluation-selected-profiles:v1';
 
 function readAiModelConfiguration(): AiModelConfiguration {
-  try { return parseAiModelConfiguration(window.localStorage.getItem(aiModelConfigurationKey)); }
+  try { return parseAiModelConfiguration(window.localStorage.getItem(EXPERT_CONFIGURATION_KEY)); }
   catch { return defaultAiModelConfiguration; }
 }
 
@@ -453,12 +456,25 @@ const inactiveDiagramLabArchive: DiagramLabArchiveRepository = {
   list: async () => [],
 };
 
-export function App({ workspacePreferencesStorage, evaluationVision = {}, service, archiveService, evaluationService, backgroundCorrectionService, diagramAnalysisService, diagramLabArchive, storageDiagnosticsService, releasePilotModels, publishedExecutionProfiles, operationalStorage }: { workspacePreferencesStorage: WorkspacePreferencesStorage; evaluationVision?: EvaluationVisionGateway; service: CorrectionWorkspaceService; archiveService: LocalCorrectionService; evaluationService: ModelEvaluationService; backgroundCorrectionService?: BackgroundCorrectionService; diagramAnalysisService: ScientificDiagramAnalysisService; diagramLabArchive?: DiagramLabArchiveRepository; storageDiagnosticsService?: StorageDiagnosticsService; releasePilotModels?: PilotModelMemoryRelease; publishedExecutionProfiles?: PublishedExecutionProfiles; operationalStorage?: OperationalConfigurationStorage }) {
+function useLaboratoryInput<T>(laboratory: boolean, initial: T | (() => T), testValue: T | (() => T)) {
+  const teacher = useState(initial);
+  const experiment = useState(testValue);
+  const [value, setValue] = laboratory ? experiment : teacher;
+  return [value, setValue, teacher[0]] as const;
+}
+
+export function App({ workspacePreferencesStorage, evaluationVision = {}, service, archiveService, evaluationService, backgroundCorrectionService, diagramAnalysisService, diagramLabArchive, storageDiagnosticsService, releasePilotModels, publishedExecutionProfiles, operationalStorage, experimentalLab }: { workspacePreferencesStorage: WorkspacePreferencesStorage; evaluationVision?: EvaluationVisionGateway; service: CorrectionWorkspaceService; archiveService: LocalCorrectionService; evaluationService: ModelEvaluationService; backgroundCorrectionService?: BackgroundCorrectionService; diagramAnalysisService: ScientificDiagramAnalysisService; diagramLabArchive?: DiagramLabArchiveRepository; storageDiagnosticsService?: StorageDiagnosticsService; releasePilotModels?: PilotModelMemoryRelease; publishedExecutionProfiles?: PublishedExecutionProfiles; operationalStorage?: OperationalConfigurationStorage; experimentalLab?: ExperimentalLabRepository }) {
   const diagramArchive = diagramLabArchive ?? inactiveDiagramLabArchive;
   const [workspacePreferences, setWorkspacePreferences] = useState(() => workspacePreferencesStorage.read());
   const [showWorkspaceSettings, setShowWorkspaceSettings] = useState(false);
   useEffect(() => { workspacePreferencesStorage.save(workspacePreferencesStorage.read()); }, [workspacePreferencesStorage]);
   const visibility = useMemo(() => workspaceVisibility(workspacePreferences), [workspacePreferences]);
+  const [interfaceMode, setInterfaceMode] = useState<'teacher' | 'diagnostic' | 'debug' | 'observability'>(() => {
+    const initial = parseBrowserPage(window.location.hash);
+    const page = initial && availableBrowserPage(initial, visibility);
+    return page?.kind === 'evaluation' ? 'diagnostic' : page?.kind === 'observability' ? page.view : 'teacher';
+  });
+  const inLaboratory = interfaceMode === 'diagnostic';
   // A route request stays pending until the matching view has been restored.
   // This prevents intermediate React updates from rewriting browser history.
   const [browserNavigationRequest, setBrowserNavigationRequest] = useState<BrowserPage | null>(
@@ -511,15 +527,17 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
     return getTeacherEntryStep(readActiveAssignmentProfile().rubric) === 'copies' ? 'overview' : 'rubric';
   });
   const [showAiSettings, setShowAiSettings] = useState(false);
-  const [rubric, setRubric] = useState<Rubric>(() => readActiveAssignmentProfile().rubric);
+  const [rubric, setRubric, teacherRubric] = useLaboratoryInput<Rubric>(inLaboratory, () => readActiveAssignmentProfile().rubric, () => structuredClone(initialRubric));
   const foregroundExecution = useRef<CorrectionExecutionSnapshot | undefined>(undefined);
+  const publishedProfileReader = useMemo(() => publishedExecutionProfiles?.read.bind(publishedExecutionProfiles), [publishedExecutionProfiles]);
+  const publishedProfileSubscription = useMemo(() => publishedExecutionProfiles?.subscribe?.bind(publishedExecutionProfiles), [publishedExecutionProfiles]);
   const {
     operationalConfiguration, teacherExecution, teacherSettings, teacherDiagramSettings, teacherConnection,
     teacherGenerationModel, teacherVisionModel, teacherRunSettings, teacherConfigurationIssue,
     teacherConnectionFeedback, teacherSettingsMessage, adoptingTeacherProfile, updateOperationalConfiguration,
     testTeacherConnection, cancelTeacherConnection, adoptTeacherProfile,
-  } = useTeacherAiConfiguration(service, correctionWorkload(rubric, isScientificDiagramAssignment),
-    readAiModelConfiguration, operationalStorage, publishedExecutionProfiles?.read.bind(publishedExecutionProfiles));
+  } = useTeacherAiConfiguration(service, correctionWorkload(teacherRubric, isScientificDiagramAssignment),
+    readAiModelConfiguration, operationalStorage, publishedProfileReader, publishedProfileSubscription);
   const [expandedCriterionId, setExpandedCriterionId] = useState<string | null>(null);
   const [rubricImportMessage, setRubricImportMessage] = useState('');
   const [rubricImportTone, setRubricImportTone] = useState<StatusTone>('success');
@@ -533,7 +551,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
   const activeCorrectionAbortController = useRef<AbortController | null>(null);
   const rubricImportDiagnosticRuns = useRef<DiagnosticModelResult[]>([]);
   const [rubricFileImporting, setRubricFileImporting] = useState(false);
-  const [question, setQuestion] = useState(() => readActiveAssignmentProfile().question);
+  const [question, setQuestion] = useLaboratoryInput(inLaboratory, () => readActiveAssignmentProfile().question, defaultQuestion);
   const [endpoint, setEndpoint] = useState(() => readAiModelConfiguration().endpoint);
   const [apiCompatible, setApiCompatible] = useState(() => readAiModelConfiguration().apiCompatible);
   const [apiKey, setApiKey] = useState(() => readAiModelConfiguration().apiKey);
@@ -641,7 +659,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
     domain: RadarDomain; current: number; total: number; label: string;
   } | null>(null);
   const [methodBatchReturnLab, setMethodBatchReturnLab] = useState<RadarDomain | null>(null);
-  const [requestedEvaluationStep, setEvaluationWorkspaceStep] = useState<'configuration' | 'execution' | 'results' | 'history' | 'dashboard' | 'campaigns'>(
+  const [requestedEvaluationStep, setEvaluationWorkspaceStep] = useState<EvaluationPageStep>(
     () => { const page = parseBrowserPage(window.location.hash); return page?.kind === 'evaluation' ? page.step : 'dashboard'; });
   const laboratoryHomeStep = visibility.radar ? 'dashboard' : 'campaigns';
   const evaluationWorkspaceStep = requestedEvaluationStep === 'dashboard' ? laboratoryHomeStep : requestedEvaluationStep;
@@ -775,28 +793,23 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
   useEffect(() => { void (evaluationService.listSummaries?.() ?? evaluationService.list()).then(setSavedModelEvaluations).catch(() => setError('Impossible de lire l’historique local des évaluations.')); }, [evaluationService]);
   const [detectedModels, setDetectedModels] = useState<OllamaModel[]>([]);
   const availableModels = detectedModels.map(model => model.name);
-  const [correctionMode, setCorrectionMode] = useState<'integrated' | 'separate'>(() => readActiveAssignmentProfile().correctionMode);
-  const [hasScientificDiagrams, setHasScientificDiagrams] = useState(() => readActiveAssignmentProfile().hasScientificDiagrams ?? false);
-  const [scientificDiagramAnalysis, setScientificDiagramAnalysis] = useState<ScientificDiagramAnalysis | null>(null);
-  const [pageClassifications, setPageClassifications] = useState<ScientificPageClassification[] | null>(null);
-  const [rotationSuggestions, setRotationSuggestions] = useState<Record<number, { degrees: 90 | 180 | 270; preview: ImageInput }>>({});
+  const [correctionMode, setCorrectionMode] = useLaboratoryInput<'integrated' | 'separate'>(inLaboratory, () => readActiveAssignmentProfile().correctionMode, 'integrated');
+  const [hasScientificDiagrams, setHasScientificDiagrams] = useLaboratoryInput(inLaboratory, () => readActiveAssignmentProfile().hasScientificDiagrams ?? false, false);
+  const [scientificDiagramAnalysis, setScientificDiagramAnalysis] = useLaboratoryInput<ScientificDiagramAnalysis | null>(inLaboratory, null, null);
+  const [pageClassifications, setPageClassifications] = useLaboratoryInput<ScientificPageClassification[] | null>(inLaboratory, null, null);
+  const [rotationSuggestions, setRotationSuggestions] = useLaboratoryInput<Record<number, { degrees: 90 | 180 | 270; preview: ImageInput }>>(inLaboratory, {}, {});
   const [autoRotateScientificDiagrams, setAutoRotateScientificDiagrams] = useState(() => { try { return window.localStorage.getItem('companion-correcteur:auto-rotate-diagrams:v1') === 'true'; } catch { return false; } });
-  const [manualRotationAngles, setManualRotationAngles] = useState<Record<number, number>>({});
-  const [scientificDiagramError, setScientificDiagramError] = useState('');
-  const [subjectImages, setSubjectImages] = useState<ImageInput[]>([]);
-  const [subjectTranscription, setSubjectTranscription] = useState<string | null>(null);
-  const [images, setImages] = useState<ImageInput[]>([]);
+  const [manualRotationAngles, setManualRotationAngles] = useLaboratoryInput<Record<number, number>>(inLaboratory, {}, {});
+  const [scientificDiagramError, setScientificDiagramError] = useLaboratoryInput(inLaboratory, '', '');
+  const [subjectImages, setSubjectImages] = useLaboratoryInput<ImageInput[]>(inLaboratory, [], []);
+  const [subjectTranscription, setSubjectTranscription] = useLaboratoryInput<string | null>(inLaboratory, null, null);
+  const [images, setImages, teacherImages] = useLaboratoryInput<ImageInput[]>(inLaboratory, [], []);
   const [copyViewerPage, setCopyViewerPage] = useState<number | null>(null);
   const [queuedViewer, setQueuedViewer] = useState<{ jobId: string; pageIndex: number } | null>(null);
-  const [originalImages, setOriginalImages] = useState<ImageInput[]>([]);
+  const [originalImages, setOriginalImages] = useLaboratoryInput<ImageInput[]>(inLaboratory, [], []);
   const [backgroundJobs, setBackgroundJobs] = useState<BackgroundCorrectionJob[]>([]);
   const [selectedSeriesPreviewJob, setSelectedSeriesPreviewJob] = useState<BackgroundCorrectionJob | null>(null);
   const [queuedViewerFullJob, setQueuedViewerFullJob] = useState<BackgroundCorrectionJob | null>(null);
-  const [interfaceMode, setInterfaceMode] = useState<'teacher' | 'diagnostic' | 'debug' | 'observability'>(() => {
-    const initial = parseBrowserPage(window.location.hash);
-    const page = initial && availableBrowserPage(initial, visibility);
-    return page?.kind === 'evaluation' ? 'diagnostic' : page?.kind === 'observability' ? page.view : 'teacher';
-  });
   useEffect(() => {
     if (interfaceMode !== 'diagnostic' || !['dashboard', 'campaigns'].includes(evaluationWorkspaceStep)) return;
     let active = true;
@@ -945,8 +958,8 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
     }).catch(() => { /* A later explicit retry will expose any configuration problem. */ });
     return () => { active = false; };
   }, []);
-  const [transcription, setTranscription] = useState<string | null>(null);
-  const [teacherAnnotations, setTeacherAnnotations] = useState('');
+  const [transcription, setTranscription] = useLaboratoryInput<string | null>(inLaboratory, null, null);
+  const [teacherAnnotations, setTeacherAnnotations] = useLaboratoryInput(inLaboratory, '', '');
   const [pendingTeacherAnnotationReview, setPendingTeacherAnnotationReview] = useState<TeacherAnnotationReviewCandidate[]>([]);
   const [teacherAnnotationReviewDecisions, setTeacherAnnotationReviewDecisions] = useState<Record<string, boolean>>({});
   const teacherAnnotationReviewResolver = useRef<((decisions: TeacherAnnotationReviewDecision[]) => void) | null>(null);
@@ -1058,20 +1071,20 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
   }
   const [connectionTone, setConnectionTone] = useState<StatusTone>('success');
   const [error, setError] = useState('');
-  const [proposal, setProposal] = useState<GradingProposal | null>(null);
+  const [proposal, setProposal] = useLaboratoryInput<GradingProposal | null>(inLaboratory, null, null);
   useEffect(() => {
     const completed = Object.values(criterionStatuses).filter((status) => status === 'completed').length;
     document.title = isAnalyzing ? analysisStage === 'grading' ? `(${completed}/${rubric.criteria.length}) Correction…` : 'Correction en cours…' : proposal ? '✓ Correction prête' : initialDocumentTitle.current;
   }, [isAnalyzing, analysisStage, criterionStatuses, rubric.criteria.length, proposal]);
   useEffect(() => () => { document.title = initialDocumentTitle.current; }, []);
-  const [studentLabel, setStudentLabel] = useState('');
-  const [studentIdentity, setStudentIdentity] = useState<StudentIdentity | null>(null);
-  const [detectTeacherAnnotations, setDetectTeacherAnnotations] = useState(false);
-  const [annotationInkColor, setAnnotationInkColor] = useState<TeacherAnnotationInkColor>('none');
-  const [annotationInkColorPreview, setAnnotationInkColorPreview] = useState<ImageInput | null>(null);
-  const [annotationInkColorApplied, setAnnotationInkColorApplied] = useState(true);
+  const [studentLabel, setStudentLabel] = useLaboratoryInput(inLaboratory, '', '');
+  const [studentIdentity, setStudentIdentity] = useLaboratoryInput<StudentIdentity | null>(inLaboratory, null, null);
+  const [detectTeacherAnnotations, setDetectTeacherAnnotations] = useLaboratoryInput(inLaboratory, false, false);
+  const [annotationInkColor, setAnnotationInkColor] = useLaboratoryInput<TeacherAnnotationInkColor>(inLaboratory, 'none', 'none');
+  const [annotationInkColorPreview, setAnnotationInkColorPreview] = useLaboratoryInput<ImageInput | null>(inLaboratory, null, null);
+  const [annotationInkColorApplied, setAnnotationInkColorApplied] = useLaboratoryInput(inLaboratory, true, true);
   const [annotationInkColorBusy, setAnnotationInkColorBusy] = useState(false);
-  const [currentCorrectionId, setCurrentCorrectionId] = useState<string | null>(null);
+  const [currentCorrectionId, setCurrentCorrectionId, teacherCorrectionId] = useLaboratoryInput<string | null>(inLaboratory, null, null);
   const finalizeReviewAction = useRef(createAsyncActionGuard());
   const [archivedCorrections, setArchivedCorrections] = useState<LocalCorrection[]>([]);
   const [regradingCorrectionId, setRegradingCorrectionId] = useState<string | null>(null);
@@ -1079,15 +1092,15 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
     () => getArchivedCorrectionsForAssignment(assignmentProfiles, archivedCorrections, activeAssignmentId),
     [assignmentProfiles, archivedCorrections, activeAssignmentId],
   );
-  const [review, setReview] = useState<ReviewedCriterion[]>([]);
+  const [review, setReview] = useLaboratoryInput<ReviewedCriterion[]>(inLaboratory, [], []);
   // Teacher-controlled feature flag, independent of model configurations and profiles.
   // Never enable for existing browsers unless the teacher explicitly opts in.
   const [copyAnnotationsEnabled, setCopyAnnotationsEnabled] = useState(() => {
     try { return parseCopyAnnotationsEnabled(window.localStorage.getItem(COPY_ANNOTATIONS_SETTING_KEY)); }
     catch { return false; }
   });
-  const [copyAnnotations, setCopyAnnotations] = useState<CopyAnnotation[]>([]);
-  const annotationGeneration = useCopyAnnotationGeneration(images);
+  const [copyAnnotations, setCopyAnnotations] = useLaboratoryInput<CopyAnnotation[]>(inLaboratory, [], []);
+  const annotationGeneration = useCopyAnnotationGeneration(teacherImages);
   const annotationLab = useCopyAnnotationGeneration('copy-annotation-lab');
   const [annotationLabResult, setAnnotationLabResult] = useState<{ preview: string; annotations: CopyAnnotation[] } | null>(null);
   const teacherAnnotationModelSettings = { ...teacherConnection, model: teacherVisionModel || teacherGenerationModel, omitReasoningParameter: teacherSettings.omitReasoningParameter };
@@ -1096,7 +1109,9 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
     ? 'Configurez une adresse IA sur cet ordinateur ou sur votre réseau privé.'
     : !teacherAnnotationModelSettings.model ? 'Sélectionnez un modèle de vision génératif dans les réglages IA.' : '';
   const latestAnnotationContext = useRef({ copyAnnotations, persistCopyAnnotations });
-  latestAnnotationContext.current = { copyAnnotations, persistCopyAnnotations };
+  if (interfaceMode === 'teacher') {
+    latestAnnotationContext.current = { copyAnnotations, persistCopyAnnotations };
+  }
   const [copyAnnotationEdit, setCopyAnnotationEdit] = useState<CopyAnnotationEdit | null>(null);
   const [copyAnnotationListOpen, setCopyAnnotationListOpen] = useState(false);
   const annotationWrite = useRef<Promise<void>>(Promise.resolve());
@@ -1104,12 +1119,12 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
     try { window.localStorage.setItem(COPY_ANNOTATIONS_SETTING_KEY, String(copyAnnotationsEnabled)); }
     catch { /* Available for the current session even if storage is full. */ }
   }, [copyAnnotationsEnabled]);
-  useEffect(() => { setCopyAnnotationEdit(null); setCopyAnnotationListOpen(false); }, [activeAssignmentId, currentBackgroundJobId, currentCorrectionId, images]);
+  useEffect(() => { setCopyAnnotationEdit(null); setCopyAnnotationListOpen(false); }, [activeAssignmentId, currentBackgroundJobId, teacherCorrectionId, teacherImages]);
   const [showOnlyFlagged, setShowOnlyFlagged] = useState(true);
   const [focusedEvidencePage, setFocusedEvidencePage] = useState<number | null>(null);
-  const [teacherQuestions, setTeacherQuestions] = useState('');
-  const [reviewMessage, setReviewMessage] = useState('');
-  const [isFinalized, setIsFinalized] = useState(false);
+  const [teacherQuestions, setTeacherQuestions] = useLaboratoryInput(inLaboratory, '', '');
+  const [reviewMessage, setReviewMessage] = useLaboratoryInput(inLaboratory, '', '');
+  const [isFinalized, setIsFinalized] = useLaboratoryInput(inLaboratory, false, false);
   // Unlike queued copies, an individual foreground copy used to live only in
   // React memory. Keep it in the same private IndexedDB draft store as the lab.
   // The key is assignment-scoped so opening another devoir cannot lose it.
@@ -1306,7 +1321,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
 
   const currentAiConfiguration = useMemo<AiModelConfiguration>(() => ({ generativeModel, decisionModel, endpoint, apiCompatible, apiKey, visionModel, transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty, transcriptionPenaltyParameter, transcriptionFrequencyPenalty, analysisModel, secondAnalysisModel, arbitratorModel, diagnosticStrategy, analysisThinking, analysisReasoningEffort, omitReasoningParameter, contextLength, gradingOutputTokens, analysisTemperature, analysisTopP, analysisTopK, criterionConcurrency, diagramGranularity, multimodalPrefixMode, callScheduling, sharedResponsesCorrection, sharedResponsesLab, detailedJustifications, criterionByCriterion, smartZoom, smartZoomBudget, inspectionConcurrency, smartZoomRejections, smartZoomCopyBudget, hybridVisualLogprobs, hybridVisualChoice, correctionMethod }), [generativeModel, decisionModel, endpoint, apiCompatible, apiKey, visionModel, transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty, transcriptionPenaltyParameter, transcriptionFrequencyPenalty, analysisModel, secondAnalysisModel, arbitratorModel, diagnosticStrategy, analysisThinking, analysisReasoningEffort, omitReasoningParameter, contextLength, gradingOutputTokens, analysisTemperature, analysisTopP, analysisTopK, criterionConcurrency, diagramGranularity, multimodalPrefixMode, callScheduling, sharedResponsesCorrection, sharedResponsesLab, detailedJustifications, criterionByCriterion, smartZoom, smartZoomBudget, inspectionConcurrency, smartZoomRejections, smartZoomCopyBudget, hybridVisualLogprobs, hybridVisualChoice, correctionMethod]);
   useEffect(() => {
-    try { window.localStorage.setItem(aiModelConfigurationKey, JSON.stringify(currentAiConfiguration)); }
+    try { window.localStorage.setItem(EXPERT_CONFIGURATION_KEY, JSON.stringify(currentAiConfiguration)); }
     catch { /* The current settings remain usable for this session if storage is unavailable. */ }
   }, [currentAiConfiguration]);
 
@@ -1470,7 +1485,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
   useEffect(() => {
     // An archived correction displays its historical rubric for review. Never
     // overwrite the assignment's current rubric with that old snapshot.
-    if (isFinalized && currentCorrectionId) return;
+    if (interfaceMode !== 'teacher' || (isFinalized && currentCorrectionId)) return;
     const current: AssignmentProfile = { id: activeAssignmentId, title: assignmentTitle, description: assignmentDescription, educationLevel, rubric, question, correctionMode, hasScientificDiagrams, kind: assignmentKind };
     setAssignmentProfiles((profiles) => {
       const next = profiles.some((profile) => profile.id === activeAssignmentId)
@@ -1485,7 +1500,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
       } catch { /* Keep the current assignment usable when browser storage is unavailable. */ }
       return next;
     });
-  }, [activeAssignmentId, assignmentTitle, assignmentDescription, educationLevel, rubric, question, correctionMode, hasScientificDiagrams, assignmentKind, isFinalized, currentCorrectionId]);
+  }, [activeAssignmentId, assignmentTitle, assignmentDescription, educationLevel, rubric, question, correctionMode, hasScientificDiagrams, assignmentKind, isFinalized, currentCorrectionId, interfaceMode]);
 
   useEffect(() => {
     let active = true;
@@ -2306,7 +2321,6 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
     setImages(structuredClone(record.images));
     setTranscription(record.referenceTranscription ?? record.results.find((result) => result.transcription)?.transcription ?? null);
     setQuestion(record.question);
-    setAssignmentTitle(record.assignmentTitle);
     setCorrectionMode(record.correctionMode);
     setSubjectImages(structuredClone(record.subjectImages));
     setSubjectTranscription(record.subjectTranscription);
@@ -2349,9 +2363,9 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
     const runTranscription = options ? options.pilotCase.transcription : transcription;
     const runImages = options ? options.caseImages : images;
     const runQuestion = options?.diagram?.question ?? (options?.contractVariant ? QUESTION_CONTRACT_QUESTION : options ? PILOT_QUESTION : question);
-    const runTitle = options?.diagram?.rubric.title ?? (options?.contractVariant ? QUESTION_CONTRACT_TITLE : options ? PILOT_TITLE : assignmentTitle);
-    const runDescription = options ? '' : assignmentDescription;
-    const runLevel = options ? 'Université' : educationLevel;
+    const runTitle = options?.diagram?.rubric.title ?? (options?.contractVariant ? QUESTION_CONTRACT_TITLE : options ? PILOT_TITLE : runRubric.title);
+    const runDescription = '';
+    const runLevel = options ? 'Université' : '';
     const runCorrectionMode = options ? 'integrated' as const : correctionMode;
     const runSubjectImages = options ? [] : subjectImages;
     const runSubjectTranscription = options ? null : subjectTranscription;
@@ -2367,7 +2381,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
         ? endpointForTransport(endpoint, transport, 'lmstudio-responses') : endpoint;
     };
     const runVisualDirect = diagramMethod ? diagramMethod === 'direct-image-systemone' : (options ? false : evaluationVisualDirect);
-    const runAssignmentId = options?.diagram ? 'pilot-' + SCIENTIFIC_DIAGRAM_PROTOCOL_ID : options?.contractVariant ? 'pilot-' + QUESTION_CONTRACT_PROTOCOL_ID : options ? 'pilot-' + PILOT_PROTOCOL_ID : activeAssignmentId;
+    const runAssignmentId = options?.diagram ? 'pilot-' + SCIENTIFIC_DIAGRAM_PROTOCOL_ID : options?.contractVariant ? 'pilot-' + QUESTION_CONTRACT_PROTOCOL_ID : options ? 'pilot-' + PILOT_PROTOCOL_ID : 'laboratory-custom';
     const selectedProfiles = options?.profiles ?? aiModelProfiles.filter((profile) => selectedEvaluationProfileIds.includes(profile.id)).slice(0, 3);
     if (selectedProfiles.length < 1) { setError('Sélectionnez au moins une configuration enregistrée pour la tester.'); return; }
     if (!runValidation.valid) { setError(runValidation.errors.join(' ')); return; }
@@ -5484,8 +5498,25 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
         <button type="button" hidden={evaluationJourney !== 'custom' || (!busy && evaluationWorkspaceStep !== 'execution')} className={evaluationWorkspaceStep === 'execution' ? 'is-active' : ''} aria-current={evaluationWorkspaceStep === 'execution' ? 'page' : undefined} onClick={() => setEvaluationWorkspaceStep('execution')}><strong>Exécution</strong></button>
         <button type="button" hidden={evaluationJourney !== 'custom' || (!modelEvaluationResults.length && evaluationWorkspaceStep !== 'results')} className={evaluationWorkspaceStep === 'results' ? 'is-active' : ''} aria-current={evaluationWorkspaceStep === 'results' ? 'page' : undefined} onClick={() => setEvaluationWorkspaceStep('results')}><strong>Résultats</strong></button>
         <button type="button" className={campaignsOpen ? 'is-active' : ''} aria-current={campaignsOpen ? 'page' : undefined} onClick={() => showCampaigns({})}><strong>Campagnes</strong></button>
+        {experimentalLab && <>
+          <button type="button" aria-current={evaluationWorkspaceStep === 'experimental' ? 'page' : undefined}
+            className={evaluationWorkspaceStep === 'experimental' ? 'is-active' : ''}
+            onClick={() => setEvaluationWorkspaceStep('experimental')}><strong>Correction expérimentale</strong></button>
+          <button type="button" onClick={() => setEvaluationEditorOpen(true)}><strong>Configurations expertes</strong></button>
+          <button type="button" aria-current={evaluationWorkspaceStep === 'profiles' ? 'page' : undefined}
+            className={evaluationWorkspaceStep === 'profiles' ? 'is-active' : ''}
+            onClick={() => setEvaluationWorkspaceStep('profiles')}><strong>Profils d’exécution</strong></button>
+        </>}
       </nav>}
       </>}
+      {experimentalLab && <ExperimentalCorrectionPanel
+        view={inLaboratory && (evaluationWorkspaceStep === 'experimental' || evaluationWorkspaceStep === 'profiles') ? evaluationWorkspaceStep : undefined}
+        repository={experimentalLab} service={service} classifier={diagramAnalysisService}
+        configuration={currentAiConfiguration} teacherImages={teacherImages}
+        otherRunActive={isAnalyzing || busy || pilotBusy || radarAutoBusy}
+        onConfigure={() => setEvaluationEditorOpen(true)}
+        onInspect={visibility.observability ? () => { setNetworkInitialFilter('all'); setInterfaceMode('debug'); } : undefined}
+      />}
       <DiagramConcurrencyPanel probeVisualLogprobs={service.probeVisualLogprobs?.bind(service)} probeVisualChoice={service.probeVisualChoice?.bind(service)} setRunning={setBenchmarkRunning} profiles={aiModelProfiles}
         onSharedContextVerification={(configuration, passed) => setVerifiedSharedContext(passed ? {
           endpoint: configuration.endpoint, apiKey: configuration.apiKey, analysisModel: configuration.analysisModel,
@@ -7045,7 +7076,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
 
           <div className="evaluation-config-editor-heading"><div><h3>Paramètres du modèle</h3><p>Les réglages de cette configuration s’appliqueront aux prochains tests. Les copies restent sur le serveur sélectionné.</p></div><button type="button" className="secondary-button" disabled={busy} onClick={createNewAiModelProfile}>＋ Nouvelle configuration</button></div>
           <AiConfigurationFields prefix="evaluation" offerLaboratoryContext {...aiConfigurationFieldsProps}
-            path={evaluationJourney === "diagrams" ? "laboratory" : "evaluation"} criterionCount={evaluationJourney === "diagrams" ? 4 : undefined}
+            path={evaluationJourney === "diagrams" || evaluationWorkspaceStep === "experimental" ? "laboratory" : "evaluation"} criterionCount={evaluationJourney === "diagrams" ? 4 : undefined}
             observed={selectedAiProfile ? observedConfiguration(modelEvaluationResults.find(
               result => result.profileId === selectedAiProfile.id,
             )?.diagnosticRuns ?? []) : undefined} profileFields={<div className="evaluation-config-fields">

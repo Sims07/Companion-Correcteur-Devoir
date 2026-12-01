@@ -3,7 +3,7 @@
  * in URLs; names, marks, questions, student data and AI credentials never do.
  * Hash routes work on GitHub Pages and in the installed offline PWA.
  */
-export type EvaluationPageStep = 'dashboard' | 'campaigns' | 'configuration' | 'execution' | 'results' | 'history';
+export type EvaluationPageStep = 'dashboard' | 'campaigns' | 'configuration' | 'execution' | 'results' | 'history' | 'experimental' | 'profiles';
 export type EvaluationJourney = 'custom' | 'diagrams' | 'biology';
 export type DiagramLabView = 'protocols' | 'history' | 'radar';
 
@@ -13,7 +13,7 @@ export type BrowserPage =
   | { kind: 'evaluation'; step: EvaluationPageStep; journey: EvaluationJourney; view: DiagramLabView | 'biology-radar' }
   | { kind: 'observability'; view: 'observability' | 'debug' };
 
-const validSteps: readonly string[] = ['dashboard', 'campaigns', 'configuration', 'execution', 'results', 'history'];
+const validSteps: readonly string[] = ['dashboard', 'campaigns', 'configuration', 'execution', 'results', 'history', 'experimental', 'profiles'];
 const validJourneys: readonly string[] = ['custom', 'diagrams', 'biology'];
 const validViews: readonly string[] = ['protocols', 'history', 'radar', 'biology-radar'];
 
