@@ -12,3 +12,5 @@ export { TextInput } from './TextInput.tsx';
 export type { TextInputProps } from './TextInput.tsx';
 export { StatusNotice } from './StatusNotice.tsx';
 export type { StatusTone } from './StatusNotice.tsx';
+export { Switch } from './Switch.tsx';
+export type { SwitchProps } from './Switch.tsx';
