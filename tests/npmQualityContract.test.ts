@@ -54,6 +54,17 @@ describe('reproducible npm and lint contracts', () => {
     ]));
   });
 
+  it('rejects a missing React hook dependency', async () => {
+    const eslint = new ESLint({ cwd: fileURLToPath(root) });
+    const [result] = await eslint.lintText(
+      "import { useEffect } from 'react'; export function View({ value }: { value: string }) { useEffect(() => { console.log(value); }, []); return null; }",
+      { filePath: 'src/shared/ui/lint-contract-fixture.tsx' },
+    );
+    expect(result.messages).toEqual(expect.arrayContaining([
+      expect.objectContaining({ ruleId: 'react-hooks/exhaustive-deps', severity: 2 }),
+    ]));
+  });
+
   it('accepts clean TypeScript and TSX', async () => {
     const eslint = new ESLint({ cwd: fileURLToPath(root) });
     for (const [filePath, source] of [
