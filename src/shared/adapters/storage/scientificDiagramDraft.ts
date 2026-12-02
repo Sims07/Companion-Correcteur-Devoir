@@ -5,7 +5,8 @@ import { openDatabase, requestToPromise, transactionToPromise } from './indexedD
  * evaluation reports. Each workspace and foreground assignment has its own slot.
  */
 export const SCIENTIFIC_DIAGRAM_DRAFT_STORE = 'scientific-diagram-drafts';
-export type ScientificDiagramDraftId = 'teacher-direct' | 'personal-lab' | `foreground-correction:${string}`;
+import type { ScientificDiagramDraftId } from '../../ports/scientificDiagramDraft.ts';
+export type { ScientificDiagramDraftId } from '../../ports/scientificDiagramDraft.ts';
 
 interface StoredScientificDiagramDraft<T> {
   id: ScientificDiagramDraftId;

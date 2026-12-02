@@ -1,5 +1,5 @@
 import type { AiModelProfile } from '../../shared/domain/aiModelProfiles.ts';
-import { sendLmStudioDiagramTurn } from '../../shared/adapters/ai/lmStudioDiagramChat.ts';
+import type { SendDiagramTurn } from '../../shared/ports/diagramTransport.ts';
 import { readAnswer, runVisualTrial, visualPromptVersion, type VisualCase, type VisualRow } from '../domain/controlledVisualTrial.ts';
 
 export function drawingPng(drawing: VisualCase) {
@@ -53,7 +53,7 @@ export const visualTrialStore = {
   snapshot: () => state,
   stop: () => controller?.abort(),
 };
-export async function startVisualTrial(profile: AiModelProfile) {
+export async function startVisualTrial(profile: AiModelProfile, sendLmStudioDiagramTurn: SendDiagramTurn) {
   if (controller) return;
   const cfg = profile.configuration;
   if (!/\/api\/v1\/chat\/?$/.test(cfg.endpoint.trim())) return;

@@ -1,4 +1,4 @@
-import { sendLmStudioZoomDiagramTurn, type ZoomConversation } from '../../shared/adapters/ai/lmStudioDiagramZoom.ts';
+import type { SendZoomDiagramTurn, ZoomConversation } from '../../shared/ports/diagramTransport.ts';
 import type { AiModelConfiguration } from '../../shared/domain/aiModelProfiles.ts';
 import type { VisualChoiceProbe } from '../../shared/ports/visualChoiceProbe.ts';
 import type { ImageInput } from '../../shared/domain/imageInput.ts';
@@ -20,7 +20,7 @@ function syntheticImage(highResolution = false): ImageInput {
 }
 
 export async function runSharedResponsesMicrotest(config: AiModelConfiguration, signal: AbortSignal,
-  onStage: (stage: string) => void, onRound: (round: ResponsesRoundMetrics) => void, fetchImpl: typeof fetch = fetch,
+  onStage: (stage: string) => void, onRound: (round: ResponsesRoundMetrics) => void, sendLmStudioZoomDiagramTurn: SendZoomDiagramTurn, fetchImpl: typeof fetch = fetch,
   hybrid?: { config: AiModelConfiguration; probe: VisualChoiceProbe }) {
   if (!supportsSharedResponsesContext(config)) throw new Error('Choisissez un profil Responses local.');
   const model = config.analysisModel.trim();

@@ -1,3 +1,4 @@
+import { useExperimentTransports } from '../ExperimentTransportsContext.tsx';
 import { aiSchedulingLabels, aiSchedulingModes, aiSchedulingPlan, summarizeAiScheduling } from '../../domain/aiSchedulingCampaign.ts';
 import type { AiCallScheduling } from '../../../shared/domain/aiCallScheduling.ts';
 import type { VisualLogprobProbe } from '../../../shared/ports/visualLogprobProbe.ts';
@@ -47,6 +48,7 @@ interface Props {
 }
 
 export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, provider, probeVisualChoice, probeVisualLogprobs, setRunning, onSharedContextVerification }: Props) {
+  const { sendZoom } = useExperimentTransports();
   const [selected, select] = useState('');
   const [decisionProfileId, setDecisionProfileId] = useState('');
   const [campaign, setCampaign] = useState<string>();
@@ -155,7 +157,7 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
     setRunning(true); setStarted(Date.now()); setSeconds(0); setMicrotest(undefined);
     try {
       await runSharedResponsesMicrotest({ ...profile.configuration, analysisModel: model }, task.signal, setStatus,
-        round => rounds.push(campaignRound(round, start)), undefined,
+        round => rounds.push(campaignRound(round, start)), sendZoom, undefined,
         hybrid && decisionSettings && probeVisualChoice ? {
           config: { ...decisionSettings, analysisModel: modelOf(decisionSettings) }, probe: probeVisualChoice,
         } : undefined);
