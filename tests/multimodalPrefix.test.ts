@@ -1,3 +1,5 @@
+import { prepareVisionPages } from '../src/shared/adapters/image/resizeVisionImage.ts';
+import { arrowContext } from '../src/shared/adapters/image/arrowContext.ts';
 import { afterEach, expect, it, vi } from 'vitest';
 import { createOllamaProvider } from '../src/correction/adapters/ai/ollamaProvider.ts';
 import { gradeDiagramImages } from '../src/correction/ports/gradeDiagramImages.ts';
@@ -114,7 +116,7 @@ it.each([['parallel', 8], ['first-useful', 8], ['sequential', 1]] as const)(
         subcriteria: [{ subcriterionId: part.subcriteria![0]!.id, points: 1, evidence: 'Visible' }],
       }] });
     };
-    const createProvider = () => ({ id: 'mock', generate });
+    const createProvider = () => ({ id: 'mock', generate, prepareVisionPages, arrowContext });
     expect(await gradeDiagramImages(createProvider(), {
       rubric: subRubric, question, images, multimodalPrefixMode: mode as MultimodalPrefixMode,
       execution: { level: 8, granularity: 'subcriterion', createProvider },
