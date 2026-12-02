@@ -12,7 +12,7 @@ import { buildArbitrationPrompt, buildArbitrationRepairPrompt, buildIncrementalG
 import { buildSubjectReferencePrompt, buildStudentIdentityFallbackPrompt, buildTeacherAnnotationRepairPrompt, buildRubricPageTranscriptionPrompt } from './prompts/visionPrompts.ts';
 import { buildFullGradingPrompt } from './prompts/fullGradingPrompt.ts';
 import { buildDirectDiagramPrompt, buildDirectDiagramPointRepairPrompt, buildDirectDiagramPointsRepairPrompt, directDiagramPrefix } from './prompts/directDiagramPrompt.ts';
-import { resizeVisionImage } from '../../../shared/adapters/image/resizeVisionImage.ts';
+import { prepareVisionPages, resizeVisionImage } from '../../../shared/adapters/image/resizeVisionImage.ts';
 import { directDiagramSchema, parseDirectDiagramOutput, findInvalidDiagramPoints, directDiagramPointRepairSchema, directDiagramPointsRepairSchema, applyDirectDiagramPointRepair, applyDirectDiagramPointsRepair, diagramInvalidPointMarkers, directDiagramGenerationTokenLimit } from './directDiagramOutput.ts';
 import { buildTranscriptionPrompt, buildStudentIdentityPrompt, buildTeacherAnnotationPrompt } from './prompts/visionPrompts.ts';
 import { requireCorrectionMethodAvailable } from '../../../shared/domain/correctionMethod.ts';
@@ -426,6 +426,8 @@ export function createOllamaProvider(
   const diagramTransport = aiTransport(settings.apiCompatible === true, settings.endpoint);
   const nativeDiagramTransport = diagramTransport === 'lmstudio-responses' || diagramTransport === 'lmstudio-chat';
   const provider: GradingProvider = {
+    prepareVisionPages,
+    arrowContext,
     ...(nativeDiagramTransport ? {
       async probeDiagramModel(signal?: AbortSignal, onRound?: GradingRequest['onResponsesRound']) {
         const endpoint = normalizedEndpoint(settings.endpoint);

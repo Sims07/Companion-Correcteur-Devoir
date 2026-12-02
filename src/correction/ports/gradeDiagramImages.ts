@@ -4,8 +4,6 @@ import { SharedResponsesContextLost, type ResponsesRoundMetrics } from '../../sh
 import { sharedDiagramParent, type SharedDiagramEvent } from '../../ai-engine/api/execution.ts';
 import { gradingTarget, publishGradingDiagnostic, type GradingResult, type GradingTarget } from '../../shared/ports/gradingDiagnostics.ts';
 import type { MultimodalPrefixMode } from '../../shared/domain/multimodalPrefix.ts';
-import { arrowContext } from '../../shared/adapters/image/arrowContext.ts';
-import { prepareVisionPages } from '../../shared/adapters/image/resizeVisionImage.ts';
 import { assembleDiagramParent, assembleDiagramProposal, diagramSubcriterionPlan } from '../domain/diagramSubcriterionPlan.ts';
 import type { CriterionProposal } from '../domain/grading.ts';
 import type { CriterionWorkerLevel } from '../../ai-engine/api/execution.ts';
@@ -102,10 +100,10 @@ export async function gradeDiagramImages(provider: GradingProvider,
     request.onResponsesRound?.(round);
   } : request.onResponsesRound;
   let preparedPages: Promise<ImageInput[]> | undefined;
-  const prepareDiagramPages = mode || useSharedParent ? () => preparedPages ??= prepareVisionPages(request.images, signal) : undefined;
+  const prepareDiagramPages = mode || useSharedParent ? () => preparedPages ??= (provider.prepareVisionPages?.(request.images, signal) ?? Promise.resolve([...request.images])) : undefined;
   let hints: Promise<string> | undefined;
   const diagramImageHints = prepareDiagramPages
-    ? () => hints ??= prepareDiagramPages().then(pages => arrowContext(pages, undefined, signal))
+    ? () => hints ??= prepareDiagramPages().then(pages => provider.arrowContext?.(pages, undefined, signal) ?? '')
     : undefined;
   const contextMode = split ? mode || useSharedParent ? 'independent' : request.execution?.contextMode : undefined;
   const isolated = level > 1 || contextMode !== undefined;
