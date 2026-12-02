@@ -1,40 +1,8 @@
 import { openDatabase } from './indexedDbMemory.ts';
 
-// This format is deliberately independent of the page URL. Browsers isolate
-// localhost and GitHub Pages, so a local file is the transfer boundary.
-export const LOCAL_BACKUP_FORMAT = 'companion-correcteur-local-backup';
-export const LOCAL_BACKUP_VERSION = 1;
-const DATABASE_NAME = 'companion-correcteur-devoir';
-const STORES = [
-  'local-memory', 'local-corrections', 'model-evaluations', 'diagnostic-history',
-  'diagram-lab-archive', 'background-corrections', 'background-transcriptions',
-  'scientific-diagram-drafts',
-] as const;
-type StoreName = typeof STORES[number];
+import { LOCAL_BACKUP_FORMAT, LOCAL_BACKUP_VERSION, DATABASE_NAME, STORES, type StoreName, type LocalBackup, type BackupSummary, type RestoreMode, type RestoreSummary } from '../../domain/backupContracts.ts';
+export { LOCAL_BACKUP_FORMAT, LOCAL_BACKUP_VERSION, type LocalBackup, type BackupSummary, type RestoreMode, type RestoreSummary } from '../../domain/backupContracts.ts';
 type StorageAccess = Pick<Storage, 'length' | 'key' | 'getItem' | 'setItem' | 'removeItem'>;
-export type RestoreMode = 'merge' | 'update';
-
-export interface LocalBackup {
-  format: typeof LOCAL_BACKUP_FORMAT;
-  version: typeof LOCAL_BACKUP_VERSION;
-  createdAt: string;
-  localStorage: Record<string, string>;
-  indexedDb: { name: typeof DATABASE_NAME; version: number; stores: Record<StoreName, Record<string, unknown>[]> };
-}
-export interface BackupSummary {
-  createdAt: string;
-  settingCount: number;
-  recordCount: number;
-  storeCounts: Record<string, number>;
-  biologyObservationCount: number;
-}
-export interface RestoreSummary {
-  settingsImported: number;
-  settingsPreserved: number;
-  recordsImported: number;
-  recordsPreserved: number;
-  recordsUpdated: number;
-}
 
 function isObject(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && !Array.isArray(value);
