@@ -1,4 +1,4 @@
-import type { GradingCallDiagnostic, GradingTargetDiagnostic } from '../../shared/ports/gradingDiagnostics.ts';
+import type { GradingCallDiagnostic, GradingTargetDiagnostic } from '../../shared/domain/gradingDiagnostics.ts';
 import { isTokenCount, type ResponsesDiagnostics } from '../../shared/domain/responsesOutput.ts';
 
 export interface ErrorExportRequest {

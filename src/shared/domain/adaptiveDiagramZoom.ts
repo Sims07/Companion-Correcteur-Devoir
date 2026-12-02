@@ -1,5 +1,5 @@
 import { parseModelJson } from './modelJson.ts';
-import type { ZoomRegion } from '../adapters/image/cropOriginalDiagram.ts';
+import type { ZoomRegion } from './zoomRegion.ts';
 
 export interface CopyInspectionBudget { used: number; limit: number }
 export interface LeafInspections { used: number; rejected: number; inspected: ZoomRegion[] }
