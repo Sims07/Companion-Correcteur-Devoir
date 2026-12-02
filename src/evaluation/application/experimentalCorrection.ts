@@ -16,9 +16,12 @@ import { aiTransport } from '../../shared/domain/lmStudioTransport.ts';
 import { supportsSharedResponsesContext } from '../../shared/domain/sharedResponsesContext.ts';
 import type { ImageInput } from '../../shared/domain/imageInput.ts';
 import {
-  assessCampaign, measureProposal, validationTargets, type TrialMeasurement, type ValidationCategory,
+  assessCampaign, measureProposal, validationTargets, type ValidationCategory,
 } from '../domain/experimentalValidation.ts';
 import type { DiagramImageGradingInput } from '../../correction/api/index.ts';
+
+import type { ExperimentalCampaign, ExperimentalTrial } from '../domain/experimentalCampaign.ts';
+export type { ExperimentalCampaign, ExperimentalTrial } from '../domain/experimentalCampaign.ts';
 
 export interface ExperimentalCopy { id: string; images: ImageInput[]; reference: Array<number | null> }
 export interface ExperimentalInput {
@@ -32,15 +35,6 @@ export interface ExperimentalInput {
   classroomCorpus: boolean;
   runtime: string;
   quantization: string;
-}
-export interface ExperimentalTrial extends TrialMeasurement {
-  proposal?: GradingProposal;
-  diagnostics: DiagnosticModelResult[];
-  peakWorkers: number;
-  scheduledCalls: ScheduledAiCall[];
-  responses: ResponsesRoundMetrics[];
-  calls: number;
-  errorMessage?: string;
 }
 export type ExperimentalGateway = Pick<CorrectionWorkspaceService, 'createProvider' | 'checkReady' | 'probeVisualChoice' | 'probeVisualLogprobs'>;
 type Progress = { current: number; total: number; phase: string; calls: number };
@@ -170,7 +164,7 @@ function snapshot(configuration: AiModelConfiguration) {
 export async function runExperimentalCorrection(
   input: ExperimentalInput, gateway: ExperimentalGateway, classifier: Pick<ScientificDiagramAnalysisService, 'classifyPages'>,
   signal: AbortSignal, onProgress: (progress: Progress) => void,
-) {
+): Promise<ExperimentalCampaign> {
   const validation = validateRubric(input.rubric);
   if (!validation.valid) throw new Error(validation.errors.join(' '));
   if (!Number.isInteger(input.repetitions) || input.repetitions < 1 || input.repetitions > 3) throw new Error('Choisissez entre une et trois répétitions par copie.');
@@ -264,4 +258,3 @@ export async function runExperimentalCorrection(
   };
 }
 
-export type ExperimentalCampaign = Awaited<ReturnType<typeof runExperimentalCorrection>>;
