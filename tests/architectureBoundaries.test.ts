@@ -1,7 +1,9 @@
 import { resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
-import { forbiddenDependency, moduleSpecifiers, scanArchitecture, sourceFiles } from './helpers/architectureScanner.ts';
+import { architectureDebtChanges, forbiddenDependency, moduleSpecifiers, scanArchitecture, sourceFiles } from './helpers/architectureScanner.ts';
+
+import { knownArchitectureDebt } from './helpers/knownArchitectureDebt.ts';
 
 const root = fileURLToPath(new URL('../src/', import.meta.url));
 
@@ -51,11 +53,23 @@ describe('architecture scanner', () => {
     expect(forbiddenDependency(root, resolve(root, file), specifier)).toBeUndefined();
   });
 
+  it('identifies new forbidden edges and removes obsolete exceptions', () => {
+    expect(architectureDebtChanges(['existing', 'new'], ['existing', 'resolved'])).toEqual({
+      newViolations: ['new'],
+      resolvedViolations: ['resolved'],
+    });
+    expect(architectureDebtChanges(['existing'], ['existing'])).toEqual({
+      newViolations: [], resolvedViolations: [],
+    });
+  });
+
   it('discovers the full source tree and enforces the layer boundaries', () => {
     const files = sourceFiles(root);
     for (const context of ['ai-engine', 'correction', 'evaluation', 'shared', 'shell']) {
       expect(files.some(file => file.startsWith(resolve(root, context) + sep))).toBe(true);
     }
-    expect(scanArchitecture(root)).toEqual([]);
+    expect(architectureDebtChanges(scanArchitecture(root), knownArchitectureDebt)).toEqual({
+      newViolations: [], resolvedViolations: [],
+    });
   });
 });

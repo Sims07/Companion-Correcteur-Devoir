@@ -161,3 +161,14 @@ La CI du dépôt exécute le typecheck, Vitest, les deux rapports de couverture,
 ### Contrôle automatique des couches
 
 `tests/architectureBoundaries.test.ts` découvre récursivement les sources TypeScript de `src/` (y compris les nouveaux fichiers et contextes), analyse la syntaxe des imports avec le parseur ESLint et contrôle les directions de dépendance entre couches. Le contrôle couvre imports statiques, type-only, réexportations, imports dynamiques littéraux et require littéraux. Les tests existants de frontières des contextes et de composition root restent complémentaires. Les imports calculés et les accès globaux au navigateur ne sont pas prouvés par ce contrôle d'import ; ils nécessitent des tests dédiés et une revue de code.
+
+#### Dette historique et cliquet de non-régression
+
+L'audit initial du 2 décembre 2026 a révélé 30 imports historiques non conformes aux directions de dépendance. Ils sont recensés individuellement dans `tests/helpers/knownArchitectureDebt.ts`. Cette liste n'autorise ni un fichier entier ni une couche entière : une nouvelle arête est une erreur bloquante, même dans un fichier déjà endetté. Le test signale également les entrées devenues inutiles ; les supprimer dans la PR qui répare l'import. Ne jamais agrandir cette liste pour faire passer la CI.
+
+Plan de résorption, sans changement fonctionnel :
+- Correction et Laboratoire : déplacer les contrats purs dans le domaine, introduire des ports pour l'audit, les traitements IA et les opérations image ; injecter les adaptateurs depuis le composition root.
+- Socle partagé : séparer les calculs purs de zoom du recadrage navigateur et injecter le dépôt de brouillons.
+- Shell : isoler les types de diagnostics, faire passer sauvegarde, stockage et inspecteurs par des services applicatifs/ports.
+
+Ces imports ne sont pas corrigés par le seul test : l'objectif immédiat est la couverture exhaustive des imports littéraux et la non-régression, puis la suppression progressive de l'inventaire.

@@ -104,3 +104,13 @@ export function scanArchitecture(root: string): string[] {
     ),
   ).sort();
 }
+
+/** Report both regressions and obsolete debt entries. */
+export function architectureDebtChanges(actual: readonly string[], legacy: readonly string[]) {
+  const actualSet = new Set(actual);
+  const legacySet = new Set(legacy);
+  return {
+    newViolations: actual.filter(edge => !legacySet.has(edge)).sort(),
+    resolvedViolations: legacy.filter(edge => !actualSet.has(edge)).sort(),
+  };
+}
