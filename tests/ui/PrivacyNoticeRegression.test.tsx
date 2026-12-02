@@ -2,8 +2,16 @@ import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
 import type { AiModelConfiguration } from '../../src/shared/domain/aiModelProfiles.ts';
+import { BrowserOperationsProvider } from '../../src/shell/ui/BrowserOperationsContext.tsx';
+import type { BrowserOperations } from '../../src/shell/ports/browserOperations.ts';
 import { ObservabilityDashboard } from '../../src/shell/ui/ObservabilityDashboard.tsx';
 import { ScientificDiagramTeacherPanel } from '../../src/correction/ui/components/ScientificDiagramTeacherPanel.tsx';
+
+const browserOperations: BrowserOperations = {
+  network: { loadNetworkHistory: () => [], loadGradingHistory: () => [], loadAiWaveHistory: () => [], getNetworkInspectorStatus: () => ({ storageWarning: null, storageBytes: 0 }), clearNetworkHistory: vi.fn(), subscribe: () => () => {} },
+  backup: { createLocalBackup: vi.fn(), parseLocalBackup: vi.fn(), summarizeLocalBackup: vi.fn(), restoreLocalBackup: vi.fn(), restoreInspectedBackupSettings: vi.fn(), inspectLargeBackupInWorker: vi.fn(), restoreLargeBackupInWorker: vi.fn(), migrateOperationalBackupSettings: settings => settings, describeLargeBackupFailure: String },
+  requestPersistentStorage: async () => 'unsupported',
+};
 
 const source = (file: string): string => readFileSync(new URL(file, import.meta.url), 'utf8');
 
@@ -25,7 +33,7 @@ function diagramPanel(endpoint: string): string {
 
 describe('parcours sans bandeaux de consentement ou de confidentialité répétitifs', () => {
   it('conserve les commandes de l’observabilité sans encart de confidentialité', () => {
-    const markup = renderToStaticMarkup(<ObservabilityDashboard records={[]} />);
+    const markup = renderToStaticMarkup(<BrowserOperationsProvider operations={browserOperations}><ObservabilityDashboard records={[]} /></BrowserOperationsProvider>);
     expect(markup).toContain('Incidents à examiner');
     expect(markup).toContain('Observabilité');
     expect(markup).not.toContain('observability-local-badge');

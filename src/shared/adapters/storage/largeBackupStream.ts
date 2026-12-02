@@ -1,11 +1,10 @@
 import {
   LOCAL_BACKUP_FORMAT, LOCAL_BACKUP_VERSION, restoreLocalBackup,
-  type BackupSummary, type LocalBackup, type RestoreMode, type RestoreSummary,
+  type LocalBackup, type RestoreMode, type RestoreSummary,
 } from './localBackup.ts';
 
-/** A large backup must not be decoded as one string then parsed as one object.
- * Base64-encoded pages can make an exported backup hundreds of megabytes. */
-export const LARGE_BACKUP_THRESHOLD = 16 * 1024 * 1024;
+import type { LargeBackupInspection } from '../../domain/backupContracts.ts';
+export { LARGE_BACKUP_THRESHOLD, type LargeBackupInspection } from '../../domain/backupContracts.ts';
 // Smaller commits lower the memory pressure of 660 MB base64 image archives.
 const MAX_BATCH_CHARS = 2 * 1024 * 1024;
 const DB_NAME = 'companion-correcteur-devoir';
@@ -17,11 +16,6 @@ const STORES = [
 ] as const;
 type Store = typeof STORES[number];
 
-export type LargeBackupInspection = {
-  summary: BackupSummary;
-  databaseVersion: number;
-  settings?: Record<string, string>;
-};
 type Progress = (percent: number) => void;
 type RecordHandler = (store: Store, record: Record<string, unknown>, approxChars: number) => Promise<void>;
 

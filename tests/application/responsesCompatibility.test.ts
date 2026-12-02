@@ -1,3 +1,4 @@
+import { sendLmStudioZoomDiagramTurn } from '../../src/shared/adapters/ai/lmStudioDiagramZoom.ts';
 import { expect, it, vi } from 'vitest';
 import { compareResponsesModes, type ResponsesTestSettings } from '../../src/evaluation/application/responsesCompatibility.ts';
 
@@ -21,7 +22,7 @@ it('runs both transports at each requested effort and continues after an HTTP re
   };
   const start = vi.fn();
   const result = vi.fn();
-  await compareResponsesModes(settings, ['none', 'omitted'], new AbortController().signal, start, result, fetchImpl);
+  await compareResponsesModes(settings, ['none', 'omitted'], new AbortController().signal, start, result, sendLmStudioZoomDiagramTurn, fetchImpl);
   expect(requests.map(({ stream, reasoning }) => [stream, reasoning])).toEqual([
     [true, { effort: 'none' }], [false, { effort: 'none' }], [true, undefined], [false, undefined],
   ]);
@@ -45,7 +46,7 @@ it('preserves completed rows and stops before attempting more requests after can
     return Response.json({ output: [], output_text: '{"code":"COMPANION-42"}' });
   });
   const result = vi.fn();
-  await expect(compareResponsesModes(settings, ['medium', 'high'], controller.signal, vi.fn(), result, fetchImpl))
+  await expect(compareResponsesModes(settings, ['medium', 'high'], controller.signal, vi.fn(), result, sendLmStudioZoomDiagramTurn, fetchImpl))
     .rejects.toMatchObject({ name: 'AbortError' });
   expect(fetchImpl).toHaveBeenCalledTimes(2);
   expect(result).toHaveBeenCalledOnce();

@@ -3,7 +3,7 @@ import type { StorageDiagnosticsService } from '../../shared/application/storage
 import { formatStorageBytes, storageOccupancyPercent, type StorageDiagnosticsSnapshot } from '../../shared/domain/storageDiagnostics.ts';
 import '../../shared/ui/storageUsagePanel.css';
 import { BackupRestorePanel } from './BackupRestorePanel.tsx';
-import { requestPersistentStorage } from '../../shared/adapters/storage/storagePersistence.ts';
+import { useBrowserOperations } from './BrowserOperationsContext.tsx';
 
 interface Props {
   service?: StorageDiagnosticsService;
@@ -11,6 +11,7 @@ interface Props {
 }
 
 export function StorageUsagePanel({ service, onManageEvaluations }: Props) {
+  const { requestPersistentStorage } = useBrowserOperations();
   const [snapshot, setSnapshot] = useState<StorageDiagnosticsSnapshot | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');

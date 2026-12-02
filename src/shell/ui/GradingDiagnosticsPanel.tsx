@@ -1,20 +1,21 @@
 import { useEffect, useMemo, useState } from 'react';
-import { loadGradingHistory } from '../../shared/adapters/network/gradingHistory.ts';
-import { loadAiWaveHistory, networkInspectorEvent } from '../../shared/adapters/network/networkInspector.ts';
+import { useNetworkOperations } from './BrowserOperationsContext.tsx';
 import { AiWaveTimeline } from '../../shared/ui/components/AiWaveTimeline.tsx';
 import { downloadJson } from '../../shared/ui/downloadJson.ts';
 import { hasGradingAnomaly, summarizeGradingDiagnostics } from '../domain/gradingObservability.ts';
 
 export function GradingDiagnosticsPanel() {
+  const network = useNetworkOperations();
+  const { loadAiWaveHistory, loadGradingHistory } = network;
   const [waves, setWaves] = useState(loadAiWaveHistory);
   const [targets, setTargets] = useState(loadGradingHistory);
   const [filter, setFilter] = useState<'recovered' | 'failed'>('recovered');
   useEffect(() => {
     const refresh = () => { setTargets(loadGradingHistory()); setWaves(loadAiWaveHistory()); };
-    window.addEventListener(networkInspectorEvent, refresh);
+    const unsubscribe = network.subscribe(refresh);
     refresh();
-    return () => window.removeEventListener(networkInspectorEvent, refresh);
-  }, []);
+    return unsubscribe;
+  }, [network, loadAiWaveHistory, loadGradingHistory]);
   const summary = useMemo(() => summarizeGradingDiagnostics(targets), [targets]);
   const visible = targets.filter(target => filter === 'failed' ? target.result === 'failed'
     : target.result === 'validated' && hasGradingAnomaly(target));

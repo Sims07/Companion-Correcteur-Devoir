@@ -1,5 +1,5 @@
 import { requestToPromise, transactionToPromise } from '../../../shared/adapters/storage/indexedDbMemory.ts';
-import type { ExperimentalCampaign } from '../../application/experimentalCorrection.ts';
+import type { ExperimentalCampaign } from '../../domain/experimentalCampaign.ts';
 import { advanceRevision, validationThresholds, type ExperimentalRevision } from '../../domain/experimentalValidation.ts';
 import type { ExperimentalLabRepository } from '../../ports/experimentalLabRepository.ts';
 import type { PublishedExecutionProfiles } from '../../ports/publishedExecutionProfiles.ts';

@@ -4,17 +4,7 @@ export function compatibleEndpoint(endpoint: string): string {
   return endpoint.trim().replace(/\/(?:api\/v1\/chat|v1\/responses)\/?$/, '/v1/chat/completions');
 }
 
-interface DiagramTurn {
-  model: string;
-  store?: boolean;
-  multimodalPrefix?: string;
-  messages: { content: string; images?: string[] }[];
-  think: boolean | string;
-  omitReasoningParameter?: boolean;
-  contextLength?: number;
-  options: { num_predict?: number; temperature?: number; top_p?: number; top_k?: number };
-  format?: unknown;
-}
+import type { DiagramTurn } from '../../ports/diagramTransport.ts';
 
 export async function sendLmStudioDiagramTurn(endpoint: string, apiKey: string, conversation: { responseId?: string },
   turn: DiagramTurn, init: RequestInit, fetchImpl: typeof fetch, preview: (payload: unknown) => void): Promise<Response> {

@@ -1,4 +1,4 @@
-import type { ZoomRegion } from '../../../shared/adapters/image/cropOriginalDiagram.ts';
+import type { ZoomRegion } from '../../../shared/domain/zoomRegion.ts';
 
 export const targetRegion: ZoomRegion = { page: 1, x: 0.64, y: 0.46, width: 0.12, height: 0.08 };
 

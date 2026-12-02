@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import {
-  loadScientificDiagramDraft, saveScientificDiagramDraft, clearScientificDiagramDraft, type ScientificDiagramDraftId,
-} from '../adapters/storage/scientificDiagramDraft.ts';
+import type { ScientificDiagramDraftId } from '../ports/scientificDiagramDraft.ts';
+import { useScientificDiagramDraftRepository } from './ScientificDiagramDraftContext.tsx';
 import type { ImageInput } from '../domain/imageInput.ts';
 
 export type ScientificDiagramDraftStatus = 'restoring' | 'saving' | 'saved' | 'error';
@@ -16,6 +15,7 @@ export function useScientificDiagramDraft<T extends { images: ImageInput[] }>(
   id: ScientificDiagramDraftId, snapshot: T, onRestore: (saved: T) => void,
   enabled = true,
 ) {
+  const { loadScientificDiagramDraft, saveScientificDiagramDraft, clearScientificDiagramDraft } = useScientificDiagramDraftRepository();
   const restoreCallback = useRef(onRestore);
   restoreCallback.current = onRestore;
   const latestSnapshot = useRef(snapshot);
@@ -49,7 +49,7 @@ export function useScientificDiagramDraft<T extends { images: ImageInput[] }>(
       if (active) setLoadedId(id);
     });
     return () => { active = false; };
-  }, [id]);
+  }, [id, loadScientificDiagramDraft]);
 
   const enqueueWrite = useCallback((writeId: ScientificDiagramDraftId, value: T, revision: number): Promise<void> => {
     const operation = writeQueue.current.then(() => saveScientificDiagramDraft(writeId, value));
@@ -63,7 +63,7 @@ export function useScientificDiagramDraft<T extends { images: ImageInput[] }>(
         (cause instanceof Error ? cause.message : String(cause)));
     });
     return operation;
-  }, []);
+  }, [saveScientificDiagramDraft]);
 
   useEffect(() => {
     if (!ready || !enabled || loadFailedId.current === id) return;

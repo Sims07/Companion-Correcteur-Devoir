@@ -1,4 +1,3 @@
-import { prepareVisionPages } from '../../shared/adapters/image/resizeVisionImage.ts';
 import type { ImageInput } from '../../shared/domain/imageInput.ts';
 import { diagramSubcriterionPlan, getRubricSubcriteria, gradeDiagramImages, createHybridDiagramShortcut, type Rubric, type GradingProposal, type GradingProvider, type OllamaSettings, type DiagramImageGradingInput } from '../../correction/api/index.ts';
 import { canUseHybridVisualLogprobs } from '../../shared/domain/hybridVisualLogprobs.ts';
@@ -23,7 +22,7 @@ export async function evaluateLogprobRadar(method: LogprobRadarMethod, settings:
     }
   };
   if (method === 'direct-image-logprobs') {
-    const images = settings.multimodalPrefixMode ? await prepareVisionPages(input.images, signal) : input.images;
+    const images = settings.multimodalPrefixMode ? await (provider.prepareVisionPages?.(input.images, signal) ?? Promise.resolve(input.images)) : input.images;
     await evaluateClosedChoices(input.rubric, images, input.question, settings, signal, tracked, input.onCriterion);
     if (trace.unavailable) throw new Error('Logprobs indisponibles pour ce modèle.');
     return undefined;

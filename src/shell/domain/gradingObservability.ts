@@ -1,4 +1,4 @@
-import type { GradingTargetDiagnostic } from '../../shared/ports/gradingDiagnostics.ts';
+import type { GradingTargetDiagnostic } from '../../shared/domain/gradingDiagnostics.ts';
 
 export function hasGradingAnomaly(target: GradingTargetDiagnostic): boolean {
   return target.attempts > 1 || target.calls.some(call =>

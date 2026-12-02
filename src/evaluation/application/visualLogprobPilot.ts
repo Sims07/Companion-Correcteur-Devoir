@@ -1,8 +1,9 @@
-import { currentFetch } from '../../shared/adapters/ai/currentFetch.ts';
 import type { ImageInput } from '../../shared/domain/imageInput.ts';
 import { unavailableLogprobDecision, type LogprobTarget, type LogprobPilotRow } from '../domain/visualLogprobDecision.ts';
-import { localLogprobEndpoint, probeVisualLogprobs, type LogprobSettings } from '../../shared/adapters/ai/visualLogprobTransport.ts';
-export { localLogprobEndpoint, probeVisualLogprobs, type LogprobSettings } from '../../shared/adapters/ai/visualLogprobTransport.ts';
+import { localLogprobEndpoint } from '../../shared/domain/hybridVisualLogprobs.ts';
+import type { LogprobSettings, VisualLogprobProbe } from '../../shared/ports/visualLogprobProbe.ts';
+export { localLogprobEndpoint } from '../../shared/domain/hybridVisualLogprobs.ts';
+export type { LogprobSettings } from '../../shared/ports/visualLogprobProbe.ts';
 
 export interface LogprobPilotCase {
   id: string;
@@ -15,7 +16,7 @@ export interface LogprobPilotCase {
  * Do not silently retry incompatible servers with another API or a different prompt. */
 export async function runVisualLogprobPilot(settings: LogprobSettings, cases: readonly LogprobPilotCase[],
   targets: readonly LogprobTarget[], signal: AbortSignal, onRow: (row: LogprobPilotRow) => void,
-  fetchImpl: typeof fetch = currentFetch) {
+  probeVisualLogprobs: VisualLogprobProbe) {
   if (!localLogprobEndpoint(settings)) throw new Error('Profil Responses local non compatible.');
   for (const item of cases) {
     for (const target of targets) {
@@ -25,7 +26,7 @@ export async function runVisualLogprobPilot(settings: LogprobSettings, cases: re
       const start = performance.now();
       let decision;
       try {
-        decision = await probeVisualLogprobs(settings, item.images, target, item.context, signal, fetchImpl);
+        decision = await probeVisualLogprobs(settings, item.images, target, item.context, signal);
       } catch {
         signal.throwIfAborted();
         // Do not expose raw server payloads, URL, credential or copied text in reports.

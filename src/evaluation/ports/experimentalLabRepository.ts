@@ -1,4 +1,4 @@
-import type { ExperimentalCampaign } from '../application/experimentalCorrection.ts';
+import type { ExperimentalCampaign } from '../domain/experimentalCampaign.ts';
 import type { ExperimentalRevision, ProfileState } from '../domain/experimentalValidation.ts';
 
 export interface ExperimentalLabRepository {
