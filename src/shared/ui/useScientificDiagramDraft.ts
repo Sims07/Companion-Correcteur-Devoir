@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   loadScientificDiagramDraft, saveScientificDiagramDraft, clearScientificDiagramDraft, type ScientificDiagramDraftId,
 } from '../adapters/storage/scientificDiagramDraft.ts';
@@ -51,7 +51,7 @@ export function useScientificDiagramDraft<T extends { images: ImageInput[] }>(
     return () => { active = false; };
   }, [id]);
 
-  function enqueueWrite(writeId: ScientificDiagramDraftId, value: T, revision: number): Promise<void> {
+  const enqueueWrite = useCallback((writeId: ScientificDiagramDraftId, value: T, revision: number): Promise<void> => {
     const operation = writeQueue.current.then(() => saveScientificDiagramDraft(writeId, value));
     writeQueue.current = operation.catch(() => undefined);
     void operation.then(() => {
@@ -63,7 +63,7 @@ export function useScientificDiagramDraft<T extends { images: ImageInput[] }>(
         (cause instanceof Error ? cause.message : String(cause)));
     });
     return operation;
-  }
+  }, []);
 
   useEffect(() => {
     if (!ready || !enabled || loadFailedId.current === id) return;
@@ -81,7 +81,7 @@ export function useScientificDiagramDraft<T extends { images: ImageInput[] }>(
       window.clearTimeout(timer);
       if (pendingTimer.current === timer) pendingTimer.current = null;
     };
-  }, [id, ready, enabled, retryCount, snapshot]);
+  }, [id, ready, enabled, retryCount, snapshot, enqueueWrite]);
 
   // The teacher must not start an expensive model request until the source
   // images have been durably committed. This also guards an immediate refresh

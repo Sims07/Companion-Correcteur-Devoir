@@ -49,7 +49,7 @@ export function CopyReviewHeader({
   useEffect(() => {
     setIsEditing(false);
     setDraftName(studentLabel);
-  }, [position]);
+  }, [position, activeCopyId, studentLabel]);
 
   const saveName = () => {
     const nextName = draftName.trim();

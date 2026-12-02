@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
 import type { LocalCorrectionService } from '../application/localCorrectionService.ts';
 import { fingerprintRubric, LOCAL_MEMORY_CORRECTION_ID_KEY, LOCAL_MEMORY_RUBRIC_FINGERPRINT_KEY, LOCAL_MEMORY_RUBRIC_UPDATED_EVENT, LOCAL_MEMORY_UPDATED_EVENT, type LocalMemoryEntry } from '../domain/localMemory.ts';
 import type { LocalCorrection } from '../domain/localCorrection.ts';
@@ -43,11 +43,11 @@ export function LocalMemoryCompanion({ service }: { service: LocalCorrectionServ
 
   const scope = useMemo(() => ({ correctionId, rubricFingerprint: rubric.fingerprint }), [correctionId, rubric.fingerprint]);
 
-  async function refreshCorrections() {
+  const refreshCorrections = useCallback(async () => {
     setCorrections(await service.listCorrections());
-  }
+  }, [service]);
 
-  async function refresh() {
+  const refresh = useCallback(async () => {
     try {
       const current = await service.listMemory(scope);
       const rubricRules = (await service.listMemory({ rubricFingerprint: rubric.fingerprint }))
@@ -63,16 +63,18 @@ export function LocalMemoryCompanion({ service }: { service: LocalCorrectionServ
       setStatusTone('error');
       setStatus(cause instanceof Error ? cause.message : 'Impossible de charger vos règles de correction.');
     }
-  }
+  }, [service, scope, rubric.fingerprint, correctionId, feedback]);
 
-  useEffect(() => {
+  // Listener registration follows the correction, not every feedback keystroke.
+  const refreshFromEvent = useEffectEvent(() => {
     void refresh();
     void refreshCorrections();
+  });
+
+  useEffect(() => {
+    refreshFromEvent();
     const updateRubric = () => setRubric(readRubricFingerprint());
-    const updateMemory = () => {
-      void refresh();
-      void refreshCorrections();
-    };
+    const updateMemory = () => refreshFromEvent();
     document.addEventListener('input', updateRubric);
     window.addEventListener(LOCAL_MEMORY_RUBRIC_UPDATED_EVENT, updateRubric);
     window.addEventListener(LOCAL_MEMORY_UPDATED_EVENT, updateMemory);
@@ -84,20 +86,25 @@ export function LocalMemoryCompanion({ service }: { service: LocalCorrectionServ
   }, [correctionId]);
 
   useEffect(() => {
-    const now = new Date().toISOString();
-    void service.saveCorrection({ id: correctionId, label, rubricTitle: rubric.title, rubricFingerprint: rubric.fingerprint, createdAt: now, updatedAt: now })
-      .then(refreshCorrections)
-      .catch(() => undefined);
-  }, [correctionId, rubric.fingerprint]);
-
-  useEffect(() => {
-    const current = corrections.find((item) => item.id === correctionId);
-    if (!current) return;
-    if (current.label === label && current.rubricFingerprint === rubric.fingerprint && current.rubricTitle === rubric.title) return;
-    void service.saveCorrection({ ...current, label, rubricTitle: rubric.title, rubricFingerprint: rubric.fingerprint, updatedAt: new Date().toISOString() })
-      .then(refreshCorrections)
-      .catch(() => undefined);
-  }, [label, rubric.fingerprint, rubric.title]);
+    let active = true;
+    // Load the complete record before saving metadata: preserve archived pages
+    // and creation dates, including when a correction is reopened.
+    void (async () => {
+      const current = service.getCorrection
+        ? await service.getCorrection(correctionId)
+        : (await service.listCorrections()).find(item => item.id === correctionId);
+      if (!active) return;
+      if (current && current.label === label && current.rubricFingerprint === rubric.fingerprint
+        && current.rubricTitle === rubric.title) return;
+      const now = new Date().toISOString();
+      await service.saveCorrection({
+        ...current, id: correctionId, label, rubricTitle: rubric.title,
+        rubricFingerprint: rubric.fingerprint, createdAt: current?.createdAt ?? now, updatedAt: now,
+      });
+      if (active) await refreshCorrections();
+    })().catch(() => undefined);
+    return () => { active = false; };
+  }, [service, correctionId, label, rubric.fingerprint, rubric.title, refreshCorrections]);
 
   function persistLabel(value: string) {
     setLabel(value);

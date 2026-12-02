@@ -35,7 +35,7 @@ import { resolveEvaluationActivityOutcome, type EvaluationActivityStatus } from 
 import { awaitOrAbort } from '../../shared/domain/awaitOrAbort.ts';
 import { ContractPreparationPanel } from '../../correction/ui/components/ContractPreparationPanel.tsx';
 import { QuestionContractEditor, QuestionScopePreview } from '../../correction/ui/components/QuestionContractEditor.tsx';
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { FilePicker } from '../../shared/ui/components/FilePicker.tsx';
 import { useScientificDiagramDraft } from '../../shared/ui/useScientificDiagramDraft.ts';
 import type { ScientificDiagramAnalysisService } from '../../correction/application/scientificDiagramAnalysisService.ts';
@@ -480,7 +480,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
   const [browserNavigationRequest, setBrowserNavigationRequest] = useState<BrowserPage | null>(
     () => parseBrowserPage(window.location.hash));
   const restoringCopyRef = useRef<string | null>(null);
-  const backgroundService: BackgroundCorrectionService = backgroundCorrectionService ?? {
+  const backgroundService = useMemo<BackgroundCorrectionService>(() => backgroundCorrectionService ?? {
     enqueue: async () => undefined,
     updateImages: async () => undefined,
     listJobs: async () => [],
@@ -500,7 +500,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
     retry: async () => undefined,
     retryDiagramCriterion: async () => undefined,
     setAutomatic: async () => undefined,
-  };
+  }, [backgroundCorrectionService]);
   const [assignmentProfiles, setAssignmentProfiles] = useState<AssignmentProfile[]>(readAssignmentProfiles);
   const [activeAssignmentId, setActiveAssignmentId] = useState(() => readActiveAssignmentProfile().id);
   const [assignmentKind, setAssignmentKind] = useState<AssignmentKind>(() => readActiveAssignmentProfile().kind ?? 'standard');
@@ -887,18 +887,18 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
   const [backgroundCopyDetectTeacherAnnotations, setBackgroundCopyDetectTeacherAnnotations] = useState(false);
   const [autoBackgroundCorrection, setAutoBackgroundCorrection] = useState(() => { try { return window.localStorage.getItem('companion-correcteur:auto-background-correction:v1') !== 'false'; } catch { return true; } });
   // The queue only needs page counts, scores and statuses until a copy is opened.
-  async function loadQueueOverviews(assignmentId?: string) {
+  const loadQueueOverviews = useCallback(async (assignmentId?: string) => {
     return backgroundService.listJobOverviews?.(assignmentId) ?? backgroundService.listJobs(assignmentId);
-  }
-  async function loadFullQueuedJob(id: string): Promise<BackgroundCorrectionJob | null> {
+  }, [backgroundService]);
+  const loadFullQueuedJob = useCallback(async (id: string): Promise<BackgroundCorrectionJob | null> => {
     return backgroundService.getJob
       ? backgroundService.getJob(id)
       : (await backgroundService.listJobs(activeAssignmentId)).find((job) => job.id === id) ?? null;
-  }
+  }, [backgroundService, activeAssignmentId]);
 
   useEffect(() => (backgroundService.subscribeOverviews ?? backgroundService.subscribe)((jobs) => {
     setBackgroundJobs(jobs.filter((job) => job.assignmentId === activeAssignmentId));
-  }), [backgroundCorrectionService, activeAssignmentId]);
+  }), [backgroundService, activeAssignmentId]);
 
   const expandedDetailJobIds = backgroundJobs.filter((job) =>
     job.assignmentId === activeAssignmentId && job.status !== 'completed'
@@ -937,19 +937,20 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
       }
     })();
     return () => { cancelled = true; };
-  }, [detailsThumbnailsOpen, activeAssignmentId, expandedDetailJobIds, teacherStep, interfaceMode, showAssignmentsHome]);
-  useEffect(() => backgroundService.subscribeSummaries((jobs) => setAllBackgroundJobs(jobs)), [backgroundCorrectionService]);
+  }, [detailsThumbnailsOpen, activeAssignmentId, expandedDetailJobIds, teacherStep, interfaceMode, showAssignmentsHome, loadFullQueuedJob]);
+  useEffect(() => backgroundService.subscribeSummaries((jobs) => setAllBackgroundJobs(jobs)), [backgroundService]);
   useEffect(() => {
     let active = true;
     void backgroundService.listJobSummaries().then((jobs) => { if (active) setAllBackgroundJobs(jobs); });
     return () => { active = false; };
-  }, [backgroundCorrectionService]);
+  }, [backgroundService]);
   useEffect(() => {
     let active = true;
     void loadQueueOverviews(activeAssignmentId).then((jobs) => { if (active) setBackgroundJobs(jobs); });
     return () => { active = false; };
-  }, [backgroundCorrectionService, activeAssignmentId]);
-  useEffect(() => {
+  }, [loadQueueOverviews, activeAssignmentId]);
+  // Resume interrupted jobs on initialization, not whenever a model setting changes.
+  const resumePendingOnMount = useEffectEvent(() => {
     let active = true;
     const settings = { ...teacherRunSettings, autoBackgroundCorrection };
     void loadQueueOverviews().then(async (jobs) => {
@@ -957,7 +958,8 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
       if (active) await backgroundService.processPending(settings, activeAssignmentId);
     }).catch(() => { /* A later explicit retry will expose any configuration problem. */ });
     return () => { active = false; };
-  }, []);
+  });
+  useEffect(() => resumePendingOnMount(), []);
   const [transcription, setTranscription] = useLaboratoryInput<string | null>(inLaboratory, null, null);
   const [teacherAnnotations, setTeacherAnnotations] = useLaboratoryInput(inLaboratory, '', '');
   const [pendingTeacherAnnotationReview, setPendingTeacherAnnotationReview] = useState<TeacherAnnotationReviewCandidate[]>([]);
@@ -1010,12 +1012,11 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
       if (active) diagnosticHistoryReady.current = true;
     });
     return () => { active = false; };
-  }, []);
+  }, [evaluationService]);
   useEffect(() => {
     if (!diagnosticHistoryReady.current) return;
     void evaluationService.saveDiagnosticHistory(timingHistory).catch(() => { /* Keep the current session usable if IndexedDB is unavailable. */ });
-  }, [timingHistory]);
-  const observabilityRecords = useMemo(() => [...timingHistory, ...toModelEvaluationObservabilityTraces(savedModelEvaluations)].sort((left, right) => right.completedAt.localeCompare(left.completedAt)).slice(0, timingHistoryLimit), [timingHistory, savedModelEvaluations]);
+  }, [timingHistory, evaluationService]); = useMemo(() => [...timingHistory, ...toModelEvaluationObservabilityTraces(savedModelEvaluations)].sort((left, right) => right.completedAt.localeCompare(left.completedAt)).slice(0, timingHistoryLimit), [timingHistory, savedModelEvaluations]);
   function retainDiagramObservability(traces: ObservabilityTrace[]) {
     if (!traces.length) return;
     // Only the image-redacted request and response traces are stored locally.
@@ -1229,7 +1230,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
     previousActiveCopyRef.current = activeBackgroundJob
       ? { id: activeBackgroundJob.id, label: activeBackgroundJob.label, identityKey: activeIdentityKey }
       : null;
-  }, [activeBackgroundJob?.id, activeBackgroundJob?.label, activeIdentityKey]);
+  }, [activeBackgroundJob, activeIdentityKey, setStudentLabel, setStudentIdentity]);
 
   const newlyAvailableReviewJob = getNewlyAvailableReviewJob(activeAssignmentId, currentBackgroundJobId, proposal !== null, backgroundJobs);
   useEffect(() => {
@@ -1259,7 +1260,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
       applyReadyCopy(newlyAvailableReviewJob);
     }
     return () => { active = false; };
-  }, [newlyAvailableReviewJob, isFinalized, teacherStep]);
+  }, [newlyAvailableReviewJob, isFinalized, teacherStep, loadFullQueuedJob, setProposal, setReview, setCopyAnnotations, setTeacherQuestions, setTranscription, setImages, setOriginalImages, setScientificDiagramAnalysis, setPageClassifications, setReviewMessage]);
 
   // A targeted retry publishes its result through the same queue even if the
   // teacher navigates away from this view while the model is running.
@@ -1277,7 +1278,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
     setReviewMessage(result.scoreIncomplete
       ? 'Critère évalué. D’autres critères restent à reprendre.'
       : 'Tous les critères ont été évalués. Vérifiez la proposition avant de la valider.');
-  }, [activeBackgroundJob, proposal, isFinalized]);
+  }, [activeBackgroundJob, proposal, isFinalized, setProposal, setReview, setReviewMessage]);
 
   const compactReview = teacherStep === 'review' && !showAiSettings && activeBackgroundJob?.status !== 'processing';
   const reviewPosition = copyNavigation.currentPosition ?? (copyNavigation.totalCopies > 0 ? 1 : 0);
@@ -5193,6 +5194,13 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
     window.history[method](null, '', visibleBrowserHash);
   }, [visibleBrowserHash, browserNavigationRequest, visibility]);
 
+  // Navigation commands are effect events: they use the latest draft at the
+  // time of the route transition without subscribing the route to all draft fields.
+  const navigateAssignment = useEffectEvent((profile: AssignmentProfile) => switchAssignment(profile));
+  const navigateNewCopy = useEffectEvent(() => startNextCopy({ forceNew: true }));
+  const navigateQueuedCopy = useEffectEvent((id: string) => loadNextQueuedCopy(id));
+  const navigateArchivedCopy = useEffectEvent((copy: LocalCorrection) => openArchivedCorrection(copy));
+
   useEffect(() => {
     const destination = browserNavigationRequest;
     if (!destination) return;
@@ -5251,7 +5259,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
         setBrowserNavigationRequest(null);
         return;
       }
-      switchAssignment(profile);
+      navigateAssignment(profile);
       return;
     }
     if (showAiSettings) { setShowAiSettings(false); return; }
@@ -5268,7 +5276,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
         // rather than clearing a student's answer from React state.
         if (restoringCopyRef.current !== 'new-copy') {
           restoringCopyRef.current = 'new-copy';
-          void startNextCopy({ forceNew: true }).finally(() => { restoringCopyRef.current = null; });
+          void navigateNewCopy().finally(() => { restoringCopyRef.current = null; });
         }
         return;
       }
@@ -5294,14 +5302,14 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
             const job = await loadFullQueuedJob(destination.copyId!);
             if (window.location.hash !== copyRoute) return;
             if (job?.assignmentId === destination.assignmentId) {
-              await loadNextQueuedCopy(job.id);
+              await navigateQueuedCopy(job.id);
               return;
             }
             const archived = archivedCorrections.find((entry) => entry.id === destination.copyId)
               ?? await archiveService.getCorrection?.(destination.copyId!);
             if (window.location.hash !== copyRoute) return;
             if (archived?.snapshot && archived.assignmentId === destination.assignmentId) {
-              openArchivedCorrection(archived);
+              navigateArchivedCopy(archived);
               return;
             }
             throw new Error('Copie introuvable sur cet appareil.');
@@ -5328,7 +5336,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
     }
   }, [browserNavigationRequest, visibleBrowserHash, visibility, interfaceMode, showAssignmentsHome,
     activeAssignmentId, assignmentProfiles, isAnalyzing, showAiSettings, currentCopyId,
-    proposal, isFinalized, currentBackgroundJobId, foregroundDraft.ready, images.length, archivedCorrections]);
+    proposal, isFinalized, currentBackgroundJobId, foregroundDraft.ready, images.length, archivedCorrections, archiveService, loadFullQueuedJob]);
 
   function updateAiConfiguration(patch: Partial<AiModelConfiguration>) {
     if (patch.generativeModel !== undefined) changeGenerativeModel(patch.generativeModel);

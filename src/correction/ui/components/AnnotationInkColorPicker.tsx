@@ -25,6 +25,7 @@ export function AnnotationInkColorPicker({ image, preview, selectedColor, onColo
   const [zoom, setZoom] = useState(1);
   const sourceCanvas = useRef<HTMLCanvasElement | null>(null);
 
+  const originalImageUrl = imageUrl(image);
   useEffect(() => {
     let cancelled = false;
     const loadedImage = new Image();
@@ -38,12 +39,12 @@ export function AnnotationInkColorPicker({ image, preview, selectedColor, onColo
       context.drawImage(loadedImage, 0, 0);
       sourceCanvas.current = canvas;
     };
-    loadedImage.src = imageUrl(image);
+    loadedImage.src = originalImageUrl;
     return () => {
       cancelled = true;
       sourceCanvas.current = null;
     };
-  }, [image.base64, image.mimeType]);
+  }, [originalImageUrl]);
 
   const pickColor = (event: MouseEvent<HTMLImageElement>) => {
     const canvas = sourceCanvas.current;
