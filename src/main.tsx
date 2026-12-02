@@ -1,7 +1,16 @@
 import './instrumentation.ts';
+import { BrowserOperationsProvider } from './shell/ui/BrowserOperationsContext.tsx';
+import type { BrowserOperations } from './shell/ports/browserOperations.ts';
+import { clearNetworkHistory, getNetworkInspectorStatus, loadAiWaveHistory, loadNetworkHistory, networkInspectorEvent } from './shared/adapters/network/networkInspector.ts';
+import { loadGradingHistory } from './shared/adapters/network/gradingHistory.ts';
+import { createLocalBackup, parseLocalBackup, restoreLocalBackup, summarizeLocalBackup } from './shared/adapters/storage/localBackup.ts';
+import { restoreInspectedBackupSettings } from './shared/adapters/storage/largeBackupStream.ts';
+import { inspectLargeBackupInWorker, restoreLargeBackupInWorker } from './shared/adapters/storage/largeBackupWorkerClient.ts';
+import { describeLargeBackupFailure } from './shared/adapters/storage/largeBackupError.ts';
+import { requestPersistentStorage } from './shared/adapters/storage/storagePersistence.ts';
 import { experimentalLabRepository } from './evaluation/adapters/storage/experimentalLabRepository.ts';
 import { publishedExecutionProfileStorage } from './evaluation/adapters/storage/publishedExecutionProfileStorage.ts';
-import { operationalConfigurationStorage } from './correction/adapters/storage/operationalConfiguration.ts';
+import { operationalConfigurationStorage, migrateOperationalBackupSettings } from './correction/adapters/storage/operationalConfiguration.ts';
 import { discoverCompatibleModels } from './shared/adapters/ai/compatibleModelDiscovery.ts';
 import './pwa/registerServiceWorker.ts';
 import { prepareQuestionContracts } from './correction/adapters/ai/contractPreparation.ts';
@@ -78,9 +87,25 @@ const evaluationVision = createEvaluationVisionService({
   extractBlindDiagramGraphV2: (endpoint, model, image, signal, provider) => extractVisualRelationGraphV2({endpoint,model,image,signal,...provider}),
 });
 
+const browserOperations: BrowserOperations = {
+  network: {
+    clearNetworkHistory, getNetworkInspectorStatus, loadAiWaveHistory, loadNetworkHistory, loadGradingHistory,
+    subscribe(listener) {
+      window.addEventListener(networkInspectorEvent, listener);
+      return () => window.removeEventListener(networkInspectorEvent, listener);
+    },
+  },
+  backup: { createLocalBackup, parseLocalBackup, restoreLocalBackup, summarizeLocalBackup,
+    restoreInspectedBackupSettings, inspectLargeBackupInWorker, restoreLargeBackupInWorker,
+    migrateOperationalBackupSettings, describeLargeBackupFailure },
+  requestPersistentStorage,
+};
+
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
+    <BrowserOperationsProvider operations={browserOperations}>
     <App experimentalLab={laboratory} publishedExecutionProfiles={laboratory} operationalStorage={operationalStorage} workspacePreferencesStorage={workspacePreferencesStorage} evaluationVision={evaluationVision} service={correctionWorkspaceService} archiveService={localCorrectionService} evaluationService={modelEvaluationService} diagramLabArchive={diagramLabArchive} storageDiagnosticsService={storageDiagnosticsService} backgroundCorrectionService={backgroundCorrectionService} diagramAnalysisService={scientificDiagramAnalysisService} releasePilotModels={unloadPilotOllamaModels} />
     <LocalMemoryCompanion service={localCorrectionService} />
+    </BrowserOperationsProvider>
   </React.StrictMode>,
 );

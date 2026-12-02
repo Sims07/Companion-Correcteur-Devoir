@@ -1,52 +1,14 @@
 import type { AiWave } from '../../domain/aiCallScheduling.ts';
-import { subscribeGradingDiagnostics, type GradingCallDiagnostic, type GradingTargetDiagnostic } from '../../ports/gradingDiagnostics.ts';
+import { subscribeGradingDiagnostics } from '../../ports/gradingDiagnostics.ts';
 import { clearGradingHistory, findGradingTarget, recordGradingCall, recordGradingTarget } from './gradingHistory.ts';
-import { isTokenCount, type ResponsesDiagnostics } from '../../domain/responsesOutput.ts';
-import { getNetworkRequestMetadata, type SmartZoomRequestDiagnostics } from '../../ports/networkRequestMetadata.ts';
-import { isOllamaInferenceRequest, readOllamaNativeTimings, type OllamaNativeTimings } from '../../domain/ollamaTimings.ts';
+import { isTokenCount } from '../../domain/responsesOutput.ts';
+import { getNetworkRequestMetadata } from '../../ports/networkRequestMetadata.ts';
+import { isOllamaInferenceRequest, readOllamaNativeTimings } from '../../domain/ollamaTimings.ts';
 import { OllamaThinkingStream } from '../../domain/ollamaThinkingStream.ts';
-import { isLmStudioChat, isOpenAiCompletionRequest, isOpenAiResponsesRequest, OpenAiCompletionStream, type OpenAiTokenUsage } from '../../domain/openAiCompletionStream.ts';
+import { isLmStudioChat, isOpenAiCompletionRequest, isOpenAiResponsesRequest, OpenAiCompletionStream } from '../../domain/openAiCompletionStream.ts';
 
-export type NetworkRequestState = 'pending' | 'success' | 'error';
-
-export type NetworkRequestRecord = {
-  id: string;
-  method: string;
-  url: string;
-  intent: string;
-  context: string;
-  startedAt: string;
-  /** Elapsed browser time, diagnostic only. */
-  durationMs: number | null;
-  /** Native model time, never inferred from browser elapsed time. */
-  providerTimings?: OllamaNativeTimings | null;
-  /** Usage from the final OpenAI-compatible event, when provided. */
-  tokenUsage?: OpenAiTokenUsage;
-  responsesDiagnostics?: ResponsesDiagnostics;
-  generationBudget?: number;
-  smartZoom?: SmartZoomRequestDiagnostics;
-  gradingLink?: { targetId: string; callId: string };
-  grading?: { target: GradingTargetDiagnostic; call?: GradingCallDiagnostic };
-  normalizedBody?: string;
-  state: NetworkRequestState;
-  status: number | null;
-  statusText: string;
-  requestHeaders: Record<string, string>;
-  responseHeaders: Record<string, string>;
-  requestBody: string;
-  responseBody: string;
-  /** Thinking fragments explicitly transmitted by Ollama or Chat Completions (not inferred). */
-  thinkingBody?: string;
-  /** Total received characters; the preview can be truncated. */
-  thinkingCharacters?: number;
-  /** Final response text, without thinking or SSE/NDJSON framing. */
-  messageBody?: string;
-  /** Total answer characters, independent of its bounded preview. */
-  messageCharacters?: number;
-  /** Original Chat Completions finish reason, when provided (e.g. stop/length). */
-  finishReason?: string;
-  error: string | null;
-};
+import type { NetworkRequestRecord } from '../../ports/networkInspection.ts';
+export type { NetworkRequestRecord, NetworkRequestState } from '../../ports/networkInspection.ts';
 
 const STORAGE_KEY = 'companion-correcteur:network-inspector:v1';
 const EVENT_NAME = 'companion-correcteur:network-inspector:update';

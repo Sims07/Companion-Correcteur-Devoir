@@ -1,10 +1,6 @@
 import type { RestoreMode, RestoreSummary } from './localBackup.ts';
-import type { LargeBackupInspection } from './largeBackupStream.ts';
-
-export type LargeBackupProgress = {
-  percent: number;
-  recordsHandled: number;
-};
+import type { LargeBackupInspection, LargeBackupProgress } from '../../domain/backupContracts.ts';
+export type { LargeBackupProgress } from '../../domain/backupContracts.ts';
 
 type WorkerMessage =
   | { kind: 'progress'; percent: number }

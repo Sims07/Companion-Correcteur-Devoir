@@ -18,15 +18,4 @@ export const knownArchitectureDebt: readonly string[] = [
   "evaluation/ui/components/ZoomWitnessPanel.tsx -> ../../../shared/adapters/image/cropOriginalDiagram.ts",
   "evaluation/ui/components/zoomWitness.ts -> ../../../shared/adapters/image/cropOriginalDiagram.ts",
   "shared/ui/useScientificDiagramDraft.ts -> ../adapters/storage/scientificDiagramDraft.ts",
-  "shell/ui/BackupRestorePanel.tsx -> ../../correction/adapters/storage/operationalConfiguration.ts",
-  "shell/ui/BackupRestorePanel.tsx -> ../../shared/adapters/storage/largeBackupError.ts",
-  "shell/ui/BackupRestorePanel.tsx -> ../../shared/adapters/storage/largeBackupStream.ts",
-  "shell/ui/BackupRestorePanel.tsx -> ../../shared/adapters/storage/largeBackupWorkerClient.ts",
-  "shell/ui/BackupRestorePanel.tsx -> ../../shared/adapters/storage/localBackup.ts",
-  "shell/ui/DeveloperToolsNavigation.tsx -> ../../shared/adapters/network/networkInspector.ts",
-  "shell/ui/GradingDiagnosticsPanel.tsx -> ../../shared/adapters/network/gradingHistory.ts",
-  "shell/ui/GradingDiagnosticsPanel.tsx -> ../../shared/adapters/network/networkInspector.ts",
-  "shell/ui/NetworkInspector.tsx -> ../../shared/adapters/network/gradingHistory.ts",
-  "shell/ui/NetworkInspector.tsx -> ../../shared/adapters/network/networkInspector.ts",
-  "shell/ui/StorageUsagePanel.tsx -> ../../shared/adapters/storage/storagePersistence.ts"
 ];

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { loadNetworkHistory, networkInspectorEvent } from '../../shared/adapters/network/networkInspector.ts';
+import { useNetworkOperations } from './BrowserOperationsContext.tsx';
 import type { ObservabilityTrace } from '../domain/observability.ts';
 import { isExportableNetworkError } from '../domain/networkErrorExport.ts';
 import { buildSupportDiagnosticReport } from '../domain/supportDiagnosticReport.ts';
@@ -15,15 +15,17 @@ type Props = {
 };
 
 export function DeveloperToolsNavigation({ activeTool, traces, onNavigate }: Props) {
+  const network = useNetworkOperations();
+  const { loadNetworkHistory } = network;
   const [networkErrors, setNetworkErrors] = useState(() => loadNetworkHistory().filter(isExportableNetworkError).length);
   const [copyStatus, setCopyStatus] = useState('');
 
   useEffect(() => {
     const refresh = () => setNetworkErrors(loadNetworkHistory().filter(isExportableNetworkError).length);
-    window.addEventListener(networkInspectorEvent, refresh);
+    const unsubscribe = network.subscribe(refresh);
     refresh();
-    return () => window.removeEventListener(networkInspectorEvent, refresh);
-  }, []);
+    return unsubscribe;
+  }, [network, loadNetworkHistory]);
 
   const failedTraces = traces.filter((trace) => trace.outcome === 'error').length;
   const evaluating = activeTool === 'diagnostic';

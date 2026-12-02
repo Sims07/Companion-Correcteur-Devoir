@@ -5,13 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const mockNetworkHistory = vi.hoisted(() => ({ records: [] as unknown[] }));
 
-vi.mock('../../src/shared/adapters/network/networkInspector.ts', () => ({
-  networkInspectorEvent: 'network-inspector-test-event',
-  clearNetworkHistory: vi.fn(),
-  getNetworkInspectorStatus: () => ({ storageBytes: 0, storageWarning: null }),
-  loadAiWaveHistory: () => [],
-  loadNetworkHistory: () => mockNetworkHistory.records as never, 
-}));
+
 
 const pendingRecord = {
     id: 'pending-request',
@@ -32,7 +26,25 @@ const pendingRecord = {
   };
 
 
-import { NetworkInspector } from '../../src/shell/ui/NetworkInspector.tsx';
+import { NetworkInspector as ActualNetworkInspector } from '../../src/shell/ui/NetworkInspector.tsx';
+import { NetworkOperationsProvider } from '../../src/shell/ui/BrowserOperationsContext.tsx';
+import type { NetworkInspection } from '../../src/shared/ports/networkInspection.ts';
+import type { ComponentProps } from 'react';
+
+const testNetwork: NetworkInspection = {
+  clearNetworkHistory: vi.fn(),
+  getNetworkInspectorStatus: () => ({ storageBytes: 0, storageWarning: null }),
+  loadAiWaveHistory: () => [],
+  loadGradingHistory: () => [],
+  loadNetworkHistory: () => mockNetworkHistory.records as never,
+  subscribe(listener) {
+    window.addEventListener('network-inspector-test-event', listener);
+    return () => window.removeEventListener('network-inspector-test-event', listener);
+  },
+};
+function NetworkInspector(props: ComponentProps<typeof ActualNetworkInspector>) {
+  return <NetworkOperationsProvider network={testNetwork}><ActualNetworkInspector {...props} /></NetworkOperationsProvider>;
+}
 
 describe('NetworkInspector live request feedback', () => {
   let root: Root | null = null;

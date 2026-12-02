@@ -4,12 +4,27 @@ import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 
 const network = vi.hoisted(() => ({ records: [] as { state: string }[] }));
-vi.mock('../../src/shared/adapters/network/networkInspector.ts', () => ({
-  loadNetworkHistory: () => network.records,
-  networkInspectorEvent: 'developer-tools-network-event',
-}));
 
-import { DeveloperToolsNavigation, type DeveloperTool } from '../../src/shell/ui/DeveloperToolsNavigation.tsx';
+
+import { DeveloperToolsNavigation as ActualDeveloperToolsNavigation, type DeveloperTool } from '../../src/shell/ui/DeveloperToolsNavigation.tsx';
+import { NetworkOperationsProvider } from '../../src/shell/ui/BrowserOperationsContext.tsx';
+import type { NetworkInspection } from '../../src/shared/ports/networkInspection.ts';
+import type { ComponentProps } from 'react';
+
+const testNetwork: NetworkInspection = {
+  clearNetworkHistory: vi.fn(),
+  getNetworkInspectorStatus: () => ({ storageBytes: 0, storageWarning: null }),
+  loadAiWaveHistory: () => [],
+  loadGradingHistory: () => [],
+  loadNetworkHistory: () => network.records as never,
+  subscribe(listener) {
+    window.addEventListener('developer-tools-network-event', listener);
+    return () => window.removeEventListener('developer-tools-network-event', listener);
+  },
+};
+function DeveloperToolsNavigation(props: ComponentProps<typeof ActualDeveloperToolsNavigation>) {
+  return <NetworkOperationsProvider network={testNetwork}><ActualDeveloperToolsNavigation {...props} /></NetworkOperationsProvider>;
+}
 
 describe('DeveloperToolsNavigation', () => {
   let root: Root | null = null;

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
-import { clearNetworkHistory, getNetworkInspectorStatus, loadAiWaveHistory, loadNetworkHistory, networkInspectorEvent, type NetworkRequestRecord } from '../../shared/adapters/network/networkInspector.ts';
+import type { NetworkRequestRecord } from '../../shared/ports/networkInspection.ts';
+import { useNetworkOperations } from './BrowserOperationsContext.tsx';
 import '../../shared/ui/networkInspector.css';
 import { isOllamaInferenceRequest } from '../../shared/domain/ollamaTimings.ts';
 import { extractOllamaMessage, extractOllamaThinking } from '../../shared/domain/ollamaThinkingStream.ts';
@@ -8,7 +9,6 @@ import type { ResponsesOutcome } from '../../shared/domain/responsesOutput.ts';
 import { buildNetworkErrorExport, isExportableNetworkError, isRecoveredNetworkAnomaly } from '../domain/networkErrorExport.ts';
 import { modelTokenRate } from '../../shared/domain/modelTokenRate.ts';
 
-import { loadGradingHistory } from '../../shared/adapters/network/gradingHistory.ts';
 import { hasGradingAnomaly } from '../domain/gradingObservability.ts';
 import type { GradingBusinessValidation, GradingResult } from '../../shared/ports/gradingDiagnostics.ts';
 import type { ModelJsonDiagnosticRepair } from '../../shared/domain/modelJson.ts';
@@ -96,6 +96,8 @@ type NetworkInspectorProps = {
 };
 
 export function NetworkInspector({ initialFilter = 'all', hasRunningCorrections = false, isStoppingCorrections = false, onStopCorrections }: NetworkInspectorProps) {
+  const network = useNetworkOperations();
+  const { clearNetworkHistory, getNetworkInspectorStatus, loadAiWaveHistory, loadNetworkHistory, loadGradingHistory } = network;
   const [records, setRecords] = useState<NetworkRequestRecord[]>(loadNetworkHistory);
   const [selectedId, setSelectedId] = useState<string | null>(records[0]?.id ?? null);
   const [filter, setFilter] = useState<Filter>(initialFilter);
@@ -112,11 +114,11 @@ export function NetworkInspector({ initialFilter = 'all', hasRunningCorrections 
 
   useEffect(() => {
     const refresh = () => { setRecords(loadNetworkHistory()); setStorageStatus(getNetworkInspectorStatus()); };
-    window.addEventListener(networkInspectorEvent, refresh);
-    if (!hasPendingRequests) return () => window.removeEventListener(networkInspectorEvent, refresh);
+    const unsubscribe = network.subscribe(refresh);
+    if (!hasPendingRequests) return unsubscribe;
     const timer = window.setInterval(() => setClock(Date.now()), 250);
-    return () => { window.removeEventListener(networkInspectorEvent, refresh); window.clearInterval(timer); };
-  }, [hasPendingRequests]);
+    return () => { unsubscribe(); window.clearInterval(timer); };
+  }, [hasPendingRequests, network, loadNetworkHistory, getNetworkInspectorStatus]);
 
   const filtered = useMemo(() => records.filter((record) => {
     const matchesFilter = filter === 'all' || requestFilter(record) === filter;
