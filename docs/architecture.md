@@ -157,3 +157,7 @@ La CI du dépôt exécute le typecheck, Vitest, les deux rapports de couverture,
 - La qualité de transcription varie avec le modèle et la photo.
 - Les photos, transcriptions et corrections archivées ne forment pas encore un dossier de devoir synchronisé ou exportable entre appareils.
 - Le rappel local est lexical et limité au contexte de correction/barème ; il ne constitue pas un apprentissage automatique du modèle.
+
+### Contrôle automatique des couches
+
+`tests/architectureBoundaries.test.ts` découvre récursivement les sources TypeScript de `src/` (y compris les nouveaux fichiers et contextes), analyse la syntaxe des imports avec le parseur ESLint et contrôle les directions de dépendance entre couches. Le contrôle couvre imports statiques, type-only, réexportations, imports dynamiques littéraux et require littéraux. Les tests existants de frontières des contextes et de composition root restent complémentaires. Les imports calculés et les accès globaux au navigateur ne sont pas prouvés par ce contrôle d'import ; ils nécessitent des tests dédiés et une revue de code.

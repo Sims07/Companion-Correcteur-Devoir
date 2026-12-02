@@ -1,4 +1,4 @@
-import { resolve } from 'node:path';
+import { resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 import { forbiddenDependency, moduleSpecifiers, scanArchitecture, sourceFiles } from './helpers/architectureScanner.ts';
@@ -14,11 +14,15 @@ describe('architecture scanner', () => {
       "type T = import('./type').T;",
       "const value = import('./dynamic');",
       "const legacy = require('./legacy');",
+      "import Legacy = require('./import-equals');",
+      "export { type T } from './named-export';",
+      "const lazy = import(`./template`);",
       "// import './comment';",
       "const text = \"import './string'\";",
     ].join('\n');
     expect(moduleSpecifiers('fixture.ts', source)).toEqual([
       './ports', './exported', './side-effect', './type', './dynamic', './legacy',
+      './import-equals', './named-export', './template',
     ]);
   });
 
@@ -30,6 +34,8 @@ describe('architecture scanner', () => {
     ['ai-engine/domain/new.ts', '../../correction/api/index.ts'],
     ['shell/ports/new.ts', '../application/service'],
     ['shared/domain/new.ts', 'react'],
+    ['shared/domain/new.ts', 'node:fs'],
+    ['ai-engine/api/new.ts', '../../evaluation/api/index.ts'],
     ['correction/adapters/new.ts', '../application/service'],
   ])('rejects %s importing %s', (file, specifier) => {
     expect(forbiddenDependency(root, resolve(root, file), specifier)).toBe(specifier);
@@ -48,7 +54,7 @@ describe('architecture scanner', () => {
   it('discovers the full source tree and enforces the layer boundaries', () => {
     const files = sourceFiles(root);
     for (const context of ['ai-engine', 'correction', 'evaluation', 'shared', 'shell']) {
-      expect(files.some(file => file.startsWith(resolve(root, context) + '/'))).toBe(true);
+      expect(files.some(file => file.startsWith(resolve(root, context) + sep))).toBe(true);
     }
     expect(scanArchitecture(root)).toEqual([]);
   });

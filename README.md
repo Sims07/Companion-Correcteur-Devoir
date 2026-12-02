@@ -17,11 +17,15 @@ Application React + TypeScript pour aider les enseignants en biologie à corrige
 ## Démarrage
 
 ```bash
-npm install
+npm ci
 npm run dev
 ```
 
-Vérifications utilisées par la CI :
+Vérifications utilisées par la CI (dépendances verrouillées dans `package-lock.json`) :
+
+```bash
+npm run lint
+```
 
 ```bash
 npm run typecheck

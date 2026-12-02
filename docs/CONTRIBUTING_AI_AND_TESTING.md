@@ -66,6 +66,7 @@ Ces derniers relèvent des tests unitaires, de composants ou d’interface, selo
 ## 5. Critères de validation d’une PR
 
 Avant de déclarer une PR validée, vérifier au minimum :
+- le lint (`npm run lint`) ;
 - le typecheck ;
 - la suite de tests ;
 - les contrôles de couverture configurés dans le dépôt ;
@@ -92,3 +93,10 @@ Un compte rendu doit donner :
 5. les éventuels points non validés ou risques restants.
 
 Ne jamais utiliser « terminé », « validé » ou « tout est bon » tant que les vérifications exigées ne sont pas vertes. Si la CI est encore en cours, le dire explicitement.
+
+## 8. Dépendances reproductibles
+
+- Installer avec `npm ci` en développement et en CI ; versionner `package-lock.json`.
+- Toute dépendance directe doit avoir une version exacte, sans `latest`, `^` ou `~` ; mettre à jour le manifeste et le lockfile dans la même PR (`npm install --save-exact ...`, ou `--save-dev --save-exact`).
+- Vérifier le lint, le typecheck et les tests après chaque mise à jour. Ne jamais fabriquer le lockfile manuellement.
+- ESLint démarre avec un socle conservateur (debugger, var, code inaccessible) ; Les règles d’appel des hooks React sont bloquantes ; les dépendances des hooks sont signalées en avertissement pour rendre visible la dette existante. TypeScript strict reste obligatoire. Étendre les règles par petits lots, sans désactiver les erreurs existantes pour faire passer la CI.
