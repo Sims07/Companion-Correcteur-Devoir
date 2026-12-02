@@ -96,6 +96,14 @@ test('copy route is recovered from local IndexedDB after refresh', async ({ page
   await page.reload();
   await expect(page.locator('.copy-review-identity-title h2')).toHaveText('Copie locale à retrouver');
   await expect(page.locator('.copy-review-picker option:checked')).toContainText('Copie locale à retrouver');
+  const breadcrumb = page.getByRole('navigation', { name: 'Fil d’Ariane' });
+  await expect(breadcrumb.getByRole('button', { name: 'Tous les devoirs' })).toBeVisible();
+  await expect(breadcrumb.getByRole('button', { name: 'Liste des copies' })).toBeVisible();
+  await page.getByRole('button', { name: 'Retour aux copies' }).click();
+  await expect(page.getByRole('heading', { name: 'Suivi des copies' })).toBeVisible();
+  await expect(page).toHaveURL(/#\/devoir\/assignment-default\/copies$/);
+  await page.goBack();
+  await expect(page.locator('.copy-review-identity-title h2')).toHaveText('Copie locale à retrouver');
 });
 
 test('rubric anchors scroll and focus without replacing the addressable teacher route', async ({ page }) => {
