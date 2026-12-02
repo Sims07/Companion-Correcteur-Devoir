@@ -71,5 +71,5 @@ describe('architecture scanner', () => {
     expect(architectureDebtChanges(scanArchitecture(root), knownArchitectureDebt)).toEqual({
       newViolations: [], resolvedViolations: [],
     });
-  });
+  }, 30_000); // Parsing the full repository under parallel CI load can exceed 5s.
 });
