@@ -198,7 +198,7 @@ it('le microtest vérifie le texte hérité, l’isolation, le parallélisme et 
   const config = parseAiModelConfiguration(JSON.stringify({ endpoint, apiCompatible: true, analysisModel: 'vision' }));
   const rounds: ResponsesRoundMetrics[] = [];
   let parallel = 0, peak = 0;
-  await runSharedResponsesMicrotest(config, new AbortController().signal, () => {}, round => rounds.push(round),
+  await runSharedResponsesMicrotest(config, new AbortController().signal, () => {}, round => rounds.push(round), sendLmStudioZoomDiagramTurn,
     async (_url, init) => {
       const body = JSON.parse(String(init?.body));
       const prompt = body.input[0].content?.at(-1)?.text;
@@ -235,7 +235,7 @@ it('le microtest hybride force le repli, puis vérifie une demande adaptative et
     expect(shared.parent.responseId).toBe('resp_parent');
     return { letter: _target.description.includes('réponds A') ? 'A' as const : 'D' as const };
   });
-  await runSharedResponsesMicrotest(config, new AbortController().signal, stage => stages.push(stage), round => rounds.push(round),
+  await runSharedResponsesMicrotest(config, new AbortController().signal, stage => stages.push(stage), round => rounds.push(round), sendLmStudioZoomDiagramTurn,
     async (_url, init) => {
       const body = JSON.parse(String(init?.body));
       const prompt = body.input[0].content?.at(-1)?.text ?? '';
