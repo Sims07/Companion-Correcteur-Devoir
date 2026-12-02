@@ -33,6 +33,8 @@ describe('navigation de l’espace enseignant', () => {
     expect(html).toContain('aria-label="Fil d’Ariane"');
     expect(html).toContain('Biologie cellulaire');
     expect(html).toContain('class="teacher-breadcrumb-assignment"');
+    expect(html).toContain('Tous les devoirs');
+    expect(html).not.toContain('Retour aux copies');
     expect(html).toContain('aria-label="Sections du devoir"');
     expect(html).toContain('aria-selected="true"');
     expect(html).toContain('Copies');
@@ -57,6 +59,8 @@ describe('navigation de l’espace enseignant', () => {
     }));
 
     expect(html).toContain('Configurer l’IA');
+    expect(html).toContain('Liste des copies');
+    expect(html).toContain('Retour aux copies');
     expect(html).toContain('aria-label="Navigation entre les copies"');
     expect(html).toContain('Réduire la liste des copies');
     expect(html).toContain('aria-current="page"');
@@ -65,6 +69,18 @@ describe('navigation de l’espace enseignant', () => {
     expect(html).not.toContain('<strong aria-current="page">Copies</strong>');
     expect(html).toContain('14,5 / 20');
     expect(html).toContain('À vérifier');
+  });
+
+  it('identifie le barème même lorsque le rail des copies est visible', () => {
+    const html = renderToStaticMarkup(createElement(TeacherWorkspaceNavigation, {
+      assignmentTitle: 'Biologie cellulaire', studentLabel: 'Marie Dupont',
+      activeSection: 'rubric', showCopyRail: true, isCopyView: false,
+      copies: [{ id: 'copy-1', label: 'Marie Dupont', status: 'À vérifier' }],
+      activeCopyId: 'copy-1', aiConfigured: true, isAnalyzing: false,
+      processingStatus: '', processingDetail: '', ...callbacks,
+    }));
+    expect(html).toContain('<strong aria-current="page">Barème et consignes</strong>');
+    expect(html).not.toContain('Retour aux copies');
   });
 
   it('désactive les changements de section et de copie pendant une analyse', () => {

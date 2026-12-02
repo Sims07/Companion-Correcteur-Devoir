@@ -236,7 +236,9 @@
 }
 .teacher-flow-shell .teacher-breadcrumb { gap: 8px; font-size: 12px; }
 .teacher-flow-shell .teacher-breadcrumb button { color: var(--ds-color-text-muted); }
-.teacher-flow-shell .teacher-workspace-navigation-actions { margin-left: auto; }
+.teacher-flow-shell .teacher-workspace-navigation-actions { margin-left: auto; flex-wrap: wrap; }
+.teacher-flow-shell .teacher-workspace-navigation { flex-wrap: wrap; }
+.teacher-flow-shell .teacher-breadcrumb button:focus-visible { outline: 2px solid var(--ds-color-brand-700); outline-offset: 2px; }
 .teacher-flow-shell .teacher-workspace-processing:not(.is-active) { display: none; }
 /* A running correction is not a success or a brand action. */
 .teacher-flow-shell .teacher-workspace-processing.is-active {

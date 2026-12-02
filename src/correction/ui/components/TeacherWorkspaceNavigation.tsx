@@ -1,5 +1,6 @@
 import { CopyActionIcon } from './CopyActionIcon.tsx';
 import { useState } from 'react';
+import { Button } from '../../../shared/ui/design-system/components/Button.tsx';
 
 export type TeacherCopyNavigationItem = {
   id: string;
@@ -16,6 +17,7 @@ export interface TeacherWorkspaceNavigationProps {
   maximumPoints?: number;
   activeSection: 'copies' | 'rubric';
   showCopyRail: boolean;
+  isCopyView?: boolean;
   compactReview?: boolean;
   copies: TeacherCopyNavigationItem[];
   activeCopyId: string | null;
@@ -40,6 +42,7 @@ export function TeacherWorkspaceNavigation({
   maximumPoints,
   activeSection,
   showCopyRail,
+  isCopyView = showCopyRail && activeSection === 'copies',
   compactReview = false,
   copies,
   activeCopyId,
@@ -58,8 +61,8 @@ export function TeacherWorkspaceNavigation({
 }: TeacherWorkspaceNavigationProps) {
   const [railExpanded, setRailExpanded] = useState(true);
   const activeCopy = copies.find((copy) => copy.id === activeCopyId);
-  const breadcrumbCurrent = showCopyRail
-    ? (activeCopy?.label.trim() || studentLabel.trim() || 'Vérification de la copie')
+  const breadcrumbCurrent = isCopyView
+    ? (activeCopy?.label.trim() || studentLabel.trim() || 'Nouvelle copie')
     : activeSection === 'rubric' ? 'Barème et consignes' : 'Copies';
 
   return (
@@ -79,7 +82,7 @@ export function TeacherWorkspaceNavigation({
               <span className="atelier-sidebar-tab-icon" aria-hidden="true">✓</span> Barème et consignes
             </button>
             <button type="button" role="tab" aria-label="Copies" aria-selected={activeSection === 'copies'} className={activeSection === 'copies' ? 'is-active' : ''} onClick={onSelectCopies} disabled={isAnalyzing}>
-              <span className="atelier-sidebar-tab-icon" aria-hidden="true">▤</span> Suivre les copies
+              <span className="atelier-sidebar-tab-icon" aria-hidden="true">▤</span> Suivi des copies
             </button>
           </div>
         </div>
@@ -115,11 +118,20 @@ export function TeacherWorkspaceNavigation({
       </aside>
       <header className="teacher-workspace-navigation">
         <nav className="teacher-breadcrumb" aria-label="Fil d’Ariane">
+          <button type="button" onClick={onBackToAssignments} disabled={isAnalyzing}>Tous les devoirs</button>
+          <span aria-hidden="true">›</span>
           <button type="button" className="teacher-breadcrumb-assignment" onClick={onSelectCopies} disabled={isAnalyzing}>{assignmentTitle.trim() || 'Devoir sans titre'}</button>
           <span aria-hidden="true">›</span>
+          {isCopyView && <>
+            <button type="button" onClick={onSelectCopies} disabled={isAnalyzing}>Liste des copies</button>
+            <span aria-hidden="true">›</span>
+          </>}
           <strong aria-current="page">{breadcrumbCurrent}</strong>
         </nav>
         <div className="teacher-workspace-navigation-actions">
+          {isCopyView && <Button variant="secondary" onClick={onSelectCopies} disabled={isAnalyzing}>
+            <span aria-hidden="true">←</span> Retour aux copies
+          </Button>}
           {isAnalyzing && <div className="teacher-workspace-processing is-active" role="status" aria-live="polite">
             <span aria-hidden="true">◌</span><span><strong>{processingStatus}</strong><small>{processingDetail}</small></span>
           </div>}
