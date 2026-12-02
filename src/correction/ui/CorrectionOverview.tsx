@@ -20,6 +20,8 @@ type Props = {
   corrections: LocalCorrection[];
   currentCopy: CurrentCopy | null;
   filter: CopyOverviewFilter;
+  query?: string;
+  onQueryChange?: (query: string) => void;
   onFilterChange: (filter: CopyOverviewFilter) => void;
   onAddCopy: () => void;
   addCopyExpanded: boolean;
@@ -96,8 +98,10 @@ function jobMessage(job: BackgroundJobSummary, status: CopyOverviewStatus): stri
   return ''; // The « À vérifier » status already explains that a complete proposal is available.
 }
 
-export function CorrectionOverview({ children, jobs, corrections, currentCopy, filter, onFilterChange, onAddCopy, addCopyExpanded, pendingCount, isStartingCorrections, isStoppingCorrections, onStopCorrections, onStartCorrections, onOpenJob, onRetryJob, onRemoveJob, notice, onOpenCorrection, onRegradeCorrection, regradingCorrectionId, onOpenCurrentCopy, onReviewNextCopy }: Props) {
-  const [query, setQuery] = useState('');
+export function CorrectionOverview({ children, jobs, corrections, currentCopy, filter, query: controlledQuery, onQueryChange, onFilterChange, onAddCopy, addCopyExpanded, pendingCount, isStartingCorrections, isStoppingCorrections, onStopCorrections, onStartCorrections, onOpenJob, onRetryJob, onRemoveJob, notice, onOpenCorrection, onRegradeCorrection, regradingCorrectionId, onOpenCurrentCopy, onReviewNextCopy }: Props) {
+  const [localQuery, setLocalQuery] = useState('');
+  const query = controlledQuery ?? localQuery;
+  const setQuery = onQueryChange ?? setLocalQuery;
   const items = useMemo(() => {
     const jobItems: OverviewItem[] = jobs
       .filter((job) => job.status !== 'completed')

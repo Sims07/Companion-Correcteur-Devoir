@@ -4,13 +4,15 @@ import { expect, type Page } from '@playwright/test';
 export async function openActiveAssignment(page: Page): Promise<void> {
   // A refresh now restores the previously visited route. Tests that explicitly
   // restart the teacher flow must return to the assignment library themselves.
-  if (!(await page.getByRole('heading', { name: 'Mes devoirs' }).isVisible())) {
-    await page.goto('/#/devoirs');
-  }
+  await page.getByRole('navigation', { name: 'Navigation principale' })
+    .getByRole('button', { name: 'Mes devoirs', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Mes devoirs' })).toBeVisible();
   await page.getByRole('button', { name: /Reprendre le devoir/ }).click();
   await expect(page.locator('.teacher-workspace-navigation')).toBeVisible();
   await expect(page.getByRole('tablist', { name: 'Sections du devoir' })).toBeVisible();
+  // The library can reopen the last copy or rubric. Start this fixture from the copies list.
+  await expect(page).toHaveURL(/#\/devoir\/[^/]+\//);
+  await page.getByRole('tab', { name: 'Copies', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Suivi des copies' })).toBeVisible();
   await page.locator('.copy-overview-heading').getByRole('button', { name: /Ajouter des copies/ }).click();
   await expect(page.getByRole('heading', { name: 'Ajouter des copies' })).toBeVisible();

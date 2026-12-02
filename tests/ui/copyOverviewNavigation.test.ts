@@ -204,6 +204,20 @@ describe('CorrectionOverview — comportement enseignant', () => {
     expect(container.querySelectorAll('.correction-series-card')).toHaveLength(1);
   });
 
+  it('restores a controlled search supplied by the teacher workspace', async () => {
+    await act(async () => root.render(createElement(CorrectionOverview, {
+      jobs: [failedJob, reviewJob], corrections: [], currentCopy: null,
+      filter: 'all', onFilterChange, query: 'alice', onQueryChange: vi.fn(),
+      onAddCopy: vi.fn(), addCopyExpanded: false, pendingCount: 0,
+      isStartingCorrections: false, isStoppingCorrections: false, onStopCorrections,
+      onStartCorrections: vi.fn(), onOpenJob, onRetryJob, onRemoveJob, notice: '',
+      onOpenCorrection: vi.fn(), onRegradeCorrection: vi.fn(), onOpenCurrentCopy: vi.fn(), onReviewNextCopy,
+    })));
+    expect(container.querySelector<HTMLInputElement>('input[type="search"]')?.value).toBe('alice');
+    expect(container.querySelectorAll('.correction-series-card')).toHaveLength(1);
+    expect(container.textContent).toContain('Alice Martin');
+  });
+
   it('searches by student name or copy label and updates the result count', async () => {
     await render();
     const input = container.querySelector<HTMLInputElement>('input[type="search"]');

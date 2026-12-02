@@ -72,6 +72,34 @@ test('navigue entre huit copies de statuts variés en gardant compteur et rail s
   await expect(page.locator('.copy-review-identity-title h2')).toHaveText('01-reprendre');
   await expect(page.locator('.copy-review-picker option:checked')).toContainText('01-reprendre');
 
+  // Returning to the list must preserve the teacher's explicitly selected view.
+  await page.getByRole('tab', { name: /Copies/ }).click();
+  const search = page.getByRole('searchbox', { name: 'Rechercher par nom d’étudiant ou libellé' });
+  await search.fill('01-reprendre');
+  const selectedFilter = page.locator('.copy-overview-filters').getByRole('button', { name: /À vérifier/ });
+  await selectedFilter.click();
+  const openFirstCopy = async () => {
+    await page.locator('.copy-overview-grid li').filter({ hasText: '01-reprendre' }).getByRole('button', { name: 'Vérifier la copie', exact: true }).click();
+    await expect(page).toHaveURL(/#\/devoir\/assignment-default\/copie\/01-reprendre$/);
+    await expect(page.locator('.copy-review-identity-title h2')).toHaveText('01-reprendre');
+  };
+  await openFirstCopy();
+  await page.getByRole('tab', { name: /Copies/ }).click();
+  await expect(search).toHaveValue('01-reprendre');
+  await expect(selectedFilter).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.copy-review-header')).toHaveCount(0);
+  await openFirstCopy();
+  await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: 'Réglages IA' }).click();
+  await page.getByRole('button', { name: 'Retour à mon travail' }).click();
+  await expect(page.locator('.copy-review-identity-title h2')).toHaveText('01-reprendre');
+  await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: 'Mes devoirs' }).click();
+  await page.getByRole('button', { name: /Reprendre le devoir/ }).click();
+  await expect(page.locator('.copy-review-identity-title h2')).toHaveText('01-reprendre');
+  await page.getByRole('tab', { name: /Copies/ }).click();
+  await expect(search).toHaveValue('01-reprendre');
+  await search.fill('');
+  await openFirstCopy();
+
   // A teacher rename must update the active copy, rail and breadcrumb, then survive
   // leaving the review and a complete reload of IndexedDB-backed state.
   await page.getByRole('button', { name: 'Modifier le nom de l’étudiant' }).click();

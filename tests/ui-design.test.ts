@@ -232,7 +232,9 @@ describe('UI design system', () => {
     expect(appComponent).toContain('assignments={assignmentProfiles}');
     expect(appComponent).toContain('onCreate={(details) => { createNewAssignment(details); setShowAssignmentsHome(false); }}');
     expect(appComponent).toContain('onDuplicate={duplicateAssignment}');
-    expect(appComponent).toContain("if (profile.id === activeAssignmentId) { setCopyOverviewFilterTouched(false); setTeacherStep('overview'); } else switchAssignment(profile);");
+    expect(appComponent).toContain('onOpen={resumeAssignment}');
+    expect(appComponent).toContain('lastTeacherPages.current.get(profile.id)');
+    expect(appComponent).toContain('setBrowserNavigationRequest(previous)');
     expect(appComponent).toContain('setRubric(profile.rubric)');
     expect(appComponent).toContain('setQuestion(profile.question)');
     expect(correctionFlowStylesheet).toContain('.assignments-card');
