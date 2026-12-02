@@ -1,4 +1,4 @@
-import { sendLmStudioZoomDiagramTurn } from '../../shared/adapters/ai/lmStudioDiagramZoom.ts';
+import type { SendZoomDiagramTurn } from '../../shared/ports/diagramTransport.ts';
 import type { AiModelConfiguration } from '../../shared/domain/aiModelProfiles.ts';
 import { parseModelJson } from '../../shared/domain/modelJson.ts';
 import { isTokenCount } from '../../shared/domain/responsesOutput.ts';
@@ -33,7 +33,7 @@ export async function compareResponsesModes(
   settings: ResponsesTestSettings, efforts: readonly ResponsesEffort[], signal: AbortSignal,
   onStart: (trial: ResponsesTrial, index: number, total: number) => void,
   onResult: (result: ResponsesTrialResult) => void,
-  fetchImpl: typeof fetch = fetch,
+  sendLmStudioZoomDiagramTurn: SendZoomDiagramTurn, fetchImpl: typeof fetch = fetch,
 ): Promise<void> {
   const trials = efforts.flatMap(effort => [{ effort, stream: true }, { effort, stream: false }]);
   for (const [index, trial] of trials.entries()) {

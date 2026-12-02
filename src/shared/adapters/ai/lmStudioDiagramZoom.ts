@@ -1,7 +1,7 @@
-import type { AiCallKind, AiCallTiming, ScheduleAiCall } from '../../domain/aiCallScheduling.ts';
-import { rejectedResponsesContext, SharedResponsesContextLost, type ResponsesRoundMetrics, type SharedResponsesRole } from '../../domain/sharedResponsesContext.ts';
+import type { AiCallTiming } from '../../domain/aiCallScheduling.ts';
+import { rejectedResponsesContext, SharedResponsesContextLost, type ResponsesRoundMetrics } from '../../domain/sharedResponsesContext.ts';
 import { normalizeModelJson } from '../../domain/modelJson.ts';
-import { inspectionQuestion, inspectionVerdict, redundantInspection, requestedInspection, withVisualInspectionSchema, type AdaptiveInspection } from '../../domain/adaptiveDiagramZoom.ts';
+import { inspectionQuestion, inspectionVerdict, redundantInspection, requestedInspection, withVisualInspectionSchema } from '../../domain/adaptiveDiagramZoom.ts';
 import { DEFAULT_ZOOM_BUDGET, parseZoomBudget } from '../../domain/smartZoomBudget.ts';
 import { responsesEndpoint } from '../../domain/lmStudioTransport.ts';
 import { isTokenCount, ResponsesOutput, responsesAtLimit, responsesMessage, responsesReasoning, type ResponsesOutputItem, type ResponsesPayload } from '../../domain/responsesOutput.ts';
@@ -11,28 +11,8 @@ import { VISION_ANALYSIS_MAX_DIMENSION } from '../image/resizeVisionImage.ts';
 import { cropOriginalDiagram, validateZoomRegion, type ZoomRegion, type ZoomEvidence } from '../image/cropOriginalDiagram.ts';
 import { copyNetworkRequestMetadata, type SmartZoomRequestDiagnostics } from '../../ports/networkRequestMetadata.ts';
 
-export interface ZoomDiagramTurn {
-  model: string;
-  schedule?: ScheduleAiCall;
-  scheduledKind?: AiCallKind;
-  scheduledAttempt?: number;
-  contextRole?: SharedResponsesRole;
-  onRound?: (round: ResponsesRoundMetrics) => void;
-  store?: boolean;
-  multimodalPrefix?: string;
-  stream?: boolean;
-  traceResponses?: boolean;
-  criterionLabel?: string;
-  zoomBudget?: number;
-  messages: { content: string; images?: string[] }[];
-  think: boolean | string;
-  omitReasoningParameter?: boolean;
-  roundKind?: ResponsesRoundMetrics['kind'];
-  options: { num_predict?: number; temperature?: number; top_p?: number; top_k?: number };
-  format?: unknown;
-}
-export interface ZoomTrace { criterion: string; region: ZoomRegion; cropWidth: number; cropHeight: number; status: 'inspected' | 'rejected'; }
-export interface ZoomConversation { adaptive?: AdaptiveInspection; responseId?: string; inspectedResponseId?: string; zoomHistory?: ZoomTrace[]; zoomAttempts?: Record<string, number>; zoomRejections?: Record<string, number> }
+import type { ZoomDiagramTurn, ZoomConversation } from '../../ports/diagramTransport.ts';
+export type { ZoomDiagramTurn, ZoomTrace, ZoomConversation } from '../../ports/diagramTransport.ts';
 
 const MAX_REJECTIONS = 3;
 const CONCLUDE = 'Termine maintenant à partir des observations disponibles, sans appeler d’outil. Produis la réponse finale demandée et signale les incertitudes sans inventer de preuve.';
