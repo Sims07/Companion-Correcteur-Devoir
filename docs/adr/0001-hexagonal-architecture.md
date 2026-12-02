@@ -5,7 +5,7 @@
 - Statut : Accepté
 - Date de formalisation : 2026-12-02
 - Nature : reconstitution a posteriori d’une décision documentée ; date de décision initiale non établie.
-- PR historique : non attribuée sans preuve spécifique ; sources versionnées ci-dessous.
+- PR historiques attestées : #651. Ces références documentent les évolutions ; elles ne prouvent pas nécessairement la date d’adoption initiale.
 
 ## Contexte
 
@@ -35,3 +35,4 @@ tests/architectureBoundaries.test.ts, tests/architecture.test.ts ; liste de dett
 
 - [architecture](../architecture.md)
 - [État documentaire audité (commit source)](https://github.com/Sims07/Companion-Correcteur-Devoir/tree/8d9e4ef2b773612a0b48553fdd37c0afaae8c2d5/docs)
+- [PR #651 — Extension des garde-fous d’architecture (2026-12-02)](https://github.com/Sims07/Companion-Correcteur-Devoir/pull/651)

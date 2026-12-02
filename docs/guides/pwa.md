@@ -1,5 +1,7 @@
 # Installation PWA
 
+Décisions d’architecture associées : [ADR-0003](../adr/0003-local-first-privacy.md), [ADR-0004](../adr/0004-pwa-indexeddb.md).
+
 Sur Chrome ou Edge, ouvrir l'application en HTTPS puis utiliser **Installer l'application** dans le navigateur.
 Sur iPhone/iPad, utiliser Safari → Partager → **Sur l'écran d'accueil**.
 L'installation ne remplace pas Ollama : l'analyse IA nécessite toujours un serveur accessible.

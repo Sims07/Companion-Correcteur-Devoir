@@ -5,7 +5,7 @@
 - Statut : Accepté
 - Date de formalisation : 2026-12-02
 - Nature : reconstitution a posteriori d’une décision documentée ; date de décision initiale non établie.
-- PR historique : non attribuée sans preuve spécifique ; sources versionnées ci-dessous.
+- PR historiques attestées : #645. Ces références documentent les évolutions ; elles ne prouvent pas nécessairement la date d’adoption initiale.
 
 ## Contexte
 
@@ -37,3 +37,4 @@ Tests de contrat des transports, résolution des profils et erreurs explicites.
 - [correction-strategies](../reference/correction-strategies.md)
 - [adr/ai-engine](0006-ai-engine.md)
 - [État documentaire audité (commit source)](https://github.com/Sims07/Companion-Correcteur-Devoir/tree/8d9e4ef2b773612a0b48553fdd37c0afaae8c2d5/docs)
+- [PR #645 — Profil d’exécution v1 et résolution des capacités](https://github.com/Sims07/Companion-Correcteur-Devoir/pull/645)

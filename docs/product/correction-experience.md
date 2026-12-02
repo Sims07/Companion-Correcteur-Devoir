@@ -1,5 +1,7 @@
 # Expérience de correction : priorité au temps enseignant
 
+Décisions d’architecture associées : [ADR-0012](../adr/0012-human-grading.md), [ADR-0011](../adr/0011-teacher-laboratory.md).
+
 ## Principe produit non négociable
 
 **La correction générée doit être nettement plus rapide à lire que la copie originale.** L'application n'a pas pour objectif de produire un second devoir, ni un rapport académique destiné à un autre correcteur. Elle doit aider un enseignant expert de sa discipline à prendre rapidement des décisions fiables.

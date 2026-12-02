@@ -5,7 +5,7 @@
 - Statut : Accepté
 - Date de formalisation : 2026-12-02
 - Nature : reconstitution a posteriori d’une décision documentée ; date de décision initiale non établie.
-- PR historique : non attribuée sans preuve spécifique ; sources versionnées ci-dessous.
+- PR historiques attestées : #643, #646, #647, #649. Ces références documentent les évolutions ; elles ne prouvent pas nécessairement la date d’adoption initiale.
 
 ## Contexte
 
@@ -37,3 +37,7 @@ Tests de publication, adoption, séparation des réglages et parcours enseignant
 - [laboratoire-validation](../experiments/laboratoire-validation.md)
 - [correction-experience](../product/correction-experience.md)
 - [État documentaire audité (commit source)](https://github.com/Sims07/Companion-Correcteur-Devoir/tree/8d9e4ef2b773612a0b48553fdd37c0afaae8c2d5/docs)
+- [PR #643 — Modes Professeur et Laboratoire](https://github.com/Sims07/Companion-Correcteur-Devoir/pull/643)
+- [PR #646 — Isolation de Correction](https://github.com/Sims07/Companion-Correcteur-Devoir/pull/646)
+- [PR #647 — Publication des profils](https://github.com/Sims07/Companion-Correcteur-Devoir/pull/647)
+- [PR #649 — Externalisation des réglages IA](https://github.com/Sims07/Companion-Correcteur-Devoir/pull/649)

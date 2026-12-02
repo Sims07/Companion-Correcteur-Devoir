@@ -1,5 +1,7 @@
 # Ordonnancement IA des schémas scientifiques
 
+Décisions d’architecture associées : [ADR-0008](../adr/0008-ai-scheduling.md).
+
 Le mode **Continu** reste le réglage par défaut. Le mode **Vagues synchronisées** soumet les appels disponibles dans l’ordre du barème. Il attend les réponses actives, puis examine les reprises, replis, réparations et inspections nécessaires avant la vague suivante. Une vague peut inclure plusieurs critères successifs. Le compteur d’appels n’est pas le compteur de sous-critères terminés.
 
 Le réglage est disponible dans la configuration IA. Il s’applique à la correction directe des schémas, au traitement en arrière-plan et aux méthodes correspondantes du Radar. La file de copies en arrière-plan conserve son traitement d’une copie à la fois. Les appels du mode par vagues sont bornés par le niveau du profil et les analyses de zoom par le plafond d’inspection. Les niveaux ×12 et ×16 sont expérimentaux dans la comparaison sur Ollama lorsque la capacité du serveur est confirmée. LM Studio reste plafonné à ×8 dans cette campagne.

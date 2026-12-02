@@ -1,5 +1,7 @@
 # Stratégies de correction — plan progressif et invariants
 
+Décisions d’architecture associées : [ADR-0007](../adr/0007-correction-strategies.md), [ADR-0012](../adr/0012-human-grading.md).
+
 ## Invariants
 
 - **Classique par défaut** : chaque ancienne configuration et chaque ancien profil, même sans champ `correctionMethod`, conserve le comportement génératif actuel.
