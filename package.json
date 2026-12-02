@@ -15,30 +15,33 @@
     "test:coverage:report": "node scripts/update-coverage-badge.mjs",
     "test:e2e": "playwright test",
     "storybook": "storybook dev -p 6006",
-    "build-storybook": "storybook build"
+    "build-storybook": "storybook build",
+    "lint": "eslint src tests scripts .storybook vite.config.ts playwright.config.ts"
   },
   "dependencies": {
-    "@vitejs/plugin-react": "latest",
-    "jspdf": "^4.2.1",
-    "pdfjs-dist": "latest",
-    "vite": "latest",
-    "react": "latest",
-    "react-dom": "latest",
-    "read-excel-file": "latest"
+    "@vitejs/plugin-react": "6.3.1",
+    "jspdf": "4.2.1",
+    "pdfjs-dist": "6.5.438",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "read-excel-file": "9.3.20",
+    "vite": "8.4.1"
   },
   "devDependencies": {
+    "@playwright/test": "1.64.1",
     "@storybook/addon-a11y": "10.6.5",
     "@storybook/react-vite": "10.6.5",
+    "@types/node": "26.6.11",
+    "@types/react": "19.3.3",
+    "@types/react-dom": "19.3.0",
+    "@typescript-eslint/parser": "8.74.0",
+    "@vitest/coverage-v8": "5.1.2",
+    "eslint": "9.39.5",
+    "fake-indexeddb": "6.2.8",
+    "jsdom": "31.0.1",
     "storybook": "10.6.5",
-    "@types/node": "latest",
-    "@types/react": "latest",
-    "@types/react-dom": "latest",
-    "typescript": "latest",
-    "vitest": "latest",
-    "jsdom": "latest",
-    "fake-indexeddb": "latest",
-    "@vitest/coverage-v8": "latest",
-    "@playwright/test": "1.64.1"
+    "typescript": "6.0.3",
+    "vitest": "5.1.2"
   },
   "overrides": {
     "tldts": "7.4.19",
