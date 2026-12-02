@@ -9,7 +9,7 @@
 ## Design System
 - Composer les écrans métier avec les composants et les tokens partagés. Les feuilles métier gèrent la disposition et ne redéfinissent ni palette ni apparence des contrôles partagés.
 - Utiliser le thème clair sur tous les écrans, indépendamment des préférences système. Toute évolution fonctionnelle du thème doit faire l’objet d’un lot explicitement validé et être centralisée dans le Design System.
-- Voir les [conventions du Design System](docs/design-system.md).
+- Voir les [conventions du Design System](docs/reference/design-system.md).
 
 ## Contrat UX obligatoire pour toute action asynchrone
 Toute action susceptible d'attendre un chargement, un appel IA ou réseau, un import, un calcul ou une sauvegarde doit offrir :
@@ -23,3 +23,8 @@ Toute action susceptible d'attendre un chargement, un appel IA ou réseau, un im
 8. **Tests :** couvrir au moins un lancement en cours, le double-clic ou double lancement, la réussite, l'échec et l'annulation ; pour un workflow long, tester une navigation pendant l'attente.
 
 La vérification locale du barème (`rubricAuditTask.ts` et `RubricAuditPanel.tsx`) sert d'exemple de référence. Les guides existants de l'expérience enseignant conservent leur priorité.
+
+## Décisions d’architecture et documentation
+- Consulter [docs/README.md](docs/README.md) et le [registre ADR](docs/adr/README.md) avant une évolution structurante.
+- Créer ou remplacer un ADR dans la même PR que la décision, selon le [modèle](docs/adr/0000-template.md). Ne pas transformer une hypothèse expérimentale en décision acceptée sans preuve. Mettre à jour la documentation vivante et les tests d’architecture adaptés.
+- Vérifier les liens et la structure avec `python3 scripts/check_documentation.py` ; les règles détaillées figurent dans le [guide de contribution](docs/guides/CONTRIBUTING_AI_AND_TESTING.md).

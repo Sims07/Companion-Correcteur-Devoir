@@ -1,5 +1,7 @@
 # Design system
 
+Décisions d’architecture associées : [ADR-0010](../adr/0010-design-system.md).
+
 The design system is the visual and interaction contract for the React UI. New screens should compose shared controls and tokens rather than defining their own form-control appearance.
 
 ## Thème et conventions de contribution

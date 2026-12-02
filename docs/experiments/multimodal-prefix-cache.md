@@ -1,5 +1,7 @@
 # Expérience de cache de préfixe multimodal
 
+Décisions d’architecture associées : [ADR-0009](../adr/0009-multimodal-context.md).
+
 Le réglage **Préfixe multimodal expérimental** est désactivé par défaut. Il s’applique aux schémas évalués directement sur les images dans Correction et aux profils utilisés dans le Radar schémas. L’ordre vérifié ici est celui des requêtes envoyées. Le modèle et le serveur appliquent ensuite leur propre gabarit de conversation.
 
 ## Audit des parcours

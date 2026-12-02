@@ -1,0 +1,20 @@
+# Registre des décisions d’architecture (ADR)
+
+[Retour à la documentation](../README.md) · [Modèle d’ADR](0000-template.md)
+
+Les ADR documentent le pourquoi des décisions durables. La date de formalisation des décisions historiques n’est pas la date de leur adoption initiale. Un ADR accepté peut être remplacé par un autre ADR ; conserver l’historique et actualiser les liens et statuts.
+
+| ADR | Décision | Statut |
+| --- | --- | --- |
+| [ADR-0001](0001-hexagonal-architecture.md) | Architecture hexagonale : ports et adaptateurs | Accepté |
+| [ADR-0002](0002-bounded-contexts.md) | DDD et frontières des contextes | Accepté |
+| [ADR-0003](0003-local-first-privacy.md) | Local First et confidentialité des copies | Accepté |
+| [ADR-0004](0004-pwa-indexeddb.md) | PWA et persistance IndexedDB | Accepté |
+| [ADR-0005](0005-ai-provider-abstraction.md) | Abstraction des fournisseurs IA | Accepté |
+| [ADR-0006](0006-ai-engine.md) | Extraction du moteur de correction IA | Accepté |
+| [ADR-0007](0007-correction-strategies.md) | Stratégies de correction et repli explicite | Accepté |
+| [ADR-0008](0008-ai-scheduling.md) | Ordonnancement borné des appels IA | Accepté |
+| [ADR-0009](0009-multimodal-context.md) | Contexte multimodal partagé en opt-in | Accepté |
+| [ADR-0010](0010-design-system.md) | Design System centralisé et thème clair | Accepté |
+| [ADR-0011](0011-teacher-laboratory.md) | Séparation des usages Professeur et Laboratoire | Accepté |
+| [ADR-0012](0012-human-grading.md) | Maîtrise de la notation et validation humaine | Accepté |

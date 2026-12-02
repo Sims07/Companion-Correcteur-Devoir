@@ -1,6 +1,45 @@
-# ADR — Extraire le moteur de correction IA
+# ADR-0006 — Extraction du moteur de correction IA
+
+## Métadonnées
+
+- Statut : Accepté
+- Date de formalisation : 2026-12-02
+- Nature : reconstitution a posteriori d’une décision documentée ; date de décision initiale non établie.
+- PR historiques attestées : #645. Ces références documentent les évolutions ; elles ne prouvent pas nécessairement la date d’adoption initiale.
+
+## Contexte
+
+Les mécanismes d’exécution se retrouvaient dans Correction, Laboratoire et le shell.
+
+## Alternatives envisagées
+
+L’implémentation répartie est l’état antérieur attesté ; les autres alternatives ne sont pas établies.
 
 ## Décision
+
+Extraire le moteur d’exécution partagé. Correction garde les règles pédagogiques, Laboratoire les protocoles et le moteur les unités, profils, politiques et mesures.
+
+## Conséquences positives
+
+Une seule implémentation d’exécution et des frontières plus explicites.
+
+## Compromis et limites
+
+Les passerelles historiques subsistent là où elles construisent les prompts et images ; migration progressive sans changer les contrats de notation.
+
+## Garde-fous et tests
+
+Tests de frontières, de profils, de répartition et de repli ; conserver les résultats pédagogiques.
+
+## Références
+
+- [architecture](../architecture.md)
+- [État documentaire audité (commit source)](https://github.com/Sims07/Companion-Correcteur-Devoir/tree/8d9e4ef2b773612a0b48553fdd37c0afaae8c2d5/docs)
+- [PR #645 — Extraction du moteur et profil d’exécution v1 (2026-12-01)](https://github.com/Sims07/Companion-Correcteur-Devoir/pull/645)
+
+## Annexe — Contrats et état de l’extraction historique
+
+### Décision
 
 Correction construit les unités à partir du barème, valide les propositions et conserve les états partiels. Le Laboratoire choisit les protocoles et compare leurs résultats. Le moteur exécute des unités identifiées dans l’ordre fourni par le consommateur. Cette frontière permet de partager la planification en production tout en gardant les critères pédagogiques et les références expérimentales dans leurs contextes.
 
@@ -16,14 +55,14 @@ Correction construit les unités à partir du barème, valide les propositions e
 
 Le maintien des adaptateurs pédagogiques évite de changer les prompts, les seuils de décision et la représentation des copies lors de l’extraction. Les anciens chemins d’import délèguent aux mêmes implémentations. Les clés locales, les archives et les sauvegardes gardent leur format.
 
-## Contrats publics
+### Contrats publics
 
 - `ai-engine/api/execution.ts` expose la répartition des unités et les événements de mesure. Le consommateur apporte le signal d’annulation et reçoit les résultats dans les coordonnées du barème.
 - `ai-engine/api/profile.ts` expose le profil v1. Chaque rôle associe un identifiant de connexion local et un identifiant de modèle. Le rôle de schéma utilise la génération principale par défaut. Le catalogue injecté dans `resolveExecutionPlan` vérifie les capacités de chaque étape, y compris le repli, avant tout appel.
 - `evaluateUnits` accepte le plan résolu, les unités avec instruction et références de preuves, et une passerelle `EvaluationProvider`. Chaque unité correspond à la granularité préparée par l’appelant. Le handle expose `completed` et `cancel()`. Les notifications partielles arrivent à mesure des réponses, le résultat final respecte l’ordre demandé. Une abstention peut déclencher le repli explicite. Une erreur laisse l’unité `unassessed`, avec sa raison. Seule une proposition porte des points.
 - `ai-engine/api/legacyProfile.ts` projette en lecture seule les réglages historiques. L’appelant fournit la référence de connexion, le niveau automatique mesuré et le contexte d’utilisation. Les identifiants de connexion sont résolus localement par la passerelle. Les profils publiables ne contiennent ni clé API ni images.
 
-## Travaux parallèles
+### Travaux parallèles
 
 | Responsable | Point d’intégration | Donnée détenue |
 | --- | --- | --- |
