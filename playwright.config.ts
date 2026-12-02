@@ -24,7 +24,7 @@ export default defineConfig({
     },
     {
       name: 'webkit',
-      testMatch: '**/application-theme.spec.ts',
+      testMatch: ['**/application-theme.spec.ts', '**/teacher-navigation-accessibility.spec.ts'],
       use: { ...devices['Desktop Safari'] },
     },
   ],
