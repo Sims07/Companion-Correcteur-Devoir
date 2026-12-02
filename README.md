@@ -38,7 +38,7 @@ npm run test:e2e
 
 ## Couverture et tests
 
-- Tous les tests sont regroupés dans `tests/`. La [convention de contribution](docs/CONTRIBUTING_AI_AND_TESTING.md#où-ajouter-un-test) précise où ajouter chaque suite.
+- Tous les tests sont regroupés dans `tests/`. La [convention de contribution](docs/guides/CONTRIBUTING_AI_AND_TESTING.md#où-ajouter-un-test) précise où ajouter chaque suite.
 - `npm test` exécute les tests Vitest unitaires et d'intégration.
 - `npm run test:coverage` mesure la couverture du code TypeScript inclus dans la configuration Vitest et produit un rapport dans `coverage-unit/`.
 - `npm run test:coverage:core` produit un rapport ciblé sur le domaine et les cas d'usage dans `coverage-unit-core/`.
@@ -49,7 +49,7 @@ Les seuils de couverture ne sont pas encore bloquants. Le badge de couverture es
 
 ## Expérience de correction : priorité au temps enseignant
 
-La règle produit centrale est de rendre la correction nettement plus rapide à lire que la copie originale. Le parcours enseignant privilégie les exceptions (points retirés, preuves manquantes, ambiguïtés et incertitudes), replie les justifications et conserve le diagnostic technique dans un espace séparé. Voir [`docs/correction-experience.md`](docs/correction-experience.md) : cette ligne directrice s'applique à toute évolution de l'application.
+La règle produit centrale est de rendre la correction nettement plus rapide à lire que la copie originale. Le parcours enseignant privilégie les exceptions (points retirés, preuves manquantes, ambiguïtés et incertitudes), replie les justifications et conserve le diagnostic technique dans un espace séparé. Voir [`docs/product/correction-experience.md`](docs/product/correction-experience.md) : cette ligne directrice s'applique à toute évolution de l'application.
 
 ## Parcours de correction
 
@@ -95,10 +95,13 @@ Depuis l’éditeur d’un barème, l’enseignant peut exporter un ou plusieurs
 
 ## Architecture
 
-La [carte des contextes](docs/architecture.md#carte-des-contextes) montre les appels et les événements entre Correction et Évaluation.
+Voir l’[index documentaire](docs/README.md) et le [registre des décisions d’architecture](docs/adr/README.md).
+
+La [carte des contextes](docs/architecture.md#carte-des-contextes) montre les appels et les événements entre Correction, Laboratoire et le moteur IA.
 
 - `src/correction/` regroupe les règles de notation, les cas d’usage, les ports, les adaptateurs et les écrans du parcours enseignant.
 - `src/evaluation/` regroupe les protocoles, les campagnes, leurs images de référence, la persistance et les radars.
+- `src/ai-engine/` mutualise l’exécution des unités IA, les profils et les politiques de transport.
 - `src/shared/` contient les fondations communes. `src/shell/` assemble les parcours et leurs échanges dans la PWA.
 - `tests` : tests unitaires, d'intégration, de contrat UI et parcours Playwright.
 
@@ -106,7 +109,7 @@ La décision finale appartient toujours à l'enseignant.
 
 ## Design system
 
-The shared UI foundations are documented in [`docs/design-system.md`](docs/design-system.md). The interactive component reference is available through Storybook (`npm run storybook` locally; `npm run build-storybook` to build it).
+The shared UI foundations are documented in [`docs/reference/design-system.md`](docs/reference/design-system.md). The interactive component reference is available through Storybook (`npm run storybook` locally; `npm run build-storybook` to build it).
 
 - Design tokens live in `src/shared/ui/design-system/tokens.css`.
 - Shared control styles live in `src/shared/ui/design-system/controls.css`.
@@ -120,4 +123,4 @@ New forms should use `Field`, `TextInput`, `TextArea`, `Checkbox` and `Button`. 
 
 Le [lanceur macOS prêt à double-cliquer](tools/ollama-https-mac/README.md) permet à la PWA HTTPS d'utiliser un Ollama local avec un certificat de confiance et un CORS limité, sans envoyer les copies à un service cloud.
 
-Pour mesurer le parallélisme local des schémas, voir [Ordonnancement des appels IA](docs/ai-call-scheduling.md).
+Pour mesurer le parallélisme local des schémas, voir [Ordonnancement des appels IA](docs/reference/ai-call-scheduling.md).

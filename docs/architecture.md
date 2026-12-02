@@ -1,5 +1,7 @@
 # Architecture logicielle — Companion Correcteur de devoirs
 
+Voir le [registre des décisions d’architecture](adr/README.md) pour le contexte historique et les compromis. Ce document décrit l’architecture courante ; les [références techniques](README.md#références-techniques) détaillent son fonctionnement.
+
 ## Objectif et contraintes
 
 L'application aide les enseignants universitaires en biologie à analyser des copies manuscrites à partir d'un barème. La confidentialité est une contrainte d'architecture : les images sont préparées dans le navigateur. Le parcours textuel utilise l'endpoint Ollama configuré. Dans le parcours enseignant, le modèle Vision classe d'abord les pages (réponse rédigée, schéma scientifique ou ambiguë) via l'endpoint API compatible OpenAI configuré par l'utilisateur, qui peut être auto-hébergé. Seules les pages reconnues comme schémas sont transmises ensuite à la correction scientifique spécialisée ; les pages ambiguës restent dans le parcours textuel avec un signalement. Aucun fournisseur cloud tiers n'est imposé ni utilisé par défaut.
@@ -66,7 +68,7 @@ La dépendance de code va d’Évaluation vers Correction. Pour un essai de nota
 | `src/shared/` | Fondations communes dont la configuration IA, la lecture de pixels, le design system et l’ouverture de la base IndexedDB. |
 | `src/shell/` | Navigation, assemblage des parcours, observabilité transversale et livraison des événements entre contextes. |
 
-Les décisions et les points d’intégration des lots 2 et 3 sont décrits dans [l’ADR du moteur](./adr/ai-engine.md).
+Les décisions et les points d’intégration des lots 2 et 3 sont décrits dans [l’ADR du moteur](./adr/0006-ai-engine.md).
 
 Chaque contexte fonctionnel avec interface possède son `domain/`, ses cas d’usage dans `application/`, ses contrats dans `ports/`, ses implémentations dans `adapters/` et ses composants dans `ui/`. Les dépôts de correction et d’évaluation ouvrent la même base locale et conservent son schéma et ses clés.
 
@@ -89,7 +91,7 @@ Les métriques agrègent deux sources locales : les traces du parcours de correc
 
 ### Expérience de correction enseignant
 
-Les règles de conception pérennes du parcours de correction sont décrites dans [`correction-experience.md`](./correction-experience.md). Elles sont prioritaires pour toute évolution de la correction : lecture par exceptions, justifications repliées, preuves minimales et confirmation humaine explicite des seuls critères fiables sans déduction. Le but mesurable est de réduire le temps de lecture et de décision du professeur, pas de maximiser le volume d'explications.
+Les règles de conception pérennes du parcours de correction sont décrites dans [`correction-experience.md`](./product/correction-experience.md). Elles sont prioritaires pour toute évolution de la correction : lecture par exceptions, justifications repliées, preuves minimales et confirmation humaine explicite des seuls critères fiables sans déduction. Le but mesurable est de réduire le temps de lecture et de décision du professeur, pas de maximiser le volume d'explications.
 
 ### Interfaces des contextes et du shell
 

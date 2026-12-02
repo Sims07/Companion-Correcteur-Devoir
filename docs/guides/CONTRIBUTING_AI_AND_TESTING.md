@@ -100,3 +100,11 @@ Ne jamais utiliser « terminé », « validé » ou « tout est bon » tant que 
 - Toute dépendance directe doit avoir une version exacte, sans `latest`, `^` ou `~` ; mettre à jour le manifeste et le lockfile dans la même PR (`npm install --save-exact ...`, ou `--save-dev --save-exact`).
 - Vérifier le lint, le typecheck et les tests après chaque mise à jour. Ne jamais fabriquer le lockfile manuellement.
 - ESLint démarre avec un socle conservateur (debugger, var, code inaccessible) ; Les règles d’appel des hooks React sont bloquantes ; les dépendances des hooks sont signalées en avertissement pour rendre visible la dette existante. TypeScript strict reste obligatoire. Étendre les règles par petits lots, sans désactiver les erreurs existantes pour faire passer la CI.
+
+## Gouvernance documentaire et ADR
+
+- Consulter l’[index documentaire](../README.md) et le [registre des ADR](../adr/README.md) avant toute décision structurante.
+- Toute décision durable touchant les frontières, dépendances, stockage, confidentialité, transport IA ou contrats transversaux reçoit un ADR dans la même PR ; utiliser le [modèle](../adr/0000-template.md). Une expérimentation seule reste documentée dans `docs/experiments/`.
+- Un ADR accepté est historique : pour changer la décision, créer un nouvel ADR, relier les deux et marquer le précédent comme remplacé. Ne pas inventer les alternatives ni les dates historiques ; indiquer les informations non établies.
+- La documentation vivante décrit le fonctionnement courant et référence les ADR ; ne pas recopier une décision intégralement. Conserver les mesures et protocoles historiques.
+- Exécuter `python3 scripts/check_documentation.py` et les tests Python. La CI vérifie les liens Markdown relatifs (y compris les ancres de titres), la structure, les identifiants et l’index des ADR. La revue humaine vérifie la pertinence et les sources des décisions ; les tests d’architecture contrôlent les règles exécutables.
