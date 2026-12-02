@@ -1,3 +1,4 @@
+import { useExperimentTransports } from '../ExperimentTransportsContext.tsx';
 import { useEffect, useRef, useState } from 'react';
 import type { AiModelProfile } from '../../../shared/domain/aiModelProfiles.ts';
 import type { ImageInput } from '../../../shared/domain/imageInput.ts';
@@ -24,6 +25,7 @@ export function VisualLogprobPilotPanel({ profiles, busy, prepareCase, onRunChan
   prepareCase: (id: ScientificDiagramFixtureId) => Promise<ImageInput[]>;
   onRunChange: (controller: AbortController, running: boolean) => void;
 }) {
+  const { probeLogprobs } = useExperimentTransports();
   const available = profiles.filter(profile => localLogprobEndpoint(profile.configuration));
   const [id, setId] = useState('');
   const selected = available.find(profile => profile.id === id) ?? available[0];
@@ -58,7 +60,7 @@ export function VisualLogprobPilotPanel({ profiles, busy, prepareCase, onRunChan
       }
       setMessage('Décisions indépendantes en cours…');
       await runVisualLogprobPilot(selected.configuration, cases, targets, run.signal,
-        row => setRows(previous => [...previous, row]));
+        row => setRows(previous => [...previous, row]), probeLogprobs);
       setMessage('Essai terminé — résultats expérimentaux, aucune note attribuée.');
     } catch (error) {
       setMessage(run.signal.aborted ? 'Essai arrêté — résultats partiels conservés.' :

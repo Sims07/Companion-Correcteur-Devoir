@@ -1,3 +1,4 @@
+import { useExperimentTransports } from '../ExperimentTransportsContext.tsx';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import type { AiModelProfile } from '../../../shared/domain/aiModelProfiles.ts';
 import { Button } from '../../../shared/ui/design-system/index.ts';
@@ -6,6 +7,7 @@ import { drawingPng, startVisualTrial, visualTrialHistory, visualTrialStore } fr
 import { visualCases, visualPromptVersion, type VisualCase } from '../../domain/controlledVisualTrial.ts';
 
 export function ControlledVisualTrial({ profiles, busy }: { profiles: readonly AiModelProfile[]; busy:boolean }) {
+  const { sendChat } = useExperimentTransports();
   const [preview,setPreview] = useState<VisualCase | ''>('');
   const [id,setId] = useState('');
   const state = useSyncExternalStore(visualTrialStore.subscribe,visualTrialStore.snapshot,visualTrialStore.snapshot);
@@ -31,7 +33,7 @@ export function ControlledVisualTrial({ profiles, busy }: { profiles: readonly A
     {available.length > 0 ? <label>Profil LM Studio pour cet essai <select value={selected?.id} disabled={running}
       onChange={e => setId(e.target.value)}>{available.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}</select></label>
       : <p>Sélectionnez une configuration de test avec un modèle vision et l’URL du Chat natif LM Studio (/api/v1/chat).</p>}
-    <Button disabled={!selected || busy || running} onClick={() => selected && void startVisualTrial(selected)}>Lancer les lectures contrôlées</Button>
+    <Button disabled={!selected || busy || running} onClick={() => selected && void startVisualTrial(selected, sendChat)}>Lancer les lectures contrôlées</Button>
     {running && <Button variant="secondary" onClick={visualTrialStore.stop}>Arrêter les lectures</Button>}
     {state.status !== 'idle' && <p role={state.status === 'failed' ? 'alert' : 'status'}>{state.profile} · {state.label} · {state.rows.length}/16 décisions
       {running && ' · ' + Math.max(0,Math.floor((now-state.started)/1000))+' s'}</p>}

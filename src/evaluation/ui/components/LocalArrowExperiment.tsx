@@ -1,8 +1,9 @@
+import { useExperimentTransports } from '../ExperimentTransportsContext.tsx';
 import { useState } from 'react';
 import { ZoomableImage } from '../../../shared/ui/components/ZoomableImage.tsx';
 import type { DetectedArrow } from '../../../shared/domain/arrowDirections.ts';
 import { DIAGRAM_SENSITIVITY_CASE_IDS, scientificDiagramSensitivityPreviewUrl } from '../../domain/scientificDiagramSensitivity.ts';
-import { readArrowPixels } from '../../../shared/adapters/image/arrowContext.ts';
+import type { ExperimentTransports } from '../../ports/experimentTransports.ts';
 import { Button } from '../../../shared/ui/design-system/index.ts';
 
 interface Reading {
@@ -11,7 +12,7 @@ interface Reading {
   arrows: DetectedArrow[];
 }
 
-async function readDirections(name: string, url: string, degrees = 0): Promise<Reading> {
+async function readDirections(readArrowPixels: ExperimentTransports['readArrowPixels'], name: string, url: string, degrees = 0): Promise<Reading> {
   const { canvas, context, arrows } = await readArrowPixels(url, degrees);
   context.strokeStyle = '#ad235b';
   context.fillStyle = '#ad235b';
@@ -29,6 +30,7 @@ async function readDirections(name: string, url: string, degrees = 0): Promise<R
 }
 
 export function LocalArrowExperiment() {
+  const { readArrowPixels } = useExperimentTransports();
   const [readings, setReadings] = useState<Reading[]>([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -40,10 +42,10 @@ export function LocalArrowExperiment() {
     if (file !== uploaded || !file) setReadings([]);
     const url = file && URL.createObjectURL(file);
     try {
-      if (file && url) setReadings([await readDirections(file.name, url, degrees)]);
+      if (file && url) setReadings([await readDirections(readArrowPixels, file.name, url, degrees)]);
       else {
         const results: Reading[] = [];
-        for (const id of DIAGRAM_SENSITIVITY_CASE_IDS) results.push(await readDirections(id, scientificDiagramSensitivityPreviewUrl(id)));
+        for (const id of DIAGRAM_SENSITIVITY_CASE_IDS) results.push(await readDirections(readArrowPixels, id, scientificDiagramSensitivityPreviewUrl(id)));
         setReadings(results);
       }
       setUploaded(file);

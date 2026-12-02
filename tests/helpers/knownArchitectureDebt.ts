@@ -5,12 +5,5 @@
  */
 export const knownArchitectureDebt: readonly string[] = [
   "correction/application/rubricAuditTask.ts -> ../adapters/ai/rubricAuditOllama.ts",
-  "evaluation/application/controlledVisualTrialTask.ts -> ../../shared/adapters/ai/lmStudioDiagramChat.ts",
-  "evaluation/application/responsesCompatibility.ts -> ../../shared/adapters/ai/lmStudioDiagramZoom.ts",
-  "evaluation/application/sharedResponsesMicrotest.ts -> ../../shared/adapters/ai/lmStudioDiagramZoom.ts",
-  "evaluation/application/visualLogprobPilot.ts -> ../../shared/adapters/ai/currentFetch.ts",
-  "evaluation/application/visualLogprobPilot.ts -> ../../shared/adapters/ai/visualLogprobTransport.ts",
-  "evaluation/ui/components/LocalArrowExperiment.tsx -> ../../../shared/adapters/image/arrowContext.ts",
-  "evaluation/ui/components/ZoomWitnessPanel.tsx -> ../../../shared/adapters/ai/lmStudioDiagramZoom.ts",
   "shared/ui/useScientificDiagramDraft.ts -> ../adapters/storage/scientificDiagramDraft.ts",
 ];

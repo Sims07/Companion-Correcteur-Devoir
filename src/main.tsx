@@ -1,4 +1,8 @@
 import './instrumentation.ts';
+import { ExperimentTransportsProvider } from './evaluation/ui/ExperimentTransportsContext.tsx';
+import { sendLmStudioDiagramTurn } from './shared/adapters/ai/lmStudioDiagramChat.ts';
+import { sendLmStudioZoomDiagramTurn } from './shared/adapters/ai/lmStudioDiagramZoom.ts';
+import { readArrowPixels } from './shared/adapters/image/arrowContext.ts';
 import { BrowserOperationsProvider } from './shell/ui/BrowserOperationsContext.tsx';
 import type { BrowserOperations } from './shell/ports/browserOperations.ts';
 import { clearNetworkHistory, getNetworkInspectorStatus, loadAiWaveHistory, loadNetworkHistory, networkInspectorEvent } from './shared/adapters/network/networkInspector.ts';
@@ -104,8 +108,10 @@ const browserOperations: BrowserOperations = {
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <BrowserOperationsProvider operations={browserOperations}>
+    <ExperimentTransportsProvider transports={{ sendChat: sendLmStudioDiagramTurn, sendZoom: sendLmStudioZoomDiagramTurn, probeLogprobs: probeVisualLogprobs, readArrowPixels }}>
     <App experimentalLab={laboratory} publishedExecutionProfiles={laboratory} operationalStorage={operationalStorage} workspacePreferencesStorage={workspacePreferencesStorage} evaluationVision={evaluationVision} service={correctionWorkspaceService} archiveService={localCorrectionService} evaluationService={modelEvaluationService} diagramLabArchive={diagramLabArchive} storageDiagnosticsService={storageDiagnosticsService} backgroundCorrectionService={backgroundCorrectionService} diagramAnalysisService={scientificDiagramAnalysisService} releasePilotModels={unloadPilotOllamaModels} />
     <LocalMemoryCompanion service={localCorrectionService} />
+    </ExperimentTransportsProvider>
     </BrowserOperationsProvider>
   </React.StrictMode>,
 );
