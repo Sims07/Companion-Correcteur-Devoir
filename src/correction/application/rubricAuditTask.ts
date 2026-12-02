@@ -1,10 +1,10 @@
-import { auditRubricWithOllama } from '../adapters/ai/rubricAuditOllama.ts';
+import type { RubricAuditor, RubricAuditPhase } from '../ports/rubricAudit.ts';
 import { rubricEvaluationSignature, type Rubric } from '../domain/rubric.ts';
 import type { RubricAuditReport, RubricAuditSession } from '../domain/rubricAudit.ts';
 
 /** The task lives outside the rubric panel: navigating to diagnostics must not
  * forget an ongoing Ollama request or enable another identical request. */
-export type RubricAuditPhase = 'waiting' | 'thinking' | 'generating' | 'validating';
+export type { RubricAuditPhase } from '../ports/rubricAudit.ts';
 export type RubricAuditTaskState = 'idle' | 'running' | 'success' | 'error' | 'canceled';
 export interface RubricAuditTaskSnapshot {
   state: RubricAuditTaskState;
@@ -64,6 +64,7 @@ export interface LaunchRubricAudit {
  * Cancellation never replaces the last verified audit. */
 export async function launchRubricAuditTask(
   { assignmentId, rubric, endpoint, model, thinking = false }: LaunchRubricAudit,
+  auditRubricWithOllama: RubricAuditor,
 ): Promise<void> {
   if (getRubricAuditTask(assignmentId).state === 'running') return;
   const controller = new AbortController();

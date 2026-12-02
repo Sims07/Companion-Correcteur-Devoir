@@ -1,3 +1,4 @@
+import { useRubricAuditor } from '../RubricAuditContext.tsx';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { getRubricSubcriteria, rubricEvaluationSignature, type Rubric } from '../../domain/rubric.ts';
 import {
@@ -71,6 +72,7 @@ function RubricChanges({ version }: { version: ClarifiedRubricVersion }) {
 }
 
 export function RubricAuditPanel({ rubric, assignmentId, endpoint, model, thinking = false, onApply }: Props) {
+  const auditor = useRubricAuditor();
   const signature = rubricEvaluationSignature(rubric);
   const [session, setSession] = useState<RubricAuditSession | null>(() => load(assignmentId, rubric));
   const subscribe = useCallback((listener: () => void) => subscribeRubricAuditTask(assignmentId, listener), [assignmentId]);
@@ -168,7 +170,7 @@ export function RubricAuditPanel({ rubric, assignmentId, endpoint, model, thinki
     if (busy) return;
     setMessage('');
     setActiveIssueIndex(0);
-    void launchRubricAuditTask({ assignmentId, rubric, endpoint, model, thinking });
+    void launchRubricAuditTask({ assignmentId, rubric, endpoint, model, thinking }, auditor);
   }
 
   function recoverAudit() {

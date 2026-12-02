@@ -7,17 +7,8 @@ import { currentFetch } from '../../../shared/adapters/ai/currentFetch.ts';
 import { annotateNetworkRequest } from '../../../shared/ports/networkRequestMetadata.ts';
 import { rubricAuditTokenBudget } from '../../domain/rubricAuditGenerationBudget.ts';
 
-/** Live audit measurements from Ollama events, not synthetic progress. */
-export type RubricAuditPhase = 'waiting' | 'thinking' | 'generating' | 'validating';
-export interface RubricAuditLiveProgress {
-  phase: RubricAuditPhase;
-  thinkingCharacters: number;
-  answerCharacters: number;
-  chunksReceived: number;
-  lastActivityAt?: number;
-  /** Exact final Ollama counter, not an estimated token count. */
-  generatedTokens?: number;
-}
+import type { RubricAuditPhase, RubricAuditSettings } from '../../ports/rubricAudit.ts';
+export type { RubricAuditPhase, RubricAuditLiveProgress, RubricAuditSettings } from '../../ports/rubricAudit.ts';
 interface OllamaAuditEvent {
   message?: { content?: string; thinking?: string };
   error?: string;
@@ -105,15 +96,7 @@ async function readAuditStream(
   }
 }
 
-export interface RubricAuditSettings {
-  endpoint: string;
-  model: string;
-  /** Honor the teacher's Thinking preference for this local generative analysis. */
-  thinking?: boolean;
-  signal?: AbortSignal;
-  onStage?: (stage: RubricAuditPhase) => void;
-  onProgress?: (progress: RubricAuditLiveProgress) => void;
-}
+
 
 /** Only the teacher's rubric is sent to their local Ollama model. No student work or cloud fallback. */
 export async function auditRubricWithOllama(

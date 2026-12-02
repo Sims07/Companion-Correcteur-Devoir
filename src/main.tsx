@@ -1,4 +1,8 @@
 import './instrumentation.ts';
+import { RubricAuditProvider } from './correction/ui/RubricAuditContext.tsx';
+import { auditRubricWithOllama } from './correction/adapters/ai/rubricAuditOllama.ts';
+import { ScientificDiagramDraftProvider } from './shared/ui/ScientificDiagramDraftContext.tsx';
+import { loadScientificDiagramDraft, saveScientificDiagramDraft, clearScientificDiagramDraft } from './shared/adapters/storage/scientificDiagramDraft.ts';
 import { ExperimentTransportsProvider } from './evaluation/ui/ExperimentTransportsContext.tsx';
 import { sendLmStudioDiagramTurn } from './shared/adapters/ai/lmStudioDiagramChat.ts';
 import { sendLmStudioZoomDiagramTurn } from './shared/adapters/ai/lmStudioDiagramZoom.ts';
@@ -108,10 +112,14 @@ const browserOperations: BrowserOperations = {
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <BrowserOperationsProvider operations={browserOperations}>
+    <RubricAuditProvider auditor={auditRubricWithOllama}>
+    <ScientificDiagramDraftProvider repository={{ loadScientificDiagramDraft, saveScientificDiagramDraft, clearScientificDiagramDraft }}>
     <ExperimentTransportsProvider transports={{ sendChat: sendLmStudioDiagramTurn, sendZoom: sendLmStudioZoomDiagramTurn, probeLogprobs: probeVisualLogprobs, readArrowPixels }}>
     <App experimentalLab={laboratory} publishedExecutionProfiles={laboratory} operationalStorage={operationalStorage} workspacePreferencesStorage={workspacePreferencesStorage} evaluationVision={evaluationVision} service={correctionWorkspaceService} archiveService={localCorrectionService} evaluationService={modelEvaluationService} diagramLabArchive={diagramLabArchive} storageDiagnosticsService={storageDiagnosticsService} backgroundCorrectionService={backgroundCorrectionService} diagramAnalysisService={scientificDiagramAnalysisService} releasePilotModels={unloadPilotOllamaModels} />
     <LocalMemoryCompanion service={localCorrectionService} />
     </ExperimentTransportsProvider>
+    </ScientificDiagramDraftProvider>
+    </RubricAuditProvider>
     </BrowserOperationsProvider>
   </React.StrictMode>,
 );

@@ -4,6 +4,4 @@
  * in the same PR that repairs it. See docs/architecture.md.
  */
 export const knownArchitectureDebt: readonly string[] = [
-  "correction/application/rubricAuditTask.ts -> ../adapters/ai/rubricAuditOllama.ts",
-  "shared/ui/useScientificDiagramDraft.ts -> ../adapters/storage/scientificDiagramDraft.ts",
 ];
