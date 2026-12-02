@@ -166,11 +166,6 @@ La CI du dépôt exécute le typecheck, Vitest, les deux rapports de couverture,
 
 #### Dette historique et cliquet de non-régression
 
-L'audit initial du 2 décembre 2026 a révélé 30 imports historiques non conformes aux directions de dépendance. Ils sont recensés individuellement dans `tests/helpers/knownArchitectureDebt.ts`. Cette liste n'autorise ni un fichier entier ni une couche entière : une nouvelle arête est une erreur bloquante, même dans un fichier déjà endetté. Le test signale également les entrées devenues inutiles ; les supprimer dans la PR qui répare l'import. Ne jamais agrandir cette liste pour faire passer la CI.
+Les 30 imports non conformes relevés lors de l’audit du 2 décembre 2026 ont été corrigés. L’inventaire `tests/helpers/knownArchitectureDebt.ts` est vide. Toute nouvelle dépendance interdite détectée par le test fait échouer la CI.
 
-Plan de résorption, sans changement fonctionnel :
-- Correction et Laboratoire : déplacer les contrats purs dans le domaine, introduire des ports pour l'audit, les traitements IA et les opérations image ; injecter les adaptateurs depuis le composition root.
-- Socle partagé : séparer les calculs purs de zoom du recadrage navigateur et injecter le dépôt de brouillons.
-- Shell : isoler les types de diagnostics, faire passer sauvegarde, stockage et inspecteurs par des services applicatifs/ports.
-
-Ces imports ne sont pas corrigés par le seul test : l'objectif immédiat est la couverture exhaustive des imports littéraux et la non-régression, puis la suppression progressive de l'inventaire.
+La résorption a extrait les contrats métier, séparé les calculs de zoom du recadrage navigateur et introduit des ports pour l’audit du barème, les transports IA, les opérations sur les images, les brouillons, les sauvegardes et les diagnostics. Le point de composition de l’application injecte les adaptateurs concrets.

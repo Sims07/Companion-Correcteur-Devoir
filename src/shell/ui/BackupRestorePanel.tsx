@@ -1,17 +1,6 @@
 import { useRef, useState } from 'react';
-import { migrateOperationalBackupSettings } from '../../correction/adapters/storage/operationalConfiguration.ts';
-import {
-  createLocalBackup, parseLocalBackup, restoreLocalBackup, summarizeLocalBackup,
-  type LocalBackup, type RestoreMode,
-} from '../../shared/adapters/storage/localBackup.ts';
-import {
-  LARGE_BACKUP_THRESHOLD, restoreInspectedBackupSettings, type LargeBackupInspection,
-} from '../../shared/adapters/storage/largeBackupStream.ts';
-import {
-  inspectLargeBackupInWorker, restoreLargeBackupInWorker,
-  type LargeBackupProgress,
-} from '../../shared/adapters/storage/largeBackupWorkerClient.ts';
-import { describeLargeBackupFailure } from '../../shared/adapters/storage/largeBackupError.ts';
+import { LARGE_BACKUP_THRESHOLD, type LocalBackup, type RestoreMode, type LargeBackupInspection, type LargeBackupProgress } from '../../shared/domain/backupContracts.ts';
+import { useBrowserOperations } from './BrowserOperationsContext.tsx';
 import '../../shared/ui/backupRestorePanel.css';
 
 const IMPORT_MARKER = 'companion:backup-import-in-progress:v1';
@@ -40,6 +29,7 @@ function interruptedImport(): string {
 type Props = { idPrefix?: string; onRestored?: () => void };
 
 export function BackupRestorePanel({ onRestored, idPrefix = 'backup-restore' }: Props) {
+  const { backup: { createLocalBackup, parseLocalBackup, restoreLocalBackup, summarizeLocalBackup, restoreInspectedBackupSettings, inspectLargeBackupInWorker, restoreLargeBackupInWorker, migrateOperationalBackupSettings, describeLargeBackupFailure } } = useBrowserOperations();
   const [selected, setSelected] = useState<LocalBackup | null>(null);
   const [largeFile, setLargeFile] = useState<File | null>(null);
   const [largeInspection, setLargeInspection] = useState<LargeBackupInspection | null>(null);

@@ -12,8 +12,8 @@ export function RubricExportPanel({ rubric }: RubricExportPanelProps) {
  const [selectedIds, setSelectedIds] = useState<string[]>(() => rubric.criteria.map((criterion) => criterion.id));
  const [message, setMessage] = useState('');
  const [messageTone, setMessageTone] = useState<StatusTone>('success');
- const criteriaKey = rubric.criteria.map((criterion) => criterion.id).join('|');
- useEffect(() => { setSelectedIds(rubric.criteria.map((criterion) => criterion.id)); }, [criteriaKey]);
+ const criteriaKey = JSON.stringify(rubric.criteria.map((criterion) => criterion.id));
+ useEffect(() => { setSelectedIds(JSON.parse(criteriaKey) as string[]); }, [criteriaKey]);
  const allSelected = rubric.criteria.length > 0 && rubric.criteria.every((criterion) => selectedIds.includes(criterion.id));
  function exportSelection() {
   try {

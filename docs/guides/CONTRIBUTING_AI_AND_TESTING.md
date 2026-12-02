@@ -99,7 +99,7 @@ Ne jamais utiliser « terminé », « validé » ou « tout est bon » tant que 
 - Installer avec `npm ci` en développement et en CI ; versionner `package-lock.json`.
 - Toute dépendance directe doit avoir une version exacte, sans `latest`, `^` ou `~` ; mettre à jour le manifeste et le lockfile dans la même PR (`npm install --save-exact ...`, ou `--save-dev --save-exact`).
 - Vérifier le lint, le typecheck et les tests après chaque mise à jour. Ne jamais fabriquer le lockfile manuellement.
-- ESLint démarre avec un socle conservateur (debugger, var, code inaccessible) ; Les règles d’appel des hooks React sont bloquantes ; les dépendances des hooks sont signalées en avertissement pour rendre visible la dette existante. TypeScript strict reste obligatoire. Étendre les règles par petits lots, sans désactiver les erreurs existantes pour faire passer la CI.
+- ESLint bloque les usages de `debugger`, de `var`, le code inaccessible et les violations des règles d’appel et de dépendances des hooks React. TypeScript strict reste obligatoire. Étendre les règles par petits lots, sans désactiver les erreurs existantes pour faire passer la CI.
 
 ## Gouvernance documentaire et ADR
 

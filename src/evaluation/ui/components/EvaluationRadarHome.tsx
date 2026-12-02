@@ -85,9 +85,11 @@ export function EvaluationRadarHome({
     () => rankDiagramLabRadar(buildConfigurationRadars(eligibleEntries, profiles, true), weights),
     [eligibleEntries, profiles, weights],
   );
-  const biology = useMemo(() => enabled('biology', 'contract') || enabled('biology', 'standard')
-    ? buildBiologyRadar(eligibleHistory, enabled('biology', 'contract') ? 'contract' : 'standard', 'configuration')
-    : [], [eligibleHistory, excluded]);
+  const contractEnabled = enabled('biology', 'contract');
+  const standardEnabled = enabled('biology', 'standard');
+  const biology = useMemo(() => contractEnabled || standardEnabled
+    ? buildBiologyRadar(eligibleHistory, contractEnabled ? 'contract' : 'standard', 'configuration')
+    : [], [eligibleHistory, contractEnabled, standardEnabled]);
   const modelLabel = (id: string) => {
     const profile = profiles.find(item => item.id === id);
     return profile ? radarConfigurationLabel(profile)

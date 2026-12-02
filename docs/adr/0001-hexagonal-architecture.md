@@ -25,11 +25,11 @@ Les règles restent testables sans navigateur ni serveur IA.
 
 ## Compromis et limites
 
-Plus de contrats et de composition ; la dette d’import existante est suivie, sans tolérer de nouvelles violations.
+La séparation des couches augmente le nombre de contrats et le travail d’assemblage.
 
 ## Garde-fous et tests
 
-tests/architectureBoundaries.test.ts, tests/architecture.test.ts ; liste de dette historique à résorber.
+Les [tests de dépendance entre couches](../../tests/architectureBoundaries.test.ts) et les [tests d’architecture](../../tests/architecture.test.ts) détectent les régressions. La page d’architecture retrace la [résorption de la dette historique](../architecture.md#dette-historique-et-cliquet-de-non-régression).
 
 ## Références
 

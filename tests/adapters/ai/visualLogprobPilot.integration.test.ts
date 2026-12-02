@@ -1,6 +1,7 @@
+import { probeVisualLogprobs } from '../../../src/shared/adapters/ai/visualLogprobTransport.ts';
 import { describe, expect, it, vi } from 'vitest';
 import { defaultAiModelConfiguration } from '../../../src/shared/domain/aiModelProfiles.ts';
-import { localLogprobEndpoint, probeVisualLogprobs, runVisualLogprobPilot } from '../../../src/evaluation/application/visualLogprobPilot.ts';
+import { localLogprobEndpoint, runVisualLogprobPilot } from '../../../src/evaluation/application/visualLogprobPilot.ts';
 
 const settings = { ...defaultAiModelConfiguration, correctionMethod: 'generative' as const,
   endpoint: 'https://mac-mini.local/v1/responses', apiCompatible: true, apiKey: 'local-secret', analysisModel: 'any-vision-model' };
@@ -58,7 +59,7 @@ describe('local Responses logprob experiment', () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response('{}', { status: 400 }));
     const onRow = vi.fn();
     await expect(runVisualLogprobPilot(settings, [{ id: 'X', images, context: '', gold: { x: 'present' } }],
-      [target, target], new AbortController().signal, onRow, fetcher)).rejects.toThrow('HTTP 400');
+      [target, target], new AbortController().signal, onRow, (...args) => probeVisualLogprobs(...args, fetcher))).rejects.toThrow('HTTP 400');
     expect(fetcher).toHaveBeenCalledTimes(1);
     expect(onRow).toHaveBeenCalledWith(expect.objectContaining({ verdict: null, status: 'unavailable' }));
   });
@@ -70,7 +71,7 @@ describe('local Responses logprob experiment', () => {
     const fetcher = vi.fn<typeof fetch>().mockImplementation(async () => new Response(JSON.stringify(invalid)));
     const onRow = vi.fn();
     await runVisualLogprobPilot(settings, [{ id: 'X', images, context: '', gold: { x: 'present' } }],
-      [target, target], new AbortController().signal, onRow, fetcher);
+      [target, target], new AbortController().signal, onRow, (...args) => probeVisualLogprobs(...args, fetcher));
     expect(fetcher).toHaveBeenCalledTimes(2);
     expect(onRow).toHaveBeenCalledTimes(2);
     expect(onRow).toHaveBeenCalledWith(expect.objectContaining({ status: 'unavailable', sampled: 'absent',

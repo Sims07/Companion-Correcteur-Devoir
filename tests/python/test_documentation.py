@@ -46,6 +46,10 @@ class DocumentationTests(unittest.TestCase):
         self.write("docs/README.md", "~~~markdown\n[example](missing.md)\n~~~\n[web](https://example.org)\n")
         self.assertEqual(self.errors(), "")
 
+    def test_self_and_repository_root_links(self):
+        self.write("docs/README.md", "[Cette page]( )\n[Racine](../)\n")
+        self.assertEqual(self.errors(), "")
+
     def test_duplicate_anchor(self):
         self.assertEqual(anchors("# Même titre\n## Même titre"), {"même-titre", "même-titre-1"})
 

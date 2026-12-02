@@ -73,11 +73,12 @@ export function ExperimentalCorrectionPanel({ view, repository, service, classif
     return () => { active = false; };
   }, [repository, view]);
 
+  const running = Boolean(progress);
   useEffect(() => {
-    if (!progress) return;
+    if (!running) return;
     const timer = window.setInterval(() => setElapsed(performance.now() - startedAt.current), 250);
     return () => window.clearInterval(timer);
-  }, [Boolean(progress)]);
+  }, [running]);
 
   useEffect(() => () => run.current?.abort(), []);
 

@@ -1,5 +1,5 @@
 import { CopyActionIcon } from './components/CopyActionIcon.tsx';
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { AssignmentCreationPanel, type NewAssignmentDetails } from './components/AssignmentCreationPanel.tsx';
 import type { Rubric } from '../domain/rubric.ts';
 import type { BackgroundJobSummary } from '../domain/backgroundCorrection.ts';
@@ -39,7 +39,7 @@ export function AssignmentsHome({ assignments, activeAssignmentId, archivedCorre
   const [creating, setCreating] = useState(false);
   const [filter, setFilter] = useState<Filter>('all');
   const assignmentIdsWithCopies = [...backgroundJobs.filter((job) => job.status !== 'completed').map((job) => job.assignmentId), ...(currentCopy ? [currentCopy.assignmentId] : [])];
-  const overview = useMemo(() => getAssignmentOverview(assignments, archivedCorrections, query, filter, assignmentIdsWithCopies), [assignments, archivedCorrections, assignmentIdsWithCopies.join('|'), currentCopy?.assignmentId, filter, query]);
+  const overview = getAssignmentOverview(assignments, archivedCorrections, query, filter, assignmentIdsWithCopies);
   const { cards, correctionCount, preparationCount } = overview;
 
   return <section className="assignments-home" aria-labelledby="assignments-home-title">

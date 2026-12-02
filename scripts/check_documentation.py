@@ -52,6 +52,8 @@ def destinations(text):
     body = visible(text)
     for raw in LINK.findall(body) + REFERENCE.findall(body):
         target = raw.strip()
+        if not target:
+            continue
         if target.startswith("<") and ">" in target:
             yield target[1:target.index(">")]
         else:
@@ -75,7 +77,7 @@ def check(root, tracked):
             except ValueError:
                 errors.append(f"{path}: lien hors dépôt: {target}")
                 continue
-            if local not in files and not any(p.startswith(local + "/") for p in files):
+            if local != "." and local not in files and not any(p.startswith(local + "/") for p in files):
                 errors.append(f"{path}: lien absent: {target}")
             elif url.fragment and local in docs and not re.fullmatch(r"L\d+(?:-L\d+)?", url.fragment):
                 if unquote(url.fragment) not in anchors(docs[local]):

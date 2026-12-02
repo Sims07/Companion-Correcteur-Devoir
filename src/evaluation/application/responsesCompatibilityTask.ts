@@ -1,3 +1,4 @@
+import type { SendZoomDiagramTurn } from '../../shared/ports/diagramTransport.ts';
 import {
   compareResponsesModes, responsesEffortLabel, responsesModeLabel,
   type ResponsesEffort, type ResponsesTestSettings, type ResponsesTrialResult,
@@ -27,7 +28,7 @@ function publish(patch: Partial<CompatibilitySnapshot>) {
 }
 
 export async function launchResponsesCompatibilityTask(
-  settings: ResponsesTestSettings, efforts: readonly ResponsesEffort[],
+  settings: ResponsesTestSettings, efforts: readonly ResponsesEffort[], sendTurn: SendZoomDiagramTurn,
 ): Promise<void> {
   if (controller || efforts.length === 0) return;
   const request = new AbortController();
@@ -38,7 +39,7 @@ export async function launchResponsesCompatibilityTask(
       (trial, index, total) => publish({
         message: `Essai ${index}/${total} · ${responsesModeLabel(trial.stream)} · Thinking ${responsesEffortLabel[trial.effort]} · Attente du résultat`,
       }),
-      result => publish({ results: [...snapshot.results, result] }));
+      result => publish({ results: [...snapshot.results, result] }), sendTurn);
     publish({ message: `Comparaison terminée · ${snapshot.results.length} essais` });
   } catch (error) {
     publish({ message: request.signal.aborted ? `Comparaison arrêtée · ${snapshot.results.length} essais terminés`

@@ -37,6 +37,16 @@ describe('radar logprobs methods', () => {
     }
     expect(selectDiagramMethods({ ...profile, configuration: { ...profile.configuration, endpoint: 'https://example.com/v1/responses' } }, 'direct-image-hybrid')).toEqual([]);
   });
+  it('prepares pixels once through the provider port before a closed decision', async () => {
+    const prepared = [{ mimeType: 'image/png', base64: 'BBBB' }];
+    const provider = { ...model(), prepareVisionPages: vi.fn(async () => prepared) };
+    const probe = vi.fn(async () => positive);
+    await evaluateLogprobRadar('direct-image-logprobs', { ...settings, multimodalPrefixMode: 'parallel' }, provider, input, probe, trace());
+    expect(provider.prepareVisionPages).toHaveBeenCalledTimes(1);
+    expect(probe.mock.calls).toHaveLength(1);
+    expect(probe).toHaveBeenCalledWith(expect.anything(), prepared, expect.anything(), expect.anything(), expect.anything());
+    expect(provider.generate).not.toHaveBeenCalled();
+  });
   it('measures closed decisions without creating a score or calling generation', async () => {
     const t = trace(), provider = model();
     expect(await evaluateLogprobRadar('direct-image-logprobs', settings, provider, input, async () => positive, t)).toBeUndefined();

@@ -1,10 +1,11 @@
+import { useExperimentTransports } from '../ExperimentTransportsContext.tsx';
 import { DEFAULT_ZOOM_BUDGET } from '../../../shared/domain/smartZoomBudget.ts';
 import { responsesEndpoint } from '../../../shared/domain/lmStudioTransport.ts';
 import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import type { AiModelConfiguration, AiModelProfile } from '../../../shared/domain/aiModelProfiles.ts';
-import { sendLmStudioZoomDiagramTurn, type ZoomConversation } from '../../../shared/adapters/ai/lmStudioDiagramZoom.ts';
-import type { ZoomEvidence, ZoomRegion } from '../../../shared/adapters/image/cropOriginalDiagram.ts';
+import type { ZoomConversation } from '../../../shared/ports/diagramTransport.ts';
+import type { ZoomEvidence, ZoomRegion } from '../../../shared/domain/zoomRegion.ts';
 import { inspectFraming, makeZoomWitness, targetRegion } from './zoomWitness.ts';
 
 function frame(region: ZoomRegion, border: string): CSSProperties {
@@ -16,6 +17,7 @@ function frame(region: ZoomRegion, border: string): CSSProperties {
 export function ZoomWitnessPanel({ profiles, current, visible, busy }: {
   profiles: readonly AiModelProfile[]; current: Pick<AiModelConfiguration, 'endpoint' | 'apiCompatible' | 'apiKey' | 'analysisModel' | 'analysisThinking' | 'analysisReasoningEffort' | 'omitReasoningParameter' | 'gradingOutputTokens' | 'analysisTemperature' | 'analysisTopP' | 'smartZoomBudget'>; visible: boolean; busy: boolean;
 }) {
+  const { sendZoom } = useExperimentTransports();
   const choices = [{ id: '', name: 'Réglages courants', configuration: current }, ...profiles]
     .map(p => ({ ...p, testEndpoint: p.configuration.apiCompatible && p.configuration.analysisModel
       ? responsesEndpoint(p.configuration.endpoint) : undefined }));
@@ -54,7 +56,7 @@ export function ZoomWitnessPanel({ profiles, current, visible, busy }: {
     try {
       const sheet = makeZoomWitness();
       setWitness(sheet);
-      const response = await sendLmStudioZoomDiagramTurn(selected.testEndpoint, c.apiKey, conversation, {
+      const response = await sendZoom(selected.testEndpoint, c.apiKey, conversation, {
         model: c.analysisModel, criterionLabel: 'Cadrage du noyau B', zoomBudget: budget,
         think: c.analysisThinking && (c.analysisReasoningEffort ?? 'medium'),
         omitReasoningParameter: c.omitReasoningParameter,

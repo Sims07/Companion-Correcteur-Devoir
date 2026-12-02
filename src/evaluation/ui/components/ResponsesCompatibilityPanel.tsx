@@ -1,3 +1,4 @@
+import { useExperimentTransports } from '../ExperimentTransportsContext.tsx';
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import './ResponsesCompatibilityPanel.css';
 import type { AiModelProfile } from '../../../shared/domain/aiModelProfiles.ts';
@@ -15,6 +16,7 @@ import {
 export function ResponsesCompatibilityPanel({ profiles, current, visible, evaluationOpen, busy }: {
   profiles: readonly AiModelProfile[]; current: ResponsesTestSettings; visible: boolean; evaluationOpen: boolean; busy: boolean;
 }) {
+  const { sendZoom } = useExperimentTransports();
   const choices = [{ id: '', name: 'Réglages courants', configuration: current }, ...profiles]
     .filter(({ configuration }) => configuration.apiCompatible && configuration.analysisModel &&
       responsesEndpoint(configuration.endpoint));
@@ -55,7 +57,7 @@ export function ResponsesCompatibilityPanel({ profiles, current, visible, evalua
       <div className="responses-compatibility-actions"><button type="button" className="primary-button" disabled={!selected || !efforts.length || running || busy}
         onClick={() => {
           if (selected) void launchResponsesCompatibilityTask(selected.configuration,
-            responsesEfforts.filter(effort => efforts.includes(effort)));
+            responsesEfforts.filter(effort => efforts.includes(effort)), sendZoom);
         }}>Lancer la comparaison Responses</button>
       {running && <button type="button" onClick={stopResponsesCompatibilityTask}>Arrêter la comparaison</button>}</div>
       <p role="status">{model && `${model} · `}{message}{running && ` · ${seconds} s`}</p>
