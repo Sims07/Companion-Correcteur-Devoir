@@ -1,0 +1,55 @@
+import { resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { describe, expect, it } from 'vitest';
+import { forbiddenDependency, moduleSpecifiers, scanArchitecture, sourceFiles } from './helpers/architectureScanner.ts';
+
+const root = fileURLToPath(new URL('../src/', import.meta.url));
+
+describe('architecture scanner', () => {
+  it('finds static, type, dynamic and CommonJS imports without matching comments or strings', () => {
+    const source = [
+      "import type { Port } from './ports';",
+      "export * from './exported';",
+      "import './side-effect';",
+      "type T = import('./type').T;",
+      "const value = import('./dynamic');",
+      "const legacy = require('./legacy');",
+      "// import './comment';",
+      "const text = \"import './string'\";",
+    ].join('\n');
+    expect(moduleSpecifiers('fixture.ts', source)).toEqual([
+      './ports', './exported', './side-effect', './type', './dynamic', './legacy',
+    ]);
+  });
+
+  it.each([
+    ['correction/domain/new.ts', '../adapters/storage'],
+    ['correction/domain/new.ts', '../ports/repository'],
+    ['evaluation/application/new.ts', '../ui/component'],
+    ['evaluation/ui/new.tsx', '../adapters/http'],
+    ['ai-engine/domain/new.ts', '../../correction/api/index.ts'],
+    ['shell/ports/new.ts', '../application/service'],
+    ['shared/domain/new.ts', 'react'],
+    ['correction/adapters/new.ts', '../application/service'],
+  ])('rejects %s importing %s', (file, specifier) => {
+    expect(forbiddenDependency(root, resolve(root, file), specifier)).toBe(specifier);
+  });
+
+  it.each([
+    ['correction/application/new.ts', '../ports/repository'],
+    ['evaluation/ui/new.tsx', '../application/service'],
+    ['correction/adapters/new.ts', '../ports/repository'],
+    ['correction/domain/new.ts', '../../shared/domain/score'],
+    ['correction/domain/new.ts', '../../ai-engine/api/profile.ts'],
+  ])('allows %s importing %s', (file, specifier) => {
+    expect(forbiddenDependency(root, resolve(root, file), specifier)).toBeUndefined();
+  });
+
+  it('discovers the full source tree and enforces the layer boundaries', () => {
+    const files = sourceFiles(root);
+    for (const context of ['ai-engine', 'correction', 'evaluation', 'shared', 'shell']) {
+      expect(files.some(file => file.startsWith(resolve(root, context) + '/'))).toBe(true);
+    }
+    expect(scanArchitecture(root)).toEqual([]);
+  });
+});
