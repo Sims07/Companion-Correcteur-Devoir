@@ -4137,6 +4137,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
   }
 
   function applyAssignment(profile: AssignmentProfile) {
+    setShowCopyIntake(false);
     setCurrentBackgroundJobId(null);
     setShowOnlyFlagged(true);
     setFocusedEvidencePage(null);
