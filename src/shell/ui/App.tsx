@@ -1016,7 +1016,8 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
   useEffect(() => {
     if (!diagnosticHistoryReady.current) return;
     void evaluationService.saveDiagnosticHistory(timingHistory).catch(() => { /* Keep the current session usable if IndexedDB is unavailable. */ });
-  }, [timingHistory, evaluationService]); = useMemo(() => [...timingHistory, ...toModelEvaluationObservabilityTraces(savedModelEvaluations)].sort((left, right) => right.completedAt.localeCompare(left.completedAt)).slice(0, timingHistoryLimit), [timingHistory, savedModelEvaluations]);
+  }, [timingHistory, evaluationService]);
+  const observabilityRecords = useMemo(() => [...timingHistory, ...toModelEvaluationObservabilityTraces(savedModelEvaluations)].sort((left, right) => right.completedAt.localeCompare(left.completedAt)).slice(0, timingHistoryLimit), [timingHistory, savedModelEvaluations]);
   function retainDiagramObservability(traces: ObservabilityTrace[]) {
     if (!traces.length) return;
     // Only the image-redacted request and response traces are stored locally.
