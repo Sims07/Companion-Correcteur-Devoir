@@ -43,6 +43,17 @@ describe('reproducible npm and lint contracts', () => {
     expect(result.errorCount).toBe(3);
   });
 
+  it('rejects a conditional React hook', async () => {
+    const eslint = new ESLint({ cwd: fileURLToPath(root) });
+    const [result] = await eslint.lintText(
+      "import { useState } from 'react'; export function View({ enabled }: { enabled: boolean }) { if (enabled) useState(0); return null; }",
+      { filePath: 'src/shared/ui/lint-contract-fixture.tsx' },
+    );
+    expect(result.messages).toEqual(expect.arrayContaining([
+      expect.objectContaining({ ruleId: 'react-hooks/rules-of-hooks', severity: 2 }),
+    ]));
+  });
+
   it('accepts clean TypeScript and TSX', async () => {
     const eslint = new ESLint({ cwd: fileURLToPath(root) });
     for (const [filePath, source] of [
