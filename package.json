@@ -37,6 +37,7 @@
     "@typescript-eslint/parser": "8.74.0",
     "@vitest/coverage-v8": "5.1.2",
     "eslint": "9.39.5",
+    "eslint-plugin-react-hooks": "7.1.1",
     "fake-indexeddb": "6.2.8",
     "jsdom": "31.0.1",
     "storybook": "10.6.5",
