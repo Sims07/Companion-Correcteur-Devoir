@@ -4,7 +4,7 @@ import { useEffect, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import type { AiModelConfiguration, AiModelProfile } from '../../../shared/domain/aiModelProfiles.ts';
 import { sendLmStudioZoomDiagramTurn, type ZoomConversation } from '../../../shared/adapters/ai/lmStudioDiagramZoom.ts';
-import type { ZoomEvidence, ZoomRegion } from '../../../shared/adapters/image/cropOriginalDiagram.ts';
+import type { ZoomEvidence, ZoomRegion } from '../../../shared/domain/zoomRegion.ts';
 import { inspectFraming, makeZoomWitness, targetRegion } from './zoomWitness.ts';
 
 function frame(region: ZoomRegion, border: string): CSSProperties {

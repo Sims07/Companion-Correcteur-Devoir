@@ -124,6 +124,9 @@ export type GradingProgressEvent =
   | { type: 'first-token'; role: 'reading' | 'analysis'; pageIndex?: number };
 
 export interface GradingProvider {
+  /** Optional for providers accepting the original pixels directly. Browser-backed providers supply both operations. */
+  prepareVisionPages?(images: readonly ImageInput[], signal?: AbortSignal): Promise<ImageInput[]>;
+  arrowContext?(images: readonly ImageInput[], pageNumbers?: number[], signal?: AbortSignal): Promise<string>;
   probeDiagramModel?(signal?: AbortSignal, onRound?: (round: ResponsesRoundMetrics) => void): Promise<void>;
   prepareDiagramContext?(images: ImageInput[], signal?: AbortSignal): Promise<string | undefined>;
   prepareSharedDiagramParent?(input: { images: ImageInput[]; question: string; hints: string },
