@@ -52,6 +52,15 @@ describe('Vérification Atelier B : identité modifiable et navigation', () => {
     expect(onStudentLabelChange).not.toHaveBeenCalled();
   });
 
+  it('abandons the edit when a different copy occupies the same position', async () => {
+    const { container, root, props } = await render({ activeCopyId: 'old' });
+    await act(async () => container.querySelector<HTMLButtonElement>('[aria-label="Modifier le nom de l’étudiant"]')?.click());
+    expect(container.querySelector('#student-label')).toBeTruthy();
+    await act(async () => { root.render(<CopyReviewHeader {...props} activeCopyId="new" studentLabel="Nouvelle copie" />); });
+    expect(container.querySelector('#student-label')).toBeNull();
+    expect(container.querySelector('.copy-review-identity-title h2')?.textContent).toBe('Nouvelle copie');
+  });
+
   it('keeps navigation usable, but disables directions which do not exist', async () => {
     const { container, onPrevious, onNext, root, props } = await render();
     const previous = container.querySelector<HTMLButtonElement>('[aria-label="Copie précédente"]')!;

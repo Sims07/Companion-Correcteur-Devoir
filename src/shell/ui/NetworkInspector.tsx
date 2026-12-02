@@ -156,8 +156,9 @@ export function NetworkInspector({ initialFilter = 'all', hasRunningCorrections 
   const selectedTokenRate = selected ? modelTokenRate(selected) : null;
   const ollamaSelected = Boolean(selected && isOllamaInferenceRequest(selected.url));
   const completionSelected = Boolean(selected && (isOpenAiCompletionRequest(selected.url) || isOpenAiResponsesRequest(selected.url) || isLmStudioChat(selected.url)));
-  const legacyCompletion = useMemo(() => completionSelected && selected
-    ? extractOpenAiCompletion(selected.responseBody) : null, [completionSelected, selected?.responseBody]);
+  const selectedResponseBody = selected?.responseBody;
+  const legacyCompletion = useMemo(() => completionSelected && selectedResponseBody !== undefined
+    ? extractOpenAiCompletion(selectedResponseBody) : null, [completionSelected, selectedResponseBody]);
   const selectedThinking = ollamaSelected && selected
     ? selected.thinkingBody || extractOllamaThinking(selected.responseBody)
     : completionSelected && selected ? selected.thinkingBody ?? legacyCompletion?.thinking ?? '' : '';
