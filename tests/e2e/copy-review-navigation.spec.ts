@@ -78,12 +78,17 @@ test('navigue entre huit copies de statuts variés en gardant compteur et rail s
   await search.fill('01-reprendre');
   const selectedFilter = page.locator('.copy-overview-filters').getByRole('button', { name: /À vérifier/ });
   await selectedFilter.click();
-  await page.locator('.copy-overview-grid li').filter({ hasText: '01-reprendre' }).getByRole('button', { name: 'Vérifier la copie', exact: true }).click();
+  const openFirstCopy = async () => {
+    await page.locator('.copy-overview-grid li').filter({ hasText: '01-reprendre' }).getByRole('button', { name: 'Vérifier la copie', exact: true }).click();
+    await expect(page).toHaveURL(/#\/devoir\/assignment-default\/copie\/01-reprendre$/);
+    await expect(page.locator('.copy-review-identity-title h2')).toHaveText('01-reprendre');
+  };
+  await openFirstCopy();
   await page.getByRole('tab', { name: /Copies/ }).click();
   await expect(search).toHaveValue('01-reprendre');
   await expect(selectedFilter).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.copy-review-header')).toHaveCount(0);
-  await page.locator('.copy-overview-grid li').filter({ hasText: '01-reprendre' }).getByRole('button', { name: 'Vérifier la copie', exact: true }).click();
+  await openFirstCopy();
   await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: 'Réglages IA' }).click();
   await page.getByRole('button', { name: 'Retour à mon travail' }).click();
   await expect(page.locator('.copy-review-identity-title h2')).toHaveText('01-reprendre');
@@ -93,7 +98,7 @@ test('navigue entre huit copies de statuts variés en gardant compteur et rail s
   await page.getByRole('tab', { name: /Copies/ }).click();
   await expect(search).toHaveValue('01-reprendre');
   await search.fill('');
-  await page.locator('.copy-overview-grid li').filter({ hasText: '01-reprendre' }).getByRole('button', { name: 'Vérifier la copie', exact: true }).click();
+  await openFirstCopy();
 
   // A teacher rename must update the active copy, rail and breadcrumb, then survive
   // leaving the review and a complete reload of IndexedDB-backed state.

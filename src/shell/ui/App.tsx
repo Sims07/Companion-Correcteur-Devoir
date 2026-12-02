@@ -5505,6 +5505,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
         maximumPoints={validation.maximumPoints}
         activeSection={teacherStep === 'rubric' || teacherStep === 'details' ? 'rubric' : 'copies'}
         compactReview={compactReview}
+        isCopyView={teacherStep === 'copy' || teacherStep === 'progress' || teacherStep === 'review'}
         showCopyRail={(teacherStep === 'review' || (teacherStep === 'rubric' && copyNavigation.copies.length > 0) || (teacherStep === 'copy' && Boolean(currentBackgroundJobId || currentCorrectionId))) && !showAiSettings}
         copies={copyNavigation.copies.map((copy) => ({
           id: copy.id,
