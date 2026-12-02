@@ -102,7 +102,7 @@ import { EvaluationProfilesDialog } from '../../evaluation/ui/components/Evaluat
 import type { CorrectionMethod } from '../../shared/domain/correctionMethod.ts';
 import { buildAssignmentContext } from '../../correction/domain/assignmentContext.ts';
 import { getArchivedCorrectionsForAssignment } from '../../correction/domain/assignmentOverview.ts';
-import { defaultCopyOverviewFilter, toCopyOverviewStatus, type CopyOverviewFilter } from '../../correction/domain/copyOverview.ts';
+import { defaultCopyOverviewFilter, toCopyOverviewStatus } from '../../correction/domain/copyOverview.ts';
 import type { TeacherAnnotationReviewCandidate, TeacherAnnotationReviewDecision } from '../../correction/domain/teacherAnnotations.ts';
 import { buildLocalDecisionBenchmark } from '../../evaluation/domain/localDecisionBenchmark.ts';
 import { compareVisualDecisions, extractVisualDecisions, summarizeModelEvaluationScores, visualChoiceLabels } from '../../evaluation/domain/visualDecisionEvaluation.ts';
@@ -160,6 +160,7 @@ import { getRubricAuditTask, subscribeRubricAuditTask } from '../../correction/a
 import { RubricImportPanel } from '../../correction/ui/components/RubricImportPanel.tsx';
 import { SubcriteriaSuggestionPanel } from '../../correction/ui/components/SubcriteriaSuggestionPanel.tsx';
 import { CorrectionOverview } from '../../correction/ui/CorrectionOverview.tsx';
+import { useCopyOverviewNavigation } from '../../correction/ui/useCopyOverviewNavigation.ts';
 import { TeacherCopyIntake } from '../../correction/ui/components/TeacherCopyIntake.tsx';
 import { CopyPageViewer } from '../../correction/ui/components/CopyPageViewer.tsx';
 import { ZoomableImage } from '../../shared/ui/components/ZoomableImage.tsx';
@@ -508,11 +509,9 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
   const [showAssignmentsHome, setShowAssignmentsHome] = useState(
     () => parseBrowserPage(window.location.hash)?.kind !== 'teacher');
   const [pendingRemoval, setPendingRemoval] = useState<{ kind: 'assignment'; profile: AssignmentProfile } | { kind: 'copy'; job: BackgroundCorrectionJob } | null>(null);
-  const [copyOverviewFilter, setCopyOverviewFilter] = useState<CopyOverviewFilter>('all');
   const [showCopyIntake, setShowCopyIntake] = useState(
     () => { const page = parseBrowserPage(window.location.hash); return page?.kind === 'teacher' && page.section === 'add'; });
   const [copyOverviewNotice, setCopyOverviewNotice] = useState('');
-  const [copyOverviewFilterTouched, setCopyOverviewFilterTouched] = useState(false);
   const [assignmentDrafts, setAssignmentDrafts] = useState<Record<string, AssignmentDraft>>({});
   const [assignmentTitle, setAssignmentTitle] = useState(() => readActiveAssignmentProfile().title);
   const [assignmentDescription, setAssignmentDescription] = useState(() => readActiveAssignmentProfile().description ?? '');
@@ -527,6 +526,10 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
     return getTeacherEntryStep(readActiveAssignmentProfile().rubric) === 'copies' ? 'overview' : 'rubric';
   });
   const [showAiSettings, setShowAiSettings] = useState(() => parseBrowserPage(window.location.hash)?.kind === 'ai-settings');
+  const { filter: copyOverviewFilter, setFilter: setCopyOverviewFilter, filterTouched: copyOverviewFilterTouched,
+    setFilterTouched: setCopyOverviewFilterTouched, query: copyOverviewQuery, setQuery: setCopyOverviewQuery } =
+    useCopyOverviewNavigation(activeAssignmentId, interfaceMode === 'teacher' && !showAssignmentsHome && !showAiSettings && teacherStep === 'overview');
+  const lastTeacherPages = useRef(new Map<string, Extract<BrowserPage, { kind: 'teacher' }>>());
   const [rubric, setRubric, teacherRubric] = useLaboratoryInput<Rubric>(inLaboratory, () => readActiveAssignmentProfile().rubric, () => structuredClone(initialRubric));
   const foregroundExecution = useRef<CorrectionExecutionSnapshot | undefined>(undefined);
   const publishedProfileReader = useMemo(() => publishedExecutionProfiles?.read.bind(publishedExecutionProfiles), [publishedExecutionProfiles]);
@@ -1176,8 +1179,6 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
       setManualRotationAngles(saved.manualRotationAngles ?? {});
       setAnnotationInkColor(saved.annotationInkColor ?? 'none');
       setAnnotationInkColorApplied(saved.annotationInkColorApplied ?? true);
-      setCopyOverviewFilter('all');
-      setCopyOverviewFilterTouched(false);
       setReviewMessage('Copie retrouvée dans le stockage local. Vous pouvez reprendre ou relancer la correction.');
       setError('');
       setTeacherStep('overview');
@@ -1294,7 +1295,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
         : []),
     ];
     setCopyOverviewFilter(defaultCopyOverviewFilter(statuses));
-  }, [activeAssignmentId, allBackgroundJobs, archivedCorrectionsForActiveAssignment, copyOverviewFilterTouched, currentBackgroundJobId, images.length, isAnalyzing, isFinalized, proposal]);
+  }, [activeAssignmentId, allBackgroundJobs, archivedCorrectionsForActiveAssignment, copyOverviewFilterTouched, currentBackgroundJobId, images.length, isAnalyzing, isFinalized, proposal, setCopyOverviewFilter]);
 
   const reviewFocus = useMemo(() => getReviewFocus(review, rubric.criteria), [review, rubric.criteria]);
   const flaggedCriteriaIds = useMemo(() => new Set(reviewFocus.flaggedCriteriaIds.filter((id) => !review.some((item) => item.criterionId === id && item.reviewedByTeacher && item.assessmentStatus !== 'not-evaluated'))), [reviewFocus, review]);
@@ -4136,8 +4137,6 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
   }
 
   function applyAssignment(profile: AssignmentProfile) {
-    setCopyOverviewFilter('all');
-    setCopyOverviewFilterTouched(false);
     setCurrentBackgroundJobId(null);
     setShowOnlyFlagged(true);
     setFocusedEvidencePage(null);
@@ -5123,6 +5122,24 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
   });
   const visibleBrowserHash = browserPageHash(visibleBrowserPage);
 
+  useEffect(() => {
+    if (browserNavigationRequest) return;
+    const page = parseBrowserPage(visibleBrowserHash);
+    if (page?.kind === 'teacher') lastTeacherPages.current.set(page.assignmentId, page);
+  }, [visibleBrowserHash, browserNavigationRequest]);
+
+  function resumeAssignment(profile: AssignmentProfile) {
+    const previous = lastTeacherPages.current.get(profile.id);
+    // Reuse the same route restoration and missing-copy fallback as browser navigation.
+    if (previous && (previous.section !== 'new-copy' || profile.id === activeAssignmentId)) {
+      window.history.pushState(null, '', browserPageHash(previous));
+      setBrowserNavigationRequest(previous);
+    } else if (profile.id !== activeAssignmentId) {
+      switchAssignment(profile);
+    }
+    setShowAssignmentsHome(false);
+  }
+
   function updateWorkspacePreferences(preferences: WorkspacePreferences) {
     const nextVisibility = workspaceVisibility(preferences);
     const nextPage = availableBrowserPage(visibleBrowserPage, nextVisibility);
@@ -5455,7 +5472,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
         currentCopy={images.length > 0 && !isFinalized && !currentBackgroundJobId ? { assignmentId: activeAssignmentId, status: isAnalyzing ? 'processing' : proposal ? 'to-review' : 'to-do' } : null}
         onCreate={(details) => { createNewAssignment(details); setShowAssignmentsHome(false); }}
         onDuplicate={duplicateAssignment}
-        onOpen={(profile) => { if (profile.id === activeAssignmentId) { setCopyOverviewFilterTouched(false); setTeacherStep('overview'); } else switchAssignment(profile); setShowAssignmentsHome(false); }}
+        onOpen={resumeAssignment}
         onDelete={requestDeleteAssignment}
         onReturn={() => setShowAssignmentsHome(false)}
         disabled={isAnalyzing}
@@ -5465,6 +5482,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
 
       {showAiSettings && <section id="teacher-ai-settings-panel" className="global-ai-settings" aria-labelledby="teacher-model-title">
         <header>
+          {!showAssignmentsHome && <Button variant="secondary" onClick={() => setShowAiSettings(false)}><span aria-hidden="true">←</span> Retour à mon travail</Button>}
           <h2 id="teacher-model-title">Réglages de l’intelligence artificielle</h2>
           <p>Configurez les modèles d’intelligence artificielle utilisés pour corriger vos devoirs. Ces réglages s’appliquent à l’ensemble de vos devoirs.</p>
         </header>
@@ -5500,8 +5518,8 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
         processingStatus={isAnalyzing ? analysisStage === 'checking' ? 'Préparation de la correction' : analysisStage === 'reading' ? 'Lecture de la copie' : 'Correction des réponses' : 'Aucune correction en cours'}
         processingDetail={isAnalyzing ? formatElapsed(elapsedSeconds) + ' écoulées' : 'Sélectionnez une copie à corriger'}
         onBackToAssignments={() => { setShowAiSettings(false); setShowAssignmentsHome(true); }}
-        onSelectCopies={() => { restoreCurrentAssignmentSettings(); setShowAiSettings(false); setCopyOverviewFilterTouched(false); setTeacherStep('overview'); }}
-        onSelectRubric={() => { restoreCurrentAssignmentSettings(); setShowAiSettings(false); setTeacherStep('rubric'); }}
+        onSelectCopies={() => { restoreCurrentAssignmentSettings(); setShowAiSettings(false); setShowCopyIntake(false); setTeacherStep('overview'); }}
+        onSelectRubric={() => { restoreCurrentAssignmentSettings(); setShowAiSettings(false); setShowCopyIntake(false); setTeacherStep('rubric'); }}
         onOpenSettings={() => setShowAiSettings(true)}
         canOpenNextReviewCopy={Boolean(copyNavigation.nextCopyToReview)}
         nextReviewCopyLabel={copyNavigation.nextCopyToReview?.label ?? null}
@@ -6122,6 +6140,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
         notice={copyOverviewNotice}
         corrections={archivedCorrectionsForActiveAssignment}
         filter={copyOverviewFilter}
+        query={copyOverviewQuery} onQueryChange={setCopyOverviewQuery}
         onFilterChange={(filter) => { setCopyOverviewFilterTouched(true); setCopyOverviewFilter(filter); }}
         currentCopy={images.length > 0 && !isFinalized && !currentBackgroundJobId ? { label: studentLabel || images[0]?.fileName || 'Copie en cours', pageCount: images.length, status: isAnalyzing ? 'processing' : proposal ? 'to-review' : 'to-do', score: proposal ? reviewedTotal : null, maximumPoints: validation.maximumPoints, updatedAt: '9999-12-31T23:59:59.999Z' } : null}
         onAddCopy={() => {
@@ -6183,7 +6202,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
         {copyNavigation.copies.length > 0 && <section className="rubric-existing-copies-warning" role="note" aria-label="Conséquences des modifications du barème">
           <div><strong>Des copies sont déjà enregistrées pour ce devoir.</strong>
             <p>Le barème des copies en cours ou déjà corrigées ne change pas automatiquement. Pour appliquer les nouvelles règles, retournez au suivi et recorrigez les copies concernées.</p></div>
-          <Button variant="secondary" onClick={() => { setCopyOverviewFilter('all'); setCopyOverviewFilterTouched(true); setTeacherStep('overview'); }}>Retourner au suivi des copies</Button>
+          <Button variant="secondary" onClick={() => { setShowCopyIntake(false); setTeacherStep('overview'); }}>Retourner au suivi des copies</Button>
         </section>}
         <details className="assignment-details-collapsible">
           <summary><span><strong>Devoir</strong><small>{validation.maximumPoints} points · {rubric.criteria.length} critères</small></span><span className="assignment-details-edit">Modifier</span></summary>
@@ -6768,7 +6787,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
       </section>}
 
       {activeBackgroundJob?.status === 'pending' && interfaceMode === 'teacher' && teacherStep === 'review' && <section className="analysis-progress teacher-progress-card" role="status"><strong>{preparingCopy?.id === activeBackgroundJob.id ? 'Préparation de cette copie' : 'Copie en attente de correction'}</strong><p>{preparingCopy?.id === activeBackgroundJob.id ? 'Le modèle IA se prépare. La lecture commencera ensuite.' : 'La copie sera analysée lorsque viendra son tour. Aucune note n’a encore été attribuée.'}</p></section>}
-      {(currentBackgroundJobId || currentCorrectionId || (compactReview && currentDraftNavigationItem)) && activeBackgroundJob?.status !== 'processing' && interfaceMode === 'teacher' && !showAiSettings && <section className="review-section copy-navigation-only">
+      {(teacherStep === 'copy' || teacherStep === 'progress' || teacherStep === 'review') && (currentBackgroundJobId || currentCorrectionId || (compactReview && currentDraftNavigationItem)) && activeBackgroundJob?.status !== 'processing' && interfaceMode === 'teacher' && !showAiSettings && <section className="review-section copy-navigation-only">
         <CopyReviewHeader studentLabel={studentLabel} onStudentLabelChange={(value) => { void renameDisplayedCopy(value); }} position={reviewPosition} totalCopies={reviewTotalCopies}
           status={isFinalized ? 'Corrigée' : currentDraftNavigationItem ? currentDraftNavigationItem.status : activeBackgroundJob?.status === 'pending' ? 'En attente' : activeBackgroundJob?.status === 'failed' || activeBackgroundJob?.status === 'needs-review' || (activeBackgroundJob?.status === 'reviewing' && activeBackgroundJob.completedCriteria < activeBackgroundJob.totalCriteria) ? 'À reprendre' : 'À vérifier'}
           score={isFinalized || (proposal && review.length > 0 && activeBackgroundJob?.status !== 'pending') ? reviewedTotal : null} scoreIncomplete={unassessedCount > 0 || review.length !== rubric.criteria.length} maximumPoints={validation.maximumPoints} isFinalized={isFinalized}
