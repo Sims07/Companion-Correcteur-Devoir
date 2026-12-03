@@ -16,6 +16,7 @@ export const BIOLOGY_RADAR_AXES: readonly { id: BiologyRadarAxis; label: string;
 
 export interface BiologyRadarObservation {
   timeline?: import('./radarTimeline.ts').TimelinePoint;
+  radarProfile?: import('../../ai-engine/api/profile.ts').ExecutionProfile;
   campaignId?: string;
   revision?: string | null;
   prompts?: ReturnType<typeof evaluationPromptReferences>;
@@ -69,7 +70,7 @@ export function biologyRadarObservations(
       decisions: decisionsFrom(result.benchmark),
     }, 'pilot:' + experiment.stage)));
   const fromContract = contract.experiments.map((experiment) => makeObservation({
-    profileId: experiment.profileId, profile: experiment.profile, model: experiment.analysisModel,
+    radarProfile: experiment.radarProfile, profileId: experiment.profileId, profile: experiment.profile, model: experiment.analysisModel,
     provider: experiment.provider, method: experiment.method, protocol: experiment.variant,
     caseId: experiment.caseId, recordedAt: experiment.completedAt, status: experiment.status,
     score: experiment.score, referenceScore: experiment.referenceScore,
@@ -77,7 +78,7 @@ export function biologyRadarObservations(
     decisions: decisionsFrom(experiment.benchmark),
   }, 'question-contract'));
   const fromRepeated = repeatability.experiments.map((experiment) => makeObservation({
-    profileId: experiment.profileId, profile: experiment.profile, model: experiment.analysisModel,
+    radarProfile: experiment.radarProfile, profileId: experiment.profileId, profile: experiment.profile, model: experiment.analysisModel,
     provider: experiment.provider, method: experiment.method, protocol: experiment.variant,
     caseId: experiment.caseId, recordedAt: experiment.completedAt, status: experiment.status,
     score: experiment.score, referenceScore: experiment.referenceScore,

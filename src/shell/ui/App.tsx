@@ -1,3 +1,4 @@
+import type { RadarPromotions } from '../../evaluation/ports/radarPromotions.ts';
 import { ExperimentalCorrectionPanel } from '../../evaluation/ui/components/ExperimentalCorrectionPanel.tsx';
 import { EXPERT_CONFIGURATION_KEY } from '../../evaluation/ports/expertConfiguration.ts';
 import type { ExperimentalLabRepository } from '../../evaluation/ports/experimentalLabRepository.ts';
@@ -464,7 +465,7 @@ function useLaboratoryInput<T>(laboratory: boolean, initial: T | (() => T), test
   return [value, setValue, teacher[0]] as const;
 }
 
-export function App({ workspacePreferencesStorage, evaluationVision = {}, service, archiveService, evaluationService, backgroundCorrectionService, diagramAnalysisService, diagramLabArchive, storageDiagnosticsService, releasePilotModels, publishedExecutionProfiles, operationalStorage, experimentalLab }: { workspacePreferencesStorage: WorkspacePreferencesStorage; evaluationVision?: EvaluationVisionGateway; service: CorrectionWorkspaceService; archiveService: LocalCorrectionService; evaluationService: ModelEvaluationService; backgroundCorrectionService?: BackgroundCorrectionService; diagramAnalysisService: ScientificDiagramAnalysisService; diagramLabArchive?: DiagramLabArchiveRepository; storageDiagnosticsService?: StorageDiagnosticsService; releasePilotModels?: PilotModelMemoryRelease; publishedExecutionProfiles?: PublishedExecutionProfiles; operationalStorage?: OperationalConfigurationStorage; experimentalLab?: ExperimentalLabRepository }) {
+export function App({ radarPromotions, workspacePreferencesStorage, evaluationVision = {}, service, archiveService, evaluationService, backgroundCorrectionService, diagramAnalysisService, diagramLabArchive, storageDiagnosticsService, releasePilotModels, publishedExecutionProfiles, operationalStorage, experimentalLab }: { radarPromotions?: RadarPromotions; workspacePreferencesStorage: WorkspacePreferencesStorage; evaluationVision?: EvaluationVisionGateway; service: CorrectionWorkspaceService; archiveService: LocalCorrectionService; evaluationService: ModelEvaluationService; backgroundCorrectionService?: BackgroundCorrectionService; diagramAnalysisService: ScientificDiagramAnalysisService; diagramLabArchive?: DiagramLabArchiveRepository; storageDiagnosticsService?: StorageDiagnosticsService; releasePilotModels?: PilotModelMemoryRelease; publishedExecutionProfiles?: PublishedExecutionProfiles; operationalStorage?: OperationalConfigurationStorage; experimentalLab?: ExperimentalLabRepository }) {
   const diagramArchive = diagramLabArchive ?? inactiveDiagramLabArchive;
   const [workspacePreferences, setWorkspacePreferences] = useState(() => workspacePreferencesStorage.read());
   const [showWorkspaceSettings, setShowWorkspaceSettings] = useState(false);
@@ -2485,7 +2486,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
         detailedJustifications: profile.configuration.detailedJustifications,
         multimodalPrefixMode: diagramMethod ? profile.configuration.multimodalPrefixMode : undefined,
         callScheduling: diagramMethod ? profile.configuration.callScheduling : undefined,
-        sharedResponsesCorrection: Boolean(diagramMethod && profile.configuration.sharedResponsesCorrection),
+        sharedResponsesCorrection: Boolean(diagramMethod && !controlledDiagram && !inspectionStrategy && !isLogprobRadarMethod(diagramMethod) && profile.configuration.sharedResponsesCorrection && supportsSharedResponsesContext({ ...profile.configuration, endpoint: evaluationEndpoint(profile) })),
         ...diagramExecutionPlan(profile.configuration, diagramMethod, controlledDiagram, runRubric.criteria.length),
         inspectionConcurrency: profile.configuration.inspectionConcurrency,
         smartZoomRejections: profile.configuration.smartZoomRejections,
@@ -2851,38 +2852,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
       subjectImages: structuredClone(runSubjectImages),
       subjectTranscription: runSubjectTranscription,
       referenceTranscription: runStage === 'analysis' ? runTranscription : null,
-      configurations: selectedProfiles.map((profile) => ({
-        id: profile.id, name: profile.name, endpoint: evaluationEndpoint(profile),
-        visionModel: profile.configuration.visionModel, analysisModel: profile.configuration.analysisModel,
-        // Keep the effective benchmark flag, not the saved profile default.
-        // Otherwise OFF and ON calls are mislabelled as the same method in
-        // the research report even though the wire requests differed.
-        thinking: outputs.find((output) => output.configuration.id === profile.id)?.configuration.thinking
-          ?? profile.configuration.analysisThinking,
-        ...(outputs.find((output) => output.configuration.id === profile.id)?.configuration.thinkingLevel
-          ? { thinkingLevel: outputs.find((output) => output.configuration.id === profile.id)!.configuration.thinkingLevel } : {}),
-        gradingOutputTokens: profile.configuration.gradingOutputTokens,
-        analysisTemperature: profile.configuration.analysisTemperature,
-        analysisTopP: profile.configuration.analysisTopP,
-        analysisTopK: profile.configuration.analysisTopK,
-        criterionByCriterion: profile.configuration.criterionByCriterion,
-        contextLength: profile.configuration.contextLength,
-        smartZoom: outputs.find(output => output.configuration.id === profile.id)?.configuration.smartZoom
-          ?? (controlledDiagram ? false : profile.configuration.smartZoom),
-        smartZoomBudget: profile.configuration.smartZoomBudget,
-        detailedJustifications: profile.configuration.detailedJustifications,
-        multimodalPrefixMode: diagramMethod ? profile.configuration.multimodalPrefixMode : undefined,
-        callScheduling: diagramMethod ? profile.configuration.callScheduling : undefined,
-        sharedResponsesCorrection: Boolean(diagramMethod && profile.configuration.sharedResponsesCorrection),
-        ...diagramExecutionPlan(profile.configuration, diagramMethod, controlledDiagram, runRubric.criteria.length),
-        inspectionConcurrency: profile.configuration.inspectionConcurrency,
-        smartZoomRejections: profile.configuration.smartZoomRejections,
-        smartZoomCopyBudget: profile.configuration.smartZoomCopyBudget,
-        apiCompatible: profile.configuration.apiCompatible,
-        correctionMethod: effectiveMethod(profile),
-        directVisualDecision: directProfiles(profile),
-        directGenerativeVision: directGenerativeProfiles(profile),
-      })),
+      configurations: outputs.map(({ configuration: { apiKey: _key, ...applied } }) => applied),
       results,
       stage: runStage,
     };
@@ -5487,7 +5457,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
           <h2 id="teacher-model-title">Réglages de l’intelligence artificielle</h2>
           <p>Configurez les modèles d’intelligence artificielle utilisés pour corriger vos devoirs. Ces réglages s’appliquent à l’ensemble de vos devoirs.</p>
         </header>
-        <TeacherAiSettings configuration={operationalConfiguration} feedback={teacherConnectionFeedback}
+        <TeacherAiSettings publications={publishedExecutionProfiles} configuration={operationalConfiguration} feedback={teacherConnectionFeedback}
           disabled={adoptingTeacherProfile} adopting={adoptingTeacherProfile} issue={teacherSettingsMessage || teacherConfigurationIssue}
           onChange={updateOperationalConfiguration}
           onTest={(id, connection) => { void testTeacherConnection(id, connection); }} onCancel={cancelTeacherConnection}
@@ -5564,14 +5534,12 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
             className={evaluationWorkspaceStep === 'experimental' ? 'is-active' : ''}
             onClick={() => setEvaluationWorkspaceStep('experimental')}><strong>Correction expérimentale</strong></button>
           <button type="button" onClick={() => setEvaluationEditorOpen(true)}><strong>Configurations expertes</strong></button>
-          <button type="button" aria-current={evaluationWorkspaceStep === 'profiles' ? 'page' : undefined}
-            className={evaluationWorkspaceStep === 'profiles' ? 'is-active' : ''}
-            onClick={() => setEvaluationWorkspaceStep('profiles')}><strong>Profils d’exécution</strong></button>
+
         </>}
       </nav>}
       </>}
       {experimentalLab && <ExperimentalCorrectionPanel
-        view={inLaboratory && (evaluationWorkspaceStep === 'experimental' || evaluationWorkspaceStep === 'profiles') ? evaluationWorkspaceStep : undefined}
+        view={inLaboratory && evaluationWorkspaceStep === 'experimental' ? evaluationWorkspaceStep : undefined}
         repository={experimentalLab} service={service} classifier={diagramAnalysisService}
         configuration={currentAiConfiguration} teacherImages={teacherImages}
         otherRunActive={isAnalyzing || busy || pilotBusy || radarAutoBusy}
@@ -6491,7 +6459,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
         <div className="evaluation-run-actions evaluation-config-launch"><div><strong>{selectedEvaluationProfileIds.length} configuration(s) sélectionnée(s)</strong><p>Le lancement passera à l’espace Exécution pour afficher la progression en direct.</p></div><button type="button" className="primary-button" disabled={busy || selectedEvaluationProfileIds.length < 1 || (evaluationStageMode === 'analysis' ? !transcription?.trim() : !images.length) || !validation.valid} onClick={() => { setEvaluationWorkspaceStep('execution'); void startModelEvaluation(); }}>{busy ? 'Évaluation locale en cours…' : evaluationStageMode === 'vision' ? (selectedEvaluationProfileIds.length > 1 ? 'Comparer les modèles Vision' : 'Évaluer le modèle Vision') : evaluationStageMode === 'analysis' ? (selectedEvaluationProfileIds.length > 1 ? 'Comparer les modèles d’analyse' : 'Évaluer le modèle d’analyse') : (selectedEvaluationProfileIds.length > 1 ? 'Comparer les configurations' : 'Évaluer cette configuration')}</button></div>
       </section>}
       {interfaceMode === 'diagnostic' && visibility.radar && evaluationWorkspaceStep === 'dashboard' &&
-        <EvaluationRadarHome {...biologyProfileSelection} entries={dashboardEntries} history={biologyRadarHistory} profiles={aiModelProfiles}
+        <EvaluationRadarHome {...biologyProfileSelection} promotions={radarPromotions} experimentalLab={experimentalLab} records={savedModelEvaluations} entries={dashboardEntries} history={biologyRadarHistory} profiles={aiModelProfiles}
           model={dashboardModel} choose={selectDashboardModel} busy={busy || pilotBusy || radarAutoBusy}
           manage={() => setManagingEvaluationProfiles(true)} details={(domain, model) => { selectDashboardModel(model); openCandidateRadar(domain); }}
           campaigns={(domain, model, ids) => showCampaigns({ domain, model, ids })}

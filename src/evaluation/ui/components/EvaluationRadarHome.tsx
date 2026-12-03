@@ -1,3 +1,9 @@
+import { recoverRadarEvidence } from '../../application/recoverRadarEvidence.ts';
+import { RadarPromotionPanel } from './RadarPromotionPanel.tsx';
+import type { RadarPromotions } from '../../ports/radarPromotions.ts';
+import type { ExperimentalLabRepository } from '../../ports/experimentalLabRepository.ts';
+import type { ModelEvaluationRecord } from '../../domain/modelEvaluation.ts';
+import { biologyPromotion, diagramPromotion } from '../../domain/radarPromotion.ts';
 import { ControlledDiagramBenchmark } from './ControlledDiagramBenchmark.tsx';
 import { planControlledDiagramBenchmark } from '../../domain/radarControlledBenchmark.ts';
 import { canUseHybridVisualLogprobs } from '../../../shared/domain/hybridVisualLogprobs.ts';
@@ -20,7 +26,7 @@ import { RadarTimeline } from './RadarTimeline.tsx';
 import { buildRadarAnalysisExport, isRadarBenchmark } from '../../domain/radarAnalysisExport.ts';
 import { downloadJson } from '../../../shared/ui/downloadJson.ts';
 import { Button } from '../../../shared/ui/design-system/index.ts';
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { AiModelProfile } from '../../../shared/domain/aiModelProfiles.ts';
 import type { DiagramLabArchiveEntry } from '../../domain/diagramLabHistory.ts';
 import {
@@ -57,6 +63,7 @@ export function EvaluationRadarHome({
   runScienceBatch,
   openSharedContext,
   runBiologyBatch,
+  promotions, experimentalLab, records = [],
   initialLab = null,
   ...selection
 }: BiologyProfileSelection & {
@@ -74,6 +81,7 @@ export function EvaluationRadarHome({
   openSharedContext?: () => void;
   runScienceBatch?: (requests: Array<Omit<RadarMissingTestRequest, 'id'>>) => void;
   runBiologyBatch?: (profileId: string, methods: BiologyMethod[]) => void;
+  promotions?: RadarPromotions; experimentalLab?: ExperimentalLabRepository; records?: ModelEvaluationRecord[];
   initialLab?: RadarDomain | null;
 }) {
   const [weights] = useState(restoredWeights);
@@ -230,9 +238,22 @@ export function EvaluationRadarHome({
     setExplicitMethod(previous => ({...previous, [domain]:true}));
   }
   const scienceProfile = profiles.find(item => item.id === selected);
+  const [recovered,setRecovered] = useState<{source:DiagramLabArchiveEntry[]; profile:AiModelProfile; entries:DiagramLabArchiveEntry[]}>();
+  useEffect(() => {
+    if (!promotions || !scienceProfile) return;
+    let active = true;
+    void recoverRadarEvidence(selectedScienceEntries,scienceProfile).then(entries => {
+      if (active) setRecovered({source:selectedScienceEntries,profile:scienceProfile,entries});
+    }).catch(() => { /* Keep partial archives consultable if fingerprint verification is unavailable. */ });
+    return () => { active = false; };
+  },[selectedScienceEntries,scienceProfile,promotions]);
+  const promotionEntries = recovered?.source === selectedScienceEntries && recovered.profile === scienceProfile
+    ? recovered.entries : selectedScienceEntries;
+  const candidateFor = (p: TimelinePoint, domain: RadarDomain) => domain === 'diagrams'
+    ? diagramPromotion(p,promotionEntries) : biologyPromotion(p,selectedHistory,records);
   if (lab) {
     const scientific = lab === 'diagrams';
-    return <RadarTimeline key={lab + selected} domain={lab} exclusions={excluded}
+    return <RadarTimeline promotion={promotions && (point => <RadarPromotionPanel store={promotions} candidates={[candidateFor(point,lab)]}/>)} key={lab + selected} domain={lab} exclusions={excluded}
       onToggleMethod={id => toggleMethod(lab, id)} methodSelectionDisabled={busy}
       domainLabel={domainLabels[lab]} model={selectedModel}
       onBack={() => setLab(null)} points={timeline[lab].filter(p => p.model === selectedModel)}
@@ -377,6 +398,9 @@ export function EvaluationRadarHome({
               'companion-radars-' + date.replace(/:/g, '-') + '.json');
           }}>Exporter tous les résultats</Button>
       </header>
+      {promotions && <RadarPromotionPanel store={promotions} lab={experimentalLab} showHistory
+        candidates={(['diagrams','biology'] as const).flatMap(domain => timeline[domain].map(p => candidateFor(p,domain)))}/>}
+
       {comparison && (
         <div className="radar-home-compare-controls" role="group" aria-label="Modèles à superposer">
           <span>Comparer sur les deux radars</span>

@@ -1,3 +1,4 @@
+import { recordedProfile } from './radarExecution.ts';
 import { isLoopbackPilotEndpoint } from './pilotEvaluationProtocol.ts';
 import type { ModelEvaluationRecord } from './modelEvaluation.ts';
 import { type Rubric } from '../../correction/api/index.ts';
@@ -207,6 +208,7 @@ export function buildQuestionContractReport(runs: readonly QuestionContractRun[]
     return record.results.map((result) => {
       const configuration = record.configurations.find((item) => item.id === result.profileId);
       return {
+        radarProfile: recordedProfile(configuration),
         caseId, variant, profileId: result.profileId, profile: result.profileName,
         analysisModel: configuration?.analysisModel ?? '', method: configuration?.correctionMethod ?? 'generative',
         provider: configuration?.apiCompatible ? 'openai-compatible' : 'ollama',

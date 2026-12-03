@@ -27,6 +27,8 @@ export function projectExecutionProfile(config: AiModelConfiguration, connection
       omitReasoningParameter: config.omitReasoningParameter, contextLength: config.contextLength,
       outputTokens: config.gradingOutputTokens, temperature: config.analysisTemperature, topP: config.analysisTopP,
       topK: config.analysisTopK, smartZoom: config.smartZoom, zoomBudget: config.smartZoomBudget,
+      smartZoomCopyBudget: config.smartZoomCopyBudget, smartZoomRejections: config.smartZoomRejections,
+      detailedJustifications: config.detailedJustifications, inspectionConcurrency: config.inspectionConcurrency,
       prefixMode: config.multimodalPrefixMode,
       sharedContext: usage === 'correction' ? config.sharedResponsesCorrection : config.sharedResponsesLab,
     },

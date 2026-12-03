@@ -1,0 +1,48 @@
+// @vitest-environment jsdom
+import { afterEach, expect, it, vi } from 'vitest';
+import { radarPromotionStorage } from '../../../src/evaluation/adapters/storage/radarPromotions.ts';
+import { publicationCatalogue } from '../../../src/evaluation/adapters/storage/publicationCatalogue.ts';
+import type { Candidate } from '../../../src/evaluation/domain/radarPromotion.ts';
+import type { ExperimentalLabRepository } from '../../../src/evaluation/ports/experimentalLabRepository.ts';
+import type { PublishedExecutionProfiles } from '../../../src/evaluation/ports/publishedExecutionProfiles.ts';
+
+const profile = {version:1,roles:{generation:{connectionId:'primary',model:'test'}},strategy:'generative',fallback:'none',
+  concurrency:1,granularity:'criterion',validatedWorkload:'standard',validatedTransport:'ollama',scheduling:'continuous',required:[]} as const;
+const c: Candidate = {campaign:'a',date:'2026-12-01',model:'test',method:'standard',category:'standard',score:80,runs:3,errors:0,warnings:[],profile};
+const legacy = {revisions:async () => [],read:async () => undefined} as unknown as ExperimentalLabRepository & PublishedExecutionProfiles;
+afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); });
+it('restores immutable versions and exposes only active promotions through the public catalogue', async () => {
+  vi.stubGlobal('navigator',{locks:{request:async (_:string,fn:()=>unknown) => fn()}});
+  const store = radarPromotionStorage(localStorage);
+  const a = await store.promote(c);
+  expect((await store.promote({...c,campaign:'duplicate'})).id).toBe(a.id);
+  const b = await store.promote({...c,campaign:'b',profile:{...profile,parameters:{thinking:true}}});
+  expect(b.version).toBe(2);
+  const saved = localStorage.getItem('companion:radar-promotions:v1')!;
+  localStorage.clear();
+  localStorage.setItem('companion:radar-promotions:v1',saved);
+  const restored = radarPromotionStorage(localStorage);
+  const catalogue = publicationCatalogue(restored,legacy,localStorage);
+  expect(await catalogue.read(a.id)).toBeUndefined();
+  expect(await catalogue.list?.()).toEqual([{id:b.id,label:'standard · test · v2'}]);
+  await restored.activate(a.id,true);
+  expect(await catalogue.read(a.id)).toEqual(profile);
+  expect((await restored.history()).map(v => v.campaign)).toEqual(['a','b']);
+  await restored.activate(a.id,false);
+  expect(await restored.list()).toEqual([]);
+  await expect(restored.promote({...c,score:null})).rejects.toThrow(/insuffisantes/);
+});
+it('imports former publications once, preserving historical identifiers and withdrawal after restore', async () => {
+  vi.stubGlobal('navigator',{locks:{request:async (_:string,fn:()=>unknown) => fn()}});
+  const old = {campaigns:async () => [{id:'old-c',createdAt:'2026-11-30',category:'biology',trials:[{error:false}],
+    applied:{analysisModel:'test'},profile,issues:[],assessment:{metrics:{exactness:1}}}],
+    revisions:async () => [{id:'old@2',series:'old',campaignId:'old-c',name:'Biologie',version:2,state:'published',profile,
+      events:[{state:'published',at:'2026-12-01'}]}],read:async () => profile} as unknown as ExperimentalLabRepository & PublishedExecutionProfiles;
+  const store = radarPromotionStorage(localStorage,old);
+  expect(await store.list()).toMatchObject([{id:'old@2',version:2,campaign:'old-c'}]);
+  await store.activate('old@2',false);
+  const reopened = radarPromotionStorage(localStorage,old);
+  expect(await reopened.history()).toHaveLength(1);
+  expect(await publicationCatalogue(reopened,old,localStorage).read('old@2')).toBeUndefined();
+  expect(await publicationCatalogue(reopened,old,localStorage).list?.()).toEqual([]);
+});

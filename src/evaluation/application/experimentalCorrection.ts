@@ -77,9 +77,6 @@ function planExperiment(input: ExperimentalInput) {
     limitations.push('Le zoom et le contexte mère concernent le parcours scientifique.');
   if (configuration.sharedResponsesLab && !sharedResponsesCorrection)
     limitations.push('Le contexte mère demandé n’a pas été appliqué.');
-  if (configuration.detailedJustifications || configuration.smartZoomCopyBudget !== undefined ||
-    configuration.smartZoomRejections !== undefined || configuration.inspectionConcurrency !== undefined)
-    limitations.push('Le profil v1 ne transporte pas les réglages avancés de justification ou d’inspection.');
   if (configuration.transcriptionTokenLimit !== 2048 || configuration.transcriptionPromptMode !== 'auto'
     || configuration.transcriptionPenaltyParameter !== 'none' || configuration.transcriptionRepeatPenalty !== 1.05
     || configuration.transcriptionFrequencyPenalty !== 0)

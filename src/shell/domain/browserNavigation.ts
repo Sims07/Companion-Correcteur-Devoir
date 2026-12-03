@@ -49,7 +49,7 @@ export function parseBrowserPage(hash: string): BrowserPage | null {
       return { kind: 'evaluation', step: segments[1], journey: 'diagrams', view: 'protocols' };
     }
     if (segments.length === 4 && validJourneys.includes(segments[1]) && validSteps.includes(segments[2]) && validViews.includes(segments[3])) {
-      return { kind: 'evaluation', journey: segments[1] as EvaluationJourney, step: segments[2] as EvaluationPageStep, view: segments[3] as DiagramLabView | 'biology-radar' };
+      return { kind: 'evaluation', journey: segments[1] as EvaluationJourney, step: segments[2] === 'profiles' ? 'dashboard' : segments[2] as EvaluationPageStep, view: segments[3] as DiagramLabView | 'biology-radar' };
     }
   }
   if (segments.length === 1 && segments[0] === 'suivi') return { kind: 'observability', view: 'observability' };
