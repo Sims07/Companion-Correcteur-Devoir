@@ -3,10 +3,26 @@ import { expect, test, type Page } from '@playwright/test';
 const copyRoute = '#/devoir/assignment-default/copie/queued-copy-browser-route';
 
 async function seedCopy(page: Page) {
+  await page.addInitScript(() => localStorage.setItem('companion-correcteur:auto-background-correction:v1', 'false'));
   await page.goto('/');
+  // Let the application create its schema. Opening a fresh database from
+  // the fixture first can commit an empty schema at the app's version.
+  await expect.poll(() => page.evaluate(() => new Promise<boolean>((resolve, reject) => {
+    const probe = indexedDB.open('companion-correcteur-devoir');
+    probe.onupgradeneeded = () => probe.transaction?.abort();
+    probe.onerror = () => {
+      if (probe.error?.name === 'AbortError') resolve(false);
+      else reject(probe.error);
+    };
+    probe.onsuccess = () => {
+      const database = probe.result;
+      const ready = database.objectStoreNames.contains('background-corrections');
+      database.close();
+      resolve(ready);
+    };
+  })), { message: 'Le stockage des corrections est initialisé', timeout: 10_000 }).toBe(true);
   await page.evaluate(async () => {
-    localStorage.setItem('companion-correcteur:auto-background-correction:v1', 'false');
-    const request = indexedDB.open('companion-correcteur-devoir', 7);
+    const request = indexedDB.open('companion-correcteur-devoir');
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
