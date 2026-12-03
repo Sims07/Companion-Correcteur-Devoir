@@ -41,12 +41,12 @@ test('chooses a reference campaign, versions its settings and preserves incomple
   await panel.getByText('Historique des promotions').click();
   const firstVersion = panel.getByRole('article').filter({ hasText: /test-biology · Barème standard · generative · ollama · v1/ });
   const secondVersion = panel.getByRole('article').filter({ hasText: /test-biology · Barème standard · generative · ollama · v2/ });
-  await expect(firstVersion).toContainText('Retirée');
+  await expect(firstVersion).toContainText('Remplacée dans le Radar');
   await expect(secondVersion).toContainText('Disponible dans Correction');
   await firstVersion.getByRole('button',{name:'Restaurer cette version'}).click();
   await expect(panel.getByRole('status')).toHaveText('Version restaurée.');
   await expect(firstVersion).toContainText('Disponible dans Correction');
-  await expect(secondVersion).toContainText('Retirée');
+  await expect(secondVersion).toContainText('Remplacée dans le Radar');
   await references.selectOption({index:1});
   await expect(method.getByText('Biologie classique · Promue')).toBeVisible();
   await expect(references.locator('option')).toHaveCount(3);

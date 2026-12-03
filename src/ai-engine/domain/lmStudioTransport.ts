@@ -26,6 +26,17 @@ export function endpointForTransport(endpoint: string, from: AiTransport, to: Ai
   return base + (to === 'lmstudio-chat' ? '/api/v1/chat' : to === 'lmstudio-responses' ? '/v1/responses' : '/v1/chat/completions');
 }
 
+/** Local-only execution for promoted methods: no public API host or embedded credentials. */
+export function isPrivateInferenceEndpoint(endpoint: string): boolean {
+  try {
+    const url = new URL(endpoint);
+    const host = url.hostname.toLowerCase();
+    const localName = /^(?:localhost|[a-z][a-z0-9-]*|[a-z0-9-]+(?:\.[a-z0-9-]+)*\.(?:local|lan|home\.arpa|internal))$/.test(host);
+    const localIp = /^(?:127\.\d+\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(?:1[6-9]|2\d|3[01])\.\d+\.\d+|169\.254\.\d+\.\d+|\[::1\]|\[(?:f[cd][0-9a-f]{2}|fe[89ab][0-9a-f]):[0-9a-f:]+\])$/.test(host);
+    return (localName || localIp) && /^https?:$/.test(url.protocol) && !url.username && !url.password && !url.search && !url.hash;
+  } catch { return false; }
+}
+
 /** Native decisions are offered on Ollama and explicitly configured local LM Studio routes. */
 export function supportsLocalSystemOne(config: { apiCompatible?: boolean; endpoint?: string }): boolean {
   if (!config.apiCompatible) return true;

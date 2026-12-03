@@ -1,6 +1,6 @@
-import { resolveExecutionPlan, type Capability, type ExecutionProfile, type ModelBinding } from '../../ai-engine/api/profile.ts';
+import { resolveExecutionPlan, selectOperationalMethod, type Capability, type ExecutionProfile, type ModelBinding, type OperationalSelection, type PublishedMethod } from '../../ai-engine/api/profile.ts';
 import { aiModelRoles, defaultAiModelConfiguration, type AiModelConfiguration, type AiModelOption } from '../../shared/domain/aiModelProfiles.ts';
-import { aiTransport, endpointForTransport, supportsLocalSystemOne } from '../../shared/domain/lmStudioTransport.ts';
+import { aiTransport, endpointForTransport, isPrivateInferenceEndpoint, supportsLocalSystemOne } from '../../shared/domain/lmStudioTransport.ts';
 import { supportsSharedResponsesContext } from '../../shared/domain/sharedResponsesContext.ts';
 import { hybridVisualLogprobIssue } from '../../shared/domain/hybridVisualLogprobs.ts';
 import { isNativeDecisionModel, isVisualDecisionModel } from '../../shared/domain/decisionModelCapabilities.ts';
@@ -14,13 +14,20 @@ export interface TeacherModel {
   connection?: TeacherConnection;
   useSeparateConnection?: boolean;
 }
-export interface ProfileRevision { revision: string; profile: ExecutionProfile }
+export type ProfileRevision = PublishedMethod;
+export const correctionWorkloads = ['standard', 'diagram', 'mixed'] as const;
+export type CorrectionWorkload = typeof correctionWorkloads[number];
+export type MethodAssignments = Partial<Record<CorrectionWorkload, ProfileRevision[]>>;
 export interface OperationalConfiguration {
   primary: TeacherConnection & { model: string };
   diagram?: TeacherModel;
   decision?: TeacherModel;
   transcription?: string;
+  /** Legacy unscoped choices, kept verbatim for an explicit migration decision. */
   adopted: ProfileRevision[];
+  /** A present, empty category means Standard (or scoped routing for mixed). */
+  assignments?: MethodAssignments;
+  standardOverrides?: Partial<Record<CorrectionWorkload, boolean>>;
 }
 export type OperationalInferenceSettings = Pick<AiModelConfiguration,
   'endpoint' | 'apiCompatible' | 'apiKey' | 'analysisModel' | 'visionModel' | 'criterionByCriterion'
@@ -41,6 +48,8 @@ export interface CorrectionExecutionSnapshot {
   profile: ExecutionProfile;
   standard: OperationalInferenceSettings;
   diagram: OperationalInferenceSettings;
+  /** Absent in older saved runs; snapshots are never rewritten. */
+  methods?: { workload: CorrectionWorkload; standard?: OperationalSelection; diagram?: OperationalSelection; mixed?: OperationalSelection };
 }
 
 export const standardRevision = 'standard-v1';
@@ -111,7 +120,7 @@ function catalogueFor(configuration: OperationalConfiguration, catalogues: Opera
   const connection = operationalTransport(connectionFor(configuration, binding));
   const models = catalogues[binding.connectionId as keyof OperationalCatalogues];
   const model = models?.find(item => item.name === binding.model);
-  if (models?.length && !model) return [];
+  if (models !== undefined && !model) return [];
   const decision = model?.decision ?? isNativeDecisionModel(binding.model);
   const route = aiTransport(connection.apiCompatible, connection.endpoint);
   const lmStudio = route === 'lmstudio-chat' || route === 'lmstudio-responses';
@@ -153,10 +162,7 @@ function settingsFor(configuration: OperationalConfiguration, profile: Execution
   };
 }
 
-export type CorrectionWorkload = 'standard' | 'diagram' | 'mixed';
-
-export function resolveOperationalExecution(configuration: OperationalConfiguration, catalogues: OperationalCatalogues = {}, workload?: CorrectionWorkload): CorrectionExecutionSnapshot {
-  const candidate = configuration.adopted.at(-1);
+export function resolveSingleOperationalExecution(configuration: OperationalConfiguration, catalogues: OperationalCatalogues = {}, workload?: CorrectionWorkload, candidate = configuration.adopted.at(-1)): CorrectionExecutionSnapshot {
   const validatedWorkload = candidate?.profile.validatedWorkload;
   const disabledModel = candidate && (
     (configuration.decision?.enabled === false && ['decision', 'visual-decision'].includes(candidate.profile.strategy))
@@ -168,22 +174,30 @@ export function resolveOperationalExecution(configuration: OperationalConfigurat
   const saved = disabledModel || (workload && validatedWorkload && validatedWorkload !== workload) ? undefined : candidate;
   const stable = defaultProfile(configuration);
   const configured = bindings(configuration);
-  const configuredDecision = configured.decision ?? (
-    saved?.profile.strategy === 'hybrid-choice' || saved?.profile.strategy === 'hybrid-logprobs'
-      ? configured.diagram : configured.generation
-  );
+  // A standalone diagram only executes the diagram model. For the Radar's
+  // same-model hybrid, bind both roles to that local model, not to the OCR server.
+  const operationalGeneration = workload === 'diagram' && saved?.profile.validatedWorkload === 'diagram'
+    ? configured.diagram : configured.generation;
+  const hybridMethod = saved?.profile.strategy === 'hybrid-choice' || saved?.profile.strategy === 'hybrid-logprobs';
+  const usesSameDiagramModel = hybridMethod && saved?.profile.roles.decision?.model === configured.diagram.model;
+  const configuredDecision = usesSameDiagramModel ? configured.diagram
+    : configured.decision ?? (hybridMethod ? configured.diagram : configured.generation);
   const capabilities = (binding: ModelBinding) => catalogueFor(configuration, catalogues, binding);
   const optionalDecision = configuration.decision?.enabled === true && configured.decision && workload !== 'diagram'
     && capabilities(configured.decision).includes('decision') ? configured.decision : undefined;
   const profile: ExecutionProfile = saved ? {
-    ...saved.profile, roles: { ...stable.roles, ...(saved.profile.roles.decision && { decision: configuredDecision }) },
+    ...saved.profile, roles: { ...stable.roles, generation: operationalGeneration, ...(saved.profile.roles.decision && { decision: configuredDecision }) },
   } : optionalDecision ? { ...stable, roles: { ...stable.roles, decision: optionalDecision }, strategy: 'decision' } : stable;
   if (saved) {
     const transport = saved.profile.validatedTransport;
-    const connectionIds = new Set([configured.generation.connectionId,
+    const connectionIds = new Set([operationalGeneration.connectionId,
       ...(validatedWorkload !== 'standard' ? [configured.diagram.connectionId] : []),
       ...(saved.profile.roles.decision ? [configuredDecision.connectionId] : []),
     ]);
+    if (validatedWorkload && [...connectionIds].some(connectionId =>
+      !isPrivateInferenceEndpoint(operationalTransport(connectionFor(configuration, { connectionId, model: '' })).endpoint))) {
+      throw new Error('Choisissez une adresse locale pour utiliser cette méthode du Laboratoire. Aucun fournisseur cloud ne sera choisi automatiquement.');
+    }
     if (transport && [...connectionIds].some(connectionId => {
       const connection = operationalTransport(connectionFor(configuration, { connectionId, model: '' }));
       return aiTransport(connection.apiCompatible, connection.endpoint) !== transport;
@@ -205,7 +219,8 @@ export function resolveOperationalExecution(configuration: OperationalConfigurat
     { roles: { ...profile.roles, decision: profile.roles.diagram } } : {}) };
   const standardBinding = standardProfile.roles.generation!;
   const diagramBinding = diagramProfile.roles.diagram!;
-  const standardPlan = resolveExecutionPlan(standardProfile, false, capabilities);
+  const standardPlan = workload === 'diagram'
+    ? { primary: { binding: diagramBinding } } : resolveExecutionPlan(standardProfile, false, capabilities);
   const diagramPlan = workload !== 'standard' ? resolveExecutionPlan(diagramProfile, true, capabilities) : undefined;
   if (diagramPlan && diagramProfile.parameters?.criterionByCriterion === false
     && (hybrid || diagramProfile.parameters.sharedContext)) {
@@ -221,7 +236,7 @@ export function resolveOperationalExecution(configuration: OperationalConfigurat
     || (diagramPlan && hybrid && !diagramPlan.fallback)) {
     throw new Error('Ce profil utilise une combinaison de modèles non prise en charge pour la correction.');
   }
-  checkOperationalAddress(configuration.primary);
+  if (workload !== 'diagram') checkOperationalAddress(configuration.primary);
   if (diagramPlan) checkOperationalAddress(connectionFor(configuration, diagramBinding));
   if (standardPlan.primary.binding.connectionId !== standardBinding.connectionId) checkOperationalAddress(connectionFor(configuration, standardPlan.primary.binding));
   const standardSettings = settingsFor(configuration, standardProfile, standardPlan.primary.binding, transcription.model);
@@ -239,6 +254,76 @@ export function resolveOperationalExecution(configuration: OperationalConfigurat
   };
 }
 
+/** Scope historical versions using evidence only. Keep ambiguous history in its
+ * original order and do not infer a category from a role or connection name. */
+export function migrateMethodAssignments(configuration: OperationalConfiguration): OperationalConfiguration {
+  const assignments: MethodAssignments = { ...configuration.assignments };
+  for (const category of correctionWorkloads) {
+    if (assignments[category] !== undefined) continue;
+    const history = configuration.adopted.filter(item => item.profile.validatedWorkload === category);
+    if (history.length) assignments[category] = history;
+  }
+  return Object.keys(assignments).length ? { ...configuration, assignments } : configuration;
+}
+
+export type PublicationAvailability = ReadonlyMap<string, boolean>;
+export function assignedMethod(configuration: OperationalConfiguration, category: CorrectionWorkload) {
+  if (configuration.standardOverrides?.[category]) return undefined;
+  const history = migrateMethodAssignments(configuration).assignments?.[category];
+  if (history) return history.at(-1);
+  const legacy = configuration.adopted.at(-1);
+  return legacy?.profile.validatedWorkload === undefined ? legacy : undefined;
+}
+
+export function resolveOperationalExecution(
+  configuration: OperationalConfiguration, catalogues: OperationalCatalogues = {}, workload?: CorrectionWorkload,
+  available?: PublicationAvailability,
+): CorrectionExecutionSnapshot {
+  if (!workload) return resolveSingleOperationalExecution(configuration, catalogues);
+  const clean = { ...configuration, adopted: [] };
+  const pick = (category: CorrectionWorkload, candidate = assignedMethod(configuration, category)) => {
+    const availability = !candidate?.profile.validatedWorkload || !available ? true : available.get(candidate.revision);
+    const resolve = (p?: PublishedMethod) => {
+      const run = resolveSingleOperationalExecution(clean, catalogues, category, p);
+      if (p && run.revision !== p.revision) throw new Error('Un modèle nécessaire à cette méthode est désactivé.');
+      if (p && workload === 'mixed' && run.standard.correctionMethod === 'visual-decision') {
+        throw new Error('La décision directe sur image ne peut pas se substituer à la partie texte d’un devoir mixte.');
+      }
+      return run;
+    };
+    const {value, selected, fallback} = selectOperationalMethod(candidate, availability, resolve);
+    if (fallback && candidate?.profile.validatedWorkload) {
+      const routes = category === 'diagram' ? [value.diagram] : category === 'standard' ? [value.standard] : [value.standard, value.diagram];
+      if (routes.some(route => !isPrivateInferenceEndpoint(route.endpoint)
+        || (route.decisionConnection && !isPrivateInferenceEndpoint(route.decisionConnection.endpoint)))) {
+        throw new Error(fallback.reason + ' Aucun repli automatique vers une connexion non locale.');
+      }
+    }
+    const identity: OperationalSelection = {
+      revision: value.revision, profile: value.profile, label: selected?.label, promotedAt: selected?.promotedAt,
+      ...(fallback && { fallback }),
+    };
+    return { value, identity };
+  };
+
+  if (workload === 'mixed') {
+    // An unscoped legacy choice is not evidence that a mixed method was tested.
+    const mixedCandidate = assignedMethod(configuration, 'mixed');
+    const mixedIdentity = mixedCandidate?.profile.validatedWorkload === 'mixed' ? pick('mixed', mixedCandidate) : undefined;
+    if (mixedIdentity && !mixedIdentity.identity.fallback) {
+      return { ...mixedIdentity.value, methods: { workload, mixed: mixedIdentity.identity } };
+    }
+    const standard = pick('standard');
+    const diagram = pick('diagram');
+    return {
+      ...standard.value, diagram: diagram.value.diagram,
+      methods: { workload, standard: standard.identity, diagram: diagram.identity, mixed: mixedIdentity?.identity },
+    };
+  }
+  const picked = pick(workload);
+  return { ...picked.value, methods: { workload, [workload]: picked.identity } };
+}
+
 export function operationalAiConfiguration(settings: OperationalInferenceSettings): AiModelConfiguration {
   return {
     ...defaultAiModelConfiguration, ...settings, diagnosticStrategy: 'single',
@@ -250,18 +335,22 @@ export function operationalAiConfiguration(settings: OperationalInferenceSetting
   };
 }
 
-export function describeExecution(snapshot: CorrectionExecutionSnapshot) {
+export function describeExecution(snapshot: CorrectionExecutionSnapshot, diagramFallbacks?: readonly string[]) {
   const { standard, diagram, ...identity } = snapshot;
   const redact = ({ apiKey: _token, decisionConnection, ...settings }: OperationalInferenceSettings) => {
     if (!decisionConnection) return settings;
     const { apiKey: _decisionToken, ...connection } = decisionConnection;
     return { ...settings, decisionConnection: connection };
   };
-  return { ...identity, standard: redact(standard), diagram: redact(diagram) };
+  return { ...identity, standard: redact(standard), diagram: redact(diagram),
+    ...(diagramFallbacks?.length && { diagramFallbacks: [...diagramFallbacks] }) };
 }
 
 /** Only an explicitly adopted diagram strategy changes how mixed graphical criteria are evaluated. */
 export function hasAdoptedDiagramStrategy(snapshot: CorrectionExecutionSnapshot | undefined): boolean {
-  return Boolean(snapshot && snapshot.revision !== standardRevision
-    && snapshot.profile.strategy !== 'decision' && snapshot.profile.strategy !== 'visual-decision');
+  const selection = snapshot?.methods?.diagram ?? (snapshot?.methods?.mixed?.fallback ? undefined : snapshot?.methods?.mixed);
+  if (snapshot?.methods && !selection) return false;
+  const revision = selection?.revision ?? snapshot?.revision;
+  const strategy = selection?.profile.strategy ?? snapshot?.profile.strategy;
+  return Boolean(revision && revision !== standardRevision && strategy !== 'decision' && strategy !== 'visual-decision');
 }

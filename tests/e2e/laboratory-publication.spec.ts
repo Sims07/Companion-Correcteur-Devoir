@@ -96,8 +96,10 @@ test('runs an isolated campaign, publishes and adopts an execution version expli
   await page.getByRole('button', { name: 'Radars', exact: true }).click();
   const panel = page.getByRole('region', { name: 'Promotion vers Correction' });
   await panel.getByRole('button', { name: 'Promouvoir vers Correction' }).click();
-  await page.getByRole('dialog').getByRole('button', { name: 'Confirmer la promotion' }).click();
-  await expect(panel.getByRole('status')).toContainText('Méthode promue');
+  const promotionDialog = page.getByRole('dialog', { name: 'Confirmer la promotion' });
+  await promotionDialog.getByRole('switch', { name: /Activer pour cette catégorie/ }).check();
+  await promotionDialog.getByRole('button', { name: 'Confirmer la promotion' }).click();
+  await expect(panel.getByRole('status')).toContainText('Méthode promue et activée dans Correction.');
   await page.reload();
   await expect(panel.getByText('Biologie classique · Promue')).toBeVisible();
   const teacherState = await page.evaluate(() => ({
@@ -105,6 +107,8 @@ test('runs an isolated campaign, publishes and adopts an execution version expli
     assignments: JSON.parse(localStorage.getItem('companion-correcteur:assignments:v1') ?? '[]'),
   }));
   expect(teacherState.operational.adopted).toEqual([]);
+  expect(teacherState.operational.assignments.standard).toHaveLength(1);
+  expect(teacherState.operational.assignments.diagram).toBeUndefined();
   expect(teacherState.assignments[0].rubric.title).toBe('Barème officiel');
 
   await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: 'Mes devoirs', exact: true }).click();
@@ -112,10 +116,8 @@ test('runs an isolated campaign, publishes and adopts an execution version expli
   await page.getByRole('button', { name: 'Réglages IA' }).click();
   const settings = page.getByRole('region', { name: 'Réglages de l’intelligence artificielle' });
   await settings.getByText('Profil de correction', { exact: true }).click();
-  await expect(settings.getByText('Profil actif · Standard')).toBeVisible();
-  await settings.getByLabel('Version publiée par le Laboratoire').selectOption({index: 1});
-  await settings.getByRole('button', { name: 'Adopter cette version' }).click();
-  await expect(settings.getByText('Version adoptée pour les prochaines corrections.')).toBeVisible();
+  await expect(settings.getByRole('region', { name: 'Biologie classique' }).getByText('Profil actif · Laboratoire')).toBeVisible();
+  await expect(settings.getByRole('region', { name: 'Schémas scientifiques' }).getByText('Profil actif · Standard')).toBeVisible();
   await page.getByRole('button', { name: 'Terminé', exact: true }).click();
   await page.locator('#copy-files').setInputFiles({ name: 'nouvelle.png', mimeType: 'image/png', buffer: imageBase });
   await page.getByRole('button', { name: 'Corriger', exact: true }).click();

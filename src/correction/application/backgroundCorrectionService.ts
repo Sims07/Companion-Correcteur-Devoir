@@ -307,6 +307,11 @@ export function createBackgroundCorrectionService(
         await persist(current);
         const requestAbortController = new AbortController();
         activeRequestAbortController = requestAbortController;
+        const fallbackIds = new Set(current.diagramFallbacks ?? []);
+        const noteDiagramFallback = (id: string) => {
+          fallbackIds.add(id);
+          current = { ...current, diagramFallbacks: [...fallbackIds] };
+        };
         try {
           if (current.gradingFlow === 'scientific-diagram-direct') {
             // A scientific diagram assignment uses the same one-pass vision
@@ -381,7 +386,11 @@ export function createBackgroundCorrectionService(
             }
             const assessment = requested.criteria.length > 0
               ? await withModelInactivityTimeout(requestAbortController, markActivity => gradeDiagramImages(createProvider(), {
-                execution: { level, granularity, createProvider },
+                execution: { level, granularity, createProvider,
+                  ...(executionSnapshot?.diagram.independentDiagramContext && { contextMode: 'independent' as const }) },
+                historicalZoom: executionSnapshot?.diagram.historicalZoom,
+                reviewDiagramFacts: executionSnapshot?.diagram.reviewDiagramFacts,
+                onGenerativeDiagramLeaf: noteDiagramFallback,
                 callScheduling: jobSettings.callScheduling, localSharedDiagramContext,
                 assignmentId: current.assignmentId, copyId: current.id,
                 multimodalPrefixMode: jobSettings.multimodalPrefixMode,
@@ -493,7 +502,7 @@ export function createBackgroundCorrectionService(
                       question: current.subjectTranscription
                         ? current.question + '\nSujet de référence : ' + current.subjectTranscription : current.question,
                       configuration: operationalAiConfiguration(executionSnapshot.diagram),
-                      signal: requestAbortController.signal, onActivity,
+                      signal: requestAbortController.signal, onActivity, onGenerativeDiagramLeaf: noteDiagramFallback,
                     }));
                   gradedDiagrams = { proposal: visualProposal, sourcePages: routing.diagramPageNumbers };
                 } else if (!visualAnalysis) {

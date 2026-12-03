@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Button, Dialog, DesignSystemSelect } from '../../../shared/ui/design-system/index.ts';
+import { Button, Dialog, DesignSystemSelect, Switch } from '../../../shared/ui/design-system/index.ts';
 import { experimentalPromotion, family, fingerprint, promotionIssue, type Candidate, type Promotion } from '../../domain/radarPromotion.ts';
 import type { RadarPromotions } from '../../ports/radarPromotions.ts';
 import type { ExperimentalLabRepository } from '../../ports/experimentalLabRepository.ts';
@@ -23,12 +23,15 @@ function CampaignAction({ candidates, versions, choose, disabled }: { candidates
     <Button disabled={disabled || Boolean(issue) || identical} onClick={() => choose(c)}>Promouvoir vers Correction</Button>
   </article>;
 }
-export function RadarPromotionPanel({ store, candidates, lab, showHistory = false }: {
+export function RadarPromotionPanel({ store, candidates, lab, showHistory = false, activatePromotion }: {
+  activatePromotion?(revision: string): Promise<boolean>;
   store: RadarPromotions; candidates: Candidate[]; lab?: ExperimentalLabRepository; showHistory?: boolean;
 }) {
   const [versions,setVersions] = useState<Promotion[]>([]);
   const [experiments,setExperiments] = useState<Candidate[]>([]);
-  const [selected,choose] = useState<Candidate>();
+  const [selected,setSelected] = useState<Candidate>();
+  const [activate,setActivate] = useState(false);
+  const choose = (candidate?: Candidate) => { setActivate(false); setSelected(candidate); };
   const [busy,setBusy] = useState(false);
   const lock = useRef(false);
   const [message,setMessage] = useState('');
@@ -47,7 +50,7 @@ export function RadarPromotionPanel({ store, candidates, lab, showHistory = fals
     if (lock.current) return;
     lock.current = true;
     setBusy(true); setError(''); setMessage('Enregistrement en cours…');
-    try { await work(); choose(undefined); setMessage(success); }
+    try { const result = await work(); choose(undefined); setMessage(typeof result === 'string' ? result : success); }
     catch (e) { setError(e instanceof Error ? e.message : 'Enregistrement impossible. Réessayez.'); setMessage(''); }
     finally { lock.current = false; setBusy(false); }
   }
@@ -62,7 +65,12 @@ export function RadarPromotionPanel({ store, candidates, lab, showHistory = fals
     {[...groups].map(([key,rows]) => <CampaignAction key={key} candidates={rows} versions={versions} choose={choose} disabled={busy}/>)}
     {message && <p role="status">{message}</p>}{error && !selected && <p role="alert">{error}</p>}
     {selected && p && <Dialog title="Confirmer la promotion" onClose={() => choose(undefined)} dismissible={!busy}
-      actions={<Button disabled={busy} onClick={() => void save(() => store.promote(selected),'Méthode promue vers Correction.')}>
+      actions={<Button disabled={busy} onClick={() => void save(async () => {
+        const version = await store.promote(selected);
+        if (!activate || !activatePromotion) return;
+        return await activatePromotion(version.id) ? 'Méthode promue et activée dans Correction.'
+          : 'Méthode promue, mais non activée. Votre affectation précédente est conservée. Voir Réglages IA.';
+      },'Méthode promue vers Correction.')}>
         {busy ? 'Enregistrement…' : 'Confirmer la promotion'}</Button>}>
       <strong>{selected.method} · {selected.model}</strong><p>{categories[selected.category]} · {date(selected.date)}</p>
       {p.roles.decision && <p>Modèle décisionnel · {p.roles.decision.model}</p>}
@@ -80,13 +88,19 @@ export function RadarPromotionPanel({ store, candidates, lab, showHistory = fals
         <p>Contexte multimodal partagé · {p.parameters?.sharedContext ? 'Activé' : 'Désactivé'} · Repli génératif · {p.fallback === 'generate-on-abstention' ? 'Sur abstention' : 'Désactivé'}</p>
       </details>
       <p>Ces résultats concernent le corpus de la campagne sélectionnée.</p>
+      {activatePromotion && <label>
+        <Switch checked={activate} disabled={busy} onChange={event => setActivate(event.target.checked)} />
+        Activer pour cette catégorie dans Correction si le serveur est compatible
+      </label>}
       {error && <p role="alert">{error}</p>}
     </Dialog>}
     {showHistory && <details><summary>Historique des promotions</summary>{versions.length === 0 && <p>Aucune méthode promue.</p>}
       {[...versions].reverse().map(v => <article key={v.id}><strong>{v.model} · {v.method} · v{v.version}</strong>
-        <p>{categories[v.category]} · Campagne du {date(v.date)} · {v.active ? 'Disponible dans Correction' : 'Retirée'}</p>
+        <p>{categories[v.category]} · Campagne du {date(v.date)} · {v.active ? 'Disponible dans Correction' : v.withdrawn === false ? 'Remplacée dans le Radar · reste utilisable dans Correction' : 'Retirée'}</p>
         <Button variant="secondary" disabled={busy} onClick={() => void save(() => store.activate(v.id,!v.active),
           v.active ? 'Promotion retirée.' : 'Version restaurée.')}>{v.active ? 'Retirer la promotion' : 'Restaurer cette version'}</Button>
+        {!v.active && v.withdrawn === false && <Button variant="secondary" disabled={busy}
+          onClick={() => void save(() => store.activate(v.id,false),'Promotion retirée.')}>Retirer aussi de Correction</Button>}
       </article>)}</details>}
   </section>;
 }

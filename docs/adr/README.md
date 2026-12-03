@@ -19,3 +19,4 @@ Les ADR documentent le pourquoi des décisions durables. La date de formalisatio
 | [ADR-0011](0011-teacher-laboratory.md) | Séparation des usages Professeur et Laboratoire | Accepté |
 | [ADR-0012](0012-human-grading.md) | Maîtrise de la notation et validation humaine | Accepté |
 | [ADR-0013](0013-radar-promotion.md) | Promotion locale d’une méthode depuis le Radar | Accepté |
+| [ADR-0014](0014-correction-method-assignments.md) | Affectation des méthodes de correction par catégorie | Accepté |

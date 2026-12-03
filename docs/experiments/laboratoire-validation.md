@@ -28,3 +28,11 @@ Dans **Laboratoire → Radars**, choisissez le modèle, repérez la méthode et,
 Le Radar utilise la configuration enregistrée lors du test. Pour la biologie, les observations historiques peuvent être rapprochées des enregistrements détaillés. Pour un schéma historique, Companion peut retrouver la configuration experte si son empreinte correspond à celle du rapport et si les mesures confirment le transport, le raisonnement et les paramètres appliqués. Un rapport contenant uniquement les mesures reste consultable. Le Radar explique lorsqu’il manque les réglages nécessaires pour reproduire la méthode.
 
 Les promotions sont locales. **Historique des promotions** permet de retirer une méthode ou de restaurer une version. Les réglages IA proposent les méthodes disponibles pour adoption explicite. Les connexions du professeur sont vérifiées lors de cette adoption.
+
+## Utilisation dans Correction
+
+- Sans promotion, configurez le serveur et le modèle principal. Le profil Standard fonctionne sans ouvrir le Laboratoire.
+- Dans la confirmation du Radar, activez « Activer pour cette catégorie dans Correction » si vous voulez l’utiliser pour les prochaines copies. Les modèles et le protocole du serveur doivent correspondre à la méthode testée. L’application vous prévient si ce n’est pas le cas, sans modifier la méthode précédente ni les connexions.
+- Dans **Réglages IA → Profil de correction**, les cartes Biologie, Schémas et Devoirs mixtes indiquent les méthodes utilisées et permettent de choisir une autre méthode, de revenir à la précédente ou au Standard.
+- Sans méthode mixte explicitement activée, le texte et les schémas suivent leurs réglages respectifs. Le Standard couvre les parties sans méthode compatible. Les critères restent partitionnés selon le barème ; les notes ne sont pas doublées.
+- Le détail d’une correction conserve les modèles et les versions décidés au lancement. Les futures promotions ou révocations ne modifient pas les corrections enregistrées.

@@ -3,6 +3,7 @@ import { ExperimentalCorrectionPanel } from '../../evaluation/ui/components/Expe
 import { EXPERT_CONFIGURATION_KEY } from '../../evaluation/ports/expertConfiguration.ts';
 import type { ExperimentalLabRepository } from '../../evaluation/ports/experimentalLabRepository.ts';
 import type { EvaluationPageStep } from '../domain/browserNavigation.ts';
+import { CorrectionExecutionDetails } from '../../correction/ui/components/CorrectionExecutionDetails.tsx';
 import { operationalAiConfiguration, describeExecution, hasAdoptedDiagramStrategy, type CorrectionExecutionSnapshot } from '../../correction/domain/operationalConfiguration.ts';
 import type { OperationalConfigurationStorage } from '../../correction/ports/operationalConfigurationStorage.ts';
 import { useTeacherAiConfiguration } from './useTeacherAiConfiguration.ts';
@@ -324,6 +325,7 @@ type TimingRecord = {
   analysisModel: string;
   thinking: boolean;
   correctionMode: 'integrated' | 'separate';
+  execution?: ReturnType<typeof describeExecution>;
   /** Captured strategy; older histories without it are excluded from benchmark statistics. */
   correctionMethod?: CorrectionMethod;
   pageCount: number;
@@ -533,15 +535,24 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
   const lastTeacherPages = useRef(new Map<string, Extract<BrowserPage, { kind: 'teacher' }>>());
   const [rubric, setRubric, teacherRubric] = useLaboratoryInput<Rubric>(inLaboratory, () => readActiveAssignmentProfile().rubric, () => structuredClone(initialRubric));
   const foregroundExecution = useRef<CorrectionExecutionSnapshot | undefined>(undefined);
-  const publishedProfileReader = useMemo(() => publishedExecutionProfiles?.read.bind(publishedExecutionProfiles), [publishedExecutionProfiles]);
+  const [archivedExecution, setArchivedExecution] = useState<{ id: string; execution: ReturnType<typeof describeExecution> }>();
+  const publishedProfileReader = useMemo(() => {
+    if (!publishedExecutionProfiles) return undefined;
+    if (publishedExecutionProfiles.readUsable) return publishedExecutionProfiles.readUsable.bind(publishedExecutionProfiles);
+    return async (revision: string) => {
+      const profile = await publishedExecutionProfiles.read(revision);
+      return profile ? { revision, profile } : undefined;
+    };
+  }, [publishedExecutionProfiles]);
+  const publishedMethodReader = useMemo(() => publishedExecutionProfiles?.methods?.bind(publishedExecutionProfiles), [publishedExecutionProfiles]);
   const publishedProfileSubscription = useMemo(() => publishedExecutionProfiles?.subscribe?.bind(publishedExecutionProfiles), [publishedExecutionProfiles]);
   const {
     operationalConfiguration, teacherExecution, teacherSettings, teacherDiagramSettings, teacherConnection,
     teacherGenerationModel, teacherVisionModel, teacherRunSettings, teacherConfigurationIssue,
     teacherConnectionFeedback, teacherSettingsMessage, adoptingTeacherProfile, updateOperationalConfiguration,
-    testTeacherConnection, cancelTeacherConnection, adoptTeacherProfile,
+    testTeacherConnection, cancelTeacherConnection, adoptTeacherProfile, methodCards, switchToStandard, restorePrevious, catalogueIssue,
   } = useTeacherAiConfiguration(service, correctionWorkload(teacherRubric, isScientificDiagramAssignment),
-    readAiModelConfiguration, operationalStorage, publishedProfileReader, publishedProfileSubscription);
+    readAiModelConfiguration, operationalStorage, publishedMethodReader, publishedProfileReader, publishedProfileSubscription);
   const [expandedCriterionId, setExpandedCriterionId] = useState<string | null>(null);
   const [rubricImportMessage, setRubricImportMessage] = useState('');
   const [rubricImportTone, setRubricImportTone] = useState<StatusTone>('success');
@@ -1319,7 +1330,9 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
     { label: 'Sujet prêt', detail: correctionMode === 'integrated' ? 'Questions intégrées aux pages de la copie' : subjectReady ? `${subjectImages.length} page(s) du sujet importée(s)` : 'Importez le sujet de référence', ready: subjectReady },
     { label: 'Copie importée', detail: images.length ? `${images.length} page(s) · une seule copie à la fois` : 'Ajoutez les pages d’un étudiant', ready: images.length > 0 },
     { label: 'IA configurée', detail: gradingModelsReady
-      ? `Modèle : ${isScientificDiagramAssignment ? teacherDiagramSettings.analysisModel : teacherGenerationModel}`
+      ? [`Modèle : ${isScientificDiagramAssignment ? teacherDiagramSettings.analysisModel : teacherGenerationModel}`,
+        ...Object.values((existingTeacherExecution ?? teacherExecution)?.methods ?? {}).flatMap(selection =>
+          typeof selection === 'object' && selection?.fallback ? [selection.fallback.reason + ' · repli opérationnel'] : [])].join(' · ')
       : teacherConfigurationIssue ?? 'Choisissez le modèle principal', ready: gradingModelsReady },
   ];
 
@@ -1917,6 +1930,8 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
     const previousModelResults = strategyOverride === 'arbitrate-only' ? diagnosticRuns.filter((run) => run.kind === 'model') : [];
     const diagnosticResultsForHistory: DiagnosticModelResult[] = [...previousModelResults];
     const captureDiagramDiagnostic = (result: DiagnosticModelResult) => { diagnosticResultsForHistory.push(result); setDiagnosticRuns((current) => [...current, result]); };
+    const diagramFallbacks = new Set<string>();
+    const noteDiagramFallback = (id: string) => { diagramFallbacks.add(id); };
     let textImages = images;
     let textPageNumbers = images.map((_, index) => index + 1);
     let annotationRotationAngles = manualRotationAngles;
@@ -2062,6 +2077,7 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
                   question: effectiveSubjectTranscription ? context + '\nSujet de référence : ' + effectiveSubjectTranscription : context,
                   configuration: operationalAiConfiguration(visualSettings), signal: abortController.signal,
                   onDiagnosticResult: captureDiagramDiagnostic,
+                  onGenerativeDiagramLeaf: noteDiagramFallback,
                 });
                 gradedDiagrams = { proposal, sourcePages: diagramPageNumbers };
               } else {
@@ -2130,6 +2146,7 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
           },
           signal: abortController.signal,
           onDiagnosticResult: captureDiagramDiagnostic,
+          onGenerativeDiagramLeaf: noteDiagramFallback,
           onAiWave: wave => setActiveAiWave(wave.finishedAt === undefined
             ? { number: wave.number, count: wave.calls.length } : undefined),
           onSubcriterion: event => {
@@ -2311,6 +2328,7 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
         rubricSnapshot: structuredClone(rubric),
         diagnosticStrategy: interfaceMode === 'diagnostic' || (interfaceMode as string) === 'debug' ? (strategyOverride === 'arbitrate-only' ? 'arbitrate' : diagnosticStrategy) : 'single',
         diagnosticRuns: diagnosticResultsForHistory,
+        ...(runExecution && { execution: describeExecution(runExecution, [...diagramFallbacks]) }),
         reviewMetrics: createReviewTraceMetrics(diagnosticProposal ? toReviewedCriteria(diagnosticProposal) : [], rubric.criteria),
       };
       setCurrentTimingRecordId(record.id);
@@ -4002,8 +4020,10 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
     const id = currentCorrectionId ?? `correction-${crypto.randomUUID()}`;
     const previous = archivedCorrections.find((item) => item.id === id);
     const execution = currentBackgroundJobId ? activeBackgroundJob?.executionSnapshot : foregroundExecution.current;
+    const observed = currentBackgroundJobId ? activeBackgroundJob?.diagramFallbacks
+      : timingHistory.find(item => item.id === currentTimingRecordId)?.execution?.diagramFallbacks;
     const snapshot: CorrectionArchiveSnapshot = {
-      ...(execution ? { execution: describeExecution(execution) } : {}),
+      ...(execution ? { execution: describeExecution(execution, observed) } : {}),
       ...(currentTimingRecordId ? { timingTraceId: currentTimingRecordId } : {}),
       assignmentTitle: assignmentTitle.trim() || 'Devoir de biologie',
       studentIdentity,
@@ -5016,6 +5036,7 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
     setCorrectionMode(snapshot.correctionMode);
     setHasScientificDiagrams(snapshot.hasScientificDiagrams ?? matchingAssignment.hasScientificDiagrams ?? false);
     setCurrentCorrectionId(correction.id);
+    setArchivedExecution(snapshot.execution ? { id: correction.id, execution: snapshot.execution } : undefined);
     setCurrentTimingRecordId(snapshot.timingTraceId ?? null);
     setIsFinalized(true);
     setReviewMessage('Correction enregistrée ouverte en lecture et vérification locale.');
@@ -5457,12 +5478,12 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
           <h2 id="teacher-model-title">Réglages de l’intelligence artificielle</h2>
           <p>Configurez les modèles d’intelligence artificielle utilisés pour corriger vos devoirs. Ces réglages s’appliquent à l’ensemble de vos devoirs.</p>
         </header>
-        <TeacherAiSettings publications={publishedExecutionProfiles} configuration={operationalConfiguration} feedback={teacherConnectionFeedback}
+        <TeacherAiSettings methods={methodCards} catalogueIssue={catalogueIssue} configuration={operationalConfiguration} feedback={teacherConnectionFeedback}
           disabled={adoptingTeacherProfile} adopting={adoptingTeacherProfile} issue={teacherSettingsMessage || teacherConfigurationIssue}
           onChange={updateOperationalConfiguration}
           onTest={(id, connection) => { void testTeacherConnection(id, connection); }} onCancel={cancelTeacherConnection}
-          onAdopt={publishedExecutionProfiles ? revision => { void adoptTeacherProfile(revision); } : undefined}
-          onRollback={() => updateOperationalConfiguration({ ...operationalConfiguration, adopted: operationalConfiguration.adopted.slice(0, -1) })} />
+          onAdopt={publishedExecutionProfiles ? (revision, category) => { void adoptTeacherProfile(revision, category); } : undefined}
+          onStandard={switchToStandard} onRollback={restorePrevious} />
         <div className="global-ai-settings-footer"><span>Les modifications sont enregistrées automatiquement sur cet appareil.</span><Button onClick={() => setShowAiSettings(false)}>Terminé</Button></div>
       </section>}
 
@@ -6088,7 +6109,7 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
           <table className="timing-history-table">
             <thead><tr><th scope="col">Comparer</th><th scope="col">Date</th><th scope="col">Modèles (lecture / analyse)</th><th scope="col">Lecture</th><th scope="col">Analyse</th><th scope="col">Total</th><th scope="col">Tokens consommés</th><th scope="col">Usage par modèle</th><th scope="col">Note du modèle</th><th scope="col">Résultat</th></tr></thead>
             <tbody>{timingHistory.map((item) => { const runs = item.diagnosticRuns ?? []; const usage = groupDiagnosticUsage(runs); const measured = runs.filter((run) => run.promptTokens !== undefined || run.generatedTokens !== undefined); const promptTokens = runs.reduce((sum, run) => sum + (run.promptTokens ?? 0), 0); const generatedTokens = runs.reduce((sum, run) => sum + (run.generatedTokens ?? 0), 0); const totalTokens = runs.reduce((sum, run) => sum + (run.totalTokens ?? 0), 0); return <tr key={item.id}>
-              <td><input type="checkbox" className="diagnostic-comparison-checkbox" aria-label={`Sélectionner l’essai ${item.visionModel} / ${item.analysisModel} pour comparaison`} checked={selectedComparisonIds.includes(item.id)} disabled={!selectedComparisonIds.includes(item.id) && selectedComparisonIds.length >= 2} onChange={(event) => setSelectedComparisonIds((current) => event.target.checked ? (current.length < 2 ? [...current, item.id] : current) : current.filter((id) => id !== item.id))} /></td><td>{new Date(item.completedAt).toLocaleString()}</td>
+              <td><input type="checkbox" className="diagnostic-comparison-checkbox" aria-label={`Sélectionner l’essai ${item.visionModel} / ${item.analysisModel} pour comparaison`} checked={selectedComparisonIds.includes(item.id)} disabled={!selectedComparisonIds.includes(item.id) && selectedComparisonIds.length >= 2} onChange={(event) => setSelectedComparisonIds((current) => event.target.checked ? (current.length < 2 ? [...current, item.id] : current) : current.filter((id) => id !== item.id))} /></td><td>{new Date(item.completedAt).toLocaleString()}<CorrectionExecutionDetails execution={item.execution} /></td>
               <td><strong>{item.visionModel || '—'}</strong><small>{item.analysisModel || '—'}{item.thinking ? ' · thinking' : ''}</small><small>{item.pageCount} page(s) · {item.correctionMode === 'separate' ? 'sujet séparé' : 'questions intégrées'}</small></td>
               <td>{item.readingSeconds === null ? 'Réutilisée / non mesurée' : formatElapsed(item.readingSeconds)}</td>
               <td>{item.analysisSeconds === null ? 'Non mesurée' : formatElapsed(item.analysisSeconds)}</td>
@@ -6459,7 +6480,7 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
         <div className="evaluation-run-actions evaluation-config-launch"><div><strong>{selectedEvaluationProfileIds.length} configuration(s) sélectionnée(s)</strong><p>Le lancement passera à l’espace Exécution pour afficher la progression en direct.</p></div><button type="button" className="primary-button" disabled={busy || selectedEvaluationProfileIds.length < 1 || (evaluationStageMode === 'analysis' ? !transcription?.trim() : !images.length) || !validation.valid} onClick={() => { setEvaluationWorkspaceStep('execution'); void startModelEvaluation(); }}>{busy ? 'Évaluation locale en cours…' : evaluationStageMode === 'vision' ? (selectedEvaluationProfileIds.length > 1 ? 'Comparer les modèles Vision' : 'Évaluer le modèle Vision') : evaluationStageMode === 'analysis' ? (selectedEvaluationProfileIds.length > 1 ? 'Comparer les modèles d’analyse' : 'Évaluer le modèle d’analyse') : (selectedEvaluationProfileIds.length > 1 ? 'Comparer les configurations' : 'Évaluer cette configuration')}</button></div>
       </section>}
       {interfaceMode === 'diagnostic' && visibility.radar && evaluationWorkspaceStep === 'dashboard' &&
-        <EvaluationRadarHome {...biologyProfileSelection} promotions={radarPromotions} experimentalLab={experimentalLab} records={savedModelEvaluations} entries={dashboardEntries} history={biologyRadarHistory} profiles={aiModelProfiles}
+        <EvaluationRadarHome {...biologyProfileSelection} promotions={radarPromotions} activatePromotion={publishedExecutionProfiles ? adoptTeacherProfile : undefined} experimentalLab={experimentalLab} records={savedModelEvaluations} entries={dashboardEntries} history={biologyRadarHistory} profiles={aiModelProfiles}
           model={dashboardModel} choose={selectDashboardModel} busy={busy || pilotBusy || radarAutoBusy}
           manage={() => setManagingEvaluationProfiles(true)} details={(domain, model) => { selectDashboardModel(model); openCandidateRadar(domain); }}
           campaigns={(domain, model, ids) => showCampaigns({ domain, model, ids })}
@@ -6668,6 +6689,11 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
         {evaluationWorkspaceStep === 'results' && modelEvaluationResults.length > 0 && <div className="evaluation-result-list evaluation-current-results"><h3>{evaluationStageMode === 'vision' ? 'Résultats de lecture par modèle' : evaluationStageMode === 'analysis' ? 'Résultats de notation par modèle' : modelEvaluationResults.some((result) => result.directVisualDecision) ? 'Résultats : parcours classique et preuve visuelle directe' : 'Résultats des deux étapes par configuration'}</h3>{modelEvaluationResults.map((result) => <article key={result.profileId} className="transcription-review"><h4>{result.profileName}{result.directVisualDecision ? ' · preuve visuelle directe' : ''}</h4><p>{result.status === 'success' ? 'Terminé' : result.status === 'cancelled' ? 'Annulé' : 'Échec'} · {evaluationStageMode === 'vision' ? 'Lecture' : evaluationStageMode === 'analysis' ? 'Analyse' : result.directVisualDecision ? 'Preuve visuelle directe' : 'Parcours complet'} {formatModelTime(sumReportedProviderDurationForRuns(result.diagnosticRuns ?? []))} (temps Ollama)</p>{evaluationStageMode !== 'analysis' && <p className="evaluation-result-stage-metrics">{result.directVisualDecision ? 'Lecture Vision non sollicitée' : 'Lecture Vision'} · {formatModelTime(result.readingProviderMs)} · {result.readingTokens == null ? 'Tokens non mesurés' : formatTokenCount(result.readingTokens) + ' tokens'} · {result.readingTokensPerSecond == null ? 'Débit non mesuré' : result.readingTokensPerSecond.toLocaleString('fr-FR', { maximumFractionDigits: 2 }) + ' tokens/s'}</p>}{evaluationStageMode !== 'vision' && <p className="evaluation-result-stage-metrics">Analyse · {formatModelTime(result.analysisProviderMs)} · {result.analysisTokens == null ? 'Tokens non mesurés' : formatTokenCount(result.analysisTokens) + ' tokens'} · {result.analysisTokensPerSecond == null ? 'Débit non mesuré' : result.analysisTokensPerSecond.toLocaleString('fr-FR', { maximumFractionDigits: 2 }) + ' tokens/s'}</p>}{evaluationStageMode !== 'vision' && <p className="evaluation-result-score">{result.score === null ? 'Note incomplète : certains attendus sont à arbitrer' : 'Note proposée : ' + result.score + ' / ' + validation.maximumPoints}</p>}{result.error && <p className="validation" role="alert">{result.error}</p>}{result.transcription && <details open={evaluationStageMode === 'vision'}><summary>{evaluationStageMode === 'vision' ? 'Transcription produite' : 'Consulter la transcription utilisée'}</summary><pre>{result.transcription}</pre></details>}{result.directVisualDecision && (() => { const decisions = extractVisualDecisions(result, rubric); return decisions.length ? <details className="evaluation-visual-decision-details"><summary>Décisions System One par attendu du barème ({decisions.length})</summary><p className="hint">Le poids du choix n’est pas une probabilité de correction juste. Vérifiez les observations sur la copie originale.</p><ol className="evaluation-visual-observation-list">{decisions.map((item) => <li key={item.criterionId + item.targetId}><span><strong>{item.criterionTitle}</strong> · {item.title}</span><span>{visualChoiceLabels[item.choice]}{item.probability !== null ? ' · poids ' + Math.round(item.probability * 100) + ' %' : ''}</span></li>)}</ol></details> : <p className="hint">Décisions détaillées non disponibles dans cet historique local.</p>; })()}
             {result.proposal && <details open={evaluationStageMode !== 'vision'}><summary>Détail par critère et justifications</summary><ul>{result.proposal.criteria.map((criterion) => { const rubricCriterion = rubric.criteria.find((item) => item.id === criterion.criterionId); return <li key={criterion.criterionId}><strong>{rubricCriterion?.title ?? criterion.criterionId} : {criterion.points} / {rubricCriterion?.maxPoints ?? '—'}</strong><p>{criterion.rationale || 'Aucune justification fournie.'}</p><p><strong>Preuve :</strong> {criterion.evidence || 'Aucune preuve textuelle fournie.'}</p><small>Confiance déclarée : {criterion.confidence === 'high' ? 'élevée' : criterion.confidence === 'medium' ? 'moyenne' : 'faible'}</small></li>; })}</ul>{result.proposal.questionsForTeacher.length > 0 && <div className="diagnostic-questions"><strong>Questions à vérifier</strong><ul>{result.proposal.questionsForTeacher.map((question, index) => <li key={index}>{question}</li>)}</ul></div>}</details>}{result.raw && <details><summary>Réponse brute</summary><pre>{result.raw}</pre></details>}</article>)}</div>}
       </section>}
+      {interfaceMode === 'teacher' && teacherStep === 'review' && <CorrectionExecutionDetails
+        execution={archivedExecution?.id === currentCorrectionId ? archivedExecution?.execution
+          : currentBackgroundJobId && activeBackgroundJob?.executionSnapshot ? describeExecution(activeBackgroundJob.executionSnapshot, activeBackgroundJob.diagramFallbacks)
+            : timingHistory.find(item => item.id === currentTimingRecordId)?.execution
+              ?? (foregroundExecution.current ? describeExecution(foregroundExecution.current) : undefined)} />}
       {interfaceMode === 'teacher' && teacherStep === 'copy' && correctionSessionMode === 'individual' && <section className="panel question-panel teacher-launch-panel">
         {interfaceMode === 'teacher' && <div className="teacher-launch-heading"><div><p className="eyebrow">LANCER LA CORRECTION</p><h2>{assignmentTitle.trim() || 'Devoir de biologie'}</h2><p>La proposition est retenue par défaut. Vous pouvez ajuster les notes et commentaires, sans validation obligatoire.</p></div><span className="launch-ready-count">{setupChecks.filter((item) => item.ready).length}/{setupChecks.length} prêts</span></div>}
         <details className="copy-advanced-options copy-instructions"><summary>Consigne de l’exercice</summary>

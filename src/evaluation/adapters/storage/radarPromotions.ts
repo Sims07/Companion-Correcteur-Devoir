@@ -42,6 +42,7 @@ export function radarPromotionStorage(storage: Storage, legacy?: ExperimentalLab
     for (const v of versions.filter(v => family(v) === family(revision))) {
       const selected = v.id === revision.id ? active : active ? false : v.active;
       if (v.active !== selected) {
+        if (active && v.id !== revision.id) v.withdrawn = false;
         v.active = selected;
         v.events.push({ at: new Date().toISOString(), active: selected });
       }
@@ -60,10 +61,11 @@ export function radarPromotionStorage(storage: Storage, legacy?: ExperimentalLab
         let v = series.find(v => fingerprint(v.profile) === fingerprint(candidate.profile));
         if (!v) {
           const { campaign, date, model, method, category, score, runs, errors, meanMs, instability, repeatSpread, warnings } = candidate;
-          v = { campaign, date, model, method, category, score, runs, errors, meanMs, instability, repeatSpread, warnings: [...warnings], id: 'radar-'+crypto.randomUUID(), version: Math.max(0,...series.map(v => v.version))+1, active: false,
+          v = { campaign, date, model, method, category, score, runs, errors, meanMs, instability, repeatSpread, warnings: [...warnings], id: 'radar-'+crypto.randomUUID(), version: Math.max(0,...series.map(v => v.version))+1, active: false, withdrawn: false,
             profile: structuredClone(candidate.profile), events: [] };
           versions.push(v);
         }
+        v.withdrawn = false;
         select(versions,v,true);
         return v;
       });
@@ -73,6 +75,7 @@ export function radarPromotionStorage(storage: Storage, legacy?: ExperimentalLab
       return change(versions => {
         const v = versions.find(item => item.id === id);
         if (!v) throw new Error('Version introuvable.');
+        v.withdrawn = !active;
         select(versions,v,active);
       });
     },
