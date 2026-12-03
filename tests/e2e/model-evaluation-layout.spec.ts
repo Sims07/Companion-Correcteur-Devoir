@@ -76,7 +76,9 @@ test('model evaluation uses one aligned, non-floating canvas from profiles to la
   await openCustomTests(page);
 
   const navigation = page.getByRole('navigation', { name: 'Espaces de l’évaluation' });
-  await expect(navigation.getByRole('button')).toHaveCount(6);
+  await expect(navigation.getByRole('button')).toHaveText([
+    'Radars', 'Tests', 'Campagnes', 'Correction expérimentale', 'Configurations expertes',
+  ]);
   await expect(navigation.getByRole('button', { name: 'Radars' })).toBeVisible();
 
   for (const width of [1440, 1100, 900, 768, 390]) {
