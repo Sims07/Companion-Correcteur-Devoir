@@ -10,7 +10,7 @@ import type { ExperimentalCampaign } from './experimentalCampaign.ts';
 
 export interface Candidate {
   campaign: string; date: string; model: string; method: string; category: 'diagram' | 'standard' | 'mixed';
-  score: number | null; runs: number; errors: number; meanMs?: number; instability?: number; warnings: string[];
+  score: number | null; runs: number; errors: number; meanMs?: number; instability?: number; repeatSpread?: number; warnings: string[];
   profile?: ExecutionProfile; incompatible?: string;
 }
 export interface Promotion extends Candidate {
@@ -31,11 +31,19 @@ export function promotionIssue(c: Candidate) {
   const incompatibility = promotionCompatibility(c.profile);
   if (incompatibility) return 'Incompatible avec Correction · '+incompatibility;
 }
-type Passage = { status: string; durationMs?: number; radarProfile?: ExecutionProfile };
+type Passage = { caseId?: string; score?: number | null; status: string; durationMs?: number; radarProfile?: ExecutionProfile };
 function candidate(p: TimelinePoint, category: Candidate['category'], rows: Passage[], incompatible?: string): Candidate {
   const times = rows.flatMap(r => typeof r.durationMs === 'number' ? [r.durationMs] : []);
+  const scores = new Map<string,number[]>();
+  for (const r of rows) {
+    if (!r.caseId || r.status !== 'success' || typeof r.score !== 'number' || !Number.isFinite(r.score)) continue;
+    const values = scores.get(r.caseId) ?? [];
+    values.push(r.score);
+    scores.set(r.caseId,values);
+  }
+  const spreads = [...scores.values()].filter(values => values.length > 1).map(values => Math.max(...values)-Math.min(...values));
   const profile = rows[0]?.radarProfile;
-  return { campaign: p.id, date: p.date, method: p.label, category, model: p.model, score: p.score, runs: rows.length,
+  return { campaign: p.id, date: p.date, method: p.label, category, model: p.model, score: p.score, runs: rows.length, repeatSpread: spreads.length ? Math.max(...spreads) : undefined,
     errors: rows.filter(r => r.status !== 'success').length, meanMs: times.length ? times.reduce((a,b) => a+b,0)/times.length : undefined,
     warnings: Object.values(p.axes).some(v => v === null) ? ['Certaines dimensions du Radar restent à mesurer.'] : [],
     profile: profile && rows.every(r => fingerprint(r.radarProfile) === fingerprint(profile)) ? profile : undefined, incompatible };
@@ -51,13 +59,13 @@ export function biologyPromotion(point: TimelinePoint, history: BiologyRadarObse
       c.analysisModel === row.model && c.correctionMethod === row.method) : undefined;
     // Older compatible-API records omitted the actual reasoning override.
     const recoverable = cfg && (cfg.apiCompatible === false || 'omitReasoningParameter' in cfg);
-    return { status: row.status, durationMs: row.durationMs, radarProfile: recoverable ? recordedProfile(cfg) : undefined };
+    return { caseId:row.caseId, score:row.score, status: row.status, durationMs: row.durationMs, radarProfile: recoverable ? recordedProfile(cfg) : undefined };
   }), passages.some(r => r.method === 'visual-decision') ? 'Protocole visuel sur corpus textuel.' : undefined);
 }
 export function diagramPromotion(point: TimelinePoint, entries: DiagramLabArchiveEntry[]) {
   const relevant = entries.filter(e => (e.trial?.id ?? e.id) === point.id && e.state === 'finished' && observationRadarProtocol(e.protocol));
   const rows = relevant.flatMap(entry => entry.report.format === 'companion-scientific-diagram-fixture-report'
-    ? entry.report.cases.flatMap(c => c.experiments.filter(r => r.model === point.model)) : []);
+    ? entry.report.cases.flatMap(c => c.experiments.filter(r => r.model === point.model).map(run => ({...run,caseId:c.caseId}))) : []);
   const incompatible = rows.some(r => !(r.method in diagramStrategies)) ||
     (point.scienceMethod && !(point.scienceMethod in diagramStrategies) && point.scienceMethod !== 'image-direct-v1');
   const result = candidate(point,'diagram',rows,incompatible ? 'Ce protocole du Laboratoire ne possède pas de parcours équivalent dans Correction.' : undefined);

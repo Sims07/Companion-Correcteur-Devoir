@@ -39,3 +39,24 @@ describe('Radar promotion evidence', () => {
     expect(recordedProfile({...config,thinkingLevel:'experimental'})).toBeUndefined();
   });
 });
+
+it('recovers a historical diagram only with matching scope, recorded execution and configuration fingerprint', async () => {
+  const { recoverRadarEvidence } = await import('../../../src/evaluation/application/recoverRadarEvidence.ts');
+  const { radarExecutionFingerprint } = await import('../../../src/evaluation/domain/radarCampaignResume.ts');
+  const { defaultAiModelConfiguration } = await import('../../../src/shared/domain/aiModelProfiles.ts');
+  const configuration = {...defaultAiModelConfiguration,analysisModel:'llm',analysisTemperature:0.15};
+  const profile = {id:'p',name:'P',configuration,mode:'single' as const,updatedAt:''};
+  const scope = {protocol:'reference' as const,methodSelection:'parallel-no-zoom',plannedRepetitions:1,caseIds:['A']};
+  const hash = await radarExecutionFingerprint({configuration,protocol:scope.protocol,method:scope.methodSelection,
+    plannedRepetitions:1,caseIds:['A'],rubric:{},protocolId:'protocol'});
+  const run = {profileId:'p',model:'llm',method:'parallel-no-zoom',thinkingRequested:false,thinkingSetting:false,
+    execution:{concurrency:4,granularity:'subcriterion'},benchmarkSettings:{temperature:.15,transport:'ollama',thinking:false,zoom:false,
+      topK:null,topP:null,contextLength:null}};
+  const entry = {protocol:'reference',report:{format:'companion-scientific-diagram-fixture-report',plannedRepetitions:1,
+    protocolId:'protocol',rubric:{},resumeScope:scope,resumeFingerprints:{'p::parallel-no-zoom':hash},cases:[{experiments:[run]}]}} as unknown as import('../../../src/evaluation/domain/diagramLabHistory.ts').DiagramLabArchiveEntry;
+  const result = await recoverRadarEvidence([entry],profile);
+  expect(result[0]?.report).toMatchObject({cases:[{experiments:[{radarProfile:{validatedWorkload:'diagram',concurrency:4,
+    parameters:{temperature:.15,independentDiagramContext:true}}}]}]});
+  expect((await recoverRadarEvidence([entry],{...profile,configuration:{...configuration,analysisTemperature:0.8}}))[0]).toBe(entry);
+  expect(run).not.toHaveProperty('radarProfile');
+});

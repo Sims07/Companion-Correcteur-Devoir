@@ -59,8 +59,8 @@ export function radarPromotionStorage(storage: Storage, legacy?: ExperimentalLab
         const series = versions.filter(v => family(v) === family(candidate));
         let v = series.find(v => fingerprint(v.profile) === fingerprint(candidate.profile));
         if (!v) {
-          const { campaign, date, model, method, category, score, runs, errors, meanMs, instability, warnings } = candidate;
-          v = { campaign, date, model, method, category, score, runs, errors, meanMs, instability, warnings: [...warnings], id: 'radar-'+crypto.randomUUID(), version: Math.max(0,...series.map(v => v.version))+1, active: false,
+          const { campaign, date, model, method, category, score, runs, errors, meanMs, instability, repeatSpread, warnings } = candidate;
+          v = { campaign, date, model, method, category, score, runs, errors, meanMs, instability, repeatSpread, warnings: [...warnings], id: 'radar-'+crypto.randomUUID(), version: Math.max(0,...series.map(v => v.version))+1, active: false,
             profile: structuredClone(candidate.profile), events: [] };
           versions.push(v);
         }

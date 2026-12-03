@@ -25,6 +25,6 @@ Ces indicateurs décrivent le corpus et les conditions du test.
 
 Dans **Laboratoire → Radars**, choisissez le modèle, repérez la méthode et, si plusieurs campagnes existent, sélectionnez la campagne de référence. Cliquez sur **Promouvoir vers Correction**, vérifiez les mesures, le domaine et les réglages, puis confirmez. Les expériences libres restent accessibles dans **Correction expérimentale**.
 
-Le Radar utilise la configuration enregistrée lors du test. Pour la biologie, les observations historiques peuvent être rapprochées des enregistrements détaillés. Un rapport de schéma contenant uniquement les mesures reste consultable. Le Radar explique lorsqu’il manque les réglages nécessaires pour reproduire la méthode.
+Le Radar utilise la configuration enregistrée lors du test. Pour la biologie, les observations historiques peuvent être rapprochées des enregistrements détaillés. Pour un schéma historique, Companion peut retrouver la configuration experte si son empreinte correspond à celle du rapport et si les mesures confirment le transport, le raisonnement et les paramètres appliqués. Un rapport contenant uniquement les mesures reste consultable. Le Radar explique lorsqu’il manque les réglages nécessaires pour reproduire la méthode.
 
 Les promotions sont locales. **Historique des promotions** permet de retirer une méthode ou de restaurer une version. Les réglages IA proposent les méthodes disponibles pour adoption explicite. Les connexions du professeur sont vérifiées lors de cette adoption.

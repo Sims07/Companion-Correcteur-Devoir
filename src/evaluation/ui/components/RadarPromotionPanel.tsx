@@ -72,6 +72,7 @@ export function RadarPromotionPanel({ store, candidates, lab, showHistory = fals
       <p>Raisonnement {p.parameters?.thinking ? p.parameters.reasoningEffort ?? 'activé' : 'désactivé'} · Zoom {p.parameters?.smartZoom ? 'activé' : 'désactivé'}</p>
       <p>{selected.score?.toFixed(1)} / 100 · {selected.runs} passages · {selected.errors} en erreur{selected.meanMs !== undefined && ' · '+(selected.meanMs/1000).toFixed(1)+' s en moyenne'}</p>
       {selected.warnings.map(w => <p key={w}>{w}</p>)}
+      {selected.repeatSpread !== undefined && <p>Écart maximal sur une même copie · {selected.repeatSpread.toFixed(2)} point(s)</p>}
       {selected.instability !== undefined && <p>Variation entre répétitions · {(100*selected.instability).toFixed(1)} %</p>}
       <details><summary>Paramètres d’exécution enregistrés</summary>
         <p>Contexte · {p.parameters?.contextLength ?? 'Défaut du serveur'} · Sortie · {p.parameters?.outputTokens ?? 'Défaut du serveur'}</p>
