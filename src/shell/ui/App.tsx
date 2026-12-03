@@ -2485,7 +2485,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
         detailedJustifications: profile.configuration.detailedJustifications,
         multimodalPrefixMode: diagramMethod ? profile.configuration.multimodalPrefixMode : undefined,
         callScheduling: diagramMethod ? profile.configuration.callScheduling : undefined,
-        sharedResponsesCorrection: Boolean(diagramMethod && profile.configuration.sharedResponsesCorrection),
+        sharedResponsesCorrection: Boolean(diagramMethod && !controlledDiagram && !inspectionStrategy && !isLogprobRadarMethod(diagramMethod) && profile.configuration.sharedResponsesCorrection && supportsSharedResponsesContext({ ...profile.configuration, endpoint: evaluationEndpoint(profile) })),
         ...diagramExecutionPlan(profile.configuration, diagramMethod, controlledDiagram, runRubric.criteria.length),
         inspectionConcurrency: profile.configuration.inspectionConcurrency,
         smartZoomRejections: profile.configuration.smartZoomRejections,
@@ -2851,38 +2851,7 @@ export function App({ workspacePreferencesStorage, evaluationVision = {}, servic
       subjectImages: structuredClone(runSubjectImages),
       subjectTranscription: runSubjectTranscription,
       referenceTranscription: runStage === 'analysis' ? runTranscription : null,
-      configurations: selectedProfiles.map((profile) => ({
-        id: profile.id, name: profile.name, endpoint: evaluationEndpoint(profile),
-        visionModel: profile.configuration.visionModel, analysisModel: profile.configuration.analysisModel,
-        // Keep the effective benchmark flag, not the saved profile default.
-        // Otherwise OFF and ON calls are mislabelled as the same method in
-        // the research report even though the wire requests differed.
-        thinking: outputs.find((output) => output.configuration.id === profile.id)?.configuration.thinking
-          ?? profile.configuration.analysisThinking,
-        ...(outputs.find((output) => output.configuration.id === profile.id)?.configuration.thinkingLevel
-          ? { thinkingLevel: outputs.find((output) => output.configuration.id === profile.id)!.configuration.thinkingLevel } : {}),
-        gradingOutputTokens: profile.configuration.gradingOutputTokens,
-        analysisTemperature: profile.configuration.analysisTemperature,
-        analysisTopP: profile.configuration.analysisTopP,
-        analysisTopK: profile.configuration.analysisTopK,
-        criterionByCriterion: profile.configuration.criterionByCriterion,
-        contextLength: profile.configuration.contextLength,
-        smartZoom: outputs.find(output => output.configuration.id === profile.id)?.configuration.smartZoom
-          ?? (controlledDiagram ? false : profile.configuration.smartZoom),
-        smartZoomBudget: profile.configuration.smartZoomBudget,
-        detailedJustifications: profile.configuration.detailedJustifications,
-        multimodalPrefixMode: diagramMethod ? profile.configuration.multimodalPrefixMode : undefined,
-        callScheduling: diagramMethod ? profile.configuration.callScheduling : undefined,
-        sharedResponsesCorrection: Boolean(diagramMethod && profile.configuration.sharedResponsesCorrection),
-        ...diagramExecutionPlan(profile.configuration, diagramMethod, controlledDiagram, runRubric.criteria.length),
-        inspectionConcurrency: profile.configuration.inspectionConcurrency,
-        smartZoomRejections: profile.configuration.smartZoomRejections,
-        smartZoomCopyBudget: profile.configuration.smartZoomCopyBudget,
-        apiCompatible: profile.configuration.apiCompatible,
-        correctionMethod: effectiveMethod(profile),
-        directVisualDecision: directProfiles(profile),
-        directGenerativeVision: directGenerativeProfiles(profile),
-      })),
+      configurations: outputs.map(({ configuration: { apiKey: _key, ...applied } }) => applied),
       results,
       stage: runStage,
     };

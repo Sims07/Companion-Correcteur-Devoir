@@ -18,6 +18,10 @@ export interface InferenceParameters {
   topK?: number;
   smartZoom?: boolean;
   zoomBudget?: number;
+  smartZoomCopyBudget?: number;
+  smartZoomRejections?: number;
+  inspectionConcurrency?: 1 | 2 | 4 | 8;
+  detailedJustifications?: boolean;
   prefixMode?: 'parallel' | 'first-useful' | 'sequential';
   sharedContext?: boolean;
 }

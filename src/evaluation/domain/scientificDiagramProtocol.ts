@@ -1,3 +1,4 @@
+import { recordedProfile } from './radarExecution.ts';
 import { aiTransport } from '../../shared/domain/lmStudioTransport.ts';
 import { decisionHybridDiagramLabel, decisionHybridDiagramMethod } from '../../correction/api/index.ts';
 import { inspectionStrategies, isInspectionStrategy, supportsInspectionStrategy, type InspectionStrategy } from './inspectionStrategies.ts';
@@ -415,14 +416,16 @@ export function buildScientificDiagramProtocolReport(
   const experiments = runs.flatMap(({ repetition, record, clientDurationMs }) => record.results.map((result) => {
     const diagnostics = diagramAnalysisDiagnostics(result, rubric);
     const configuration = record.configurations.find(entry => entry.id === result.profileId);
-    return {
-    repetition, profileId: result.profileId, profileName: result.profileName,
-    model: configuration?.analysisModel ?? '',
-    method: (record.inspectionStrategy ?? (record.diagramBatch ? 'direct-image-batch' as const : undefined) ?? record.logprobRadarMethod ?? record.decisionHybridMethod ?? (record.graphFirst ? (record.graphVersion === 'v2' ? 'graph-first-v2' as const : 'graph-first-v1' as const) : result.directVisualDecision ? 'direct-image-systemone' as const
+    const method = (record.inspectionStrategy ?? (record.diagramBatch ? 'direct-image-batch' as const : undefined) ?? record.logprobRadarMethod ?? record.decisionHybridMethod ?? (record.graphFirst ? (record.graphVersion === 'v2' ? 'graph-first-v2' as const : 'graph-first-v1' as const) : result.directVisualDecision ? 'direct-image-systemone' as const
       : configuration?.directGenerativeVision
         ? (configuration?.thinking
           ? 'direct-image-generative-thinking' as const : 'direct-image-generative' as const)
-        : 'vision-then-analysis' as const)) as DiagramMethod,
+        : 'vision-then-analysis' as const)) as DiagramMethod;
+    return {
+    repetition, profileId: result.profileId, profileName: result.profileName,
+    model: configuration?.analysisModel ?? '',
+    method,
+    radarProfile: recordedProfile(configuration, method),
     ...(configuration?.parallelLevel !== undefined && configuration.diagramGranularity ? {
       execution: { concurrency: configuration.parallelLevel, granularity: configuration.diagramGranularity },
     } : {}),
