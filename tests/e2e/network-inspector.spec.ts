@@ -180,6 +180,7 @@ test('HTTP 200 and a reasoning-only Responses result have separate diagnostics',
   const row = page.getByRole('listitem').filter({ hasText: '/v1/responses' });
   await expect(row).toContainText('200');
   await row.click();
+  await page.getByRole('region', { name: 'Détail de la requête' }).getByText('Détails techniques', { exact: true }).click();
   const diagnostics = page.getByLabel('Génération Responses');
   await expect(diagnostics).toContainText('Aucun verdict produit');
   await expect(diagnostics).toContainText('Statut fournisseur completed');
@@ -239,4 +240,49 @@ test('exports HTTP and generation errors without private content', async ({ page
   expect(JSON.parse(detailedRaw)).toMatchObject({ modelAnswersIncluded: true });
   expect(detailedRaw).toContain('PRIVATE_ANSWER');
   expect(detailedRaw).not.toMatch(/PRIVATE_OUTPUT|PRIVATE_PROMPT|PRIVATE_COPY|PRIVATE_STUDENT|SECRET|private-server/);
+});
+
+test('keeps the Responses message and raw stream readable when grading fails on a short screen', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 680 });
+  await page.addInitScript(() => {
+    const target = { correctionId: 'fixture-correction', targetId: 'fixture-target', kind: 'subcriterion', index: 9, total: 19 };
+    const call = { id: 'fixture-call', target, networkId: 'fixture-request', attempt: 1, purpose: 'grading', validation: 'not-run' };
+    const message = '{"observation":"Titre lisible"}**';
+    localStorage.setItem('companion-correcteur:grading-diagnostics:v1', JSON.stringify([{ target, result: 'failed', attempts: 1, calls: [call] }]));
+    localStorage.setItem('companion-correcteur:network-inspector:v1', JSON.stringify([{
+      id: 'fixture-request', method: 'POST', url: 'https://fixture.local/v1/responses', state: 'success',
+      status: 200, statusText: 'OK', startedAt: new Date().toISOString(), durationMs: 2730, intent: 'Évaluer les attendus du schéma',
+      context: 'Modèle local · analyse sans relecture des images', requestHeaders: {}, responseHeaders: {}, error: null,
+      requestBody: '{"reasoning":{"effort":"none"}}',
+      responseBody: 'event: response.in_progress\ndata: {"type":"response.in_progress"}\n\nevent: response.output_text.delta\ndata: ' + JSON.stringify({ type: 'response.output_text.delta', delta: message }) + '\n\n',
+      messageBody: message, tokenUsage: { completionTokens: 114, reasoningTokens: 0 }, generationBudget: 2048,
+      smartZoom: { used: 0, budget: 2, rejected: 2, rejectionBudget: 2, phase: 'rejections' },
+      responsesDiagnostics: { outcome: 'json-repairable', providerStatus: 'completed' },
+      gradingLink: { targetId: target.targetId, callId: call.id },
+    }]));
+  });
+  await page.goto('/');
+  await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: 'Suivi & diagnostic' }).click();
+  const details = page.getByRole('region', { name: 'Détail de la requête' });
+  const disclosure = details.locator('details');
+  const message = details.getByLabel('Message reçu du modèle', { exact: true });
+  await expect(details.getByRole('button', { name: 'Message', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await expect(disclosure.locator('summary')).toContainText('Échec définitif');
+  await expect(disclosure).not.toHaveAttribute('open', '');
+  await expect(message).toHaveText('{"observation":"Titre lisible"}**');
+  expect((await message.boundingBox())!.height).toBeGreaterThan(140);
+
+  await disclosure.locator('summary').click();
+  await expect(details.getByRole('region', { name: 'Diagnostic de correction' })).toContainText('Validation métier non exécutée');
+  await expect(details.getByLabel('Génération Responses')).toContainText('Tokens générés 114');
+  await details.getByRole('button', { name: 'Response', exact: true }).click();
+  const raw = details.getByLabel('Response body', { exact: true });
+  await expect(raw).toContainText('event: response.output_text.delta');
+  expect((await raw.boundingBox())!.height).toBeGreaterThan(140);
+  await raw.scrollIntoViewIfNeeded();
+  await expect(raw).toBeInViewport({ ratio: 0.5 });
+
+  await page.setViewportSize({ width: 1024, height: 680 });
+  await raw.scrollIntoViewIfNeeded();
+  await expect(raw).toBeInViewport({ ratio: 0.5 });
 });

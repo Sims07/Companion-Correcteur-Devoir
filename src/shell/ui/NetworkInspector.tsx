@@ -85,7 +85,7 @@ function requestedThinking(requestBody: string): { enabled: boolean; detail: str
 }
 
 function Detail({ title, value, raw = false }: { title: string; value: unknown; raw?: boolean }) {
-  return <section className="network-detail-section"><h3>{title}</h3><pre>{raw && typeof value === 'string' ? value : formatDetail(value)}</pre></section>;
+  return <section className="network-detail-section"><h3>{title}</h3><pre tabIndex={0} aria-label={title}>{raw && typeof value === 'string' && value ? value : formatDetail(value)}</pre></section>;
 }
 
 type NetworkInspectorProps = {
@@ -102,7 +102,7 @@ export function NetworkInspector({ initialFilter = 'all', hasRunningCorrections 
   const [selectedId, setSelectedId] = useState<string | null>(records[0]?.id ?? null);
   const [filter, setFilter] = useState<Filter>(initialFilter);
   const [query, setQuery] = useState('');
-  const [requestedTab, setTab] = useState<'headers' | 'request' | 'response' | 'message' | 'thinking' | 'normalized'>('headers');
+  const [requestedTab, setTab] = useState<'headers' | 'request' | 'response' | 'message' | 'thinking' | 'normalized' | null>(null);
   const [storageStatus, setStorageStatus] = useState(getNetworkInspectorStatus);
   const [includeDetailedMessages, setIncludeDetailedMessages] = useState(false);
   const [includeModelAnswers, setIncludeModelAnswers] = useState(false);
@@ -132,7 +132,6 @@ export function NetworkInspector({ initialFilter = 'all', hasRunningCorrections 
   const recovered = records.filter(isRecoveredNetworkAnomaly).length;
   const gradingHistory = loadGradingHistory();
   const hasGradingDiagnostics = loadAiWaveHistory().length > 0 || gradingHistory.some(target => target.result === 'failed' || hasGradingAnomaly(target));
-  const tab = requestedTab === 'normalized' && !selected?.normalizedBody ? 'message' : requestedTab;
   function exportErrors() {
     const now = new Date();
     const report = buildNetworkErrorExport(loadNetworkHistory(), now.toISOString(), Boolean(getNetworkInspectorStatus().storageWarning), includeDetailedMessages, gradingHistory, includeModelAnswers);
@@ -165,6 +164,8 @@ export function NetworkInspector({ initialFilter = 'all', hasRunningCorrections 
   const selectedMessage = ollamaSelected && selected
     ? selected.messageBody ?? extractOllamaMessage(selected.responseBody)
     : completionSelected && selected ? selected.messageBody ?? legacyCompletion?.message ?? '' : '';
+  const defaultTab = ollamaSelected || completionSelected ? 'message' : 'headers';
+  const tab = requestedTab === 'normalized' && !selected?.normalizedBody ? defaultTab : requestedTab ?? defaultTab;
   const thinkingRequested = selected ? requestedThinking(selected.requestBody) : null;
   const responsesSelected = Boolean(selected && isOpenAiResponsesRequest(selected.url));
   const responses = selected?.responsesDiagnostics;
@@ -208,52 +209,55 @@ export function NetworkInspector({ initialFilter = 'all', hasRunningCorrections 
         {selected ? <>
           <div className="network-selected-heading"><div><span className="network-method">{selected.method}</span><strong>{selected.url}</strong></div><span>HTTP {selected.status ?? '—'} · {formatTime(selected.startedAt)} · {formatDuration(visibleDuration(selected))} · {modelDurationLabel(selected)}</span></div>
           <section className="network-intent-detail" aria-label="Intention de la requête"><h3>Intention</h3><p>{selected.intent || 'Intention non renseignée'}</p>{selected.context && <small>{selected.context}</small>}{waitingForServer(selected) && <p className="network-waiting-hint" role="status">En attente du serveur (modèle en cours de chargement ?)</p>}
-             {completionSelected && thinkingRequested && <p className="network-stream-hint">Raisonnement demandé : <strong>{thinkingRequested.enabled ? 'activé' : 'désactivé'}</strong> ({thinkingRequested.detail}). Ce paramètre peut être ignoré par le serveur ou le modèle.</p>}
-             {completionSelected && thinkingRequested?.enabled === false && thinkingReceived && <p className="network-waiting-hint" role="status">Le fournisseur transmet du raisonnement malgré la désactivation demandée.</p>}
-             {completionSelected && !responsesSelected && selected.finishReason && <p className="network-stream-hint">Fin de génération : {selected.finishReason}{selected.finishReason === 'length' ? ' · limite de tokens atteinte, réponse possiblement tronquée' : ''}</p>}
-             {completionSelected && !responses && selected.state === 'success' && !selectedMessage.trim() && <p className="network-waiting-hint" role="status">La requête HTTP s’est terminée sans texte de réponse finale exploitable. Aucune note ne doit être déduite de ce résultat.</p>}
-             {selected.smartZoom && <div className="network-token-metrics" aria-label="Budget du zoom intelligent">
-               <p>Zooms réalisés <strong>{selected.smartZoom.used}/{selected.smartZoom.budget}</strong> · Rejets <strong>{selected.smartZoom.rejected}/{selected.smartZoom.rejectionBudget}</strong></p>
-               <p>{({ initial: 'Vue globale · analyse sans outil', exploration: 'Exploration visuelle autorisée', budget: 'Conclusion sans outil : budget de zoom atteint', rejections: 'Conclusion sans outil : trop de recadrages rejetés', recovery: 'Dernière tentative de conclusion sans outil' } as const)[selected.smartZoom.phase]}</p>
-             </div>}
-             {group && target && <section className="network-token-metrics" aria-label="Diagnostic de correction">
-               <p>{group.kind === 'subcriterion' ? 'Sous-critère' : group.kind === 'criterion' ? 'Critère' : 'Copie'}{group.index !== undefined && ' ' + group.index + '/' + group.total}
-                 {call && ' · Tentative ' + call.attempt} · <strong>{gradingLabels[target.result]}</strong>
-                 {target.result === 'validated' && (target.attempts > 1 || target.calls.some(item => item.purpose !== 'grading')) && ' après relance'}</p>
-               {call?.syntax && <p>Syntaxe originale <strong>{call.syntax === 'valid' ? 'JSON valide' : call.syntax === 'repairable' ? 'Anomalie JSON récupérable' : 'JSON irrécupérable'}</strong>
-                 {call.position !== undefined && ' · Position ' + call.position}</p>}
-               {call?.repair && <p><strong>JSON réparé localement</strong> · {repairLabels[call.repair]} · {call.normalizationMs?.toFixed(2) ?? '—'} ms</p>}
-               {call && <p>{validationLabels[call.validation]}
-                 {call.purpose === 'repair' && ' · Appel de réparation générative'}
-                 {call.purpose === 'retry' && ' · Relance de la génération'}</p>}
-               {call?.providerStatus && !responses?.providerStatus && <p>Statut fournisseur <strong>{call.providerStatus}</strong></p>}
-               <p>{target.attempts} tentative(s) · {Math.max(0, target.calls.length - 1)} appel(s) de correction supplémentaire(s)</p>
-               {groupedRequests.length > 1 && <button type="button" className="text-button" onClick={() => { setFilter('all'); setQuery(group.targetId); }}>Suivre les requêtes liées</button>}
-             </section>}
-             {responsesSelected && <div className="network-token-metrics" aria-label="Génération Responses">
-               <p>Budget de génération <strong>{selected.generationBudget ?? 'Non renseigné'}</strong></p>
-               {responses && <>
-                 {!call?.syntax && <p role="status"><strong>{responsesOutcomeLabel[responses.outcome]}</strong></p>}
-                 {responses.providerStatus && <p>Statut fournisseur <strong>{responses.providerStatus}</strong>{responses.incompleteReason && ` · ${responses.incompleteReason}`}</p>}
-                 <p>Thinking reçu <strong>{thinkingReceived ? 'Oui' : 'Non observé'}</strong></p>
-                 <p>Tokens générés <strong>{usage?.completionTokens ?? 'Non communiqué'}</strong> · Tokens de raisonnement <strong>{usage?.reasoningTokens ?? 'Non communiqué'}</strong></p>
-                 {usage?.reasoningTokens !== undefined && <p>Tokens de sortie hors raisonnement <strong>{usage.completionTokens - usage.reasoningTokens}</strong></p>}
-               </>}
-             </div>}
+            {(completionSelected || ollamaSelected || selected.smartZoom || target || selectedTokenRate) && <details key={selected.id} className="network-technical-diagnostics">
+              <summary>Détails techniques{target && <> · <strong>{gradingLabels[target.result]}</strong></>}</summary>
+               {completionSelected && thinkingRequested && <p className="network-stream-hint">Raisonnement demandé : <strong>{thinkingRequested.enabled ? 'activé' : 'désactivé'}</strong> ({thinkingRequested.detail}). Ce paramètre peut être ignoré par le serveur ou le modèle.</p>}
+               {completionSelected && thinkingRequested?.enabled === false && thinkingReceived && <p className="network-waiting-hint" role="status">Le fournisseur transmet du raisonnement malgré la désactivation demandée.</p>}
+               {completionSelected && !responsesSelected && selected.finishReason && <p className="network-stream-hint">Fin de génération : {selected.finishReason}{selected.finishReason === 'length' ? ' · limite de tokens atteinte, réponse possiblement tronquée' : ''}</p>}
+               {completionSelected && !responses && selected.state === 'success' && !selectedMessage.trim() && <p className="network-waiting-hint" role="status">La requête HTTP s’est terminée sans texte de réponse finale exploitable. Aucune note ne doit être déduite de ce résultat.</p>}
+               {selected.smartZoom && <div className="network-token-metrics" aria-label="Budget du zoom intelligent">
+                 <p>Zooms réalisés <strong>{selected.smartZoom.used}/{selected.smartZoom.budget}</strong> · Rejets <strong>{selected.smartZoom.rejected}/{selected.smartZoom.rejectionBudget}</strong></p>
+                 <p>{({ initial: 'Vue globale · analyse sans outil', exploration: 'Exploration visuelle autorisée', budget: 'Conclusion sans outil : budget de zoom atteint', rejections: 'Conclusion sans outil : trop de recadrages rejetés', recovery: 'Dernière tentative de conclusion sans outil' } as const)[selected.smartZoom.phase]}</p>
+               </div>}
+               {group && target && <section className="network-token-metrics" aria-label="Diagnostic de correction">
+                 <p>{group.kind === 'subcriterion' ? 'Sous-critère' : group.kind === 'criterion' ? 'Critère' : 'Copie'}{group.index !== undefined && ' ' + group.index + '/' + group.total}
+                   {call && ' · Tentative ' + call.attempt} · <strong>{gradingLabels[target.result]}</strong>
+                   {target.result === 'validated' && (target.attempts > 1 || target.calls.some(item => item.purpose !== 'grading')) && ' après relance'}</p>
+                 {call?.syntax && <p>Syntaxe originale <strong>{call.syntax === 'valid' ? 'JSON valide' : call.syntax === 'repairable' ? 'Anomalie JSON récupérable' : 'JSON irrécupérable'}</strong>
+                   {call.position !== undefined && ' · Position ' + call.position}</p>}
+                 {call?.repair && <p><strong>JSON réparé localement</strong> · {repairLabels[call.repair]} · {call.normalizationMs?.toFixed(2) ?? '—'} ms</p>}
+                 {call && <p>{validationLabels[call.validation]}
+                   {call.purpose === 'repair' && ' · Appel de réparation générative'}
+                   {call.purpose === 'retry' && ' · Relance de la génération'}</p>}
+                 {call?.providerStatus && !responses?.providerStatus && <p>Statut fournisseur <strong>{call.providerStatus}</strong></p>}
+                 <p>{target.attempts} tentative(s) · {Math.max(0, target.calls.length - 1)} appel(s) de correction supplémentaire(s)</p>
+                 {groupedRequests.length > 1 && <button type="button" className="text-button" onClick={() => { setFilter('all'); setQuery(group.targetId); }}>Suivre les requêtes liées</button>}
+               </section>}
+               {responsesSelected && <div className="network-token-metrics" aria-label="Génération Responses">
+                 <p>Budget de génération <strong>{selected.generationBudget ?? 'Non renseigné'}</strong></p>
+                 {responses && <>
+                   {!call?.syntax && <p role="status"><strong>{responsesOutcomeLabel[responses.outcome]}</strong></p>}
+                   {responses.providerStatus && <p>Statut fournisseur <strong>{responses.providerStatus}</strong>{responses.incompleteReason && ` · ${responses.incompleteReason}`}</p>}
+                   <p>Thinking reçu <strong>{thinkingReceived ? 'Oui' : 'Non observé'}</strong></p>
+                   <p>Tokens générés <strong>{usage?.completionTokens ?? 'Non communiqué'}</strong> · Tokens de raisonnement <strong>{usage?.reasoningTokens ?? 'Non communiqué'}</strong></p>
+                   {usage?.reasoningTokens !== undefined && <p>Tokens de sortie hors raisonnement <strong>{usage.completionTokens - usage.reasoningTokens}</strong></p>}
+                 </>}
+               </div>}
+               {isOllamaInferenceRequest(selected.url) && selected.state !== 'pending' && <div className="network-native-timing" aria-label="Durées de la requête">
+                <p><strong>Temps Ollama : {formatDuration(selected.providerTimings?.totalMs ?? null)}</strong> · Temps navigateur : {formatDuration(selected.durationMs)}</p>
+                {selected.providerTimings && <p>Chargement : {formatDuration(selected.providerTimings.loadMs ?? null)} · Prompt : {formatDuration(selected.providerTimings.promptEvaluationMs ?? null)} · Génération : {formatDuration(selected.providerTimings.generationMs ?? null)}</p>}
+                {unexplainedGap !== null && unexplainedGap > 60_000 && unexplainedGap > selected.providerTimings!.totalMs * 2 && <p className="network-waiting-hint" role="status">Écart important entre Ollama et le navigateur : veille, attente ou interruption possible. Écart : {formatDuration(unexplainedGap)}.</p>}
+              </div>}
+              {selectedTokenRate && <div className="network-token-metrics" aria-label="Débit des tokens">
+                 <p><strong>{selectedTokenRate.tokensPerSecond.toFixed(1)} tokens/s</strong> · {selectedTokenRate.source === 'native' ? 'Vitesse native de génération (Ollama)' : 'Débit bout-en-bout estimé (tokens générés / temps réseau, prétraitement inclus)'}</p>
+                 <p>Tokens générés : {selectedTokenRate.completionTokens}{selectedTokenRate.promptTokens !== undefined ? ` · Tokens du prompt : ${selectedTokenRate.promptTokens}` : ''}</p>
+               </div>}
+            </details>}
              {selected.state === 'pending' && selected.status !== null && <p className="network-stream-hint" role="status">{[selectedThinking && `Thinking reçu : ${selected.thinkingCharacters ?? selectedThinking.length} caractères`, selectedMessage && `Message reçu : ${selected.messageCharacters ?? selectedMessage.length} caractères`].filter(Boolean).join(' · ') || (selected.responseBody ? 'Flux de réponse reçu · traitement en cours' : 'Réponse HTTP reçue · en attente des premiers fragments')}</p>}
             {longRubricThinking && <p className="network-waiting-hint" role="status">Raisonnement prolongé : plus de cinq minutes sans réponse JSON. Le modèle consomme du temps et des tokens en Thinking ; la vérification du barème n’aboutira qu’après réception du JSON complet. Vous pouvez arrêter cette vérification depuis le barème sans perdre les validations existantes.</p>}
-             {isOllamaInferenceRequest(selected.url) && selected.state !== 'pending' && <div className="network-native-timing" aria-label="Durées de la requête">
-              <p><strong>Temps Ollama : {formatDuration(selected.providerTimings?.totalMs ?? null)}</strong> · Temps navigateur : {formatDuration(selected.durationMs)}</p>
-              {selected.providerTimings && <p>Chargement : {formatDuration(selected.providerTimings.loadMs ?? null)} · Prompt : {formatDuration(selected.providerTimings.promptEvaluationMs ?? null)} · Génération : {formatDuration(selected.providerTimings.generationMs ?? null)}</p>}
-              {unexplainedGap !== null && unexplainedGap > 60_000 && unexplainedGap > selected.providerTimings!.totalMs * 2 && <p className="network-waiting-hint" role="status">Écart important entre Ollama et le navigateur : veille, attente ou interruption possible. Écart : {formatDuration(unexplainedGap)}.</p>}
-            </div>}
-            {selectedTokenRate && <div className="network-token-metrics" aria-label="Débit des tokens">
-               <p><strong>{selectedTokenRate.tokensPerSecond.toFixed(1)} tokens/s</strong> · {selectedTokenRate.source === 'native' ? 'Vitesse native de génération (Ollama)' : 'Débit bout-en-bout estimé (tokens générés / temps réseau, prétraitement inclus)'}</p>
-               <p>Tokens générés : {selectedTokenRate.completionTokens}{selectedTokenRate.promptTokens !== undefined ? ` · Tokens du prompt : ${selectedTokenRate.promptTokens}` : ''}</p>
-             </div>}
              {selected.state === 'error' && selected.error && <p className={isExportableNetworkError(selected) ? "network-error" : "network-stream-hint"} role={isExportableNetworkError(selected) ? "alert" : "status"}><strong>{selected.status === null ? 'Requête interrompue sans réponse HTTP : ' : 'Erreur réseau : '}</strong>{selected.error}</p>}
           </section>
-          <nav className="network-detail-tabs" aria-label="Détails réseau">{(['headers','request','response','message','thinking','normalized'] as const).filter(item => item !== 'normalized' || Boolean(selected.normalizedBody)).map((item) => <button type="button" key={item} className={tab === item ? 'active' : ''} aria-pressed={tab === item} onClick={() => setTab(item)}>{item === 'headers' ? 'Headers' : item === 'request' ? 'Payload' : item === 'response' ? 'Response' : item === 'message' ? 'Message' : item === 'thinking' ? 'Thinking' : 'JSON normalisé'}</button>)}</nav>
+          <nav className="network-detail-tabs" aria-label="Détails réseau">{(['message','response','normalized','headers','request','thinking'] as const).filter(item => item !== 'normalized' || Boolean(selected.normalizedBody)).map((item) => <button type="button" key={item} className={tab === item ? 'active' : ''} aria-pressed={tab === item} onClick={() => setTab(item)}>{item === 'headers' ? 'Headers' : item === 'request' ? 'Payload' : item === 'response' ? 'Response' : item === 'message' ? 'Message' : item === 'thinking' ? 'Thinking' : 'JSON normalisé'}</button>)}</nav>
           <div className={`network-detail-body${tab === 'headers' ? '' : ' network-detail-body--single'}`}>
           {tab === 'headers' && <><Detail title="General" value={{ url: selected.url, method: selected.method, status: selected.status ? `${selected.status} ${selected.statusText}` : 'En attente' }} /><Detail title="Request headers" value={selected.requestHeaders} /><Detail title="Response headers" value={selected.responseHeaders} /></>}
           {tab === 'normalized' && <Detail title="Réponse JSON normalisée" value={selected.normalizedBody} />}
