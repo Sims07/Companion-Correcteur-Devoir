@@ -417,6 +417,7 @@ test('the hybrid Radar battery completes all parallel subcriteria after local JS
   await inspector.getByRole('button', { name: 'Erreurs', exact: true }).click();
   await expect(inspector.getByRole('listitem')).toHaveCount(0);
   await inspector.getByRole('button', { name: 'Récupérées', exact: true }).click();
+  await inspector.locator('.network-technical-diagnostics summary').click();
   const selected = inspector.getByRole('region', { name: 'Diagnostic de correction' });
   await expect(selected).toContainText('JSON réparé localement');
   await expect(inspector.getByRole('listitem').first().locator('.network-state')).not.toHaveClass(/\berror\b/);
