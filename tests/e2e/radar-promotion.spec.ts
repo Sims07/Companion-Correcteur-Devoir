@@ -39,8 +39,8 @@ test('chooses a reference campaign, versions its settings and preserves incomple
   await expect(method.getByText('Biologie classique · Promue')).toBeVisible();
   await expect(panel.getByText(/Incompatible avec Correction/)).toBeVisible();
   await panel.getByText('Historique des promotions').click();
-  const firstVersion = panel.getByRole('article').filter({ hasText: /test-biology · Barème standard · generative · v1/ });
-  const secondVersion = panel.getByRole('article').filter({ hasText: /test-biology · Barème standard · generative · v2/ });
+  const firstVersion = panel.getByRole('article').filter({ hasText: /test-biology · Barème standard · generative · ollama · v1/ });
+  const secondVersion = panel.getByRole('article').filter({ hasText: /test-biology · Barème standard · generative · ollama · v2/ });
   await expect(firstVersion).toContainText('Retirée');
   await expect(secondVersion).toContainText('Disponible dans Correction');
   await firstVersion.getByRole('button',{name:'Restaurer cette version'}).click();
