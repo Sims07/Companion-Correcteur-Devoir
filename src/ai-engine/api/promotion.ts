@@ -18,7 +18,12 @@ function parameter(key: string, value: unknown) {
   if (flags.includes(key)) return typeof value === 'boolean';
   if (numeric.includes(key)) return typeof value === 'number' && Number.isFinite(value) && value >= 0;
   if (key === 'inspectionConcurrency') return [1,2,4,8].some(n => n === value);
+  if (key === 'transcriptionTokenLimit') return typeof value === 'number' && Number.isInteger(value) && value >= 128 && value <= 2048;
+  if (key === 'transcriptionRepeatPenalty') return typeof value === 'number' && value >= 1 && value <= 2;
+  if (key === 'transcriptionFrequencyPenalty') return typeof value === 'number' && value >= 0 && value <= 2;
   if (typeof value !== 'string') return false;
+  if (key === 'transcriptionPromptMode') return ['auto','ocr','general'].includes(value);
+  if (key === 'transcriptionPenaltyParameter') return ['none','frequency_penalty','repeat_penalty'].includes(value);
   if (key === 'prefixMode') return ['parallel','sequential','first-useful'].includes(String(value));
   return key === 'reasoningEffort' && ['on','low','medium','high'].includes(String(value));
 }

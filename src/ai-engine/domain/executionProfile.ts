@@ -27,6 +27,12 @@ export interface InferenceParameters {
   reviewDiagramFacts?: boolean;
   prefixMode?: 'parallel' | 'first-useful' | 'sequential';
   sharedContext?: boolean;
+  /** Portable options for the reading stage of a transcribed copy. */
+  transcriptionTokenLimit?: number;
+  transcriptionPromptMode?: 'auto' | 'ocr' | 'general';
+  transcriptionRepeatPenalty?: number;
+  transcriptionPenaltyParameter?: 'none' | 'frequency_penalty' | 'repeat_penalty';
+  transcriptionFrequencyPenalty?: number;
 }
 export type ValidatedWorkload = 'standard' | 'diagram' | 'mixed';
 
@@ -37,7 +43,7 @@ export interface ExecutionProfile {
   roles: Partial<Record<ModelRole, ModelBinding>>;
   strategy: ExecutionStrategy;
   scheduling: AiCallScheduling;
-  concurrency: CriterionLevel;
+  concurrency: CriterionLevel | 'auto';
   granularity: DiagramGranularity;
   parameters?: InferenceParameters;
   required: readonly Capability[];
@@ -53,7 +59,7 @@ export interface ExecutionPlan {
 
 export function resolveExecutionPlan(profile: ExecutionProfile, diagram: boolean, catalogue: CapabilityCatalogue): ExecutionPlan {
   if (profile.version !== 1) throw new Error('Version de profil non prise en charge.');
-  if (!criterionLevels.includes(profile.concurrency) || !['continuous', 'synchronized-waves'].includes(profile.scheduling)
+  if ((profile.concurrency !== 'auto' && !criterionLevels.includes(profile.concurrency)) || !['continuous', 'synchronized-waves'].includes(profile.scheduling)
     || !['auto', 'criterion', 'subcriterion'].includes(profile.granularity)) throw new Error('Paramètres d’exécution invalides.');
   const generation = (diagram && profile.roles.diagram) || profile.roles.generation;
   const decision = profile.roles.decision ?? generation;

@@ -136,6 +136,7 @@ export function createBackgroundCorrectionService(
       settings.endpoint.trim().replace(/[/]+$/, ''),
       settings.apiCompatible === true,
       settings.visionModel?.trim() || job.visionModel,
+      settings.transcriptionTokenLimit ?? 2048,
       settings.transcriptionPromptMode ?? 'auto',
       settings.transcriptionRepeatPenalty ?? 1.05,
       settings.transcriptionPenaltyParameter ?? 'none',

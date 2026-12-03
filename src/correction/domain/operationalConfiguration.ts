@@ -36,7 +36,9 @@ export type OperationalInferenceSettings = Pick<AiModelConfiguration,
   | 'historicalZoom' | 'independentDiagramContext' | 'reviewDiagramFacts'
   | 'smartZoomCopyBudget' | 'smartZoomRejections' | 'inspectionConcurrency' | 'detailedJustifications'
   | 'smartZoom' | 'smartZoomBudget' | 'multimodalPrefixMode' | 'sharedResponsesCorrection'
-  | 'hybridVisualChoice' | 'hybridVisualLogprobs'> & {
+  | 'hybridVisualChoice' | 'hybridVisualLogprobs'
+  > & Partial<Pick<AiModelConfiguration, 'transcriptionTokenLimit' | 'transcriptionPromptMode'
+  | 'transcriptionRepeatPenalty' | 'transcriptionPenaltyParameter' | 'transcriptionFrequencyPenalty'>> & {
   correctionMethod: CorrectionMethod;
   decisionConnection?: ReturnType<typeof operationalTransport>;
   thinking: boolean;
@@ -150,6 +152,11 @@ function settingsFor(configuration: OperationalConfiguration, profile: Execution
     correctionMethod: strategy === 'decision' || strategy === 'visual-decision' ? strategy : 'generative',
     criterionByCriterion: p?.criterionByCriterion ?? true, criterionConcurrency: profile.concurrency,
     diagramGranularity: profile.granularity, callScheduling: profile.scheduling,
+    ...(p?.transcriptionTokenLimit !== undefined && { transcriptionTokenLimit: p.transcriptionTokenLimit }),
+    ...(p?.transcriptionPromptMode !== undefined && { transcriptionPromptMode: p.transcriptionPromptMode }),
+    ...(p?.transcriptionRepeatPenalty !== undefined && { transcriptionRepeatPenalty: p.transcriptionRepeatPenalty }),
+    ...(p?.transcriptionPenaltyParameter !== undefined && { transcriptionPenaltyParameter: p.transcriptionPenaltyParameter }),
+    ...(p?.transcriptionFrequencyPenalty !== undefined && { transcriptionFrequencyPenalty: p.transcriptionFrequencyPenalty }),
     thinking: p?.thinking ?? false, thinkingLevel: p?.reasoningEffort,
     omitReasoningParameter: p?.omitReasoningParameter, contextLength: p?.contextLength,
     gradingOutputTokens: p?.outputTokens, analysisTemperature: p?.temperature, analysisTopP: p?.topP,

@@ -53,6 +53,7 @@ export function radarPromotionStorage(storage: Storage, legacy?: ExperimentalLab
     async list() { await ready(); return load().filter(v => v.active); },
     async version(id) { await ready(); return load().find(v => v.id === id); },
     async promote(candidate) {
+      candidate = structuredClone(candidate);
       await ready();
       return change(versions => {
         const issue = promotionIssue(candidate);
@@ -60,8 +61,8 @@ export function radarPromotionStorage(storage: Storage, legacy?: ExperimentalLab
         const series = versions.filter(v => family(v) === family(candidate));
         let v = series.find(v => fingerprint(v.profile) === fingerprint(candidate.profile));
         if (!v) {
-          const { campaign, date, model, method, category, score, runs, errors, meanMs, instability, repeatSpread, warnings } = candidate;
-          v = { campaign, date, model, method, category, score, runs, errors, meanMs, instability, repeatSpread, warnings: [...warnings], id: 'radar-'+crypto.randomUUID(), version: Math.max(0,...series.map(v => v.version))+1, active: false, withdrawn: false,
+          const { configurationId, campaign, date, model, method, category, score, runs, errors, meanMs, instability, repeatSpread, warnings } = candidate;
+          v = { ...(configurationId && { configurationId }), campaign, date, model, method, category, score, runs, errors, meanMs, instability, repeatSpread, warnings: [...warnings], id: (configurationId ? 'configuration-' : 'radar-') + crypto.randomUUID(), version: Math.max(0,...series.map(v => v.version))+1, active: false, withdrawn: false,
             profile: structuredClone(candidate.profile), events: [] };
           versions.push(v);
         }

@@ -187,7 +187,7 @@ function MethodCard({ card, disabled, adopting, onAdopt, onStandard, onRollback 
     </div>
     {promoted && method && <details>
       <summary>Détails de la méthode</summary>
-      <p>{method.profile.validatedTransport || 'Transport de la connexion'} · Parallélisme ×{method.profile.concurrency} · {method.profile.granularity}</p>
+      <p>{method.profile.validatedTransport || 'Transport de la connexion'} · Parallélisme {method.profile.concurrency === 'auto' ? 'automatique' : '×' + method.profile.concurrency} · {method.profile.granularity}</p>
     </details>}
   </section>;
 }

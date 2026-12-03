@@ -8,8 +8,11 @@ export function evaluateUnits(plan: ExecutionPlan, units: readonly EvaluationUni
   const controller = new AbortController();
   const { signal } = controller;
   const { profile } = plan;
-  const level = profile.parameters?.prefixMode === 'sequential' ? 1 : profile.concurrency;
-  const wave = profile.scheduling === 'synchronized-waves' ? createAiWaveScheduler(level, profile.concurrency,
+  // Generic units have no server calibration. Auto uses the engine's safe
+  // fallback here; the Correction pipelines calibrate against the real copy.
+  const ceiling = profile.concurrency === 'auto' ? 1 : profile.concurrency;
+  const level = profile.parameters?.prefixMode === 'sequential' ? 1 : ceiling;
+  const wave = profile.scheduling === 'synchronized-waves' ? createAiWaveScheduler(level, ceiling,
     signal, event => { if (event.finishedAt !== undefined) event.calls.forEach(call => onCall?.(call)); }) : undefined;
   const results: UnitResult[] = [];
   const completed = dispatchCriteria({ scopes: units, level, waves: wave, firstUseful: profile.parameters?.prefixMode === 'first-useful',

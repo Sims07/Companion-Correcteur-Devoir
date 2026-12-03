@@ -98,7 +98,7 @@ export function RadarPromotionPanel({ store, candidates, lab, showHistory = fals
     </Dialog>}
     {showHistory && <details><summary>Historique des promotions</summary>{versions.length === 0 && <p>Aucune méthode promue.</p>}
       {[...versions].reverse().map(v => <article key={v.id}><strong>{v.model} · {v.method} · v{v.version}</strong>
-        <p>{categories[v.category]} · Campagne du {date(v.date)} · {v.active ? 'Disponible dans Correction' : v.withdrawn === false ? 'Remplacée dans le Radar · reste utilisable dans Correction' : 'Retirée'}</p>
+        <p>{categories[v.category]} · {v.configurationId ? 'Configuration directe, sans mesure Radar' : 'Campagne du ' + date(v.date)} · {v.active ? 'Disponible dans Correction' : v.withdrawn === false ? v.configurationId ? 'Remplacée · reste utilisable dans Correction' : 'Remplacée dans le Radar · reste utilisable dans Correction' : 'Retirée'}</p>
         <Button variant="secondary" disabled={busy} onClick={() => void save(() => store.activate(v.id,!v.active),
           v.active ? 'Promotion retirée.' : 'Version restaurée.')}>{v.active ? 'Retirer la promotion' : 'Restaurer cette version'}</Button>
         {!v.active && v.withdrawn === false && <Button variant="secondary" disabled={busy}

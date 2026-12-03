@@ -16,10 +16,15 @@
 .evaluation-profiles-dialog-choice > span { display: grid; gap: 3px; min-width: 0; overflow-wrap: anywhere; }
 .evaluation-profiles-dialog-choice strong { font-size: .84rem; }
 .evaluation-profiles-dialog-choice small { color: var(--ds-color-text-muted); font-size: .73rem; }
-.evaluation-profiles-dialog-item > button { flex: 0 0 auto; min-height: 34px; padding: 6px 10px; font-size: .75rem; }
+.evaluation-profiles-dialog-item-actions > button { flex: 0 0 auto; min-height: 34px; padding: 6px 10px; font-size: .75rem; }
 .evaluation-profiles-dialog-limit, .evaluation-profiles-dialog-empty { margin: 0; color: var(--ds-color-text-muted); font-size: .79rem; }
 @media (max-width: 540px) {
   .evaluation-profiles-dialog-toolbar > button { flex: 1 1 145px; }
   .evaluation-profiles-dialog-item { gap: 6px; padding: var(--ds-space-2) 2px; }
-  .evaluation-profiles-dialog-item > button { padding: 6px; }
+  .evaluation-profiles-dialog-item-actions > button { padding: 6px; }
+}
+
+.evaluation-profiles-dialog-item-actions { display: flex; flex: 0 0 auto; justify-content: flex-end; gap: var(--ds-space-1); }
+@media (max-width: 540px) {
+  .evaluation-profiles-dialog-item-actions { flex-direction: column; align-items: stretch; }
 }

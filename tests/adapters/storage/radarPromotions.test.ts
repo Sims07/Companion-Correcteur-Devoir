@@ -62,3 +62,25 @@ it('distinguishes a superseded method available for Correction rollback from an 
   await store.activate(a.id,true);
   expect((await catalogue.methods?.())?.map(method => method.revision)).toEqual([a.id,b.id]);
 });
+
+it('publishes a standalone configuration without inventing evidence or changing an assigned snapshot', async () => {
+  vi.stubGlobal('navigator',{locks:{request:async (_:string,fn:()=>unknown) => fn()}});
+  const store = radarPromotionStorage(localStorage);
+  const measured = await store.promote(c);
+  const source = { ...c, configurationId: 'saved-config', campaign: '', score: null, runs: 0 };
+  const draft = { ...source, profile: { ...profile, parameters: { temperature: .21 } } };
+  const first = await store.promote(draft);
+  expect(first).toMatchObject({ version: 1, configurationId: 'saved-config', score: null, runs: 0 });
+  expect(first.id).not.toBe(measured.id);
+  draft.profile.parameters.temperature = .62;
+  const second = await store.promote(draft);
+  expect(second).toMatchObject({ version: 2, profile: { parameters: { temperature: .62 } } });
+  expect((await store.promote(draft)).id).toBe(second.id);
+  const reopened = radarPromotionStorage(localStorage);
+  const catalogue = publicationCatalogue(reopened, legacy, localStorage);
+  expect(await catalogue.readUsable?.(first.id)).toMatchObject({ label: expect.stringContaining('Configuration directe'), profile: { parameters: { temperature: .21 } } });
+  expect(await catalogue.read(measured.id)).toEqual(profile);
+  expect(await catalogue.readUsable?.(second.id)).toMatchObject({ profile: { parameters: { temperature: .62 } } });
+  await expect(store.promote({ ...draft, score: 90 })).rejects.toThrow();
+  await expect(store.promote({ ...draft, category: 'mixed' })).rejects.toThrow();
+});

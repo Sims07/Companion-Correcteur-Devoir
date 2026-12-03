@@ -7,7 +7,7 @@ import { PUBLISHED_EXECUTION_PROFILE_PREFIX } from './publishedExecutionProfileS
 export function publicationCatalogue(radar: RadarPromotions, lab: PublishedExecutionProfiles & ExperimentalLabRepository, storage: Storage): PublishedExecutionProfiles {
   const usable = (v: Awaited<ReturnType<RadarPromotions['version']>>) => v && (v.active || v.withdrawn === false);
   const describe = (v: NonNullable<Awaited<ReturnType<RadarPromotions['version']>>>) => ({
-    revision: v.id, profile: v.profile, label: [v.method, v.model, 'v'+v.version].join(' · '),
+    revision: v.id, profile: v.profile, label: [v.method, v.model, 'v'+v.version, ...(v.configurationId ? ['Configuration directe'] : [])].join(' · '),
     promotedAt: v.events.find(event => event.active)?.at ?? v.date,
   });
   const result: PublishedExecutionProfiles = {
@@ -28,7 +28,7 @@ export function publicationCatalogue(radar: RadarPromotions, lab: PublishedExecu
         if (profile) options.set(id,[profile.roles.generation?.model ?? profile.roles.decision?.model,id].join(' · '));
       }
       for (const r of historical) if (r.state === 'published' && !migrated.has(r.id)) options.set(r.id,r.name+' · v'+r.version);
-      for (const v of versions.filter(v => v.active)) options.set(v.id,[v.method,v.model,'v'+v.version].join(' · '));
+      for (const v of versions.filter(v => v.active)) options.set(v.id,describe(v).label);
       return [...options].map(([id,label]) => ({id,label}));
     },
     async readUsable(id) {
