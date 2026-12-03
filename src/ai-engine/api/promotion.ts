@@ -4,6 +4,15 @@ const flags = ['thinking','criterionByCriterion','omitReasoningParameter','smart
 const numeric = ['contextLength','outputTokens','temperature','topK','topP','zoomBudget','smartZoomCopyBudget','smartZoomRejections'];
 const capabilities: Capability[] = ['generation','decision','vision','visual-choice','logprobs','shared-context','zoom'];
 const keysOnly = (value: object, allowed: string[]) => Object.keys(value).every(key => allowed.includes(key));
+// LM Studio's model IDs can select a quantization with @4bit or @Q4_K_M.
+// Do not accept arbitrary @ suffixes, URLs, credentials or control characters.
+function portableModelId(id: string) {
+  if (/\s/.test(id)) return false;
+  const match = /^(.*?)(?:@(?:\d+(?:\.\d+)?bit|q[0-9][a-z0-9_-]*|(?:b?f)p?16|fp32))?$/i.exec(id);
+  const model = match?.[1];
+  return Boolean(model && !/:\/\/|[?#@\s\x00-\x1f\x7f]/.test(model));
+}
+
 function parameter(key: string, value: unknown) {
   if (value === undefined) return true;
   if (flags.includes(key)) return typeof value === 'boolean';
@@ -22,7 +31,7 @@ export function promotionCompatibility(p: ExecutionProfile): string | undefined 
       || !keysOnly(p.roles,['generation','diagram','decision','transcription'])
       || !Array.isArray(p.required) || p.required.some(c => !capabilities.includes(c))
       || Object.values(p.roles).some(b => b && (!keysOnly(b,['connectionId','model']) || b.connectionId !== 'primary'
-        || typeof b.model !== 'string' || /:\/\/|[?#@\s]/.test(b.model)))
+        || typeof b.model !== 'string' || !portableModelId(b.model)))
       || Object.entries(p.parameters ?? {}).some(([k,v]) => !parameter(k,v))) return 'Paramètres inconnus ou non portables.';
     const diagram = p.validatedWorkload === 'diagram';
     const hybrid = p.strategy.startsWith('hybrid-');

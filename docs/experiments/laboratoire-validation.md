@@ -27,4 +27,11 @@ Dans **Laboratoire → Radars**, choisissez le modèle, repérez la méthode et,
 
 Le Radar utilise la configuration enregistrée lors du test. Pour la biologie, les observations historiques peuvent être rapprochées des enregistrements détaillés. Pour un schéma historique, Companion peut retrouver la configuration experte si son empreinte correspond à celle du rapport et si les mesures confirment le transport, le raisonnement et les paramètres appliqués. Un rapport contenant uniquement les mesures reste consultable. Le Radar explique lorsqu’il manque les réglages nécessaires pour reproduire la méthode.
 
+Un passage réussi et ses réglages d’exécution sont deux informations distinctes. Les
+anciens rapports de schémas reconnus peuvent être promus sans relance lorsque l’empreinte
+confirme la configuration d’origine et que les réglages réellement exécutés sont
+identifiables. Une archive sans preuve suffisante reste consultable. Ne remplacez pas
+ses réglages par ceux de l’éditeur : relancez uniquement la méthode qui vous intéresse
+si la configuration d’origine ne peut pas être retrouvée.
+
 Les promotions sont locales. **Historique des promotions** permet de retirer une méthode ou de restaurer une version. Les réglages IA proposent les méthodes disponibles pour adoption explicite. Les connexions du professeur sont vérifiées lors de cette adoption.
