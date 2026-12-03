@@ -33,6 +33,8 @@ export type DiagramDecisionCheckpoint = Pick<import('./modelEvaluation.ts').Mode
 };
 
 export interface DiagramLabArchiveEntry {
+  /** Transient diagnostic attached during promotion recovery; not an original report field. */
+  promotionEvidenceIssue?: string;
   /** IndexedDB only. The scientific report and Radar export omit these proposals. */
   decisionCheckpoints?: Record<string, DiagramDecisionCheckpoint>;
   trial?: import('./radarTimeline.ts').RadarTrial;

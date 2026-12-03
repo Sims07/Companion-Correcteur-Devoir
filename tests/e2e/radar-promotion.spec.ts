@@ -22,7 +22,7 @@ test('chooses a reference campaign, versions its settings and preserves incomple
   const references = method.getByLabel('Campagne de référence');
   const promote = method.getByRole('button',{name:'Promouvoir vers Correction'});
   await references.selectOption({index:2});
-  await expect(method.getByText(/Données expérimentales insuffisantes/)).toBeVisible();
+  await expect(method.getByText(/Réglages de campagne non vérifiables/)).toBeVisible();
   await expect(promote).toBeDisabled();
   await references.selectOption({index:1});
   await promote.click();
