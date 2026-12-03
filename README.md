@@ -66,7 +66,7 @@ La règle produit centrale est de rendre la correction nettement plus rapide à 
 
 Les nouvelles installations démarrent en mode **Professeur**. Activez le **Mode Laboratoire** dans **Paramètres généraux → Fonctionnalités avancées** pour accéder aux tests. Les Radars et l’Observabilité disposent de leurs propres interrupteurs. Les installations existantes conservent leurs préférences.
 
-Les corrections et les sauvegardes restent accessibles dans les deux modes. Dans **Paramètres IA → Profil de correction**, saisissez une version publiée par le Laboratoire pour l’adopter après vérification de sa compatibilité, ou revenez à la version précédente. Chaque copie conserve les réglages et la version capturés pour son traitement.
+Les corrections et les sauvegardes restent accessibles dans les deux modes. Dans **Réglages IA → Profil de correction**, choisissez une méthode du Laboratoire sans saisir d’identifiant. Elle peut provenir du Radar ou d’une copie figée d’une configuration IA enregistrée. Activez-la après vérification de sa compatibilité, ou revenez au Standard par catégorie. Chaque copie conserve les réglages et la version capturés pour son traitement.
 
 
 ## Barème et sous-critères

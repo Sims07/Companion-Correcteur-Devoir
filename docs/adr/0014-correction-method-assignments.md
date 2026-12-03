@@ -20,7 +20,14 @@ portable du profil et la maîtrise des connexions côté professeur.
 ## Décision
 
 Le Laboratoire publie des profils portables et indique leur disponibilité dans son contrat
-public. La publication seule ne déplace aucune affectation. Correction valide puis
+public. La gestion des configurations peut aussi publier un instantané direct, sans
+campagne ni score inventés : la source est la configuration enregistrée, et seuls
+les réglages exécutables de la catégorie choisie (biologie ou schémas) sont publiés.
+Les réglages exclusifs aux essais comparatifs ne sont pas exécutés en Correction ;
+une configuration qui en dépend doit être modifiée avant publication. Le transport
+est conservé, pas l’adresse ni le jeton. L’édition ou la suppression du profil de
+test ne modifie pas une révision déjà publiée. La promotion d’une configuration
+directe ne constitue pas une preuve d’évaluation pour un devoir mixte. La publication seule ne déplace aucune affectation. Correction valide puis
 enregistre une décision locale par catégorie (biologie, schéma, mixte). Le moteur vérifie
 les capacités, les modèles et les transports avant de résoudre le plan. Une méthode
 mixte évaluée prime sur le routage spécialisé seulement si son affectation est confirmée

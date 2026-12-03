@@ -26,7 +26,7 @@ export default defineConfig({
       name: 'webkit',
       testMatch: [
         '**/application-theme.spec.ts', '**/teacher-navigation-accessibility.spec.ts',
-        '**/correction-mixed-methods.spec.ts', '**/radar-promotion.spec.ts',
+        '**/correction-mixed-methods.spec.ts', '**/lab-configuration-promotion.spec.ts', '**/radar-promotion.spec.ts',
       ],
       use: { ...devices['Desktop Safari'] },
     },

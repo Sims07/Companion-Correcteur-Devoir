@@ -7110,6 +7110,8 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
         onChange={updateWorkspacePreferences} onClose={() => setShowWorkspaceSettings(false)} />}
       {interfaceMode === 'diagnostic' && managingEvaluationProfiles && <EvaluationProfilesDialog
         profiles={aiModelProfiles}
+        promotions={radarPromotions}
+        activatePromotion={publishedExecutionProfiles ? adoptTeacherProfile : undefined}
         selectedIds={selectedEvaluationProfileIds}
         busy={busy || pilotBusy || radarAutoBusy}
         onChange={setSelectedEvaluationProfileIds}

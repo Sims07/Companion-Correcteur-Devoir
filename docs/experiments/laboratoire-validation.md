@@ -43,3 +43,20 @@ Les promotions sont locales. **Historique des promotions** permet de retirer une
 - Dans **Réglages IA → Profil de correction**, les cartes Biologie, Schémas et Devoirs mixtes indiquent les méthodes utilisées et permettent de choisir une autre méthode, de revenir à la précédente ou au Standard.
 - Sans méthode mixte explicitement activée, le texte et les schémas suivent leurs réglages respectifs. Le Standard couvre les parties sans méthode compatible. Les critères restent partitionnés selon le barème ; les notes ne sont pas doublées.
 - Le détail d’une correction conserve les modèles et les versions décidés au lancement. Les futures promotions ou révocations ne modifient pas les corrections enregistrées.
+
+
+### Publier une configuration IA sans passer par le Radar
+
+Dans le Laboratoire, ouvrez **Gérer les configurations IA** et choisissez **Promouvoir**
+en face d’une configuration enregistrée. Sélectionnez **Biologie classique** ou
+**Schémas scientifiques** et vérifiez les réglages copiés. La publication ne réutilise
+aucun protocole du Radar et ne produit aucun score. Une configuration incompatible
+avec la catégorie doit être modifiée, pas convertie automatiquement.
+
+**Confirmer la promotion** ajoute une copie indépendante au catalogue de Correction.
+L’activation est facultative et exige une connexion opérationnelle compatible.
+Les adresses et identifiants du Laboratoire ne sont jamais copiés. Modifier ou
+supprimer la configuration de test n’altère pas une révision existante.
+Pour appliquer de nouveaux réglages en Correction, publiez une autre version et
+activez-la explicitement. Les batteries du Radar restent indépendantes : leur protocole
+peut par exemple imposer la méthode générative, le zoom ou le parallélisme.

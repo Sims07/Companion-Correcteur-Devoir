@@ -9,6 +9,8 @@ import type { DiagramLabArchiveEntry } from './diagramLabHistory.ts';
 import type { ExperimentalCampaign } from './experimentalCampaign.ts';
 
 export interface Candidate {
+  /** Direct publications intentionally have no campaign or measured results. */
+  configurationId?: string;
   campaign: string; date: string; model: string; method: string; category: 'diagram' | 'standard' | 'mixed';
   score: number | null; runs: number; errors: number; meanMs?: number; instability?: number; repeatSpread?: number; warnings: string[];
   profile?: ExecutionProfile; incompatible?: string; evidenceIssue?: string;
@@ -19,15 +21,17 @@ export interface Promotion extends Candidate {
   withdrawn?: boolean;
   profile: ExecutionProfile; id: string; version: number; active: boolean; events: { at: string; active: boolean }[];
 }
-export function family(c: Candidate) { return 'legacySeries' in c && typeof c.legacySeries === 'string' ? c.legacySeries : JSON.stringify([c.category,c.model,c.method]); }
+export function family(c: Candidate) { return 'legacySeries' in c && typeof c.legacySeries === 'string' ? c.legacySeries : c.configurationId ? JSON.stringify(['configuration',c.configurationId,c.category]) : JSON.stringify([c.category,c.model,c.method]); }
 export function fingerprint(value: unknown): string {
   return JSON.stringify(value, (_,v) => v && typeof v === 'object' && !Array.isArray(v)
     ? Object.fromEntries(Object.entries(v).sort(([a],[b]) => a.localeCompare(b))) : v);
 }
 export function promotionIssue(c: Candidate) {
   if (c.incompatible) return 'Incompatible avec Correction · '+c.incompatible;
-  if (!Number.isFinite(c.score) || !c.campaign || !Number.isInteger(c.runs) || !Number.isInteger(c.errors) || c.errors < 0 || c.runs <= c.errors)
+  if (c.configurationId ? (c.campaign || c.score !== null || c.runs !== 0 || c.errors !== 0 || c.category === 'mixed')
+    : (!Number.isFinite(c.score) || !c.campaign || !Number.isInteger(c.runs) || !Number.isInteger(c.errors) || c.errors < 0 || c.runs <= c.errors))
     return 'Données expérimentales insuffisantes · Pas de résultat de référence exploitable pour la promotion.';
+  if (c.configurationId && !c.profile) return 'La configuration ne contient pas de réglages publiables.';
   if (!c.profile) return 'Réglages de campagne non vérifiables · ' + (c.evidenceIssue
     ?? 'Les résultats sont conservés, mais l’archive ne permet pas de confirmer tous les réglages appliqués.');
   if (c.profile.validatedWorkload !== c.category || !Object.values(c.profile.roles).some(r => r?.model === c.model))
