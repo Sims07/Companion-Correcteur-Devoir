@@ -10,13 +10,14 @@ const date = (d: string) => new Date(d).toLocaleString('fr-FR');
 function CampaignAction({ candidates, versions, choose, disabled }: { candidates: Candidate[]; versions: Promotion[];
   choose: (candidate: Candidate) => void; disabled: boolean }) {
   const [selected,setSelected] = useState('');
-  const c = candidates.find(row => row.campaign === selected) ?? candidates[0]!;
+  const c = candidates.find(row => row.campaign === selected) ?? candidates.find(row => !promotionIssue(row)) ?? candidates[0]!;
   const active = versions.find(v => v.active && family(v) === family(c));
   const identical = active && fingerprint(active.profile) === fingerprint(c.profile);
   const issue = promotionIssue(c);
   const state = issue ?? (identical ? 'Promue' : active ? 'Nouvelle configuration disponible' : 'Non promue');
   return <article><h4>{c.method} · {c.model}</h4>
     <p>{categories[c.category]} · {state}</p>
+    {issue && c.runs > c.errors && <p>{c.runs - c.errors} passage(s) réussi(s) conservé(s). Aucun réglage actuel ne sera substitué à celui de la campagne.</p>}
     {candidates.length > 1 ? <label>Campagne de référence<DesignSystemSelect value={c.campaign} onChange={event => setSelected(event.target.value)}>
       {candidates.map((row,i) => <option key={row.campaign} value={row.campaign}>
         {date(row.date)} · Essai {candidates.length-i} · {row.score?.toFixed(1) ?? '—'}/100</option>)}</DesignSystemSelect></label> : <p>{date(c.date)}</p>}
