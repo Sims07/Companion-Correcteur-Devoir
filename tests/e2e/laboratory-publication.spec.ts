@@ -129,4 +129,9 @@ test('runs an isolated campaign, publishes and adopts an execution version expli
   await panel.getByText('Historique des promotions').click();
   await panel.getByRole('button', { name: 'Retirer la promotion' }).click();
   await expect(panel.getByRole('status')).toContainText('Promotion retirée.');
+  await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: 'Réglages IA' }).click();
+  await settings.getByText('Profil de correction', { exact: true }).click();
+  const biology = settings.getByRole('region', { name: 'Biologie classique' });
+  await expect(biology.getByText('Profil actif · Standard')).toBeVisible();
+  await expect(biology.getByText(/retirée ou n’est plus disponible/)).toBeVisible();
 });

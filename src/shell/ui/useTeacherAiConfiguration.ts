@@ -144,7 +144,7 @@ export function useTeacherAiConfiguration(
   }
 
   async function adoptTeacherProfile(revision: string, category?: CorrectionWorkload) {
-    if (!readPublishedMethod || adoptionRequest.current) return false;
+    if (!readPublishedMethod || adoptionRequest.current) return { activated: false, issue: 'Une vérification est déjà en cours ou le catalogue est indisponible.' };
     const controller = new AbortController();
     const original = latestConfiguration.current;
     adoptionRequest.current = controller;
@@ -162,10 +162,11 @@ export function useTeacherAiConfiguration(
       setConfirmed(current => [...current.filter(method => method.revision !== revision), candidate]);
       setOperationalConfiguration(next);
       setTeacherSettingsMessage('Version adoptée pour les prochaines corrections.');
-      return true;
+      return { activated: true };
     } catch (cause) {
-      setTeacherSettingsMessage(cause instanceof Error ? cause.message : 'La méthode ne peut pas être activée.');
-      return false;
+      const issue = cause instanceof Error ? cause.message : 'La méthode ne peut pas être activée.';
+      setTeacherSettingsMessage(issue);
+      return { activated: false, issue };
     } finally {
       adoptionRequest.current = null;
       setAdoptingTeacherProfile(false);

@@ -81,7 +81,7 @@ export function EvaluationRadarHome({
   openSharedContext?: () => void;
   runScienceBatch?: (requests: Array<Omit<RadarMissingTestRequest, 'id'>>) => void;
   runBiologyBatch?: (profileId: string, methods: BiologyMethod[]) => void;
-  activatePromotion?(revision: string): Promise<boolean>;
+  activatePromotion?(revision: string): Promise<{ activated: boolean; issue?: string }>;
   promotions?: RadarPromotions; experimentalLab?: ExperimentalLabRepository; records?: ModelEvaluationRecord[];
   initialLab?: RadarDomain | null;
 }) {

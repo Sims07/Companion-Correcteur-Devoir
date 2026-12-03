@@ -24,7 +24,7 @@ function CampaignAction({ candidates, versions, choose, disabled }: { candidates
   </article>;
 }
 export function RadarPromotionPanel({ store, candidates, lab, showHistory = false, activatePromotion }: {
-  activatePromotion?(revision: string): Promise<boolean>;
+  activatePromotion?(revision: string): Promise<{ activated: boolean; issue?: string }>;
   store: RadarPromotions; candidates: Candidate[]; lab?: ExperimentalLabRepository; showHistory?: boolean;
 }) {
   const [versions,setVersions] = useState<Promotion[]>([]);
@@ -68,8 +68,9 @@ export function RadarPromotionPanel({ store, candidates, lab, showHistory = fals
       actions={<Button disabled={busy} onClick={() => void save(async () => {
         const version = await store.promote(selected);
         if (!activate || !activatePromotion) return;
-        return await activatePromotion(version.id) ? 'Méthode promue et activée dans Correction.'
-          : 'Méthode promue, mais non activée. Votre affectation précédente est conservée. Voir Réglages IA.';
+        const activation = await activatePromotion(version.id);
+        return activation.activated ? 'Méthode promue et activée dans Correction.'
+          : ['Méthode promue, mais non activée.', activation.issue, 'Votre affectation précédente est conservée.'].filter(Boolean).join(' ');
       },'Méthode promue vers Correction.')}>
         {busy ? 'Enregistrement…' : 'Confirmer la promotion'}</Button>}>
       <strong>{selected.method} · {selected.model}</strong><p>{categories[selected.category]} · {date(selected.date)}</p>
