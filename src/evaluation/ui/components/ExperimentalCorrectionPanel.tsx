@@ -7,25 +7,17 @@ import {
   runExperimentalCorrection, type ExperimentalCampaign, type ExperimentalCopy,
 } from '../../application/experimentalCorrection.ts';
 import {
-  profileStates, rankCampaigns, validationCategories, validationTargets, validationThresholds,
-  type ExperimentalRevision, type ProfileState, type ValidationCategory,
+  rankCampaigns, validationCategories, validationTargets,
+  type ValidationCategory,
 } from '../../domain/experimentalValidation.ts';
 import type { ExperimentalLabRepository } from '../../ports/experimentalLabRepository.ts';
 import './ExperimentalCorrectionPanel.css';
-
-const actions: Partial<Record<ProfileState, [string, ProfileState]>> = {
-  draft: ['Déclarer expérimental', 'experimental'],
-  experimental: ['Proposer à la validation', 'candidate'],
-  candidate: ['Valider ce profil', 'validated'],
-  validated: ['Publier vers Correction', 'published'],
-  published: ['Révoquer cette version', 'revoked'],
-};
 
 const percent = (value: number) => new Intl.NumberFormat('fr-FR', { style: 'percent', maximumFractionDigits: 1 }).format(value);
 const seconds = (value: number) => (value / 1000).toLocaleString('fr-FR', { maximumFractionDigits: 1 }) + ' s';
 
 interface Props {
-  view?: 'experimental' | 'profiles';
+  view?: 'experimental';
   repository: ExperimentalLabRepository;
   service: CorrectionWorkspaceService;
   classifier: ScientificDiagramAnalysisService;
@@ -47,11 +39,7 @@ export function ExperimentalCorrectionPanel({ view, repository, service, classif
   const [runtime, setRuntime] = useState('');
   const [quantization, setQuantization] = useState('');
   const [campaigns, setCampaigns] = useState<ExperimentalCampaign[]>([]);
-  const [revisions, setRevisions] = useState<ExperimentalRevision[]>([]);
   const [current, setCurrent] = useState<ExperimentalCampaign>();
-  const [profileCampaign, setProfileCampaign] = useState('');
-  const [profileName, setProfileName] = useState('');
-  const [series, setSeries] = useState('');
   const [comparison, setComparison] = useState('');
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -65,10 +53,9 @@ export function ExperimentalCorrectionPanel({ view, repository, service, classif
   useEffect(() => {
     if (!view) return;
     let active = true;
-    Promise.all([repository.campaigns(), repository.revisions()]).then(([history, profiles]) => {
+    repository.campaigns().then(history => {
       if (!active) return;
       setCampaigns(previous => [...new Map([...history, ...previous].map(item => [item.id, item])).values()]);
-      setRevisions(profiles);
     }).catch(() => { if (active) setError('Impossible de lire l’historique expérimental.'); });
     return () => { active = false; };
   }, [repository, view]);
@@ -83,7 +70,6 @@ export function ExperimentalCorrectionPanel({ view, repository, service, classif
   useEffect(() => () => run.current?.abort(), []);
 
   const targets = rubric ? validationTargets(rubric) : [];
-  const selectedCampaign = campaigns.find(item => item.id === profileCampaign);
   const comparable = campaigns.find(item => item.id === comparison);
   const ranking = comparable ? rankCampaigns(campaigns.filter(item => item.corpusId === comparable.corpusId)) : [];
 
@@ -117,7 +103,6 @@ export function ExperimentalCorrectionPanel({ view, repository, service, classif
         setCurrent(campaign);
         await repository.saveCampaign(campaign);
         setCampaigns(previous => [campaign, ...previous]);
-        setProfileCampaign(campaign.id);
         setComparison(campaign.id);
         setNotice('Campagne terminée et enregistrée.');
       } catch (cause) {
@@ -148,26 +133,8 @@ export function ExperimentalCorrectionPanel({ view, repository, service, classif
     });
   }
 
-  async function createRevision() {
-    await perform('Création de la version', async () => {
-      const created = await repository.createRevision(profileCampaign, profileName, series || undefined);
-      setRevisions(previous => [...previous, created]);
-      setSeries('');
-      setProfileName('');
-      setNotice('Version créée.');
-    });
-  }
-
-  async function advance(revision: ExperimentalRevision, next: ProfileState) {
-    await perform('Mise à jour de la version', async () => {
-      const updated = await repository.transition(revision.id, next);
-      setRevisions(previous => previous.map(item => item.id === updated.id ? updated : item));
-      setNotice(next === 'published' ? 'Version disponible dans Correction. L’adoption se fait dans les réglages de Correction.' : profileStates[next] + '.');
-    });
-  }
-
   return <section hidden={!view} className="panel experimental-correction" aria-labelledby="experimental-correction-title">
-    <h3 id="experimental-correction-title">{view === 'profiles' ? 'Profils d’exécution' : 'Correction expérimentale'}</h3>
+    <h3 id="experimental-correction-title">Correction expérimentale</h3>
     {error && <p role="alert">{error}</p>}
     {notice && <p role="status">{notice}</p>}
     {pending && !progress && <p role="status">{pending}…</p>}
@@ -240,44 +207,7 @@ export function ExperimentalCorrectionPanel({ view, repository, service, classif
       {current && <CampaignResult campaign={current} />}
       {onInspect && <button type="button" className="secondary-button" onClick={onInspect}>Voir les appels dans l’inspecteur réseau</button>}
     </>}
-    {view === 'profiles' && <>
-      <details>
-        <summary>Seuils de validation</summary>
-        <p>Au moins {validationThresholds.copies} copies de classe distinctes et {validationThresholds.repetitions} essais par copie. Écart absolu moyen au plus {percent(validationThresholds.meanError)} du barème et aucun essai au-delà de {percent(validationThresholds.worstError)}. Exactitude minimale de {percent(validationThresholds.exactness)}, complétude de {percent(validationThresholds.completeness)}, aucun appel en erreur et intervention humaine sur au plus {percent(validationThresholds.interventionRate)} des essais. Variation entre répétitions au plus {percent(validationThresholds.instability)} du barème. La validation couvre le corpus et l’environnement testés.</p>
-      </details>
-      <fieldset disabled={Boolean(pending)} className="experimental-fields">
-        <legend>Créer une version à partir d’une campagne</legend>
-        <label>Campagne de validation<select value={profileCampaign} onChange={event => { setProfileCampaign(event.target.value); setSeries(''); }}>
-          <option value="">Choisir une campagne</option>
-          {campaigns.filter(item => item.assessment).map(item => <option key={item.id} value={item.id}>
-            {validationCategories[item.category]} · {item.applied.analysisModel} · {new Date(item.createdAt).toLocaleString('fr-FR')}
-          </option>)}
-        </select></label>
-        <label>Nom du profil<input value={profileName} onChange={event => setProfileName(event.target.value)} /></label>
-        <label>Famille de versions<select value={series} onChange={event => setSeries(event.target.value)}>
-          <option value="">Nouveau profil</option>
-          {[...new Map(revisions.filter(item => item.category === selectedCampaign?.category).map(item => [item.series, item])).values()]
-            .map(item => <option key={item.series} value={item.series}>{item.name}</option>)}
-        </select></label>
-        <button type="button" className="primary-button" disabled={!selectedCampaign || !profileName.trim()} onClick={() => { void createRevision(); }}>Créer le brouillon</button>
-      </fieldset>
-      <h4>Versions et publications</h4>
-      {!revisions.length && <p>Aucune version créée.</p>}
-      {revisions.map(revision => {
-        const action = actions[revision.state];
-        const campaign = campaigns.find(item => item.id === revision.campaignId);
-        return <article className="experimental-record" key={revision.id}>
-          <h5>{revision.name} · v{revision.version} · {profileStates[revision.state]}</h5>
-          <p>{validationCategories[revision.category]} · {revision.compatibility.transport} · {revision.compatibility.runtime}</p>
-          <p>Version à saisir dans Correction · <code>{revision.id}</code></p>
-          <p>{revision.limitations}</p>
-          {campaign && <details><summary>Campagne de référence</summary><CampaignResult campaign={campaign} /></details>}
-          <details><summary>Historique de la version</summary><ul>{revision.events.map(event => <li key={event.state}>{profileStates[event.state]} · {new Date(event.at).toLocaleString('fr-FR')}</li>)}</ul></details>
-          {action && <button type="button" className="secondary-button"
-            disabled={Boolean(pending) || (action[1] === 'candidate' && !revision.evidenceEligible)}
-            onClick={() => { void advance(revision, action[1]); }}>{action[0]}</button>}
-        </article>;
-      })}
+    {view && <>
       <h4>Historique des corrections expérimentales</h4>
       <label>Comparer sur le même corpus<select value={comparison} onChange={event => setComparison(event.target.value)}>
         <option value="">Toutes les campagnes</option>

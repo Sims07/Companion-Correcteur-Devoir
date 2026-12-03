@@ -1,8 +1,9 @@
-import { family, fingerprint, promotionIssue, type Promotion } from '../../domain/radarPromotion.ts';
+import type { ExperimentalLabRepository } from '../../ports/experimentalLabRepository.ts';
+import { experimentalPromotion, family, fingerprint, promotionIssue, type Promotion } from '../../domain/radarPromotion.ts';
 import type { RadarPromotions } from '../../ports/radarPromotions.ts';
 
 const key = 'companion:radar-promotions:v1';
-export function radarPromotionStorage(storage: Storage): RadarPromotions {
+export function radarPromotionStorage(storage: Storage, legacy?: ExperimentalLabRepository): RadarPromotions {
   const listeners = new Set<() => void>();
   const load = (): Promotion[] => JSON.parse(storage.getItem(key) ?? '[]');
   function change<T>(work: (versions: Promotion[]) => T) {
@@ -14,6 +15,29 @@ export function radarPromotionStorage(storage: Storage): RadarPromotions {
       return result;
     });
   }
+  // Copy previously published revisions once, retaining identifiers and revocations.
+  // Source campaigns, drafts and expert settings are left in their existing stores.
+  let migration: Promise<void> | undefined;
+  function ready() {
+    if (!legacy) return Promise.resolve();
+    migration ??= (async () => {
+      const revisions = (await legacy.revisions()).filter(r => ['published','revoked'].includes(r.state));
+      const known = new Set(load().map(v => v.id));
+      const missing = revisions.filter(r => !known.has(r.id));
+      if (!missing.length) return;
+      const campaigns = new Map((await legacy.campaigns()).map(c => [c.id,c]));
+      await change(versions => {
+        for (const r of missing) {
+          const campaign = campaigns.get(r.campaignId);
+          if (!campaign || versions.some(v => v.id === r.id)) continue;
+          versions.push({ ...experimentalPromotion(campaign), legacySeries: r.series, method: r.name, profile: r.profile, id: r.id,
+            version: r.version, active: r.state === 'published', events: r.events
+              .filter(e => e.state === 'published' || e.state === 'revoked').map(e => ({at:e.at,active:e.state === 'published'})) });
+        }
+      });
+    })().catch(error => { migration = undefined; throw error; });
+    return migration;
+  }
   function select(versions: Promotion[], revision: Promotion, active: boolean) {
     for (const v of versions.filter(v => family(v) === family(revision))) {
       const selected = v.id === revision.id ? active : active ? false : v.active;
@@ -24,17 +48,19 @@ export function radarPromotionStorage(storage: Storage): RadarPromotions {
     }
   }
   return {
-    async history() { return load(); },
-    async list() { return load().filter(v => v.active); },
-    async version(id) { return load().find(v => v.id === id); },
-    promote(candidate) {
+    async history() { await ready(); return load(); },
+    async list() { await ready(); return load().filter(v => v.active); },
+    async version(id) { await ready(); return load().find(v => v.id === id); },
+    async promote(candidate) {
+      await ready();
       return change(versions => {
         const issue = promotionIssue(candidate);
         if (issue || !candidate.profile) throw new Error(issue);
         const series = versions.filter(v => family(v) === family(candidate));
         let v = series.find(v => fingerprint(v.profile) === fingerprint(candidate.profile));
         if (!v) {
-          v = { ...structuredClone(candidate), id: 'radar-'+crypto.randomUUID(), version: series.length+1, active: false,
+          const { campaign, date, model, method, category, score, runs, errors, meanMs, instability, warnings } = candidate;
+          v = { campaign, date, model, method, category, score, runs, errors, meanMs, instability, warnings: [...warnings], id: 'radar-'+crypto.randomUUID(), version: Math.max(0,...series.map(v => v.version))+1, active: false,
             profile: structuredClone(candidate.profile), events: [] };
           versions.push(v);
         }
@@ -42,7 +68,8 @@ export function radarPromotionStorage(storage: Storage): RadarPromotions {
         return v;
       });
     },
-    activate(id,active) {
+    async activate(id,active) {
+      await ready();
       return change(versions => {
         const v = versions.find(item => item.id === id);
         if (!v) throw new Error('Version introuvable.');

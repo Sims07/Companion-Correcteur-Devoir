@@ -43,6 +43,9 @@ export function analysisSamplingSettings(value: {
 }
 
 export interface AiModelConfiguration {
+  historicalZoom?: boolean;
+  independentDiagramContext?: boolean;
+  reviewDiagramFacts?: boolean;
   sharedResponsesLab?: boolean;
   sharedResponsesCorrection?: boolean;
   callScheduling?: import('./aiCallScheduling.ts').AiCallScheduling;

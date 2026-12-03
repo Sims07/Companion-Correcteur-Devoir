@@ -17,7 +17,7 @@ test('a published profile requires explicit adoption and can be rolled back', as
   await panel.getByText('Profil de correction', { exact: true }).click();
   await expect(panel.getByText('Profil actif · Standard')).toBeVisible();
   await panel.getByLabel('Modèle principal').fill('autre');
-  await panel.getByLabel('Version publiée par le Laboratoire').fill('experience-2');
+  await panel.getByLabel('Version publiée par le Laboratoire').selectOption('experience-2');
   await panel.getByRole('button', { name: 'Adopter cette version' }).click();
   await expect(panel.getByText(/requiert le modèle « validation »/)).toBeVisible();
   await panel.getByLabel('Modèle principal').fill('validation');

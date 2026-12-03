@@ -8,12 +8,12 @@ export function publicationCatalogue(radar: RadarPromotions, lab: PublishedExecu
   return {
     publish: lab.publish,
     async read(id) {
-      if (!id.startsWith('radar-')) return lab.read(id);
       const v = await radar.version(id);
       return v ? (v.active ? v.profile : undefined) : lab.read(id);
     },
     async list() {
-      const [promoted,historical] = await Promise.all([radar.list(),lab.revisions()]);
+      const [versions,historical] = await Promise.all([radar.history(),lab.revisions()]);
+      const migrated = new Set(versions.map(v => v.id));
       const options = new Map<string,string>();
       for (let i=0; i<storage.length; i++) {
         const key = storage.key(i);
@@ -22,8 +22,8 @@ export function publicationCatalogue(radar: RadarPromotions, lab: PublishedExecu
         const profile = await lab.read(id);
         if (profile) options.set(id,[profile.roles.generation?.model ?? profile.roles.decision?.model,id].join(' · '));
       }
-      for (const r of historical) if (r.state === 'published') options.set(r.id,r.name+' · v'+r.version);
-      for (const v of promoted) options.set(v.id,[v.method,v.model,'v'+v.version].join(' · '));
+      for (const r of historical) if (r.state === 'published' && !migrated.has(r.id)) options.set(r.id,r.name+' · v'+r.version);
+      for (const v of versions.filter(v => v.active)) options.set(v.id,[v.method,v.model,'v'+v.version].join(' · '));
       return [...options].map(([id,label]) => ({id,label}));
     },
     subscribe(listener) {

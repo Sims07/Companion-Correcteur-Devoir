@@ -78,6 +78,7 @@ function ScoreChart({ points, current, axis, select }: {
 }
 
 interface Props {
+  promotion?: (point: TimelinePoint) => ReactNode;
   points: TimelinePoint[]; model: string; domainLabel: string; children: ReactNode;
   onBack: () => void; onExport: () => void; selectMethod: (p: TimelinePoint) => void;
   domain?: RadarMethodDomain;
@@ -89,7 +90,7 @@ interface Props {
 export function RadarTimeline({
   points, model, domainLabel, children, onBack, onExport, selectMethod,
   domain = 'diagrams', exclusions = EMPTY_RADAR_EXCLUSIONS, onToggleMethod,
-  methodSelectionDisabled = false,
+  promotion, methodSelectionDisabled = false,
 }:Props) {
   const [selected, setSelected] = useState('');
   const [filter, setFilter] = useState<string | null>(null);
@@ -173,6 +174,7 @@ export function RadarTimeline({
         setSelected(point.id);
       }}/>}/>
       </> : <p role="status">Toutes les méthodes évaluées sont exclues. Réactivez-en une pour retrouver les comparaisons et les tendances.</p>}
+      {current && promotion?.(current)}
       <details><summary>Détail des essais et historique</summary><Button variant="secondary" disabled={!points.length} onClick={onExport}>Exporter l’historique des méthodes</Button><section><h3>Résultats par méthode</h3><div className="lab-scroll"><table><caption>Dernier essai de chaque méthode</caption>
         <thead><tr><th>Méthode utilisée</th><th>Essais</th><th>Dernier test</th><th>Date</th><th>Indice /100</th><th>Couverture</th></tr></thead>
         <tbody>{allMethods.map(m => { const rows = archived.filter(p => p.label === m); const p = rows[0]!;

@@ -88,20 +88,18 @@ test('runs an isolated campaign, publishes and adopts an execution version expli
 
   fail = true;
   await launch.click();
-  await expect(lab.getByText('Les références et les seuils de validation ne sont pas atteints.')).toBeVisible();
+  await expect(lab.getByText('Les références et les seuils de validation ne sont pas atteints.').filter({ visible: true })).toBeVisible();
   fail = false;
   await launch.click();
-  await expect(lab.getByText('Seuils de validation atteints.', { exact: true })).toBeVisible();
+  await expect(lab.getByText('Seuils de validation atteints.', { exact: true }).filter({ visible: true })).toBeVisible();
   await expect(lab.getByRole('status')).toContainText('Campagne terminée et enregistrée.');
-  await page.getByRole('button', { name: 'Profils d’exécution', exact: true }).click();
-  const profiles = page.getByRole('region', { name: 'Profils d’exécution' });
-  await profiles.getByLabel('Nom du profil').fill('Biologie témoin');
-  await profiles.getByRole('button', { name: 'Créer le brouillon' }).click();
-  for (const action of ['Déclarer expérimental', 'Proposer à la validation', 'Valider ce profil', 'Publier vers Correction']) {
-    await profiles.getByRole('button', { name: action }).click();
-  }
-  await expect(profiles.getByRole('heading', { name: 'Biologie témoin · v1 · Publié' })).toBeVisible();
-  const revision = (await profiles.locator('code').textContent())!;
+  await page.getByRole('button', { name: 'Radars', exact: true }).click();
+  const panel = page.getByRole('region', { name: 'Promotion vers Correction' });
+  await panel.getByRole('button', { name: 'Promouvoir vers Correction' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Confirmer la promotion' }).click();
+  await expect(panel.getByRole('status')).toContainText('Méthode promue');
+  await page.reload();
+  await expect(panel.getByText('Biologie classique · Promue')).toBeVisible();
   const teacherState = await page.evaluate(() => ({
     operational: JSON.parse(localStorage.getItem('companion:correction-ai:v1') ?? '{}'),
     assignments: JSON.parse(localStorage.getItem('companion-correcteur:assignments:v1') ?? '[]'),
@@ -115,7 +113,7 @@ test('runs an isolated campaign, publishes and adopts an execution version expli
   const settings = page.getByRole('region', { name: 'Réglages de l’intelligence artificielle' });
   await settings.getByText('Profil de correction', { exact: true }).click();
   await expect(settings.getByText('Profil actif · Standard')).toBeVisible();
-  await settings.getByLabel('Version publiée par le Laboratoire').fill(revision);
+  await settings.getByLabel('Version publiée par le Laboratoire').selectOption({index: 1});
   await settings.getByRole('button', { name: 'Adopter cette version' }).click();
   await expect(settings.getByText('Version adoptée pour les prochaines corrections.')).toBeVisible();
   await page.getByRole('button', { name: 'Terminé', exact: true }).click();
@@ -125,7 +123,8 @@ test('runs an isolated campaign, publishes and adopts an execution version expli
   expect(temperatures.at(-1)).toBe(0.1);
 
   await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: 'Laboratoire' }).click();
-  await page.getByRole('button', { name: 'Profils d’exécution', exact: true }).click();
-  await profiles.getByRole('button', { name: 'Révoquer cette version' }).click();
-  await expect(profiles.getByRole('heading', { name: 'Biologie témoin · v1 · Révoqué' })).toBeVisible();
+  await page.getByRole('button', { name: 'Radars', exact: true }).click();
+  await panel.getByText('Historique des promotions').click();
+  await panel.getByRole('button', { name: 'Retirer la promotion' }).click();
+  await expect(panel.getByRole('status')).toContainText('Promotion retirée.');
 });

@@ -1,4 +1,6 @@
 import './instrumentation.ts';
+import { radarPromotionStorage } from './evaluation/adapters/storage/radarPromotions.ts';
+import { publicationCatalogue } from './evaluation/adapters/storage/publicationCatalogue.ts';
 import { RubricAuditProvider } from './correction/ui/RubricAuditContext.tsx';
 import { auditRubricWithOllama } from './correction/adapters/ai/rubricAuditOllama.ts';
 import { ScientificDiagramDraftProvider } from './shared/ui/ScientificDiagramDraftContext.tsx';
@@ -70,6 +72,8 @@ import './correction/ui/atelierBProcessing.css';
 
 const operationalStorage = operationalConfigurationStorage(window.localStorage);
 const laboratory = experimentalLabRepository(publishedExecutionProfileStorage(window.localStorage));
+const radarPromotions = radarPromotionStorage(window.localStorage,laboratory);
+const publications = publicationCatalogue(radarPromotions,laboratory,window.localStorage);
 const workspacePreferencesStorage = { read: readWorkspacePreferences, save: saveWorkspacePreferences };
 const localCorrectionRepository = new IndexedDbLocalCorrectionRepository();
 const localCorrectionService = createLocalCorrectionService(localCorrectionRepository);
@@ -115,7 +119,7 @@ createRoot(document.getElementById('root')!).render(
     <RubricAuditProvider auditor={auditRubricWithOllama}>
     <ScientificDiagramDraftProvider repository={{ loadScientificDiagramDraft, saveScientificDiagramDraft, clearScientificDiagramDraft }}>
     <ExperimentTransportsProvider transports={{ sendChat: sendLmStudioDiagramTurn, sendZoom: sendLmStudioZoomDiagramTurn, probeLogprobs: probeVisualLogprobs, readArrowPixels }}>
-    <App experimentalLab={laboratory} publishedExecutionProfiles={laboratory} operationalStorage={operationalStorage} workspacePreferencesStorage={workspacePreferencesStorage} evaluationVision={evaluationVision} service={correctionWorkspaceService} archiveService={localCorrectionService} evaluationService={modelEvaluationService} diagramLabArchive={diagramLabArchive} storageDiagnosticsService={storageDiagnosticsService} backgroundCorrectionService={backgroundCorrectionService} diagramAnalysisService={scientificDiagramAnalysisService} releasePilotModels={unloadPilotOllamaModels} />
+    <App experimentalLab={laboratory} publishedExecutionProfiles={publications} radarPromotions={radarPromotions} operationalStorage={operationalStorage} workspacePreferencesStorage={workspacePreferencesStorage} evaluationVision={evaluationVision} service={correctionWorkspaceService} archiveService={localCorrectionService} evaluationService={modelEvaluationService} diagramLabArchive={diagramLabArchive} storageDiagnosticsService={storageDiagnosticsService} backgroundCorrectionService={backgroundCorrectionService} diagramAnalysisService={scientificDiagramAnalysisService} releasePilotModels={unloadPilotOllamaModels} />
     <LocalMemoryCompanion service={localCorrectionService} />
     </ExperimentTransportsProvider>
     </ScientificDiagramDraftProvider>

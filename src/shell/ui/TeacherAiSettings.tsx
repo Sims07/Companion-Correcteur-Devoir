@@ -6,6 +6,7 @@ import './TeacherAiSettings.css';
 
 
 interface Props {
+  publications?: Pick<import('../../evaluation/ports/publishedExecutionProfiles.ts').PublishedExecutionProfiles, 'list' | 'subscribe'>;
   configuration: OperationalConfiguration;
   feedback: Partial<Record<TeacherConnectionId, TeacherConnectionFeedback>>;
   onChange(next: OperationalConfiguration): void;
@@ -18,7 +19,7 @@ interface Props {
   disabled: boolean;
 }
 
-export function TeacherAiSettings({ configuration, feedback, onChange, onTest, onCancel, onAdopt, onRollback, issue, disabled, adopting }: Props) {
+export function TeacherAiSettings({ publications, configuration, feedback, onChange, onTest, onCancel, onAdopt, onRollback, issue, disabled, adopting }: Props) {
   const { primary, diagram, decision, adopted } = configuration;
   const testStartedAt = Object.values(feedback).find(result => result?.status === 'running')?.startedAt;
   const connecting = testStartedAt !== undefined;
@@ -30,6 +31,17 @@ export function TeacherAiSettings({ configuration, feedback, onChange, onTest, o
   }, [connecting]);
   const testSeconds = testStartedAt === undefined ? 0 : Math.max(0, Math.floor((now - testStartedAt) / 1000));
   const currentRevision = adopted.at(-1)?.revision ?? standardRevision;
+
+  const [choices,setChoices] = useState<Array<{id:string;label:string}>>([]);
+  const [catalogueError,setCatalogueError] = useState(false);
+  useEffect(() => {
+    let active = true;
+    const refresh = () => { void publications?.list?.().then(options => { if (active) { setChoices(options); setCatalogueError(false); } })
+      .catch(() => { if (active) setCatalogueError(true); }); };
+    const unsubscribe = publications?.subscribe?.(refresh);
+    refresh();
+    return () => { active = false; unsubscribe?.(); };
+  },[publications]);
 
   function connectionFields(id: TeacherConnectionId, item: TeacherConnection, change: (item: TeacherConnection) => void) {
     const status = feedback[id];
@@ -127,9 +139,13 @@ export function TeacherAiSettings({ configuration, feedback, onChange, onTest, o
           if (typeof value === 'string' && value.trim()) onAdopt(value.trim());
         }}>
           <Field label="Version publiée par le Laboratoire" htmlFor="ai-profile-revision" required>
-            <TextInput id="ai-profile-revision" name="revision" />
+            <DesignSystemSelect id="ai-profile-revision" name="revision" required defaultValue="">
+              <option value="">{choices.length ? 'Choisir une méthode' : 'Aucune méthode promue'}</option>
+              {choices.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
+            </DesignSystemSelect>
           </Field>
-          <Button type="submit" variant="secondary">{adopting ? 'Vérification en cours…' : 'Adopter cette version'}</Button>
+          {catalogueError && <p role="alert">Lecture des méthodes publiées impossible.</p>}
+          <Button type="submit" disabled={!choices.length || adopting} variant="secondary">{adopting ? 'Vérification en cours…' : 'Adopter cette version'}</Button>
         </form>}
         {adopted.length > 0 && <Button type="button" variant="secondary" onClick={onRollback}>Revenir au profil précédent</Button>}
       </fieldset>

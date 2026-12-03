@@ -1,6 +1,6 @@
 import { resolveExecutionPlan, type ExecutionProfile, type Capability } from './profile.ts';
 
-const flags = ['thinking','criterionByCriterion','omitReasoningParameter','smartZoom','sharedContext','detailedJustifications'];
+const flags = ['thinking','criterionByCriterion','omitReasoningParameter','smartZoom','sharedContext','detailedJustifications','historicalZoom','independentDiagramContext','reviewDiagramFacts'];
 const numeric = ['contextLength','outputTokens','temperature','topK','topP','zoomBudget','smartZoomCopyBudget','smartZoomRejections'];
 const capabilities: Capability[] = ['generation','decision','vision','visual-choice','logprobs','shared-context','zoom'];
 const keysOnly = (value: object, allowed: string[]) => Object.keys(value).every(key => allowed.includes(key));
@@ -9,6 +9,7 @@ function parameter(key: string, value: unknown) {
   if (flags.includes(key)) return typeof value === 'boolean';
   if (numeric.includes(key)) return typeof value === 'number' && Number.isFinite(value) && value >= 0;
   if (key === 'inspectionConcurrency') return [1,2,4,8].some(n => n === value);
+  if (typeof value !== 'string') return false;
   if (key === 'prefixMode') return ['parallel','sequential','first-useful'].includes(String(value));
   return key === 'reasoningEffort' && ['on','low','medium','high'].includes(String(value));
 }

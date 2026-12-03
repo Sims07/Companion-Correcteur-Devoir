@@ -22,6 +22,9 @@ export interface InferenceParameters {
   smartZoomRejections?: number;
   inspectionConcurrency?: 1 | 2 | 4 | 8;
   detailedJustifications?: boolean;
+  historicalZoom?: boolean;
+  independentDiagramContext?: boolean;
+  reviewDiagramFacts?: boolean;
   prefixMode?: 'parallel' | 'first-useful' | 'sequential';
   sharedContext?: boolean;
 }

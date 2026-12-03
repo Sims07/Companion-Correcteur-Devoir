@@ -26,6 +26,7 @@ export type OperationalInferenceSettings = Pick<AiModelConfiguration,
   'endpoint' | 'apiCompatible' | 'apiKey' | 'analysisModel' | 'visionModel' | 'criterionByCriterion'
   | 'criterionConcurrency' | 'diagramGranularity' | 'callScheduling' | 'omitReasoningParameter'
   | 'contextLength' | 'gradingOutputTokens' | 'analysisTemperature' | 'analysisTopP' | 'analysisTopK'
+  | 'historicalZoom' | 'independentDiagramContext' | 'reviewDiagramFacts'
   | 'smartZoomCopyBudget' | 'smartZoomRejections' | 'inspectionConcurrency' | 'detailedJustifications'
   | 'smartZoom' | 'smartZoomBudget' | 'multimodalPrefixMode' | 'sharedResponsesCorrection'
   | 'hybridVisualChoice' | 'hybridVisualLogprobs'> & {
@@ -144,6 +145,7 @@ function settingsFor(configuration: OperationalConfiguration, profile: Execution
     omitReasoningParameter: p?.omitReasoningParameter, contextLength: p?.contextLength,
     gradingOutputTokens: p?.outputTokens, analysisTemperature: p?.temperature, analysisTopP: p?.topP,
     analysisTopK: p?.topK, smartZoom: p?.smartZoom, smartZoomBudget: p?.zoomBudget,
+    historicalZoom: p?.historicalZoom, independentDiagramContext: p?.independentDiagramContext, reviewDiagramFacts: p?.reviewDiagramFacts,
     smartZoomCopyBudget: p?.smartZoomCopyBudget, smartZoomRejections: p?.smartZoomRejections,
     inspectionConcurrency: p?.inspectionConcurrency, detailedJustifications: p?.detailedJustifications,
     multimodalPrefixMode: p?.prefixMode, sharedResponsesCorrection: p?.sharedContext,

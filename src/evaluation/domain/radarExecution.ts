@@ -4,7 +4,7 @@ import type { ModelEvaluationConfiguration } from './modelEvaluation.ts';
 
 export const diagramStrategies: Readonly<Record<string,ExecutionStrategy>> = {
   'direct-image-generative': 'generative', 'direct-image-generative-thinking': 'generative',
-  'parallel-no-zoom': 'generative', 'parallel-adaptive-zoom': 'generative',
+  'parallel-historical-zoom': 'generative', 'parallel-no-zoom': 'generative', 'parallel-adaptive-zoom': 'generative',
   'direct-image-hybrid': 'hybrid-logprobs', 'direct-image-hybrid-zoom': 'hybrid-logprobs',
   'direct-image-decision-hybrid-zoom': 'hybrid-choice',
 };
@@ -30,7 +30,8 @@ export function recordedProfile(c: ModelEvaluationConfiguration | undefined, dia
     parameters: { thinking: c.thinking, reasoningEffort: effort as 'on'|'low'|'medium'|'high'|undefined,
       omitReasoningParameter: c.omitReasoningParameter, outputTokens: c.gradingOutputTokens, contextLength: c.contextLength,
       topK: c.analysisTopK, topP: c.analysisTopP, temperature: c.analysisTemperature, criterionByCriterion: Boolean(inspect || hybrid || c.criterionByCriterion),
-      detailedJustifications: c.detailedJustifications, ...(diagramMethod && { smartZoom: c.smartZoom, zoomBudget: c.smartZoomBudget,
+      detailedJustifications: c.detailedJustifications,  ...(inspect && { independentDiagramContext: true, historicalZoom: diagramMethod === 'parallel-historical-zoom' }),
+      ...(diagramMethod && { smartZoom: c.smartZoom, zoomBudget: c.smartZoomBudget,
         smartZoomCopyBudget: c.smartZoomCopyBudget, smartZoomRejections: c.smartZoomRejections, inspectionConcurrency: c.inspectionConcurrency,
         sharedContext: shared, prefixMode: c.multimodalPrefixMode }) },
     required: [], fallback: hybrid ? 'generate-on-abstention' : 'none',

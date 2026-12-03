@@ -19,10 +19,12 @@ Les campagnes conservent le profil demandé, les réglages résolus et les mesur
 
 L’écart absolu est la somme des écarts sur les sous-critères, ou sur le critère lorsque celui-ci ne contient aucun sous-critère. Le dénominateur est la somme des amplitudes du barème. La complétude est le nombre de notes obtenues divisé par le nombre de notes attendues. La variation cumule les écarts entre notes minimale et maximale sur chaque unité. Le classement compare les campagnes sur le même sujet, le même barème, les mêmes copies et les mêmes notes de référence. La qualité et la complétude priment sur la durée.
 
-Ces seuils forment un point de départ pour les catégories biologie, schéma et devoir mixte. L’attestation du corpus et la validation explicite restent nécessaires. Le faible effectif limite la portée des conclusions au corpus, aux critères, au modèle, à sa quantification et au moteur testés.
+Ces indicateurs décrivent le corpus et les conditions du test.
 
-## Publication et adoption
+## Promotion depuis le Radar
 
-Un brouillon créé à partir d’une campagne devient expérimental, candidat, validé, puis publié. Les transitions vers une candidature, une validation ou une publication exigent des preuves admissibles. La campagne et son profil restent attachés à la version. Pour modifier ce profil, lancez une nouvelle campagne puis créez une nouvelle version dans la même famille. Les stratégies d’arbitrage et les options que le profil v1 ne peut transporter restent accessibles pour la recherche.
+Dans **Laboratoire → Radars**, choisissez le modèle, repérez la méthode et, si plusieurs campagnes existent, sélectionnez la campagne de référence. Cliquez sur **Promouvoir vers Correction**, vérifiez les mesures, le domaine et les réglages, puis confirmez. Les expériences libres restent accessibles dans **Correction expérimentale**.
 
-Dans **Correction → Réglages IA → Profil de correction**, saisissez l’identifiant publié et adoptez-le explicitement. Les modèles et le protocole doivent correspondre à la publication. Le profil s’applique à la catégorie validée. Une révocation empêche une adoption ultérieure et signale l’indisponibilité de la version déjà adoptée. Les copies terminées et les reprises qui portent un instantané gardent leur historique d’exécution.
+Le Radar utilise la configuration enregistrée lors du test. Pour la biologie, les observations historiques peuvent être rapprochées des enregistrements détaillés. Un rapport de schéma contenant uniquement les mesures reste consultable. Le Radar explique lorsqu’il manque les réglages nécessaires pour reproduire la méthode.
+
+Les promotions sont locales. **Historique des promotions** permet de retirer une méthode ou de restaurer une version. Les réglages IA proposent les méthodes disponibles pour adoption explicite. Les connexions du professeur sont vérifiées lors de cette adoption.

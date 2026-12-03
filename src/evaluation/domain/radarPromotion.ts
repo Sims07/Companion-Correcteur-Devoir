@@ -14,16 +14,17 @@ export interface Candidate {
   profile?: ExecutionProfile; incompatible?: string;
 }
 export interface Promotion extends Candidate {
+  legacySeries?: string;
   profile: ExecutionProfile; id: string; version: number; active: boolean; events: { at: string; active: boolean }[];
 }
-export function family(c: Candidate) { return JSON.stringify([c.category,c.model,c.method]); }
+export function family(c: Candidate) { return 'legacySeries' in c && typeof c.legacySeries === 'string' ? c.legacySeries : JSON.stringify([c.category,c.model,c.method]); }
 export function fingerprint(value: unknown): string {
   return JSON.stringify(value, (_,v) => v && typeof v === 'object' && !Array.isArray(v)
     ? Object.fromEntries(Object.entries(v).sort(([a],[b]) => a.localeCompare(b))) : v);
 }
 export function promotionIssue(c: Candidate) {
   if (c.incompatible) return 'Incompatible avec Correction · '+c.incompatible;
-  if (!c.profile || c.score === null || c.runs <= c.errors)
+  if (!c.profile || !Number.isFinite(c.score) || !c.campaign || !Number.isInteger(c.runs) || !Number.isInteger(c.errors) || c.errors < 0 || c.runs <= c.errors)
     return 'Données expérimentales insuffisantes · Il faut une mesure exploitable et les réglages réellement appliqués à tous les passages.';
   if (c.profile.validatedWorkload !== c.category || !Object.values(c.profile.roles).some(r => r?.model === c.model))
     return 'Incompatible avec Correction · Le modèle ou la catégorie diffère de la campagne.';
@@ -50,16 +51,21 @@ export function biologyPromotion(point: TimelinePoint, history: BiologyRadarObse
       c.analysisModel === row.model && c.correctionMethod === row.method) : undefined;
     // Older compatible-API records omitted the actual reasoning override.
     const recoverable = cfg && (cfg.apiCompatible === false || 'omitReasoningParameter' in cfg);
-    return { ...row, radarProfile: recoverable ? recordedProfile(cfg) : undefined };
+    return { status: row.status, durationMs: row.durationMs, radarProfile: recoverable ? recordedProfile(cfg) : undefined };
   }), passages.some(r => r.method === 'visual-decision') ? 'Protocole visuel sur corpus textuel.' : undefined);
 }
 export function diagramPromotion(point: TimelinePoint, entries: DiagramLabArchiveEntry[]) {
   const relevant = entries.filter(e => (e.trial?.id ?? e.id) === point.id && e.state === 'finished' && observationRadarProtocol(e.protocol));
   const rows = relevant.flatMap(entry => entry.report.format === 'companion-scientific-diagram-fixture-report'
     ? entry.report.cases.flatMap(c => c.experiments.filter(r => r.model === point.model)) : []);
-  const incompatible = relevant.some(e => e.trial?.diagramFacts === 'first-pass') || rows.some(r => !(r.method in diagramStrategies)) ||
+  const incompatible = rows.some(r => !(r.method in diagramStrategies)) ||
     (point.scienceMethod && !(point.scienceMethod in diagramStrategies) && point.scienceMethod !== 'image-direct-v1');
-  return candidate(point,'diagram',rows,incompatible ? 'Ce protocole du Laboratoire ne possède pas de parcours équivalent dans Correction.' : undefined);
+  const result = candidate(point,'diagram',rows,incompatible ? 'Ce protocole du Laboratoire ne possède pas de parcours équivalent dans Correction.' : undefined);
+  if (result.profile?.strategy === 'generative' && relevant.some(e => e.trial?.diagramFacts === 'first-pass')) {
+    if (!relevant.every(e => e.trial?.diagramFacts === 'first-pass')) return { ...result, profile: undefined };
+    result.profile = { ...result.profile, parameters: { ...result.profile.parameters, reviewDiagramFacts: false } };
+  }
+  return result;
 }
 export function experimentalPromotion(c: ExperimentalCampaign): Candidate {
   const metrics = c.assessment?.metrics;
