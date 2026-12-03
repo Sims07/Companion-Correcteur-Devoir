@@ -68,3 +68,18 @@ it('restores legacy backup connection settings while giving the operational entr
   const malformed = { [LEGACY_AI_CONFIGURATION_KEY]: '{' };
   expect(migrateOperationalBackupSettings(malformed)).toBe(malformed);
 });
+
+it('restores per-category assignments and explicit Standard overrides without remapping a historical profile', () => {
+  const repository = operationalConfigurationStorage(localStorage);
+  const profile: ExecutionProfile = { version: 1, roles: {}, strategy: 'generative', scheduling: 'continuous',
+    concurrency: 1, granularity: 'criterion', required: [], fallback: 'none' };
+  const scoped = { revision: 'bio', profile: { ...profile, validatedWorkload: 'standard' as const } };
+  const ambiguous = { revision: 'ancien', profile };
+  const settings = { ...repository.read(), adopted: [scoped, ambiguous], standardOverrides: { standard: true } };
+  repository.save(settings);
+  const restored = repository.read();
+  expect(restored).toMatchObject({ adopted: [scoped, ambiguous], standardOverrides: { standard: true }, assignments: { standard: [scoped] } });
+  expect(restored.assignments?.diagram).toBeUndefined();
+  repository.save(restored);
+  expect(repository.read()).toEqual(restored);
+});

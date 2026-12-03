@@ -37,6 +37,8 @@ export interface BackgroundJobSummary {
 
 export interface BackgroundCorrectionJob {
   executionSnapshot?: import('./operationalConfiguration.ts').CorrectionExecutionSnapshot;
+  /** Runtime evidence kept apart from the immutable selection. */
+  diagramFallbacks?: string[];
   inspectionCheckpoint?: import('../../shared/domain/adaptiveDiagramZoom.ts').InspectionCheckpoint;
   id: string;
   assignmentId: string;

@@ -108,3 +108,23 @@ body:has(.global-ai-settings-shell) :is(.memory-fab, .memory-panel) {
     grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
   }
 }
+
+.teacher-method-grid {
+  display: grid;
+  gap: var(--ds-space-3);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  margin-block-start: var(--ds-space-3);
+}
+
+.teacher-method-card {
+  min-inline-size: 0;
+  display: grid;
+  align-content: start;
+  gap: var(--ds-space-2);
+  overflow-wrap: anywhere;
+}
+
+.teacher-method-card form {
+  display: grid;
+  gap: var(--ds-space-2);
+}

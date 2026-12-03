@@ -46,3 +46,19 @@ it('imports former publications once, preserving historical identifiers and with
   expect(await publicationCatalogue(reopened,old,localStorage).read('old@2')).toBeUndefined();
   expect(await publicationCatalogue(reopened,old,localStorage).list?.()).toEqual([]);
 });
+
+it('distinguishes a superseded method available for Correction rollback from an explicit withdrawal', async () => {
+  vi.stubGlobal('navigator',{locks:{request:async (_:string,fn:()=>unknown) => fn()}});
+  const store = radarPromotionStorage(localStorage);
+  const a = await store.promote(c);
+  const b = await store.promote({...c,campaign:'b',profile:{...profile,parameters:{thinking:true}}});
+  const catalogue = publicationCatalogue(store,legacy,localStorage);
+  expect(await catalogue.read(a.id)).toBeUndefined();
+  expect(await catalogue.readUsable?.(a.id)).toMatchObject({ revision: a.id, profile });
+  expect((await catalogue.methods?.())?.map(method => method.revision)).toEqual([a.id,b.id]);
+  await store.activate(a.id,false);
+  expect(await catalogue.readUsable?.(a.id)).toBeUndefined();
+  expect((await catalogue.methods?.())?.map(method => method.revision)).toEqual([b.id]);
+  await store.activate(a.id,true);
+  expect((await catalogue.methods?.())?.map(method => method.revision)).toEqual([a.id,b.id]);
+});

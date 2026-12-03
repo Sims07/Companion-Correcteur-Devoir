@@ -5,7 +5,12 @@ import { PUBLISHED_EXECUTION_PROFILE_PREFIX } from './publishedExecutionProfileS
 
 /** Read through old stores under their original identifiers. */
 export function publicationCatalogue(radar: RadarPromotions, lab: PublishedExecutionProfiles & ExperimentalLabRepository, storage: Storage): PublishedExecutionProfiles {
-  return {
+  const usable = (v: Awaited<ReturnType<RadarPromotions['version']>>) => v && (v.active || v.withdrawn === false);
+  const describe = (v: NonNullable<Awaited<ReturnType<RadarPromotions['version']>>>) => ({
+    revision: v.id, profile: v.profile, label: [v.method, v.model, 'v'+v.version].join(' · '),
+    promotedAt: v.events.find(event => event.active)?.at ?? v.date,
+  });
+  const result: PublishedExecutionProfiles = {
     publish: lab.publish,
     async read(id) {
       const v = await radar.version(id);
@@ -26,10 +31,28 @@ export function publicationCatalogue(radar: RadarPromotions, lab: PublishedExecu
       for (const v of versions.filter(v => v.active)) options.set(v.id,[v.method,v.model,'v'+v.version].join(' · '));
       return [...options].map(([id,label]) => ({id,label}));
     },
+    async readUsable(id) {
+      const current = await radar.version(id);
+      if (current) return usable(current) ? describe(current) : undefined;
+      const profile = await lab.read(id);
+      return profile ? { revision: id, profile } : undefined;
+    },
+    async methods() {
+      const [versions, rows] = await Promise.all([radar.history(), result.list!()]);
+      const methods = versions.filter(usable).map(describe);
+      const known = new Set(versions.map(v => v.id));
+      for (const row of rows) {
+        if (known.has(row.id)) continue;
+        const method = await result.readUsable!(row.id);
+        if (method) methods.push({ revision: method.revision, profile: method.profile, label: row.label, promotedAt: '' });
+      }
+      return methods;
+    },
     subscribe(listener) {
       const unsubscribe = radar.subscribe(listener);
       const legacy = lab.subscribe?.(listener);
       return () => { unsubscribe(); legacy?.(); };
     },
   };
+  return result;
 }

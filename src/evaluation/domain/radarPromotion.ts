@@ -15,6 +15,8 @@ export interface Candidate {
 }
 export interface Promotion extends Candidate {
   legacySeries?: string;
+  /** Undefined for older inactive revisions, whose availability cannot be assumed. */
+  withdrawn?: boolean;
   profile: ExecutionProfile; id: string; version: number; active: boolean; events: { at: string; active: boolean }[];
 }
 export function family(c: Candidate) { return 'legacySeries' in c && typeof c.legacySeries === 'string' ? c.legacySeries : JSON.stringify([c.category,c.model,c.method]); }

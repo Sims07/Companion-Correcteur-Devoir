@@ -1,5 +1,5 @@
 import { parseAiModelConfiguration } from '../../../shared/domain/aiModelProfiles.ts';
-import { migrateOperationalConfiguration, type OperationalConfiguration, type ProfileRevision, type TeacherConnection, type TeacherModel } from '../../domain/operationalConfiguration.ts';
+import { correctionWorkloads, migrateMethodAssignments, migrateOperationalConfiguration, type OperationalConfiguration, type ProfileRevision, type TeacherConnection, type TeacherModel } from '../../domain/operationalConfiguration.ts';
 
 import { LEGACY_AI_CONFIGURATION_KEY, type OperationalConfigurationStorage } from '../../ports/operationalConfigurationStorage.ts';
 
@@ -31,13 +31,19 @@ export function operationalConfigurationStorage(storage: LocalStorage): Operatio
         legacy = storage.getItem(LEGACY_AI_CONFIGURATION_KEY);
         const value = JSON.parse(storage.getItem(OPERATIONAL_CONFIGURATION_KEY) ?? 'null') as Partial<OperationalConfiguration> | null;
         if (value && isModel(value.primary) && isConnection(value.primary)) {
-          return {
+          return migrateMethodAssignments({
             primary: value.primary,
             ...(isModel(value.diagram) ? { diagram: value.diagram } : {}),
             ...(isModel(value.decision) ? { decision: value.decision } : {}),
             ...(typeof value.transcription === 'string' ? { transcription: value.transcription } : {}),
             adopted: Array.isArray(value.adopted) ? value.adopted.filter(isRevision) : [],
-          };
+            ...(value.assignments && { assignments: Object.fromEntries(correctionWorkloads.flatMap(category => {
+              const rows = value.assignments?.[category];
+              return Array.isArray(rows) ? [[category, rows.filter(item => isRevision(item) && (!item.profile.validatedWorkload || item.profile.validatedWorkload === category))]] : [];
+            })) }),
+            ...(value.standardOverrides && { standardOverrides: Object.fromEntries(correctionWorkloads.flatMap(category =>
+              typeof value.standardOverrides?.[category] === 'boolean' ? [[category, value.standardOverrides[category]]] : [])) }),
+          });
         }
       } catch { /* Missing or damaged settings can be rebuilt from the legacy configuration. */ }
       return migrateOperationalConfiguration(parseAiModelConfiguration(legacy));

@@ -1,26 +1,29 @@
 import { useEffect, useState } from 'react';
 import { Button, DesignSystemSelect, Field, StatusNotice, Switch, TextInput } from '../../shared/ui/design-system/index.ts';
-import { defaultTeacherAddress, standardRevision, type OperationalConfiguration, type TeacherConnection, type TeacherModel, type TeacherProvider } from '../../correction/domain/operationalConfiguration.ts';
+import { defaultTeacherAddress, standardRevision, type CorrectionWorkload, type OperationalConfiguration, type TeacherConnection, type TeacherModel, type TeacherProvider } from '../../correction/domain/operationalConfiguration.ts';
+import type { CorrectionMethodCard } from '../../correction/application/correctionMethodSettings.ts';
 import type { TeacherConnectionFeedback, TeacherConnectionId } from './useTeacherAiConfiguration.ts';
 import './TeacherAiSettings.css';
 
 
 interface Props {
-  publications?: Pick<import('../../evaluation/ports/publishedExecutionProfiles.ts').PublishedExecutionProfiles, 'list' | 'subscribe'>;
+  methods: CorrectionMethodCard[];
+  catalogueIssue?: string;
   configuration: OperationalConfiguration;
   feedback: Partial<Record<TeacherConnectionId, TeacherConnectionFeedback>>;
   onChange(next: OperationalConfiguration): void;
   onTest(id: TeacherConnectionId, connection: TeacherConnection): void;
   onCancel(): void;
-  onAdopt?(revision: string): void;
-  onRollback(): void;
+  onAdopt?(revision: string, category: CorrectionWorkload): void;
+  onStandard(category: CorrectionWorkload): void;
+  onRollback(category: CorrectionWorkload): void;
   issue?: string;
   adopting: boolean;
   disabled: boolean;
 }
 
-export function TeacherAiSettings({ publications, configuration, feedback, onChange, onTest, onCancel, onAdopt, onRollback, issue, disabled, adopting }: Props) {
-  const { primary, diagram, decision, adopted } = configuration;
+export function TeacherAiSettings({ methods, catalogueIssue, configuration, feedback, onChange, onTest, onCancel, onAdopt, onRollback, onStandard, issue, disabled, adopting }: Props) {
+  const { primary, diagram, decision } = configuration;
   const testStartedAt = Object.values(feedback).find(result => result?.status === 'running')?.startedAt;
   const connecting = testStartedAt !== undefined;
   const [now, setNow] = useState(Date.now);
@@ -30,19 +33,6 @@ export function TeacherAiSettings({ publications, configuration, feedback, onCha
     return () => window.clearInterval(timer);
   }, [connecting]);
   const testSeconds = testStartedAt === undefined ? 0 : Math.max(0, Math.floor((now - testStartedAt) / 1000));
-  const currentRevision = adopted.at(-1)?.revision ?? standardRevision;
-
-  const [choices,setChoices] = useState<Array<{id:string;label:string}>>([]);
-  const [catalogueError,setCatalogueError] = useState(false);
-  useEffect(() => {
-    let active = true;
-    const refresh = () => { void publications?.list?.().then(options => { if (active) { setChoices(options); setCatalogueError(false); } })
-      .catch(() => { if (active) setCatalogueError(true); }); };
-    const unsubscribe = publications?.subscribe?.(refresh);
-    refresh();
-    return () => { active = false; unsubscribe?.(); };
-  },[publications]);
-
   function connectionFields(id: TeacherConnectionId, item: TeacherConnection, change: (item: TeacherConnection) => void) {
     const status = feedback[id];
     const endpointId = id === 'primary' ? 'ai-endpoint' : `ai-${id}-endpoint`;
@@ -129,27 +119,75 @@ export function TeacherAiSettings({ publications, configuration, feedback, onCha
     </fieldset>
     {specialistFields('diagram', 'Modèle pour les schémas scientifiques', 'Utilisez un modèle spécialisé pour analyser les dessins et schémas scientifiques.', diagram)}
     {specialistFields('decision', 'Modèle décisionnel facultatif', 'Utilisez un modèle complémentaire pour accélérer certaines étapes de la correction.', decision)}
-    {(onAdopt || adopted.length > 0) && <details className="ai-config-section ai-config-experts">
+    <details className="ai-config-section ai-config-experts">
       <summary>Profil de correction</summary>
-      <fieldset disabled={disabled || connecting}>
-        <p>Profil actif · {currentRevision === standardRevision ? 'Standard' : currentRevision}</p>
-        {onAdopt && <form onSubmit={event => {
-          event.preventDefault();
-          const value = new FormData(event.currentTarget).get('revision');
-          if (typeof value === 'string' && value.trim()) onAdopt(value.trim());
-        }}>
-          <Field label="Version publiée par le Laboratoire" htmlFor="ai-profile-revision" required>
-            <DesignSystemSelect id="ai-profile-revision" name="revision" required defaultValue="">
-              <option value="">{choices.length ? 'Choisir une méthode' : 'Aucune méthode promue'}</option>
-              {choices.map(c => <option key={c.id} value={c.id}>{c.label}</option>)}
-            </DesignSystemSelect>
-          </Field>
-          {catalogueError && <p role="alert">Lecture des méthodes publiées impossible.</p>}
-          <Button type="submit" disabled={!choices.length || adopting} variant="secondary">{adopting ? 'Vérification en cours…' : 'Adopter cette version'}</Button>
-        </form>}
-        {adopted.length > 0 && <Button type="button" variant="secondary" onClick={onRollback}>Revenir au profil précédent</Button>}
-      </fieldset>
-    </details>}
+      {catalogueIssue && <StatusNotice tone="info">{catalogueIssue}</StatusNotice>}
+      {configuration.adopted.at(-1)?.profile.validatedWorkload === undefined && configuration.adopted.length > 0 &&
+        <p>Un ancien profil sans catégorie est conservé. Choisissez une méthode pour chaque catégorie à remplacer.</p>}
+      <div className="teacher-method-grid">
+        {methods.map(card => <MethodCard key={card.category} card={card} disabled={disabled || connecting}
+          adopting={adopting} onAdopt={onAdopt} onStandard={onStandard} onRollback={onRollback} />)}
+      </div>
+    </details>
     {issue && <StatusNotice tone="info">{issue}</StatusNotice>}
   </div>;
+}
+
+
+const categoryNames = { standard: 'Biologie classique', diagram: 'Schémas scientifiques', mixed: 'Devoirs mixtes' };
+const methodNames = { generative: 'Générative', decision: 'Décisionnelle', 'visual-decision': 'Décisionnelle sur image',
+  'hybrid-choice': 'Hybride décisionnelle', 'hybrid-logprobs': 'Hybride LogProbs' };
+
+function MethodCard({ card, disabled, adopting, onAdopt, onStandard, onRollback }: {
+  card: CorrectionMethodCard;
+  disabled: boolean; adopting: boolean;
+  onAdopt?(revision: string, category: CorrectionWorkload): void;
+  onStandard(category: CorrectionWorkload): void;
+  onRollback(category: CorrectionWorkload): void;
+}) {
+  const { category, assigned, method, choices, compatibility, models, hasPrevious } = card;
+  const [selected, setSelected] = useState('');
+  const availableChoice = choices.find(item => item.method.revision === selected);
+  const promoted = Boolean(method && method.revision !== standardRevision);
+  const title = categoryNames[category];
+  const id = 'teacher-method-' + category;
+  return <section className="teacher-method-card" aria-label={title}>
+    <h3>{title}</h3>
+    <p>{promoted ? 'Profil actif · Laboratoire' : category === 'mixed' ? 'Routage automatique par contenu' : 'Profil actif · Standard'}</p>
+    <p>{models.join(' · ') || 'Aucun modèle opérationnel sélectionné'}
+      {method && <> · {methodNames[method.profile.strategy]}</>}</p>
+    {method?.label && <p>{method.label}</p>}
+    {method?.promotedAt && <p>Promotion du {new Date(method.promotedAt).toLocaleDateString('fr-FR')}</p>}
+    {compatibility && <StatusNotice tone="info">{compatibility}{method?.fallback ? (
+      category === 'mixed' ? ' Routage par contenu utilisé.' : ' Profil Standard utilisé.'
+    ) : ''}</StatusNotice>}
+    {promoted && !compatibility && <p>Compatible avec les réglages actuels.</p>}
+    {onAdopt && choices.length > 0 && <form onSubmit={event => {
+      event.preventDefault();
+      if (availableChoice && !availableChoice.issue) onAdopt(availableChoice.method.revision, category);
+    }}>
+      <Field label="Version publiée par le Laboratoire" htmlFor={id} required>
+        <DesignSystemSelect id={id} required disabled={disabled} value={selected} onChange={event => setSelected(event.target.value)}>
+          <option value="">Choisir une méthode</option>
+          {choices.map(({ method: choice, issue }) => <option key={choice.revision} value={choice.revision}
+            disabled={Boolean(issue && choices.length > 1)}>{choice.label || methodNames[choice.profile.strategy]}{issue ? ' · incompatible' : ''}</option>)}
+        </DesignSystemSelect>
+      </Field>
+      {availableChoice?.issue && <StatusNotice tone="info">{availableChoice.issue}</StatusNotice>}
+      <Button type="submit" disabled={disabled || !availableChoice || !!availableChoice.issue} variant="secondary">
+        {adopting ? 'Vérification en cours…' : 'Activer cette méthode'}
+      </Button>
+    </form>}
+    <div className="teacher-ai-connection-actions">
+      {assigned && <Button type="button" disabled={disabled} variant="secondary" onClick={() => onStandard(category)}>
+        {category === 'mixed' ? 'Revenir au routage automatique' : 'Revenir au Standard'}
+      </Button>}
+      {(hasPrevious || (assigned && !assigned.profile.validatedWorkload)) &&
+        <Button type="button" disabled={disabled} variant="secondary" onClick={() => onRollback(category)}>Revenir au profil précédent</Button>}
+    </div>
+    {promoted && method && <details>
+      <summary>Détails de la méthode</summary>
+      <p>{method.profile.validatedTransport || 'Transport de la connexion'} · Parallélisme ×{method.profile.concurrency} · {method.profile.granularity}</p>
+    </details>}
+  </section>;
 }

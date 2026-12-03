@@ -63,7 +63,7 @@ export function EvaluationRadarHome({
   runScienceBatch,
   openSharedContext,
   runBiologyBatch,
-  promotions, experimentalLab, records = [],
+  promotions, activatePromotion, experimentalLab, records = [],
   initialLab = null,
   ...selection
 }: BiologyProfileSelection & {
@@ -81,6 +81,7 @@ export function EvaluationRadarHome({
   openSharedContext?: () => void;
   runScienceBatch?: (requests: Array<Omit<RadarMissingTestRequest, 'id'>>) => void;
   runBiologyBatch?: (profileId: string, methods: BiologyMethod[]) => void;
+  activatePromotion?(revision: string): Promise<{ activated: boolean; issue?: string }>;
   promotions?: RadarPromotions; experimentalLab?: ExperimentalLabRepository; records?: ModelEvaluationRecord[];
   initialLab?: RadarDomain | null;
 }) {
@@ -253,7 +254,7 @@ export function EvaluationRadarHome({
     ? diagramPromotion(p,promotionEntries) : biologyPromotion(p,selectedHistory,records);
   if (lab) {
     const scientific = lab === 'diagrams';
-    return <RadarTimeline promotion={promotions && (point => <RadarPromotionPanel store={promotions} candidates={[candidateFor(point,lab)]}/>)} key={lab + selected} domain={lab} exclusions={excluded}
+    return <RadarTimeline promotion={promotions && (point => <RadarPromotionPanel store={promotions} activatePromotion={activatePromotion} candidates={[candidateFor(point,lab)]}/>)} key={lab + selected} domain={lab} exclusions={excluded}
       onToggleMethod={id => toggleMethod(lab, id)} methodSelectionDisabled={busy}
       domainLabel={domainLabels[lab]} model={selectedModel}
       onBack={() => setLab(null)} points={timeline[lab].filter(p => p.model === selectedModel)}
@@ -398,7 +399,7 @@ export function EvaluationRadarHome({
               'companion-radars-' + date.replace(/:/g, '-') + '.json');
           }}>Exporter tous les résultats</Button>
       </header>
-      {promotions && <RadarPromotionPanel store={promotions} lab={experimentalLab} showHistory
+      {promotions && <RadarPromotionPanel store={promotions} activatePromotion={activatePromotion} lab={experimentalLab} showHistory
         candidates={(['diagrams','biology'] as const).flatMap(domain => timeline[domain].map(p => candidateFor(p,domain)))}/>}
 
       {comparison && (
