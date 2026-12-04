@@ -25,7 +25,7 @@ import swappedPointerDiagramUrl from '../../assets/pilot/scientific-mitosis-labe
 import classroomR1Url from '../../assets/pilot/classroom-mitosis-r1.webp';
 import classroomR2Url from '../../assets/pilot/classroom-mitosis-r2.webp';
 import classroomR3Url from '../../assets/pilot/classroom-mitosis-r3.webp';
-import { SCIENTIFIC_DIAGRAM_FIXTURE_RUBRIC, SCIENTIFIC_DIAGRAM_FIXTURES, SCIENTIFIC_DIAGRAM_BASE_CASE_IDS, SCIENTIFIC_DIAGRAM_POINTER_CASE_IDS, SCIENTIFIC_DIAGRAM_CLASSROOM_CASE_IDS, type ScientificDiagramFixtureId, type buildScientificDiagramFixtureReport } from '../../domain/scientificDiagramFixtures.ts';
+import { SCIENTIFIC_DIAGRAM_FIXTURE_RUBRIC, SCIENTIFIC_DIAGRAM_FIXTURES, SCIENTIFIC_DIAGRAM_BASE_CASE_IDS, SCIENTIFIC_DIAGRAM_POINTER_CASE_IDS, SCIENTIFIC_DIAGRAM_CLASSROOM_CASE_IDS, fixturePointerScoreDifference, type ScientificDiagramFixtureId, type buildScientificDiagramFixtureReport } from '../../domain/scientificDiagramFixtures.ts';
 import { DIAGRAM_SENSITIVITY_CASES, DIAGRAM_SENSITIVITY_CASE_IDS, scientificDiagramSensitivitySvg, scientificDiagramSensitivityPreviewUrl, diagramSensitivityContext,
   type DiagramSensitivityCaseId, type DiagramSensitivityPromptMode, type buildScientificDiagramSensitivityReport } from '../../domain/scientificDiagramSensitivity.ts';
 import {
@@ -737,9 +737,11 @@ export function ScientificDiagramProtocolPanel({
             signifie que l'un des deux passages manque ou est incertain. Les justifications courtes sont
             issues du modèle sur les seuls dessins synthétiques, et ne constituent pas une vérification indépendante.
           </p>
-          {fixtureReport.pairedDiagnostics.map((pair) => <div key={pair.profileId + pair.model + pair.method + pair.repetition} className="diagram-protocol-decision-list">
+          {fixtureReport.pairedDiagnostics.map((pair) => {
+            const pointerDifference = fixturePointerScoreDifference(fixtureReport, pair);
+            return <div key={pair.profileId + pair.model + pair.method + pair.repetition} className="diagram-protocol-decision-list">
             <strong>{pair.profileId} · {pair.model} · {diagramMethodLabels[pair.method as keyof typeof diagramMethodLabels]} · passage {pair.repetition}</strong>
-            <p>Détection D/E : {pair.status === 'detected' ? 'Réussie' : pair.status === 'missed' ? 'Échec de différenciation' : 'Non concluante'}
+            <p>Accord catégoriel D/E : {pair.status === 'detected' ? 'Exact' : pair.status === 'missed' ? 'Non exact' : 'Non concluant'}
               {' · '}D : {pair.controlChoice} · E : {pair.alteredChoice}
               {pair.graphV2 && <> · V2 relations : {pair.graphV2.status === 'detected' ? '4 inversions reconnues'
                 : pair.graphV2.status === 'missed' ? 'aucune différence reconnue'
@@ -748,14 +750,15 @@ export function ScientificDiagramProtocolPanel({
                   + pair.graphV2.controlMatched + '/6, E ' + pair.graphV2.alteredMatched
                   + '/6, indécis ' + pair.graphV2.unresolved + ')'}
               </>}
-              {' · '}écart de notes : {pair.proposedScoreDifference === null ? 'non mesuré' : pair.proposedScoreDifference + ' pt'}
+              {' · '}écart des points des traits de rappel : {pointerDifference === null ? 'non mesuré' : pointerDifference.toLocaleString('fr-FR') + ' pt'}
               {' (attendu : 0,68 pt)'}
+              {' · '}écart des notes globales : {pair.proposedScoreDifference === null ? 'non mesuré' : pair.proposedScoreDifference.toLocaleString('fr-FR') + ' pt'}
               {' · '}légendes en colonne : {pair.alignmentDetectedBoth === null ? 'non mesuré'
                 : pair.alignmentDetectedBoth ? 'erreur détectée dans D et E' : 'erreur non détectée dans les deux'}
               {' · '}autres critères modifiés : {pair.unexpectedChanges.length ? pair.unexpectedChanges.join(', ') : 'aucun observé'}
               {pair.identicalChoices === true ? ' · Même réponse sur tous les critères : attention au biais tout-présent.' : ''}
             </p>
-          </div>)}
+          </div>; })}
           {!fixtureReport.pairedDiagnostics.length && <p>Aucun couple D/E encore disponible.</p>}
           {fixtureReport.cases.filter((item) => item.diagnostic.length > 0).map((caseResult) =>
             <div key={caseResult.caseId} className="diagram-protocol-decision-list">
