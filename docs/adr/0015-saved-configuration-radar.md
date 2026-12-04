@@ -1,8 +1,10 @@
-# ADR-0015 · Distinguer une batterie Radar du test d’un profil enregistré
+# ADR-0015 — Distinguer une batterie Radar du test d’un profil enregistré
+
+## Métadonnées
 
 - Statut : Accepté
 - Date : 2026-12-04
-- Liens : [Laboratoire](0011-teacher-laboratory.md), [Promotion](0013-radar-promotion.md)
+- ADR associés : [Laboratoire](0011-teacher-laboratory.md), [Promotion](0013-radar-promotion.md)
 
 ## Contexte
 
@@ -14,14 +16,23 @@ Le Laboratoire lance une batterie de notation distincte, sur les huit dessins de
 
 Le rapport de campagne distingue la configuration enregistrée, le plan appliqué et les mesures observées. La présence d’un contexte mère ne prouve pas l’utilisation de tokens mis en cache et un résultat synthétique ne constitue pas une validation pédagogique. La campagne est conservée dans l’historique expérimental sans modifier les scores des protocoles ni activer un profil professeur.
 
-## Alternatives
+## Alternatives envisagées
 
 Modifier tous les protocoles Radar pour qu’ils suivent le profil aurait changé la signification des comparaisons existantes. Dupliquer le moteur aurait créé un écart supplémentaire entre le test et Correction.
 
-## Conséquences
+## Conséquences positives
 
-Un même modèle peut apparaître dans les deux parcours avec des résultats différents, désormais attribués à des réglages et à un corpus identifiables. Les mesures dépendent notamment du serveur, de la quantification et du niveau de parallélisme réellement observé.
+Un même modèle peut apparaître dans les deux parcours avec des résultats différents, désormais attribués à des réglages et à un corpus identifiables.
 
-## Vérification
+## Compromis et limites
+
+Les mesures dépendent notamment du serveur, de la quantification et du niveau de parallélisme réellement observé.
+
+## Garde-fous et tests
 
 Les tests de plan couvrent le profil figé et les incompatibilités. Les tests navigateur vérifient les requêtes Responses d’un profil hybride à ×8, avec contexte mère activé et zoom désactivé sur toute la batterie.
+
+## Références
+
+- [Guide du Laboratoire](../experiments/laboratoire-validation.md)
+- [PR #669](https://github.com/Sims07/Companion-Correcteur-Devoir/pull/669)

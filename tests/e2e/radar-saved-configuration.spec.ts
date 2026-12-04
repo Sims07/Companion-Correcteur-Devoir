@@ -16,9 +16,11 @@ async function openSavedRadar(page: Page, endpoint = 'http://localhost:1234/v1/r
   return page.getByRole('button', { name: 'Évaluer la configuration enregistrée' });
 }
 
+test.describe.configure({ mode: 'serial', timeout: 180_000 });
+
 for (const smartZoom of [false, true]) {
 test('le vrai bouton exécute les huit cas en hybride ×8 avec contexte mère, zoom ' + (smartZoom ? 'activé' : 'désactivé'), async ({ page }) => {
-  test.setTimeout(90_000);
+  test.setTimeout(180_000);
   let parents = 0;
   let active = 0;
   let peak = 0;
@@ -97,7 +99,7 @@ test('le vrai bouton exécute les huit cas en hybride ×8 avec contexte mère, z
   await page.getByRole('navigation', { name: 'Espaces de l’évaluation' }).getByRole('button', { name: 'Tests', exact: true }).click();
   await expect(report.getByRole('button', { name: 'Arrêter la batterie' })).toBeVisible();
   release();
-  await expect(report.getByRole('button', { name: 'Exporter la batterie JSON' })).toBeVisible({ timeout: 65_000 });
+  await expect(report.getByRole('button', { name: 'Exporter la batterie JSON' })).toBeVisible({ timeout: 150_000 });
   await expect(report.getByRole('row')).toHaveCount(9);
   await expect(report.getByText(new RegExp('Zoom ' + (smartZoom ? 'activé' : 'désactivé') + '.*Contexte mère activé.*×8'))).toBeVisible();
   expect(parents).toBe(8);

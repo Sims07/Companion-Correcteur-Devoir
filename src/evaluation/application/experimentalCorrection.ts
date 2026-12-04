@@ -61,11 +61,12 @@ function planExperiment(input: ExperimentalInput) {
     : resolveDiagramGranularity(configuration.diagramGranularity, level, diagramCriteria.length);
   const applied = saved?.applied ?? { ...configuration, criterionByCriterion, sharedResponsesCorrection, criterionConcurrency: level, diagramGranularity: granularity };
   const projected = projectExecutionProfile(applied, 'primary', saved?.level ?? level, 'correction');
+  const generation = saved ? { connectionId: 'primary', model: applied.analysisModel } : projected.roles.generation;
   const profile: ExecutionProfile = {
     ...projected,
     roles: {
-      generation: projected.roles.generation,
-      ...(usesDiagrams && { diagram: projected.roles.generation }),
+      generation,
+      ...(usesDiagrams && { diagram: generation }),
       ...(publishedMethod !== 'generative' && { decision: projected.roles.decision }),
       ...(projected.roles.transcription && { transcription: projected.roles.transcription }),
     },

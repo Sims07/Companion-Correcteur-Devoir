@@ -32,6 +32,8 @@ export function planSavedDiagramEvaluation(profile: AiModelProfile) {
     issue = 'Enregistrez un modèle d’analyse et son adresse dans le profil.';
   else if (configuration.correctionMethod !== 'generative')
     issue = 'Ce parcours de schémas exécute la génération directe et ses deux variantes hybrides, pas System One.';
+  else if (configuration.hybridVisualChoice && configuration.hybridVisualLogprobs)
+    issue = 'Deux variantes hybrides sont actives. Enregistrez celle que vous souhaitez mesurer.';
   else if (hybrid && !split)
     issue = 'L’hybride exige la correction par critère. Enregistrez ce réglage avant de lancer le test.';
   else if (forceLeaves && configuration.diagramGranularity === 'criterion')
