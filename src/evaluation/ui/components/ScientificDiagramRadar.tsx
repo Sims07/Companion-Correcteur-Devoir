@@ -367,7 +367,9 @@ export function ScientificDiagramRadar({ entries, onOpenReport, onRunMissing, pr
           {evidence.value === null && grouping === 'model' && examined &&
             <p role="status">{diagnoseUnmeasuredRadarAxis(scopedEntries, scopedModel, axis, true)}</p>}
           {evidence.value === null && examined && <div className="diagram-radar-next-test">
-            {missingPlan ? <>
+            {axis === 'arrows' && evidence.evidence.length > 0
+              ? <p>Les passages existent. Consultez la campagne pour vérifier le sous-critère des traits de rappel.</p>
+              : missingPlan ? <>
               <strong>Compléter cet axe</strong>
               <p>{radarPlanDescription(missingPlan.steps)} · configuration {missingPlan.profileName}. Les schémas sont déjà intégrés.</p>
               <Button disabled={busy || !profileAvailable} onClick={() => onRunMissing(missingPlan)}>

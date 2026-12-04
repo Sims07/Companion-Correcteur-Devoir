@@ -7,7 +7,7 @@ import {
   SCIENTIFIC_DIAGRAM_FIXTURE_RUBRIC, SCIENTIFIC_DIAGRAM_FIXTURES,
   SCIENTIFIC_DIAGRAM_BASE_CASE_IDS, SCIENTIFIC_DIAGRAM_POINTER_CASE_IDS, SCIENTIFIC_DIAGRAM_CLASSROOM_CASE_IDS, SCIENTIFIC_DIAGRAM_LABEL_POINTER_TARGET,
   buildScientificDiagramFixtureReport, type ScientificDiagramFixtureRun, type ScientificDiagramFixtureId,
-  mergeScientificDiagramFixtureReports,
+  fixturePointerPairReadings, mergeScientificDiagramFixtureReports,
 } from '../../../src/evaluation/domain/scientificDiagramFixtures.ts';
 
 function record(status: 'success' | 'failed' = 'success'): ModelEvaluationRecord {
@@ -340,6 +340,25 @@ describe('jeu de dessins scientifiques A/B/C et contrôle des traits de rappel D
     expect(mismatch.pairedDiagnostics.every((pair) => pair.status === 'inconclusive')).toBe(true);
     expect(mismatch.pairedDiagnostics.map((pair) => pair.model).sort())
       .toEqual(['d1:3b', 'different-vision:12b']);
+  });
+
+  it('keeps target review distinct from a successful generated D/E passage', () => {
+    const d = scoredFixtureRecord('D', true);
+    const e = scoredFixtureRecord('E', true);
+    const legends = e.results[0]!.proposal!.criteria.find(item => item.criterionId === 'legends')!;
+    const pointer = legends.subcriteria!.find(item => item.subcriterionId === 'legends-visible')!;
+    pointer.questionForTeacher = 'Vérifier la destination du trait de rappel.';
+    const report = buildScientificDiagramFixtureReport([
+      { caseId: 'D', repetition: 1, record: d },
+      { caseId: 'E', repetition: 1, record: e },
+    ], 1, '2026-11-14');
+    const run = report.cases.find(item => item.caseId === 'E')!.experiments[0]!;
+    expect(run.status).toBe('success');
+    expect(run.observations.find(item => item.key === SCIENTIFIC_DIAGRAM_LABEL_POINTER_TARGET))
+      .toMatchObject({ choice: 'absent', maxPoints: 0.68, awardedPoints: 0, teacherReviewRequested: true });
+    expect(fixturePointerPairReadings(report, report.pairedDiagnostics[0]!)).toEqual({
+      D: { points: 0.68, issue: null }, E: { points: null, issue: 'teacher-review' },
+    });
   });
 
   it('exporte séparément les relations physiques D/E de V2 et les notes du modèle', () => {

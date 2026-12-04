@@ -1,5 +1,5 @@
 import type { AnalysisReasoningEffort } from '../../shared/domain/aiModelProfiles.ts';
-import { SCIENTIFIC_DIAGRAM_FIXTURES, SCIENTIFIC_DIAGRAM_LABEL_POINTER_TARGET, usableFixturePointerPoints } from './scientificDiagramFixtures.ts';
+import { SCIENTIFIC_DIAGRAM_FIXTURES, SCIENTIFIC_DIAGRAM_LABEL_POINTER_TARGET, fixturePointerIssueLabels, readFixturePointerPoints } from './scientificDiagramFixtures.ts';
 import { DIAGRAM_SENSITIVITY_CASES, DIAGRAM_SENSITIVITY_TARGETS } from './scientificDiagramSensitivity.ts';
 import { diagramLabProtocolLabels, type DiagramLabArchiveEntry, type DiagramLabProtocol } from './diagramLabHistory.ts';
 
@@ -264,11 +264,15 @@ function labelPointerScore(battery: Battery | null): RadarAxisScore {
   const referenceZero = report.cases.find(item => item.caseId === 'E')?.expectedPoints?.[key];
   if (typeof referenceMax !== 'number' || !Number.isFinite(referenceMax) || referenceMax <= 0 || referenceZero !== 0)
     return empty('Référence numérique D/E absente ou invalide : fidélité au barème non mesurable.');
+  const issues = new Set<string>();
+  let usableCount = 0;
   for (const run of rows) {
-    const points = usableFixturePointerPoints(run.pointObservations?.[key], run.observations[key], referenceMax);
-    if (points === null) {
-      return empty('Fidélité D/E non mesurable : une note des traits de rappel manque, est incertaine ou hors barème.');
+    const { points, issue } = readFixturePointerPoints(run.pointObservations?.[key], run.observations[key], referenceMax);
+    if (issue) {
+      issues.add('Dessin ' + run.caseId + ', passage ' + run.repetition + ' : ' + fixturePointerIssueLabels[issue]);
+      continue;
     }
+    usableCount++;
     error += Math.abs(points - (run.caseId === 'D' ? referenceMax : referenceZero));
     maximum += referenceMax;
     const pairKey = JSON.stringify([run.profileId, run.model, run.method, run.variant, run.repetition]);
@@ -276,6 +280,15 @@ function labelPointerScore(battery: Battery | null): RadarAxisScore {
     if (run.caseId === 'D') pair.D = points;
     else pair.E = points;
     differences.set(pairKey, pair);
+  }
+  if (issues.size) {
+    const firstIssues = [...issues].slice(0, 3);
+    return {
+      value: null,
+      reason: 'Fidélité D/E non mesurable. ' + firstIssues.join(' ; ') + '.'
+        + (issues.size > firstIssues.length ? ' Autres passages concernés : voir le détail de la campagne.' : ''),
+      evidence: [evidence(battery, 'Passages avec une note utilisable pour les traits de rappel', usableCount, rows.length)],
+    };
   }
   if (!maximum || [...differences.values()].some(pair => pair.D === undefined || pair.E === undefined)) return empty(missing);
   const meanDifference = [...differences.values()].reduce((sum, pair) => sum + pair.D! - pair.E!, 0) / differences.size;

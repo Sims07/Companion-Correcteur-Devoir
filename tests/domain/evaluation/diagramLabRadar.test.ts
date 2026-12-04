@@ -258,6 +258,33 @@ describe('scientific benchmark 9-axis radar', () => {
     expect(fixturePointerScoreDifference(entry.report, pair)).toBeNull();
   });
 
+  it('names the specific blockers in each passage without an inferred score', () => {
+    const { entry, report } = scoredPointerPair(0.57, 0.23);
+    const [control, altered] = report.cases.map(item => item.experiments[0]!.observations
+      .find(observation => observation.key === SCIENTIFIC_DIAGRAM_LABEL_POINTER_TARGET)!);
+    control!.teacherReviewRequested = true;
+    altered!.maxPoints = 0.67;
+    let axis = buildDiagramLabRadar([entry])[0]!.axes.arrows;
+    expect(axis.value).toBeNull();
+    expect(axis.reason).toContain('Dessin D, passage 1 : validation du professeur requise');
+    expect(axis.reason).toContain('Dessin E, passage 1 : maximum enregistré incompatible avec le barème de référence');
+
+    control!.teacherReviewRequested = false;
+    altered!.maxPoints = 0.68;
+    altered!.awardedPoints = null;
+    axis = buildDiagramLabRadar([entry])[0]!.axes.arrows;
+    expect(axis.reason).toContain('Dessin E, passage 1 : aucun point enregistré pour ce sous-critère');
+    expect(axis.reason).not.toContain('Dessin D');
+    expect(axis.evidence).toEqual([expect.objectContaining({ observed: 1, total: 2 })]);
+
+    altered!.awardedPoints = 0.7;
+    expect(buildDiagramLabRadar([entry])[0]!.axes.arrows.reason).toContain('points enregistrés hors barème');
+    altered!.awardedPoints = 0.23;
+    altered!.choice = 'uncertain';
+    expect(buildDiagramLabRadar([entry])[0]!.axes.arrows.reason).toContain('décision non tranchée');
+    expect(buildDiagramLabRadar([entry])[0]!.axes.arrows.value).toBeNull();
+  });
+
   it('keeps the original categorical measure for decision-only archives without inventing point grades', () => {
     const entry = sample('arrows', '2026-11-14T12:23:00Z');
     const axis = buildDiagramLabRadar([entry])[0]!.axes.arrows;
