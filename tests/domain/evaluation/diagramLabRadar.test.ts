@@ -246,8 +246,16 @@ describe('scientific benchmark 9-axis radar', () => {
       expect(buildDiagramLabRadar([entry])[0]!.axes.arrows.value).toBeNull();
     }
     const { entry, report } = scoredPointerPair(0.57, 0.23);
-    report.cases[1]!.experiments[0]!.observations.find(item => item.key === SCIENTIFIC_DIAGRAM_LABEL_POINTER_TARGET)!.teacherReviewRequested = true;
+    const pointer = report.cases[1]!.experiments[0]!.observations.find(item => item.key === SCIENTIFIC_DIAGRAM_LABEL_POINTER_TARGET)!;
+    pointer.teacherReviewRequested = true;
     expect(buildDiagramLabRadar([entry])[0]!.axes.arrows.value).toBeNull();
+    if (entry.report.format !== 'companion-scientific-diagram-fixture-report') throw Error('Fixture required');
+    const pair = { profileId: 'profile-q', model: 'qwen:4b', method: 'direct-image-generative', repetition: 1 };
+    expect(fixturePointerScoreDifference(entry.report, pair)).toBeNull();
+    pointer.teacherReviewRequested = false;
+    pointer.choice = 'non renseigné';
+    expect(buildDiagramLabRadar([entry])[0]!.axes.arrows.value).toBeNull();
+    expect(fixturePointerScoreDifference(entry.report, pair)).toBeNull();
   });
 
   it('keeps the original categorical measure for decision-only archives without inventing point grades', () => {

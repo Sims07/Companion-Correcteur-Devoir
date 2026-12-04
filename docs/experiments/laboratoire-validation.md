@@ -21,6 +21,12 @@ L’écart absolu est la somme des écarts sur les sous-critères, ou sur le cri
 
 Ces indicateurs décrivent le corpus et les conditions du test.
 
+## Lire l’axe Légendes du Radar scientifique
+
+Pour les dessins D et E, l’axe **Légendes** mesure la fidélité aux points de référence sur les seuls traits de rappel : 100 × (1 − somme des écarts absolus / somme des maxima). La note globale du dessin n’est pas nécessaire. Par exemple, D = 0,57/0,68 et E = 0,23/0,68 donnent **75/100 de fidélité au barème**, avec un écart observé D − E de 0,34 pt. Ce n’est pas le pourcentage de traits individuellement reconnus.
+
+Le Radar indique séparément l’accord exact des catégories (présent, partiel, absent). Une ancienne campagne contenant uniquement ces catégories conserve cet indicateur historique, sans conversion en points. Une note manquante, hors barème ou signalée à vérifier sur la cible reste **non mesurée**. Les archives sont relues sans être modifiées.
+
 ## Promotion depuis le Radar
 
 Dans **Laboratoire → Radars**, choisissez le modèle, repérez la méthode et, si plusieurs campagnes existent, sélectionnez la campagne de référence. Cliquez sur **Promouvoir vers Correction**, vérifiez les mesures, le domaine et les réglages, puis confirmez. Les expériences libres restent accessibles dans **Correction expérimentale**.

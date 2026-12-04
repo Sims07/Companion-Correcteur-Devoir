@@ -434,6 +434,22 @@ export function buildScientificDiagramFixtureReport(
   };
 }
 
+/** Numerical evidence shared by the Radar and campaign details. Never infer
+ * points from the categorical choice; only an evaluated target is measurable. */
+export function usableFixturePointerPoints(
+  observation: { awardedPoints?: number | null; maxPoints?: number | null; teacherReviewRequested?: boolean } | undefined,
+  choice: string | undefined,
+  maximum: number,
+): number | null {
+  if (!observation || observation.teacherReviewRequested === true ||
+    (choice !== 'present' && choice !== 'partial' && choice !== 'absent')) return null;
+  const { awardedPoints, maxPoints } = observation;
+  if (typeof maxPoints !== 'number' || !Number.isFinite(maxPoints) || Math.abs(maxPoints - maximum) > 0.0001 ||
+    typeof awardedPoints !== 'number' || !Number.isFinite(awardedPoints) ||
+    awardedPoints < 0 || awardedPoints > maxPoints || awardedPoints > maximum) return null;
+  return awardedPoints;
+}
+
 /** Read the local leader-line score difference even if another rubric target
  * makes the overall grade unavailable. Works with already archived reports. */
 export function fixturePointerScoreDifference(
@@ -449,10 +465,8 @@ export function fixturePointerScoreDifference(
     const run = item?.experiments.find(candidate => candidate.profileId === pair.profileId
       && candidate.model === pair.model && candidate.method === pair.method && candidate.repetition === pair.repetition);
     const observation = run?.observations.find(value => value.key === key);
-    const points = observation?.awardedPoints;
-    return run?.status === 'success' && observation && observation.choice !== 'uncertain'
-      && !observation.teacherReviewRequested && Math.abs(observation.maxPoints - maximum) < 0.0001
-      && typeof points === 'number' && Number.isFinite(points) && points >= 0 && points <= maximum ? points : null;
+    return run?.status === 'success'
+      ? usableFixturePointerPoints(observation, observation?.choice, maximum) : null;
   };
   const d = grade(control), e = grade(altered);
   return d === null || e === null ? null : Number((d - e).toFixed(4));

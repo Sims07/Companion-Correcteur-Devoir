@@ -13,9 +13,10 @@ test('benchmark radar ranks complete scientific candidates and reveals the origi
       const experiments = ['profile-good', 'profile-mixed'].flatMap((profileId) =>
         Array.from({ length: 3 }, (_, rep) => {
           const accurate = profileId === 'profile-good';
+          const scoredPointers = protocol === 'arrows' && !accurate;
           const observed = Object.fromEntries(Object.entries(gold).map(([key, truth]) => [
             key,
-            accurate ? truth : (truth === 'absent' ? 'present' : caseId === 'S5' ? 'uncertain' : 'present'),
+            scoredPointers ? 'partial' : accurate ? truth : (truth === 'absent' ? 'present' : caseId === 'S5' ? 'uncertain' : 'present'),
           ]));
           return {
             profileId, profileName: accurate ? 'Vision témoin' : 'Vision rapide',
@@ -23,11 +24,16 @@ test('benchmark radar ranks complete scientific candidates and reveals the origi
             method: 'direct-image-generative', repetition: rep + 1,
             status: 'success', durationMs: 37_000_000, providerDurationMs: accurate ? 60_000 : 5_000,
             ...(protocol === 'graph' ? { observations: observed } :
-              { observations: Object.entries(observed).map(([key, choice]) => ({ key, choice })) }),
+              { observations: Object.entries(observed).map(([key, choice]) => ({ key, choice,
+                ...(scoredPointers ? { awardedPoints: caseId === 'D' ? 0.57 : 0.23, maxPoints: 0.68,
+                  decisionSource: 'scored-proposal', teacherReviewRequested: false } : {}),
+              })) }),
+            ...(scoredPointers ? { score: null } : {}),
           };
         }));
       return { caseId, label: caseId, gold, experiments, summaries: [],
         referenceScore: protocol === 'reference' ? 10 : protocol === 'arrows' ? (caseId === 'D' ? 9.34 : 8.66) : 3,
+        ...(protocol === 'arrows' ? { expectedPoints: { [SCIENTIFIC_DIAGRAM_LABEL_POINTER_TARGET]: caseId === 'D' ? 0.68 : 0 } } : {}),
         mutation: DIAGRAM_SENSITIVITY_CASES.find((c) => c.id === caseId)?.mutation ?? 'control',
         ...(protocol === 'semantic' ? { promptMode: 'standard' } : {}) };
     });
@@ -101,7 +107,12 @@ test('benchmark radar ranks complete scientific candidates and reveals the origi
   await expect(radar.getByText('Précision de lecture A/B/C')).toBeVisible();
   await expect(radar.getByText('Précision de lecture D/E')).toBeVisible();
   await radar.getByRole('group', { name: 'Axe à examiner' }).getByRole('button', { name: 'Correspondance des légendes' }).click();
-  await expect(radar.getByText('Correspondance sur D/E').first()).toBeVisible();
+  await expect(radar.getByText('Correspondance D/E : accord catégoriel exact (points non disponibles)', { exact: true }).first()).toBeVisible();
+  await radar.getByLabel('Choisir un LLM').selectOption('profile-mixed');
+  await expect(radar.locator('.diagram-radar-axis-score')).toHaveText('75 / 100');
+  await expect(radar.getByText(/Écart moyen des points D−E : 0,34 \/ 0,68 pt/)).toBeVisible();
+  await expect(radar.getByText('Accord catégoriel exact (indicateur complémentaire)', { exact: true })).toBeVisible();
+  await radar.getByLabel('Choisir un LLM').selectOption('profile-good');
   await radar.getByRole('button', { name: 'Consulter la campagne' }).first().click();
   await expect(journal.getByRole('group', { name: 'Campagnes enregistrées' }).getByRole('button', { name: /Traits de rappel/ })).toBeVisible();
 

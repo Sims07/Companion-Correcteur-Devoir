@@ -1,5 +1,5 @@
 import type { AnalysisReasoningEffort } from '../../shared/domain/aiModelProfiles.ts';
-import { SCIENTIFIC_DIAGRAM_FIXTURES, SCIENTIFIC_DIAGRAM_LABEL_POINTER_TARGET } from './scientificDiagramFixtures.ts';
+import { SCIENTIFIC_DIAGRAM_FIXTURES, SCIENTIFIC_DIAGRAM_LABEL_POINTER_TARGET, usableFixturePointerPoints } from './scientificDiagramFixtures.ts';
 import { DIAGRAM_SENSITIVITY_CASES, DIAGRAM_SENSITIVITY_TARGETS } from './scientificDiagramSensitivity.ts';
 import { diagramLabProtocolLabels, type DiagramLabArchiveEntry, type DiagramLabProtocol } from './diagramLabHistory.ts';
 
@@ -265,16 +265,12 @@ function labelPointerScore(battery: Battery | null): RadarAxisScore {
   if (typeof referenceMax !== 'number' || !Number.isFinite(referenceMax) || referenceMax <= 0 || referenceZero !== 0)
     return empty('Référence numérique D/E absente ou invalide : fidélité au barème non mesurable.');
   for (const run of rows) {
-    const observation = run.pointObservations?.[key];
-    const points = observation?.awardedPoints;
-    const max = observation?.maxPoints;
-    if (!determinate(run) || typeof points !== 'number' || !Number.isFinite(points)
-      || typeof max !== 'number' || !Number.isFinite(max) || Math.abs(max - referenceMax) > 0.0001
-      || points < 0 || points > max) {
+    const points = usableFixturePointerPoints(run.pointObservations?.[key], run.observations[key], referenceMax);
+    if (points === null) {
       return empty('Fidélité D/E non mesurable : une note des traits de rappel manque, est incertaine ou hors barème.');
     }
     error += Math.abs(points - (run.caseId === 'D' ? referenceMax : referenceZero));
-    maximum += max;
+    maximum += referenceMax;
     const pairKey = JSON.stringify([run.profileId, run.model, run.method, run.variant, run.repetition]);
     const pair = differences.get(pairKey) ?? {};
     if (run.caseId === 'D') pair.D = points;
