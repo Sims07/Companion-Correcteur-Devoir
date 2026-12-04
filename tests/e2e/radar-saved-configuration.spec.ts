@@ -77,7 +77,7 @@ test('le vrai bouton exécute les huit cas en hybride ×8 avec contexte mère, z
       return [id, { evidence: 'Non observé', confidence: 'high', questionForTeacher: '',
         subcriteria: Object.fromEntries(Object.entries(properties.subcriteria.properties).map(([leaf, value]) => [leaf, {
           points: 0, evidence: 'Non observé',
-          ...(value.properties.observations && { observations: { underlined: false, framed: false, uppercase: false } }),
+          ...(Boolean(value.properties.observations) && { observations: { underlined: false, framed: false, uppercase: false } }),
         }])) }];
     }));
     if (smartZoom && !cropRequest) {
