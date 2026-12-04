@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { DiagramLabArchiveEntry, DiagramLabProtocol } from '../../../src/evaluation/domain/diagramLabHistory.ts';
 import { radarEvaluationOutcome, planRadarModelEvaluation } from '../../../src/evaluation/domain/diagramLabRadarLaunch.ts';
 import { DIAGRAM_SENSITIVITY_CASES } from '../../../src/evaluation/domain/scientificDiagramSensitivity.ts';
-import { SCIENTIFIC_DIAGRAM_FIXTURES, SCIENTIFIC_DIAGRAM_LABEL_POINTER_TARGET } from '../../../src/evaluation/domain/scientificDiagramFixtures.ts';
+import { SCIENTIFIC_DIAGRAM_FIXTURES, SCIENTIFIC_DIAGRAM_LABEL_POINTER_TARGET, fixturePointerScoreDifference } from '../../../src/evaluation/domain/scientificDiagramFixtures.ts';
 import { trialSteps } from '../../../src/evaluation/domain/radarTimeline.ts';
 import { scienceMethodProgress } from '../../../src/evaluation/domain/radarMethodProgress.ts';
 import { buildDiagramLabRadar, diagnoseUnmeasuredRadarAxis, compareRadarCommonAxes, observedRadarScore, RADAR_PRESETS, rankDiagramLabRadar, validRadarWeights } from '../../../src/evaluation/domain/diagramLabRadar.ts';
@@ -228,6 +228,9 @@ describe('scientific benchmark 9-axis radar', () => {
       expect.objectContaining({ observed: 0, total: 2 }),
     ]);
     expect(axis.reason).toContain('0,34 / 0,68 pt');
+    if (entry.report.format !== 'companion-scientific-diagram-fixture-report') throw Error('Fixture required');
+    expect(fixturePointerScoreDifference(entry.report, { profileId: 'profile-q', model: 'qwen:4b',
+      method: 'direct-image-generative', repetition: 1 })).toBe(0.34);
     expect(JSON.stringify(entry)).toBe(before);
   });
 
