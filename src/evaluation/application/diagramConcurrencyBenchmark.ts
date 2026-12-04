@@ -188,7 +188,8 @@ export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtur
         const key = JSON.stringify([event.criterionId, event.subcriterionId]);
         if (scheduling?.mode !== 'synchronized-waves' && !smartZoom && event.status === 'started') { activeTasks.add(key); peak = Math.max(peak, activeTasks.size); }
         if (event.status === 'completed' || event.status === 'failed') activeTasks.delete(key);
-        const summary = event.failure ? gradingFailureLabels[event.failure] : event.cause && (shared ? benchmarkError(event.cause) : event.cause);
+        const summary = event.cause?.includes('[diagram-output:inspection]') ? benchmarkError(event.cause)
+          : event.failure ? gradingFailureLabels[event.failure] : event.cause && (shared ? benchmarkError(event.cause) : event.cause);
         if (summary) attempts.push({ criterionId: event.criterionId, subcriterionId: event.subcriterionId,
           attempt: event.attempt, cause: summary });
         if (event.status === 'failed') errors.push(rubric.criteria[event.index]!.title + ' · ' + (event.subcriterionId ?? '') + ' · ' + (summary ?? 'Échec'));
