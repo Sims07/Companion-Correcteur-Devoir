@@ -75,3 +75,63 @@ test('a configuration is promoted without a Radar run and editing it cannot chan
   await expect(biology.getByRole('paragraph').filter({ hasText: 'Ma configuration · modele-local · v1 · Configuration directe' })).toBeVisible();
   await expect(biology.getByRole('option', { name: /v2 · Configuration directe/ })).toHaveCount(1);
 });
+
+test('une sonde hybride lente peut activer le profil après 20 secondes, mais pas après la limite', async ({ page }) => {
+  const model = 'qwen/qwen3.8-27b';
+  const address = 'http://localhost:1234/v1/responses';
+  await page.addInitScript(({ model, address }) => {
+    localStorage.setItem('companion:correction-ai:v1', JSON.stringify({
+      primary: { provider: 'lmstudio', model, address, token: '' }, adopted: [],
+    }));
+    localStorage.setItem('companion-correcteur:ollama-profiles:v1', JSON.stringify([{
+      id: 'cold-qwen', name: 'Qwen hybride', mode: 'single', updatedAt: '2026-12-04',
+      configuration: { endpoint: address, apiKey: '', apiCompatible: true,
+        visionModel: model, analysisModel: model, generativeModel: model, diagnosticStrategy: 'single',
+        secondAnalysisModel: '', arbitratorModel: '', analysisThinking: false, correctionMethod: 'generative',
+        criterionByCriterion: true, hybridVisualChoice: true, diagramGranularity: 'subcriterion' },
+    }]));
+  }, { model, address });
+  const releases: Array<() => void> = [];
+  await page.route('http://localhost:1234/**', async route => {
+    const headers = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET,POST,OPTIONS', 'access-control-allow-headers': '*' };
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+    if (route.request().method() === 'GET') return route.fulfill({ headers, json: { data: [{ id: model }] } });
+    expect(route.request().url()).toBe(address);
+    expect(route.request().postDataJSON()).toMatchObject({ model, max_output_tokens: 1 });
+    await new Promise<void>(resolve => releases.push(resolve));
+    await route.fulfill({ headers, json: { status: 'completed', output_text: 'A' } }).catch(() => {});
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
+  await openCustomTests(page);
+  await page.getByRole('button', { name: 'Gérer les configurations' }).click();
+  const manager = page.getByRole('dialog', { name: 'Gérer les configurations IA' });
+  await manager.getByRole('button', { name: 'Promouvoir Qwen hybride' }).click();
+  const promotion = page.getByRole('dialog', { name: 'Promouvoir la configuration IA' });
+  await promotion.getByLabel('Catégorie de correction').selectOption('diagram');
+  await promotion.getByRole('button', { name: 'Confirmer la promotion' }).click();
+  await expect(manager.getByRole('status')).toContainText('promue vers Correction');
+  await manager.getByRole('button', { name: 'Terminer' }).click();
+  await page.getByRole('button', { name: 'Réglages IA' }).click();
+  const panel = page.locator('#teacher-ai-settings-panel');
+  await panel.getByText('Profil de correction', { exact: true }).click();
+  const diagram = panel.getByRole('region', { name: 'Schémas scientifiques', exact: true });
+  const choices = diagram.getByLabel('Version publiée par le Laboratoire');
+  const activate = diagram.getByRole('button', { name: 'Activer cette méthode' });
+  await expect(choices.getByRole('option', { name: /Qwen hybride/ })).toHaveCount(1);
+  await choices.selectOption({ index: 1 });
+  await page.clock.install();
+  await activate.click();
+  await expect.poll(() => releases.length).toBe(1);
+  await page.clock.fastForward(61_000);
+  await expect(panel.getByText(/Le serveur n’a pas confirmé le modèle après 60 secondes/)).toBeVisible();
+  releases[0]!();
+  await expect(diagram.getByText('Profil actif · Standard')).toBeVisible();
+
+  await activate.click();
+  await expect.poll(() => releases.length).toBe(2);
+  await page.clock.fastForward(55_000);
+  await expect(diagram.getByRole('button', { name: 'Vérification en cours…' })).toBeDisabled();
+  releases[1]!();
+  await expect(diagram.getByText('Profil actif · Laboratoire')).toBeVisible();
+});
