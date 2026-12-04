@@ -1,3 +1,4 @@
+import { personalWorkloads, readPersonalMethod } from '../../domain/personalCorrectionMethod.ts';
 import { parseAiModelConfiguration } from '../../../shared/domain/aiModelProfiles.ts';
 import { correctionWorkloads, migrateMethodAssignments, migrateOperationalConfiguration, type OperationalConfiguration, type ProfileRevision, type TeacherConnection, type TeacherModel } from '../../domain/operationalConfiguration.ts';
 
@@ -40,6 +41,10 @@ export function operationalConfigurationStorage(storage: LocalStorage): Operatio
             ...(value.assignments && { assignments: Object.fromEntries(correctionWorkloads.flatMap(category => {
               const rows = value.assignments?.[category];
               return Array.isArray(rows) ? [[category, rows.filter(item => isRevision(item) && (!item.profile.validatedWorkload || item.profile.validatedWorkload === category))]] : [];
+            })) }),
+            ...(value.personalMethods && { personalMethods: Object.fromEntries(personalWorkloads.flatMap(category => {
+              const method = readPersonalMethod(value.personalMethods?.[category], category);
+              return method ? [[category, method]] : [];
             })) }),
             ...(value.standardOverrides && { standardOverrides: Object.fromEntries(correctionWorkloads.flatMap(category =>
               typeof value.standardOverrides?.[category] === 'boolean' ? [[category, value.standardOverrides[category]]] : [])) }),

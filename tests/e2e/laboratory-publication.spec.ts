@@ -115,6 +115,7 @@ test('runs an isolated campaign, publishes and adopts an execution version expli
   await openActiveAssignment(page);
   await page.getByRole('button', { name: 'Réglages IA' }).click();
   const settings = page.getByRole('region', { name: 'Réglages de l’intelligence artificielle' });
+  await settings.getByRole('switch', { name: 'Mode expert' }).check();
   await settings.getByText('Profil de correction', { exact: true }).click();
   await expect(settings.getByRole('region', { name: 'Biologie classique' }).getByText('Profil actif · Laboratoire')).toBeVisible();
   await expect(settings.getByRole('region', { name: 'Schémas scientifiques' }).getByText('Profil actif · Standard')).toBeVisible();
@@ -130,6 +131,7 @@ test('runs an isolated campaign, publishes and adopts an execution version expli
   await panel.getByRole('button', { name: 'Retirer la promotion' }).click();
   await expect(panel.getByRole('status')).toContainText('Promotion retirée.');
   await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: 'Réglages IA' }).click();
+  await settings.getByRole('switch', { name: 'Mode expert' }).check();
   await settings.getByText('Profil de correction', { exact: true }).click();
   const biology = settings.getByRole('region', { name: 'Biologie classique' });
   await expect(biology.getByText('Profil actif · Standard')).toBeVisible();

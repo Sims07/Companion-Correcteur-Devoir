@@ -9,6 +9,7 @@ export interface PublishedMethod {
 
 export interface OperationalSelection {
   revision: string;
+  source?: 'personal';
   profile: ExecutionProfile;
   label?: string;
   promotedAt?: string;

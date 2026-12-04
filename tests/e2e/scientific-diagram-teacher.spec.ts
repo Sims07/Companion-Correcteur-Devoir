@@ -247,6 +247,7 @@ test('a diagram devoir has the normal library, several copies, review rail and l
   await expect(page.getByRole('heading', { name: 'Suivi des copies' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Réglages IA' }).click();
+  await page.getByRole('switch', { name: 'Mode expert' }).check();
   await page.getByRole('switch', { name: 'Modèle pour les schémas scientifiques' }).check();
   await page.getByLabel('Modèle spécialisé').fill('schema-local:4b');
   await page.getByRole('button', { name: 'Terminé', exact: true }).click();

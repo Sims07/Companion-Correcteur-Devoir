@@ -69,6 +69,7 @@ test('a configuration is promoted without a Radar run and editing it cannot chan
   await manager.getByRole('button', { name: 'Terminer' }).click();
   await page.getByRole('button', { name: 'Réglages IA' }).click();
   const panel = page.locator('#teacher-ai-settings-panel');
+  await panel.getByRole('switch', { name: 'Mode expert' }).check();
   await panel.getByText('Profil de correction', { exact: true }).click();
   const biology = panel.getByRole('region', { name: 'Biologie classique' });
   await expect(biology.getByText('Profil actif · Laboratoire')).toBeVisible();
@@ -114,6 +115,7 @@ test('une sonde hybride lente peut activer le profil après 20 secondes, mais pa
   await manager.getByRole('button', { name: 'Terminer' }).click();
   await page.getByRole('button', { name: 'Réglages IA' }).click();
   const panel = page.locator('#teacher-ai-settings-panel');
+  await panel.getByRole('switch', { name: 'Mode expert' }).check();
   await panel.getByText('Profil de correction', { exact: true }).click();
   const diagram = panel.getByRole('region', { name: 'Schémas scientifiques', exact: true });
   const choices = diagram.getByLabel('Version publiée par le Laboratoire');
