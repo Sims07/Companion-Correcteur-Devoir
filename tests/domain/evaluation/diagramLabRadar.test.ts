@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { DiagramLabArchiveEntry, DiagramLabProtocol } from '../../../src/evaluation/domain/diagramLabHistory.ts';
 import { radarEvaluationOutcome, planRadarModelEvaluation } from '../../../src/evaluation/domain/diagramLabRadarLaunch.ts';
 import { DIAGRAM_SENSITIVITY_CASES } from '../../../src/evaluation/domain/scientificDiagramSensitivity.ts';
-import { SCIENTIFIC_DIAGRAM_FIXTURES, SCIENTIFIC_DIAGRAM_LABEL_POINTER_TARGET } from '../../../src/evaluation/domain/scientificDiagramFixtures.ts';
+import { SCIENTIFIC_DIAGRAM_FIXTURES, SCIENTIFIC_DIAGRAM_LABEL_POINTER_TARGET, fixturePointerScoreDifference } from '../../../src/evaluation/domain/scientificDiagramFixtures.ts';
 import { trialSteps } from '../../../src/evaluation/domain/radarTimeline.ts';
 import { scienceMethodProgress } from '../../../src/evaluation/domain/radarMethodProgress.ts';
 import { buildDiagramLabRadar, diagnoseUnmeasuredRadarAxis, compareRadarCommonAxes, observedRadarScore, RADAR_PRESETS, rankDiagramLabRadar, validRadarWeights } from '../../../src/evaluation/domain/diagramLabRadar.ts';
@@ -185,6 +185,86 @@ describe('scientific benchmark 9-axis radar', () => {
     expect(combined.axes.precision.value).toBe(92.7); // (35 + 3) / (38 + 3)
     expect(combined.axes.precision.evidence.map((source) => [source.protocol, source.observed, source.total]))
       .toEqual([['reference', 3, 3], ['arrows', 35, 38]]);
+  });
+
+  // Reproduces the Dec 4 v9 export: successful but globally unscored runs,
+  // both categorical verdicts partial despite a real difference in the points.
+  function scoredPointerPair(d: number | null, e: number | null) {
+    const entry = sample('arrows', '2026-12-04T09:25:06Z');
+    const report = entry.report as unknown as {
+      version: number;
+      cases: Array<{
+        caseId: string; gold: Record<string, string>; expectedPoints: Record<string, number>;
+        experiments: Array<{ score: number | null; observations: Array<{
+          key: string; choice: string; awardedPoints?: number | null; maxPoints?: number;
+          decisionSource?: string; teacherReviewRequested?: boolean;
+        }> }>;
+      }>;
+    };
+    report.version = 9;
+    for (const item of report.cases) {
+      const fixture = SCIENTIFIC_DIAGRAM_FIXTURES.find(value => value.id === item.caseId)!;
+      item.gold = { ...fixture.gold };
+      item.expectedPoints = { ...fixture.referencePoints };
+      const points = item.caseId === 'D' ? d : e;
+      item.experiments[0]!.score = null;
+      item.experiments[0]!.observations = Object.entries(item.gold).map(([key, choice]) =>
+        key === SCIENTIFIC_DIAGRAM_LABEL_POINTER_TARGET
+          ? { key, choice: points === null ? 'uncertain' : points === 0 ? 'absent' : points === 0.68 ? 'present' : 'partial',
+              awardedPoints: points, maxPoints: 0.68, decisionSource: 'scored-proposal', teacherReviewRequested: false }
+          : { key, choice: key === 'title::title-below' ? 'uncertain' : choice,
+              teacherReviewRequested: key === 'title::title-below' });
+    }
+    return { entry, report };
+  }
+
+  it('recomputes the archived partial D/E grades as 75/100, independently of other unscored targets', () => {
+    const { entry } = scoredPointerPair(0.57, 0.23);
+    const before = JSON.stringify(entry);
+    const axis = buildDiagramLabRadar([entry], 'model')[0]!.axes.arrows;
+    expect(axis.value).toBe(75);
+    expect(axis.evidence).toEqual([
+      expect.objectContaining({ observed: 1.02, total: 1.36 }),
+      expect.objectContaining({ observed: 0, total: 2 }),
+    ]);
+    expect(axis.reason).toContain('0,34 / 0,68 pt');
+    if (entry.report.format !== 'companion-scientific-diagram-fixture-report') throw Error('Fixture required');
+    expect(fixturePointerScoreDifference(entry.report, { profileId: 'profile-q', model: 'qwen:4b',
+      method: 'direct-image-generative', repetition: 1 })).toBe(0.34);
+    expect(JSON.stringify(entry)).toBe(before);
+  });
+
+  it('measures exact grades and truly inverted grades at the endpoints', () => {
+    expect(buildDiagramLabRadar([scoredPointerPair(0.68, 0).entry])[0]!.axes.arrows.value).toBe(100);
+    expect(buildDiagramLabRadar([scoredPointerPair(0, 0.68).entry])[0]!.axes.arrows.value).toBe(0);
+    expect(buildDiagramLabRadar([scoredPointerPair(0.34, 0.34).entry])[0]!.axes.arrows.value).toBe(50);
+  });
+
+  it('does not turn a missing, invalid or uncertain target grade into an actual zero', () => {
+    for (const points of [null, -0.01, 0.69, Number.NaN]) {
+      const { entry } = scoredPointerPair(0.57, points);
+      expect(buildDiagramLabRadar([entry])[0]!.axes.arrows.value).toBeNull();
+    }
+    const { entry, report } = scoredPointerPair(0.57, 0.23);
+    const pointer = report.cases[1]!.experiments[0]!.observations.find(item => item.key === SCIENTIFIC_DIAGRAM_LABEL_POINTER_TARGET)!;
+    pointer.teacherReviewRequested = true;
+    expect(buildDiagramLabRadar([entry])[0]!.axes.arrows.value).toBeNull();
+    if (entry.report.format !== 'companion-scientific-diagram-fixture-report') throw Error('Fixture required');
+    const pair = { profileId: 'profile-q', model: 'qwen:4b', method: 'direct-image-generative', repetition: 1 };
+    expect(fixturePointerScoreDifference(entry.report, pair)).toBeNull();
+    pointer.teacherReviewRequested = false;
+    pointer.choice = 'non renseigné';
+    expect(buildDiagramLabRadar([entry])[0]!.axes.arrows.value).toBeNull();
+    expect(fixturePointerScoreDifference(entry.report, pair)).toBeNull();
+  });
+
+  it('keeps the original categorical measure for decision-only archives without inventing point grades', () => {
+    const entry = sample('arrows', '2026-11-14T12:23:00Z');
+    const axis = buildDiagramLabRadar([entry])[0]!.axes.arrows;
+    expect(axis.value).toBe(100);
+    expect(axis.reason).toContain('accord catégoriel exact');
+    expect(axis.reason).toContain('points non disponibles');
+    expect(axis.evidence[0]).toMatchObject({ observed: 2, total: 2 });
   });
 
   it('does not mistake unfinished graphs, unobserved mutations or failed results for a zero', () => {

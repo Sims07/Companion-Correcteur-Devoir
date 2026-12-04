@@ -434,6 +434,44 @@ export function buildScientificDiagramFixtureReport(
   };
 }
 
+/** Numerical evidence shared by the Radar and campaign details. Never infer
+ * points from the categorical choice; only an evaluated target is measurable. */
+export function usableFixturePointerPoints(
+  observation: { awardedPoints?: number | null; maxPoints?: number | null; teacherReviewRequested?: boolean } | undefined,
+  choice: string | undefined,
+  maximum: number,
+): number | null {
+  if (!observation || observation.teacherReviewRequested === true ||
+    (choice !== 'present' && choice !== 'partial' && choice !== 'absent')) return null;
+  const { awardedPoints, maxPoints } = observation;
+  if (typeof maxPoints !== 'number' || !Number.isFinite(maxPoints) || Math.abs(maxPoints - maximum) > 0.0001 ||
+    typeof awardedPoints !== 'number' || !Number.isFinite(awardedPoints) ||
+    awardedPoints < 0 || awardedPoints > maxPoints || awardedPoints > maximum) return null;
+  return awardedPoints;
+}
+
+/** Read the local leader-line score difference even if another rubric target
+ * makes the overall grade unavailable. Works with already archived reports. */
+export function fixturePointerScoreDifference(
+  report: ReturnType<typeof buildScientificDiagramFixtureReport>,
+  pair: { profileId: string; model: string; method: string; repetition: number },
+): number | null {
+  const key = SCIENTIFIC_DIAGRAM_LABEL_POINTER_TARGET;
+  const control = report.cases.find(item => item.caseId === 'D');
+  const altered = report.cases.find(item => item.caseId === 'E');
+  const maximum = control?.expectedPoints?.[key];
+  if (typeof maximum !== 'number' || !Number.isFinite(maximum) || maximum <= 0 || altered?.expectedPoints?.[key] !== 0) return null;
+  const grade = (item: typeof control) => {
+    const run = item?.experiments.find(candidate => candidate.profileId === pair.profileId
+      && candidate.model === pair.model && candidate.method === pair.method && candidate.repetition === pair.repetition);
+    const observation = run?.observations.find(value => value.key === key);
+    return run?.status === 'success'
+      ? usableFixturePointerPoints(observation, observation?.choice, maximum) : null;
+  };
+  const d = grade(control), e = grade(altered);
+  return d === null || e === null ? null : Number((d - e).toFixed(4));
+}
+
 /** Merge a targeted retry into the saved campaign while keeping one row per
  * profile/method/drawing/repetition. Replaced failures remain in resumeHistory. */
 export function mergeScientificDiagramFixtureReports(

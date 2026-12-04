@@ -1,11 +1,11 @@
 import type { AnalysisReasoningEffort } from '../../shared/domain/aiModelProfiles.ts';
-import { SCIENTIFIC_DIAGRAM_FIXTURES, SCIENTIFIC_DIAGRAM_LABEL_POINTER_TARGET } from './scientificDiagramFixtures.ts';
+import { SCIENTIFIC_DIAGRAM_FIXTURES, SCIENTIFIC_DIAGRAM_LABEL_POINTER_TARGET, usableFixturePointerPoints } from './scientificDiagramFixtures.ts';
 import { DIAGRAM_SENSITIVITY_CASES, DIAGRAM_SENSITIVITY_TARGETS } from './scientificDiagramSensitivity.ts';
 import { diagramLabProtocolLabels, type DiagramLabArchiveEntry, type DiagramLabProtocol } from './diagramLabHistory.ts';
 
 export const RADAR_AXES = [
   { id: 'graphics', label: 'Qualité graphique', short: 'Graphisme', detail: 'Accord avec A/B/C et, lorsqu’elle est exécutée, la batterie de dessins entièrement synthétiques R1/R2/R3 (référence provisoire).' },
-  { id: 'arrows', label: 'Correspondance des légendes', short: 'Légendes', detail: 'Destination réelle de chaque trait de rappel des dessins au microscope D/E, sans pointe de flèche requise.' },
+  { id: 'arrows', label: 'Correspondance des légendes', short: 'Légendes', detail: 'Fidélité aux points du barème sur les traits de rappel D/E, sans pointe de flèche requise. Accord catégoriel exact séparé (seul indicateur pour les anciennes lectures sans note).' },
   { id: 'precision', label: 'Précision de lecture', short: 'Précision', detail: 'Décisions visuelles exactes sur les campagnes complètes A/B/C, D/E et R1/R2/R3. Chaque attendu compte une fois par passage : ce score mesure la justesse, pas seulement les réponses renseignées.' },
   { id: 'biology', label: 'Cohérence biologique', short: 'Biologie', detail: 'Mutations S1/S2/S3 détectées après observation correcte du témoin S0.' },
   { id: 'relations', label: 'Lecture des relations', short: 'Relations', detail: 'Extraction indépendante : mutations reconnues et relations correctes préservées.' },
@@ -86,6 +86,8 @@ interface Reading {
   providerDurationMs?: number | null;
   clientDurationMs?: number | null;
   observations: Record<string, string>;
+  /** Keep numeric grades independent from categorical/native decisions. */
+  pointObservations?: Record<string, { awardedPoints?: number | null; maxPoints?: number | null; decisionSource?: string; teacherReviewRequested?: boolean }>;
 }
 interface Battery {
   entry: DiagramLabArchiveEntry;
@@ -169,6 +171,9 @@ function flatten(entry: DiagramLabArchiveEntry): Reading[] {
       clientDurationMs: 'clientDurationMs' in run && typeof run.clientDurationMs === 'number' ? run.clientDurationMs : null,
     observations: Object.fromEntries((Array.isArray(run.observations) ? run.observations : [])
         .map((item) => [item.key, item.choice])),
+    pointObservations: Object.fromEntries((Array.isArray(run.observations) ? run.observations : [])
+      .map((item) => [item.key, { awardedPoints: item.awardedPoints, maxPoints: item.maxPoints,
+        decisionSource: item.decisionSource, teacherReviewRequested: item.teacherReviewRequested }])),
   })));
 }
 
@@ -228,6 +233,60 @@ function goldAccuracy(battery: Battery, key?: string | ((target: string) => bool
   }
   // No model decision is not a claim of 0% accuracy.
   return labelled && resolved ? { n: correct, d: labelled, label: 'Décisions exactes / attendus étiquetés' } : null;
+}
+
+/** The D/E axis measures fidelity to the archived barème, not the number of
+ * individually recognized leader lines. Never derive numeric credit from a
+ * native categorical verdict. A missing target grade is not an incorrect grade. */
+function labelPointerScore(battery: Battery | null): RadarAxisScore {
+  const missing = 'Paire D/E non complète ou sans décision sur les traits de rappel.';
+  if (!battery || battery.entry.report.format !== 'companion-scientific-diagram-fixture-report') return empty(missing);
+  const report = battery.entry.report;
+  const key = SCIENTIFIC_DIAGRAM_LABEL_POINTER_TARGET;
+  const rows = battery.readings.filter(run => run.caseId === 'D' || run.caseId === 'E');
+  const exact = goldAccuracy(battery, key);
+  const determinate = (run: Reading) => ['present', 'partial', 'absent'].includes(run.observations[key] ?? '')
+    && run.pointObservations?.[key]?.teacherReviewRequested !== true;
+  const numeric = rows.some(run => {
+    const observation = run.pointObservations?.[key];
+    return observation?.awardedPoints != null || observation?.decisionSource === 'scored-proposal'
+      || observation?.decisionSource === 'visual-choice';
+  });
+  if (!numeric) {
+    // Historical/decision-only campaigns do not contain numerical grades.
+    // Preserve their original metric, explicitly labelled and never fabricated.
+    if (!rows.length || !rows.every(determinate)) return empty(missing);
+    return fromFraction(battery, 'Correspondance D/E : accord catégoriel exact (points non disponibles)', exact, missing);
+  }
+  let error = 0, maximum = 0;
+  const differences = new Map<string, { D?: number; E?: number }>();
+  const referenceMax = report.cases.find(item => item.caseId === 'D')?.expectedPoints?.[key];
+  const referenceZero = report.cases.find(item => item.caseId === 'E')?.expectedPoints?.[key];
+  if (typeof referenceMax !== 'number' || !Number.isFinite(referenceMax) || referenceMax <= 0 || referenceZero !== 0)
+    return empty('Référence numérique D/E absente ou invalide : fidélité au barème non mesurable.');
+  for (const run of rows) {
+    const points = usableFixturePointerPoints(run.pointObservations?.[key], run.observations[key], referenceMax);
+    if (points === null) {
+      return empty('Fidélité D/E non mesurable : une note des traits de rappel manque, est incertaine ou hors barème.');
+    }
+    error += Math.abs(points - (run.caseId === 'D' ? referenceMax : referenceZero));
+    maximum += referenceMax;
+    const pairKey = JSON.stringify([run.profileId, run.model, run.method, run.variant, run.repetition]);
+    const pair = differences.get(pairKey) ?? {};
+    if (run.caseId === 'D') pair.D = points;
+    else pair.E = points;
+    differences.set(pairKey, pair);
+  }
+  if (!maximum || [...differences.values()].some(pair => pair.D === undefined || pair.E === undefined)) return empty(missing);
+  const meanDifference = [...differences.values()].reduce((sum, pair) => sum + pair.D! - pair.E!, 0) / differences.size;
+  const displayNumber = (n: number) => Number(n.toFixed(4)).toLocaleString('fr-FR');
+  const label = 'Fidélité au barème D/E : 1 − erreur absolue / maximum.';
+  const reason = label + ' Écart moyen des points D−E : ' + displayNumber(meanDifference) + ' / ' + displayNumber(referenceMax) + ' pt.'
+    + (exact ? ' Accord catégoriel exact : ' + exact.n + '/' + exact.d + '.' : '');
+  return { value: percent(maximum - error, maximum), reason, evidence: [
+    evidence(battery, 'Points de fidélité au barème (maximum − erreur absolue)', Number((maximum - error).toFixed(8)), Number(maximum.toFixed(8))),
+    ...(exact ? [evidence(battery, 'Accord catégoriel exact (indicateur complémentaire)', exact.n, exact.d)] : []),
+  ] };
 }
 
 /** Recompute, rather than averaging existing percentages across dissimilar sizes.
@@ -325,7 +384,7 @@ function makeCandidateAxes(batteries: Map<DiagramLabProtocol, Battery>, stabilit
         evidence: graphicEvidence.map(({ battery, fraction }) =>
           evidence(battery, fraction.label, fraction.n, fraction.d)) }
     : empty('A/B/C ou R1/R2/R3 non exécutés ou sans décision exploitable.');
-  const arrowScore = fromFraction(arrows, 'Correspondance sur D/E', arrows ? goldAccuracy(arrows, SCIENTIFIC_DIAGRAM_LABEL_POINTER_TARGET) : null, 'Paire D/E non complète ou sans décision sur les traits de rappel.');
+  const arrowScore = labelPointerScore(arrows);
   // Aggregate labelled decisions, not per-drawing or per-campaign percentages.
   // A complete D/E campaign alone can populate this axis from old archives;
   // A/B/C contributes its 19 targets per drawing when a complete series exists.
