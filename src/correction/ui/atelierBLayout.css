@@ -379,23 +379,6 @@
 }
 .teacher-flow-shell .review-score-summary > span { font-variant-numeric: tabular-nums; }
 .teacher-flow-shell .review-score-summary > small { color: var(--ds-color-text-muted); }
-.teacher-flow-shell .review-analysis-summary {
-  margin: 0;
-  padding: 10px 13px;
-  border: 1px solid var(--ds-color-border);
-  border-radius: var(--ds-radius-sm);
-  background: var(--ds-color-surface);
-}
-.teacher-flow-shell .review-analysis-summary > summary {
-  color: var(--ds-color-text);
-  font-size: 12px;
-  font-weight: 700;
-}
-.teacher-flow-shell .review-analysis-summary > p {
-  margin: 0;
-  color: var(--ds-color-text-muted);
-  line-height: 1.5;
-}
 .teacher-flow-shell .review-safe-summary-row { order: 0; }
 /* A true last item: no negative margins and no summary rendered under the sticky footer. */
 .teacher-flow-shell .copy-review-validation-bar {

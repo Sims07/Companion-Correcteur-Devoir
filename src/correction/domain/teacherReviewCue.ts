@@ -31,11 +31,13 @@ export function getTeacherReviewCue({
     return { title: 'Lecture à vérifier', message: 'L’IA signale un passage difficile à lire. Contrôlez-le directement sur la copie.' };
   }
   if (reasons.includes('Confiance faible') || reasons.includes('Confiance à vérifier')) {
-    return { title: 'Interprétation à confirmer', message: 'L’IA reste incertaine sur ce critère. Comparez les éléments repérés à la copie.' };
+    return { title: 'Interprétation à confirmer', message: 'L’IA reste incertaine sur ce critère. Vérifiez la note proposée sur la copie.' };
   }
 
-  // Missing evidence is already explicitly shown in the evidence section.
-  // A deduction by itself is not an additional, separate teacher request.
+  if (reasons.includes('Preuve manquante')) {
+    return { title: 'Justification insuffisante', message: 'Vérifiez la note proposée directement sur la copie.' };
+  }
+  // A deduction alone is already visible in the review card.
   return null;
 }
 

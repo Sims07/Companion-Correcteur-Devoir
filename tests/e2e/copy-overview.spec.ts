@@ -264,7 +264,7 @@ test('teacher verifies a flagged criterion, validates the copy and lands on the 
   await expect(studentName).toHaveText('Copie récente');
 
   const flaggedCard = page.locator('.review-card').filter({ has: page.getByRole('heading', { name: 'Connaissances scientifiques' }) });
-  await expect(flaggedCard.locator('.review-evidence-removed')).toContainText('Points retirés');
+  await expect(flaggedCard.locator('.review-card-result > strong')).toHaveText('6 / 8');
   await expect(flaggedCard.getByText('Point retiré', { exact: true })).toHaveCount(0);
   await flaggedCard.focus();
   await page.keyboard.press('ArrowDown');
@@ -274,7 +274,7 @@ test('teacher verifies a flagged criterion, validates the copy and lands on the 
   const actions = flaggedCard.locator('.review-decision-actions');
   const adjustment = actions.locator('details.review-quick-edit');
   const toggle = adjustment.locator('summary');
-  const confirm = actions.getByRole('button', { name: 'Confirmer la note', exact: true });
+  const confirm = actions.getByRole('button', { name: 'Confirmer la note (6 / 8)', exact: true });
   await expect(adjustment).not.toHaveAttribute('open', '');
   await expect(toggle).toHaveText('Modifier la note ou ajouter un commentaire');
   await expect(toggle).not.toHaveClass(/secondary-button|ds-button/);
@@ -291,7 +291,7 @@ test('teacher verifies a flagged criterion, validates the copy and lands on the 
   await expect(flaggedCard.locator('.review-card-result > strong')).toHaveText('7 / 8');
   await expect(toggle).toContainText('Commentaire renseigné');
   await expect(confirm).toHaveCount(0);
-  await actions.getByRole('button', { name: 'Confirmer la note et le commentaire' }).click();
+  await actions.getByRole('button', { name: 'Confirmer la note et le commentaire (7 / 8)', exact: true }).click();
   await expect(flaggedCard).toHaveCount(0);
   await expect(page.locator('.copy-review-validation-bar')).toContainText('2 critères à examiner');
 

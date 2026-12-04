@@ -21,7 +21,7 @@ describe('demande de vérification lisible pour le professeur', () => {
 
   it('n’ajoute pas une alerte pour une simple retenue de points déjà expliquée', () => {
     expect(getTeacherReviewCue({ reasons: ['Point retiré'] })).toBeNull();
-    expect(getTeacherReviewCue({ reasons: ['Preuve manquante', 'Point retiré'] })).toBeNull();
+    expect(getTeacherReviewCue({ reasons: ['Preuve manquante', 'Point retiré'] })?.title).toBe('Justification insuffisante');
   });
 
   it('explique le doute quand le modèle n’a pas formulé de demande', () => {

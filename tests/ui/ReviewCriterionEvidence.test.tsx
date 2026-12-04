@@ -42,23 +42,24 @@ describe('preuve immédiate du critère à examiner', () => {
     const onResolveSubcriterion = vi.fn();
     const onShowPage = vi.fn();
     await act(async () => root.render(createElement(ReviewCriterionEvidence, {
-      criterion: reviewed, title: 'Compréhension', maximum: 2,
+      criterion: reviewed, title: 'Compréhension', rubricDescription: 'Les phases requises sont représentées.',
       pageNumber: 1, onShowPage, onResolveSubcriterion, disabled,
     })));
     return { container, onResolveSubcriterion, onShowPage };
   }
 
-  it('expose les points et chaque preuve sans aucun accordéon à ouvrir', async () => {
+  it('met seulement la décision en évidence et garde le barème et les preuves repliés', async () => {
     const { container, onResolveSubcriterion, onShowPage } = await render();
-    expect(container.textContent).toContain('1,32 / 2');
-    expect(container.textContent).toContain('−0,68 pt');
-    expect(container.textContent).toContain('Aucune interphase ne figure.');
-    expect(container.textContent).toContain('Deux masses nucléaires et un phragmoplaste.');
-    expect(container.textContent).toContain('L’interphase est-elle représentée ?');
-    expect(container.querySelector('details')).toBeNull();
+    const details = container.querySelector('details');
+    expect(details?.open).toBe(false);
+    expect(details?.textContent).toContain('Deux masses nucléaires et un phragmoplaste.');
+    expect(details?.textContent).toContain('Les phases requises sont représentées.');
     const pending = container.querySelector('.review-evidence-item.is-pending');
     expect(pending?.textContent).toContain('Interphase obligatoire');
-    expect(pending?.textContent).toContain('−0,68 pt');
+    expect(pending?.textContent).toContain('Proposition : 0 / 0,68 pt');
+    expect(pending?.textContent).toContain('L’interphase est-elle représentée ?');
+    expect(pending?.textContent).not.toContain('Respect biologique');
+    expect(container.querySelector('.review-evidence-breakdown')?.textContent).not.toContain('Aucune interphase ne figure.');
     const confirm = [...(pending?.querySelectorAll('button') ?? [])].find((button) => button.textContent?.includes('Confirmer'));
     await act(async () => confirm?.click());
     expect(onResolveSubcriterion).toHaveBeenCalledWith('c', 'confirm');
@@ -69,17 +70,17 @@ describe('preuve immédiate du critère à examiner', () => {
 
   it('ne laisse pas arbitrer pendant une analyse en cours', async () => {
     const { container } = await render(true);
-    expect(container.textContent).toContain('Aucune interphase ne figure.');
+    expect(container.textContent).toContain('L’interphase est-elle représentée ?');
     expect(container.querySelector('.review-evidence-item-actions')).toBeNull();
   });
 
-  it('affiche explicitement une preuve manquante sans l’inventer', async () => {
+  it('n’affiche pas de détail vide en l’absence de preuve et de barème', async () => {
     const { container } = await render();
     const root = roots[roots.length - 1];
     await act(async () => root.render(createElement(ReviewCriterionEvidence, {
       criterion: { ...reviewed, evidence: '', subcriteria: undefined },
-      title: 'Compréhension', maximum: 2, onResolveSubcriterion: vi.fn(),
+      title: 'Compréhension', onResolveSubcriterion: vi.fn(),
     })));
-    expect(container.textContent).toContain('L’IA ne fournit pas de preuve générale.');
+    expect(container.querySelector('details')).toBeNull();
   });
 });

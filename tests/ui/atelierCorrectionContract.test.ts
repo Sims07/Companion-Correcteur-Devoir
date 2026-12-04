@@ -131,13 +131,11 @@ describe('Atelier pédagogique correction workspace', () => {
     expect(app).toContain('<TeacherReviewAlert');
     expect(app).toContain('<details className="review-explanation"');
     expect(app).toContain('<ReviewCriterionEvidence');
-    expect(app).toContain("open={!isFlagged && (item.subcriteria?.some((sub) => sub.assessmentStatus === 'not-evaluated' || sub.verificationSource === 'teacher') || undefined)}");
     const proof = read('src/correction/ui/components/ReviewCriterionEvidence.tsx');
-    expect(proof).toContain('Points accordés');
-    expect(proof).toContain('Points retirés');
+    expect(proof).toContain('Proposition :');
+    expect(proof).toContain('Points retirés dans ce critère');
     expect(proof).toContain('entry.evidence.trim()');
     expect(proof).toContain('onResolveSubcriterion(entry.subcriterionId');
-    expect(app).toContain("open={item.subcriteria.some((entry) => entry.assessmentStatus === 'not-evaluated' || entry.verificationSource === 'teacher') || undefined}");
     expect(app).toContain('className="comment-field"');
     expect(app).toContain('normalizeGradeScore(Number(event.target.value))');
     expect(read('src/correction/ui/components/TeacherReviewAlert.tsx')).toContain('Copier le commentaire');
