@@ -1,3 +1,4 @@
+import { GradingResponseFailure, gradingFailureLabels } from '../../shared/domain/gradingDiagnostics.ts';
 import type { AiCallScheduling, AiWave, ScheduledAiCall } from '../../shared/domain/aiCallScheduling.ts';
 import type { VisualLogprobProbe } from '../../shared/ports/visualLogprobProbe.ts';
 import { createHybridDiagramShortcut } from '../../correction/api/index.ts';
@@ -187,13 +188,16 @@ export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtur
         const key = JSON.stringify([event.criterionId, event.subcriterionId]);
         if (scheduling?.mode !== 'synchronized-waves' && !smartZoom && event.status === 'started') { activeTasks.add(key); peak = Math.max(peak, activeTasks.size); }
         if (event.status === 'completed' || event.status === 'failed') activeTasks.delete(key);
-        if (event.cause) attempts.push({ criterionId: event.criterionId, subcriterionId: event.subcriterionId,
-          attempt: event.attempt, cause: shared ? benchmarkError(event.cause) : event.cause });
-        if (event.status === 'failed') errors.push(rubric.criteria[event.index]!.title + ' · ' + (event.subcriterionId ?? '') + ' · ' + (event.cause ? shared ? benchmarkError(event.cause) : event.cause : 'Échec'));
+        const summary = event.cause?.includes('[diagram-output:inspection]') ? benchmarkError(event.cause)
+          : event.failure ? gradingFailureLabels[event.failure] : event.cause && (shared ? benchmarkError(event.cause) : event.cause);
+        if (summary) attempts.push({ criterionId: event.criterionId, subcriterionId: event.subcriterionId,
+          attempt: event.attempt, cause: summary });
+        if (event.status === 'failed') errors.push(rubric.criteria[event.index]!.title + ' · ' + (event.subcriterionId ?? '') + ' · ' + (summary ?? 'Échec'));
       },
       onCriterionFailure: (index, cause) => {
         if (subcriterionMode) return;
-        errors.push(rubric.criteria[index]!.title + ' · ' + String(cause));
+        errors.push(rubric.criteria[index]!.title + ' · ' + (cause instanceof GradingResponseFailure
+          ? gradingFailureLabels[cause.stage] : shared ? benchmarkError(String(cause)) : String(cause)));
         active--; progress(++completed);
       },
       onDiagnosticResult: trace => {

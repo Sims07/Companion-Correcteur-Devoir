@@ -66,3 +66,9 @@ peut par exemple imposer la méthode générative, le zoom ou le parallélisme.
 Dans **Radars → Schémas scientifiques → Analyse des méthodes**, choisissez le profil puis **Évaluer la configuration enregistrée**. La batterie exécute la notation sur les huit dessins de référence (A/B/C, D/E et R1/R2/R3) sans changer de méthode, de modèle ou de réglages entre les passages. C’est différent de **Évaluer avec cette méthode**, qui applique un protocole comparatif. Un réglage incompatible avec la batterie est expliqué, sans changement silencieux vers un autre transport ou une autre stratégie.
 
 Le rapport affiche la note et sa référence provisoire, le temps, le pic de parallélisme, les branches du contexte mère observées, les tokens en cache déclarés et les requêtes avec recadrage. Le JSON distingue réglages enregistrés, réglages appliqués et mesures sans exporter les images ou la connexion. Le rapport est aussi accessible via **Correction expérimentale** dans l’historique. Cette mesure sur des dessins synthétiques ne valide ni ne promeut automatiquement une méthode.
+
+### Diagnostic d’une conclusion sans zoom
+
+Un recadrage rejeté n’annule pas une évaluation. La réponse finale sur la vue globale suit la même validation du barème qu’une réponse après recadrage. Dans **Suivi & diagnostic**, le rejet du zoom, les étapes de validation et le résultat final sont distincts. Une conclusion de faible confiance qui n’a reçu aucun recadrage reste à vérifier. Dans la batterie de configuration enregistrée, un passage incomplet n’est jamais converti en note nulle et la comparaison est signalée comme non concluante.
+
+Pour comparer avec une campagne antérieure affectée, relancez les mêmes dessins et la même configuration, sans modifier le thinking. Comparez d’abord la couverture du barème et les erreurs techniques, puis les scores et la durée. Les rapports historiques restent intacts.

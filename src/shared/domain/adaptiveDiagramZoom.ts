@@ -51,15 +51,6 @@ export function requestedInspection(text: string) {
   } catch { return undefined; }
 }
 
-export function inspectionQuestion(text: string): boolean {
-  try {
-    const { criteria } = JSON.parse(text) as { criteria: Record<string, { questionForTeacher?: unknown }> };
-    const values = Object.values(criteria);
-    return values.length > 0 && values.every(criterion =>
-      typeof criterion.questionForTeacher === 'string' && criterion.questionForTeacher.trim().length > 0);
-  } catch { return false; }
-}
-
 /** Keep only correction fields needed for the before/after comparison. */
 export function inspectionVerdict(text: string) {
   try {

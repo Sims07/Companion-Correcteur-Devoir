@@ -4,6 +4,7 @@ import { cropOriginalDiagram } from '../../../src/shared/adapters/image/cropOrig
 import { createOllamaProvider } from '../../../src/correction/adapters/ai/ollamaProvider.ts';
 import { gradeDiagramImages } from '../../../src/correction/ports/gradeDiagramImages.ts';
 import { exportedZoomDiagnostics } from '../../../src/evaluation/domain/diagramZoomDiagnostics.ts';
+import { subscribeGradingDiagnostics } from '../../../src/shared/ports/gradingDiagnostics.ts';
 import { SCIENTIFIC_DIAGRAM_REFERENCE_RUBRIC } from '../../../src/correction/domain/scientificDiagramRubric.ts';
 
 vi.mock('../../../src/shared/adapters/image/cropOriginalDiagram.ts', async (importOriginal) => {
@@ -380,6 +381,78 @@ describe('adaptive inspections', () => {
       expect(calls).toHaveLength(1);
       expect(calls[0].tools).toBeUndefined();
     });
+
+  it.each(['valid', 'local repair', 'targeted repair', 'uncertain', 'absent', 'internal'] as const)(
+    'processes the tool-free conclusion after two rejected zooms: %s', async mode => {
+    const title = SCIENTIFIC_DIAGRAM_REFERENCE_RUBRIC.criteria[1]!;
+    const horizontal = title.subcriteria!.find(sub => sub.id === 'title-horizontal')!;
+    const rubric = { ...SCIENTIFIC_DIAGRAM_REFERENCE_RUBRIC,
+      criteria: [{ ...title, maxPoints: .33, subcriteria: [horizontal] }] };
+    const evidence = 'Le titre est horizontal sur la vue globale.';
+    const answer = { criteria: { 'task-0': { evidence, confidence: mode === 'uncertain' ? 'low' : 'high', questionForTeacher: '',
+      subcriteria: { 'title-horizontal': { points: mode === 'targeted repair' ? 1 : .33, evidence } } } } };
+    const calls: any[] = [];
+    const diagnostic = vi.fn();
+    const listener = subscribeGradingDiagnostics(diagnostic);
+    const onSubcriterion = vi.fn();
+    const fetchMock: typeof fetch = async (_url, init) => {
+      const body = JSON.parse(String(init?.body));
+      calls.push(body);
+      if (calls.length === 1) return completion('resp_initial', message(JSON.stringify({ ...answer, inspection })));
+      if (calls.length <= 3) return completion('resp_rejected_' + calls.length, [toolCall('inspect_' + calls.length, { ...region, page: 99 })]);
+      if (mode === 'targeted repair' && calls.length === 5) {
+        expect(body.input[0].content.at(-1).text).toContain('title-horizontal');
+        return completion('resp_repaired', message(JSON.stringify({ points: .33, evidence })));
+      }
+      if (mode === 'internal') throw new TypeError('Invariant du moteur simulé');
+      const text = JSON.stringify(answer);
+      return new Response([
+        { type: 'response.reasoning_text.delta', delta: 'Je vérifie le titre sur la vue globale.' },
+        { type: 'response.output_text.delta', delta: mode === 'absent' ? '' : mode === 'local repair' ? text.slice(0, -1) : text },
+        { type: 'response.completed', response: { id: 'resp_final', status: 'completed', output: [],
+          usage: { output_tokens: 231, output_tokens_details: { reasoning_tokens: 80 } } } },
+      ].map(event => 'data: ' + JSON.stringify(event) + '\n\n').join(''),
+      { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
+    };
+    const createProvider = () => createOllamaProvider({ endpoint, apiCompatible: true,
+      analysisModel: 'qwen3.8-27b', thinking: true, thinkingLevel: 'low', correctionMethod: 'generative', smartZoom: true, gradingOutputTokens: 4096 }, fetchMock);
+    try {
+      const pending = gradeDiagramImages(createProvider(), { rubric, question: 'Observer le dessin', images: originals,
+        execution: { level: 1, createProvider, granularity: 'subcriterion' }, onSubcriterion }, true, undefined, true);
+      if (mode === 'absent' || mode === 'internal') {
+        const failure = mode === 'absent' ? 'generation' : 'engine';
+        await expect(pending).rejects.toThrow(mode === 'absent' ? 'aucune réponse finale exploitable' : 'Erreur interne');
+        expect(onSubcriterion).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ proposal: undefined }));
+        expect(diagnostic).toHaveBeenCalledWith(expect.objectContaining({ type: 'call', call: expect.objectContaining({
+          validation: 'not-run', failure, ...(mode === 'absent' && { providerStatus: 'completed' }),
+        }) }));
+        expect(diagnostic).toHaveBeenCalledWith(expect.objectContaining({ type: 'result', result: 'failed',
+          failure, retryStopped: 'not-retryable', attempts: 1 }));
+      } else {
+        const grade = await pending;
+        const uncertain = mode === 'uncertain';
+        expect(grade.finalScore).toBe(uncertain ? 0 : .33);
+        expect(grade.scoreIncomplete ?? false).toBe(uncertain);
+        expect(grade.questionsForTeacher).toHaveLength(uncertain ? 1 : 0);
+        expect(onSubcriterion).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+          proposal: expect.objectContaining({ points: .33 }),
+        }));
+        if (mode === 'targeted repair') {
+          expect(diagnostic).toHaveBeenCalledWith(expect.objectContaining({ type: 'call', call: expect.objectContaining({
+            validation: 'invalid', syntax: 'valid', purpose: 'grading', failure: 'rubric',
+          }) }));
+        }
+        expect(diagnostic).toHaveBeenCalledWith(expect.objectContaining({ type: 'call', call: expect.objectContaining({
+          validation: 'valid', syntax: mode === 'local repair' ? 'repairable' : 'valid', providerStatus: 'completed', attempt: 1,
+          ...(mode !== 'targeted repair' && { rejectedZooms: 2 }),
+        }) }));
+        expect(diagnostic).toHaveBeenCalledWith(expect.objectContaining({ type: 'result', result: uncertain ? 'review' : 'validated', attempts: 1 }));
+      }
+      expect(calls).toHaveLength(mode === 'targeted repair' || mode === 'absent' ? 5 : 4);
+      expect(calls[3]).toMatchObject({ previous_response_id: 'resp_rejected_3', reasoning: { effort: 'low' }, max_output_tokens: 4096 });
+      expect(calls[3].tools).toBeUndefined();
+    } finally { listener(); }
+  });
 
   it('repairs simultaneous visual requests and shares one reservation', async () => {
     const copy = { used: 0, limit: 1 };

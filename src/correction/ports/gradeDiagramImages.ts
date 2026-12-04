@@ -1,3 +1,4 @@
+import { gradingFailureOf, type GradingStop, type GradingCallFailure } from '../../shared/domain/gradingDiagnostics.ts';
 import { dispatchCriteria, createAiWaveScheduler, observeAiCalls, type ScheduledAiCall, type AiCallScheduling, type AiCallScope, type AiCallTiming, type AiWave, type ScheduleAiCall } from '../../ai-engine/api/execution.ts';
 import type { VisualChoiceContext } from '../../shared/ports/visualChoiceProbe.ts';
 import { SharedResponsesContextLost, type ResponsesRoundMetrics } from '../../shared/domain/sharedResponsesContext.ts';
@@ -53,7 +54,7 @@ export interface DiagramImageGradingInput {
   onSubcriterion?: (event: { completed: number; total: number; parentIndex: number; title: string; proposal?: CriterionProposal }) => void | Promise<void>;
   onCriterionFailure?: (index: number, cause: unknown) => void | Promise<void>;
   onDiagnosticResult?: (result: DiagnosticModelResult) => void;
-  onCriterionAttempt?: (event: { index: number; criterionId: string; subcriterionId?: string; attempt: number; status: 'started' | 'retrying' | 'completed' | 'failed'; durationMs?: number; cause?: string }) => void | Promise<void>;
+  onCriterionAttempt?: (event: { index: number; criterionId: string; subcriterionId?: string; attempt: number; status: 'started' | 'retrying' | 'completed' | 'failed'; durationMs?: number; cause?: string; failure?: GradingCallFailure }) => void | Promise<void>;
 }
 
 /** An experimental shortcut may supply a provisional teacher-review proposal for one criterion.
@@ -155,6 +156,7 @@ export async function gradeDiagramImages(provider: GradingProvider,
       request.onResponsesRound?.({ ...round, targetIndex: target.index, attempt }));
     let lastCause: unknown;
     let attempts = 0;
+    let retryStopped: GradingStop | undefined;
     let result: GradingResult = 'failed';
     try {
       let decisionResolved = false;
@@ -234,13 +236,23 @@ export async function gradeDiagramImages(provider: GradingProvider,
             if (attempt === MAX_DIAGRAM_CRITERION_ATTEMPTS) await parentOwner.current();
           }
           const retry = dispatched && attempt < MAX_DIAGRAM_CRITERION_ATTEMPTS && (lostParent || isRetryableDiagramFailure(cause));
-          await request.onCriterionAttempt?.({ index, criterionId: criteria[0]?.id ?? '', attempt, status: retry ? 'retrying' : 'failed', durationMs, cause: cause instanceof Error ? cause.message : String(cause) });
-          if (!retry) break;
+          await request.onCriterionAttempt?.({ index, criterionId: criteria[0]?.id ?? '', attempt,
+            status: retry ? 'retrying' : 'failed', durationMs, cause: cause instanceof Error ? cause.message : String(cause),
+            failure: cause instanceof SharedResponsesContextLost ? 'provider' : gradingFailureOf(cause),
+          });
+          if (!retry) {
+            retryStopped = !dispatched ? 'before-generation' : attempt >= MAX_DIAGRAM_CRITERION_ATTEMPTS ? 'exhausted' : 'not-retryable';
+            break;
+          }
           if (!recovering && !lostParent) await waitForDiagramRetry(diagramRetryDelayMs(attempt + 1), signal);
         }
       }
     } finally {
-      publishGradingDiagnostic({ type: 'result', target, result: signal?.aborted ? 'cancelled' : result, attempts });
+      publishGradingDiagnostic({ type: 'result', target, result: signal?.aborted ? 'cancelled' : result, attempts,
+        ...(!signal?.aborted && result === 'failed' && {
+          failure: lastCause instanceof SharedResponsesContextLost ? 'provider' : gradingFailureOf(lastCause), retryStopped,
+        }),
+      });
     }
     if (!proposal) {
       if (!split || !request.onCriterionFailure) throw lastCause;

@@ -65,7 +65,8 @@ it('keeps HTTP, syntax, grading and retry outcomes correlated for parallel subcr
     expect(new Set(targets.map(group => group.target.targetId)).size).toBe(4);
     expect(targets[1]?.calls[0]).toMatchObject({ syntax: 'valid', validation: 'invalid' });
     expect(targets[1]?.calls[1]).toMatchObject({ purpose: 'repair', syntax: 'valid', validation: 'valid' });
-    expect(targets[2]?.calls[0]).toMatchObject({ syntax: 'invalid', validation: 'not-run' });
+    expect(targets[2]?.calls[0]).toMatchObject({ syntax: 'invalid', validation: 'not-run', failure: 'syntax' });
+    expect(targets[3]).toMatchObject({ failure: 'syntax', retryStopped: 'exhausted' });
     expect(summarizeGradingDiagnostics(targets)).toMatchObject({
       directlyValid: 3, repaired: 1, avoided: 1, generativeRepairs: 5, relaunches: 3, finalFailures: 1, recovered: 3,
       validatedLeaves: 3, finishedLeaves: 4, leafValidationRate: 75,

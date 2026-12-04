@@ -203,7 +203,7 @@ export function installNetworkInspector(): () => void {
     } else {
       const previous = findGradingTarget(event.target.targetId);
       if (!previous && event.target.kind === 'copy') return;
-      recordGradingTarget({ target: event.target, result: event.result, attempts: event.attempts, calls: previous?.calls ?? [] });
+      recordGradingTarget({ target: event.target, result: event.result, attempts: event.attempts, calls: previous?.calls ?? [], failure: event.failure, retryStopped: event.retryStopped });
     }
     publish(false);
   });

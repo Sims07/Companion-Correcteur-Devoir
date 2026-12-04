@@ -1,3 +1,4 @@
+import type { GradingCallFailure } from '../../shared/domain/gradingDiagnostics.ts';
 import type { DiagnosticModelResult, GradingProposal } from '../../correction/api/index.ts';
 import type { ExecutionProfile } from '../../ai-engine/api/profile.ts';
 import type { ScheduledAiCall } from '../../ai-engine/api/execution.ts';
@@ -14,6 +15,7 @@ export interface ExperimentalTrial extends TrialMeasurement {
   responses: ResponsesRoundMetrics[];
   calls: number;
   errorMessage?: string;
+  finalFailures?: GradingCallFailure[];
 }
 export type ExperimentalConfigurationSnapshot = Omit<AiModelConfiguration, 'apiKey' | 'endpoint'> & { transport: ReturnType<typeof aiTransport> };
 
