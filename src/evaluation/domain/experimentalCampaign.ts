@@ -34,4 +34,5 @@ export interface ExperimentalCampaign {
   observed: { sharedContextTrials: number; calls: number };
   runtime: string;
   quantization: string;
+  savedDiagramProfile?: { id: string; name: string; updatedAt: string };
 }

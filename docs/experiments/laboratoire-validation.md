@@ -60,3 +60,9 @@ supprimer la configuration de test n’altère pas une révision existante.
 Pour appliquer de nouveaux réglages en Correction, publiez une autre version et
 activez-la explicitement. Les batteries du Radar restent indépendantes : leur protocole
 peut par exemple imposer la méthode générative, le zoom ou le parallélisme.
+
+## Évaluer une configuration enregistrée dans le Radar
+
+Dans **Radars → Schémas scientifiques → Analyse des méthodes**, choisissez le profil puis **Évaluer la configuration enregistrée**. La batterie exécute la notation sur les huit dessins de référence (A/B/C, D/E et R1/R2/R3) sans changer de méthode, de modèle ou de réglages entre les passages. C’est différent de **Évaluer avec cette méthode**, qui applique un protocole comparatif. Un réglage incompatible avec la batterie est expliqué, sans changement silencieux vers un autre transport ou une autre stratégie.
+
+Le rapport affiche la note et sa référence provisoire, le temps, le pic de parallélisme, les branches du contexte mère observées, les tokens en cache déclarés et les requêtes avec recadrage. Le JSON distingue réglages enregistrés, réglages appliqués et mesures sans exporter les images ou la connexion. Le rapport est aussi accessible via **Correction expérimentale** dans l’historique. Cette mesure sur des dessins synthétiques ne valide ni ne promeut automatiquement une méthode.
