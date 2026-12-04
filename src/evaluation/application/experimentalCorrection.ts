@@ -20,6 +20,8 @@ import {
 } from '../domain/experimentalValidation.ts';
 import type { DiagramImageGradingInput } from '../../correction/api/index.ts';
 
+import { planSavedDiagramEvaluation } from '../domain/savedDiagramEvaluation.ts';
+import type { AiModelProfile } from '../../shared/domain/aiModelProfiles.ts';
 import type { ExperimentalCampaign, ExperimentalTrial } from '../domain/experimentalCampaign.ts';
 export type { ExperimentalCampaign, ExperimentalTrial } from '../domain/experimentalCampaign.ts';
 
@@ -35,12 +37,16 @@ export interface ExperimentalInput {
   classroomCorpus: boolean;
   runtime: string;
   quantization: string;
+  savedDiagramProfile?: AiModelProfile;
 }
 export type ExperimentalGateway = Pick<CorrectionWorkspaceService, 'createProvider' | 'checkReady' | 'probeVisualChoice' | 'probeVisualLogprobs'>;
 type Progress = { current: number; total: number; phase: string; calls: number };
 
 function planExperiment(input: ExperimentalInput) {
-  const configuration = input.configuration;
+  const saved = input.savedDiagramProfile && planSavedDiagramEvaluation(input.savedDiagramProfile);
+  if (saved && (input.category !== 'diagram' || saved.issue))
+    throw new Error(saved.issue ?? 'Ce parcours est réservé aux schémas scientifiques.');
+  const configuration = saved?.requested ?? input.configuration;
   const { textCriteria, diagramCriteria } = partitionScientificRubric(input.rubric);
   const usesDiagrams = input.category !== 'biology';
   const directDecision = configuration.correctionMethod === 'visual-decision';
@@ -53,13 +59,14 @@ function planExperiment(input: ExperimentalInput) {
     ? resolveCriterionLevel(configuration, diagramCriteria.length) : 1;
   const granularity = configuration.hybridVisualChoice || sharedResponsesCorrection ? 'subcriterion'
     : resolveDiagramGranularity(configuration.diagramGranularity, level, diagramCriteria.length);
-  const applied = { ...configuration, criterionByCriterion, sharedResponsesCorrection, criterionConcurrency: level, diagramGranularity: granularity };
-  const projected = projectExecutionProfile(applied, 'primary', level, 'correction');
+  const applied = saved?.applied ?? { ...configuration, criterionByCriterion, sharedResponsesCorrection, criterionConcurrency: level, diagramGranularity: granularity };
+  const projected = projectExecutionProfile(applied, 'primary', saved?.level ?? level, 'correction');
+  const generation = saved ? { connectionId: 'primary', model: applied.analysisModel } : projected.roles.generation;
   const profile: ExecutionProfile = {
     ...projected,
     roles: {
-      generation: projected.roles.generation,
-      ...(usesDiagrams && { diagram: projected.roles.generation }),
+      generation,
+      ...(usesDiagrams && { diagram: generation }),
       ...(publishedMethod !== 'generative' && { decision: projected.roles.decision }),
       ...(projected.roles.transcription && { transcription: projected.roles.transcription }),
     },
@@ -75,7 +82,7 @@ function planExperiment(input: ExperimentalInput) {
     limitations.push('La décision native globale ne correspond pas au parcours scientifique de Correction.');
   if (!usesDiagrams && (configuration.smartZoom || configuration.sharedResponsesLab))
     limitations.push('Le zoom et le contexte mère concernent le parcours scientifique.');
-  if (configuration.sharedResponsesLab && !sharedResponsesCorrection)
+  if (configuration.sharedResponsesLab && !applied.sharedResponsesCorrection)
     limitations.push('Le contexte mère demandé n’a pas été appliqué.');
   if (configuration.transcriptionTokenLimit !== 2048 || configuration.transcriptionPromptMode !== 'auto'
     || configuration.transcriptionPenaltyParameter !== 'none' || configuration.transcriptionRepeatPenalty !== 1.05
@@ -249,9 +256,10 @@ export async function runExperimentalCorrection(
   return {
     id: crypto.randomUUID(), createdAt: new Date().toISOString(), category: input.category,
     corpusId, targets, references, trials, assessment, issues, profile: plan.profile,
-    requested: snapshot(input.configuration), applied: snapshot(plan.applied),
+    requested: snapshot(input.savedDiagramProfile?.configuration ?? input.configuration), applied: snapshot(plan.applied),
     observed: { sharedContextTrials, calls },
     runtime: input.runtime.trim(), quantization: input.quantization.trim(),
+    ...(input.savedDiagramProfile && { savedDiagramProfile: { id: input.savedDiagramProfile.id, name: input.savedDiagramProfile.name, updatedAt: input.savedDiagramProfile.updatedAt } }),
   };
 }
 

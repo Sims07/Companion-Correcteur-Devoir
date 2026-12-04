@@ -1,3 +1,4 @@
+import { planSavedDiagramEvaluation, savedDiagramMethodLabels } from '../../domain/savedDiagramEvaluation.ts';
 import { recoverRadarEvidence } from '../../application/recoverRadarEvidence.ts';
 import { RadarPromotionPanel } from './RadarPromotionPanel.tsx';
 import type { RadarPromotions } from '../../ports/radarPromotions.ts';
@@ -58,7 +59,7 @@ export function EvaluationRadarHome({
   manage,
   details,
   campaigns,
-  runScience,
+  runScience, runSavedDiagramProfile,
   runBiology,
   runScienceBatch,
   openSharedContext,
@@ -77,6 +78,7 @@ export function EvaluationRadarHome({
   details: (domain: RadarDomain, model: string) => void;
   campaigns: (domain: RadarDomain, model: string, ids: string[]) => void;
   runScience: (request: Omit<RadarMissingTestRequest, 'id'>) => void;
+  runSavedDiagramProfile?: (profile: AiModelProfile) => void;
   runBiology: (profile: string, baseline: boolean, traps: boolean, variant?: 'standard' | 'contract') => void;
   openSharedContext?: () => void;
   runScienceBatch?: (requests: Array<Omit<RadarMissingTestRequest, 'id'>>) => void;
@@ -239,6 +241,7 @@ export function EvaluationRadarHome({
     setExplicitMethod(previous => ({...previous, [domain]:true}));
   }
   const scienceProfile = profiles.find(item => item.id === selected);
+  const savedDiagramPlan = scienceProfile && runSavedDiagramProfile ? planSavedDiagramEvaluation(scienceProfile) : undefined;
   const [recovered,setRecovered] = useState<{source:DiagramLabArchiveEntry[]; profile:AiModelProfile; entries:DiagramLabArchiveEntry[]}>();
   useEffect(() => {
     if (!promotions || !scienceProfile) return;
@@ -284,6 +287,18 @@ export function EvaluationRadarHome({
         </select>}
       </label>
       {scientific && <p className="radar-method-help">« Évaluer avec cette méthode » utilise le choix ci-dessus. « Évaluer toutes les méthodes restantes » lance séparément les méthodes non exclues, dans l'ordre de la file, quel que soit le choix affiché. La stratégie de chaque campagne peut différer du moteur exécuté pour une batterie : le suivi indique les deux informations. « Comparer Think OFF / ON » dans Tests lance deux parcours déjà disponibles séparément ici, et non une troisième méthode.</p>}
+      {scientific && scienceProfile && runSavedDiagramProfile && <div className="radar-method-launch-actions">
+        <p>Un même profil pour les huit dessins de référence, sans les réglages imposés par les protocoles ci-dessous.</p>
+        {savedDiagramPlan && !savedDiagramPlan.issue && <p>
+          <strong>{scienceProfile.name}</strong> · {savedDiagramMethodLabels[savedDiagramPlan.strategy]} · {savedDiagramPlan.transport}
+          {' · '}{scienceProfile.configuration.criterionConcurrency === 'auto' ? 'Auto (actuellement ×' + savedDiagramPlan.level + ')' : '×' + savedDiagramPlan.level}
+          {' · Zoom '}{scienceProfile.configuration.smartZoom ? 'activé' : 'désactivé'}
+          {' · Contexte mère '}{savedDiagramPlan.shared ? 'activé' : 'désactivé'}.
+        </p>}
+        <Button disabled={busy || Boolean(savedDiagramPlan?.issue)}
+          onClick={() => runSavedDiagramProfile(scienceProfile)}>Évaluer la configuration enregistrée</Button>
+        {savedDiagramPlan?.issue && <p role="status">{savedDiagramPlan.issue}</p>}
+      </div>}
       {scientific && openSharedContext && <Button variant="secondary" onClick={openSharedContext}>
         Tester le contexte mère au laboratoire
       </Button>}

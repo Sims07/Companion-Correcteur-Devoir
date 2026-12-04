@@ -1,6 +1,7 @@
 import type { RadarPromotions } from '../../evaluation/ports/radarPromotions.ts';
 import { ExperimentalCorrectionPanel } from '../../evaluation/ui/components/ExperimentalCorrectionPanel.tsx';
 import { EXPERT_CONFIGURATION_KEY } from '../../evaluation/ports/expertConfiguration.ts';
+import { SavedDiagramEvaluationReport, useSavedDiagramEvaluation } from '../../evaluation/ui/components/SavedDiagramEvaluation.tsx';
 import type { ExperimentalLabRepository } from '../../evaluation/ports/experimentalLabRepository.ts';
 import type { EvaluationPageStep } from '../domain/browserNavigation.ts';
 import { CorrectionExecutionDetails } from '../../correction/ui/components/CorrectionExecutionDetails.tsx';
@@ -982,7 +983,8 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
   const teacherAnnotationReviewResolver = useRef<((decisions: TeacherAnnotationReviewDecision[]) => void) | null>(null);
   const [otherBusy, setBusy] = useState(false);
   const [benchmarkRunning, setBenchmarkRunning] = useState(false);
-  const busy = otherBusy || benchmarkRunning;
+  const savedDiagramTask = useSavedDiagramEvaluation(service, diagramAnalysisService, experimentalLab);
+  const busy = otherBusy || benchmarkRunning || savedDiagramTask.running;
   const [isAnalyzing, setIsAnalyzing] = useState(false);
   const [isStoppingOperation, setIsStoppingOperation] = useState(false);
   const stoppingOperationRef = useRef(false);
@@ -5559,6 +5561,7 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
         </>}
       </nav>}
       </>}
+      {inLaboratory && <SavedDiagramEvaluationReport task={savedDiagramTask} />}
       {experimentalLab && <ExperimentalCorrectionPanel
         view={inLaboratory && evaluationWorkspaceStep === 'experimental' ? evaluationWorkspaceStep : undefined}
         repository={experimentalLab} service={service} classifier={diagramAnalysisService}
@@ -6493,6 +6496,9 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
             });
           }}
           runScience={runRadarPlan} runBiology={evaluateBiologyModel}
+          runSavedDiagramProfile={experimentalLab ? profile => {
+            if (!busy && !pilotBusy && !radarAutoBusy) void savedDiagramTask.start(profile);
+          } : undefined}
           runScienceBatch={runRemainingScientificMethods} runBiologyBatch={runRemainingBiologyMethods}
           initialLab={methodBatchReturnLab} />}
       {interfaceMode === 'diagnostic' && evaluationWorkspaceStep === 'campaigns' &&

@@ -211,7 +211,7 @@ export function ExperimentalCorrectionPanel({ view, repository, service, classif
       <h4>Historique des corrections expérimentales</h4>
       <label>Comparer sur le même corpus<select value={comparison} onChange={event => setComparison(event.target.value)}>
         <option value="">Toutes les campagnes</option>
-        {campaigns.map(item => <option key={item.id} value={item.id}>{new Date(item.createdAt).toLocaleString('fr-FR')} · {item.applied.analysisModel}</option>)}
+        {campaigns.map(item => <option key={item.id} value={item.id}>{new Date(item.createdAt).toLocaleString('fr-FR')} · {item.savedDiagramProfile ? item.savedDiagramProfile.name + ' · Batterie Radar' : item.applied.analysisModel}</option>)}
       </select></label>
       {(comparable ? ranking : [...campaigns].sort((a, b) => b.createdAt.localeCompare(a.createdAt))).map(item => <details key={item.id} className="experimental-record">
         <summary>{validationCategories[item.category]} · {item.applied.analysisModel} · {new Date(item.createdAt).toLocaleString('fr-FR')}</summary>
