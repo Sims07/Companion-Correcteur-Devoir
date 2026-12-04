@@ -152,8 +152,9 @@ export function useTeacherAiConfiguration(
     adoptionRequest.current = controller;
     setAdoptingTeacherProfile(true);
     setTeacherSettingsMessage(`Vérification de la méthode et du serveur… Le chargement du modèle peut prendre jusqu’à ${activationWaitSeconds} secondes.`);
+    const timeoutError = new Error(`Le serveur n’a pas confirmé le modèle après ${activationWaitSeconds} secondes. La méthode active n’a pas changé.`);
     try {
-      const timeout = setTimeout(() => controller.abort(new Error(`Le serveur n’a pas confirmé le modèle après ${activationWaitSeconds} secondes. La méthode active n’a pas changé.`)), activationWaitSeconds * 1000);
+      const timeout = setTimeout(() => controller.abort(timeoutError), activationWaitSeconds * 1000);
       let activation: Awaited<ReturnType<typeof prepareOperationalActivation>>;
       try {
         activation = await awaitOrAbort(() => prepareOperationalActivation(service, readPublishedMethod, original,
@@ -166,7 +167,8 @@ export function useTeacherAiConfiguration(
       setTeacherSettingsMessage('Version adoptée pour les prochaines corrections.');
       return { activated: true };
     } catch (cause) {
-      const issue = cause instanceof Error ? cause.message : 'La méthode ne peut pas être activée.';
+      const reason = controller.signal.aborted ? controller.signal.reason : cause;
+      const issue = reason instanceof Error ? reason.message : 'La méthode ne peut pas être activée.';
       setTeacherSettingsMessage(issue);
       return { activated: false, issue };
     } finally {
