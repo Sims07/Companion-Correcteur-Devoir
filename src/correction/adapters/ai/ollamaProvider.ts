@@ -1,3 +1,4 @@
+import { GradingResponseFailure, gradingFailureOf } from '../../../shared/domain/gradingDiagnostics.ts';
 import type { AiCallTiming } from '../../../shared/domain/aiCallScheduling.ts';
 import { SharedResponsesContextLost, supportsSharedResponsesContext } from '../../../shared/domain/sharedResponsesContext.ts';
 import { createDiagramFactReview } from './diagramFactReview.ts';
@@ -13,7 +14,7 @@ import { buildSubjectReferencePrompt, buildStudentIdentityFallbackPrompt, buildT
 import { buildFullGradingPrompt } from './prompts/fullGradingPrompt.ts';
 import { buildDirectDiagramPrompt, buildDirectDiagramPointRepairPrompt, buildDirectDiagramPointsRepairPrompt, directDiagramPrefix } from './prompts/directDiagramPrompt.ts';
 import { prepareVisionPages, resizeVisionImage } from '../../../shared/adapters/image/resizeVisionImage.ts';
-import { directDiagramSchema, parseDirectDiagramOutput, findInvalidDiagramPoints, directDiagramPointRepairSchema, directDiagramPointsRepairSchema, applyDirectDiagramPointRepair, applyDirectDiagramPointsRepair, diagramInvalidPointMarkers, directDiagramGenerationTokenLimit } from './directDiagramOutput.ts';
+import { holdUncertainGlobalDiagramGrade, directDiagramSchema, parseDirectDiagramOutput, findInvalidDiagramPoints, directDiagramPointRepairSchema, directDiagramPointsRepairSchema, applyDirectDiagramPointRepair, applyDirectDiagramPointsRepair, diagramInvalidPointMarkers, directDiagramGenerationTokenLimit } from './directDiagramOutput.ts';
 import { buildTranscriptionPrompt, buildStudentIdentityPrompt, buildTeacherAnnotationPrompt } from './prompts/visionPrompts.ts';
 import { requireCorrectionMethodAvailable } from '../../../shared/domain/correctionMethod.ts';
 import { isVisualDecisionModel, prepareSystemOneRubric, scoreSystemOneRubric } from '../../domain/systemOneDecision.ts';
@@ -691,9 +692,17 @@ export function createOllamaProvider(
         },
       };
       let lastGradingCall: GradingCallDiagnostic | undefined;
-      const reportValidation = (valid: boolean) => {
+      let unverifiedInspection = false;
+      const reportValidation = (valid: boolean, cause?: unknown) => {
         if (lastGradingCall?.validation !== 'pending') return;
-        lastGradingCall.validation = valid ? 'valid' : lastGradingCall.syntax === 'invalid' ? 'not-run' : 'invalid';
+        if (!valid) {
+          const message = cause instanceof Error ? cause.message : '';
+          lastGradingCall.failure = lastGradingCall.syntax === 'invalid' ? 'syntax'
+            : message.includes('[diagram-output:invalid-points]') ? 'rubric'
+            : cause instanceof TypeError || cause instanceof ReferenceError || cause instanceof RangeError ? 'engine' : 'structure';
+        }
+        lastGradingCall.validation = valid ? 'valid' : !directGenerativeVision && lastGradingCall.syntax !== 'invalid'
+          || lastGradingCall.failure === 'rubric' ? 'invalid' : 'not-run';
         publishGradingDiagnostic({ type: 'call', call: { ...lastGradingCall } });
       };
       const validateGrading = <T,>(validate: () => T): T => {
@@ -702,7 +711,7 @@ export function createOllamaProvider(
           reportValidation(true);
           return value;
         } catch (cause) {
-          reportValidation(false);
+          reportValidation(false, cause);
           throw cause;
         }
       };
@@ -823,6 +832,7 @@ export function createOllamaProvider(
           };
         };
         const publishFailedCall = (cause: unknown) => {
+          if (call) call.failure ??= gradingFailureOf(cause);
           recordUnavailable();
           const metrics = buildRequestMetrics();
           if (!metrics) return;
@@ -876,6 +886,10 @@ export function createOllamaProvider(
           response = turnChat && usesResponses
             ? await sendLmStudioZoomDiagramTurn(endpoint, settings.apiKey ?? '', turnChat,
                 { ...requestBody, contextRole: sharedParent ? inspectedResponseId ? 'continuation' : 'child' : undefined, onRound: request.onResponsesRound,
+                  onVisualConclusion: outcome => {
+                    if (outcome.noCropAfterInspection) unverifiedInspection = true;
+                    if (call && outcome.rejected > 0) call.rejectedZooms = outcome.rejected;
+                  },
                   schedule: request.scheduleAiCall, scheduledKind: kind, scheduledAttempt: request.diagramCriterionAttempt,
                   roundKind: tracking?.promptId?.includes('repair') ? 'repair' : 'generation', traceResponses: settings.traceResponses || stableTurn, criterionLabel: request.diagramCriterionLabel, zoomBudget: settings.smartZoomBudget, omitReasoningParameter: settings.omitReasoningParameter },
                 originalDiagramImages ?? [], init, fetchImpl, payload => activeRequestPayloads?.push(payload), undefined, turnZoom)
@@ -886,15 +900,23 @@ export function createOllamaProvider(
         } catch (cause) {
           finishRequest();
           if (timedOut) {
-            const timeoutError = new Error(firstResponseTimeoutMessage);
+            const timeoutError = new GradingResponseFailure('transport', firstResponseTimeoutMessage);
             publishFailedCall(timeoutError);
             throw timeoutError;
           }
           if (signal?.aborted) throw new DOMException('Traitement interrompu par l’enseignant.', 'AbortError');
-          publishFailedCall(cause);
-          if (cause instanceof SharedResponsesContextLost) throw cause;
-          const detail = cause instanceof Error ? cause.message : 'erreur réseau inconnue';
-          throw new Error(`Connexion à ${providerName} interrompue pendant le traitement (modèle « ${model} », ${request.images?.length ?? 0} image(s)). Vérifiez l’adresse du fournisseur, le token et la disponibilité du modèle. Détail réseau : ${detail}`);
+          if (call && cause instanceof SharedResponsesContextLost) call.failure = 'provider';
+          if (cause instanceof GradingResponseFailure || cause instanceof SharedResponsesContextLost) {
+            publishFailedCall(cause);
+            throw cause;
+          }
+          const detail = cause instanceof Error ? cause.message : 'cause inconnue';
+          const transport = /fetch|network|load failed|réseau|socket|connection reset|timeout/i.test(detail);
+          const failure = new GradingResponseFailure(transport ? 'transport' : 'engine', transport
+            ? `Connexion à ${providerName} interrompue pendant le traitement (modèle « ${model} », ${request.images?.length ?? 0} image(s)). Vérifiez l’adresse du fournisseur, le token et la disponibilité du modèle. Détail réseau : ${detail}`
+            : `Erreur interne pendant le traitement de la réponse IA : ${detail}`, cause);
+          publishFailedCall(failure);
+          throw failure;
         }
         if (timing) timing.httpStatus = response.status;
         if (!response.ok) {
@@ -911,8 +933,9 @@ export function createOllamaProvider(
             && /\bmodel does not exist\b/i.test(await response.text().catch(() => ''));
           const serverError = response.status === 400 && settings.apiCompatible && isLmStudioChat(endpoint)
             ? explainLmStudioContextLoadError(await response.clone().text().catch(() => '')) : null;
-          const error = new Error(serverError ?? `${providerName} a répondu avec le statut HTTP ${response.status} pour le modèle « ${model} ».${modelUnavailable ? ' Model does not exist.' : ''}`);
+          const error = new GradingResponseFailure('provider', serverError ?? `${providerName} a répondu avec le statut HTTP ${response.status} pour le modèle « ${model} ».${modelUnavailable ? ' Model does not exist.' : ''}`);
           if (timing) requestAbortController.abort();
+          if (call) call.failure = 'provider';
           publishFailedCall(error);
           throw error;
         }
@@ -1006,7 +1029,10 @@ export function createOllamaProvider(
               publishGradingDiagnostic({ type: 'call', call: { ...call },
                 ...(syntax === 'repairable' ? { normalized } : {}) });
             }
-          } else recordUnavailable();
+          } else {
+            if (call && gradingJson) call.failure = 'generation';
+            recordUnavailable();
+          }
           if (tracking && diagnosticTracking) {
             const metrics: Omit<DiagnosticModelResult, 'raw'> = {
               kind: tracking.kind,
@@ -1064,10 +1090,10 @@ export function createOllamaProvider(
           }
           if (result.doneReason) tracking?.onDoneReason?.(result.doneReason);
           // Never parse, retry or award points from a looping partial JSON answer.
-          if (repetitionError) throw new Error(repetitionError);
-          if (interruptionError) throw new Error(interruptionError);
+          if (repetitionError) throw new GradingResponseFailure('generation', repetitionError);
+          if (interruptionError) throw new GradingResponseFailure('generation', interruptionError);
           if (result.doneReason === 'length' && !tracking?.allowTruncated) {
-            throw new Error(`Analyse incomplète : ${providerName} a atteint la limite de génération (done_reason=length, num_predict=${tracking?.generationTokenLimit ?? 2048}). La réponse partielle n’est pas exploitable comme correction. Réduisez la longueur des données ou relancez avec un budget adapté.`);
+            throw new GradingResponseFailure('generation', `Analyse incomplète : ${providerName} a atteint la limite de génération (done_reason=length, num_predict=${tracking?.generationTokenLimit ?? 2048}). La réponse partielle n’est pas exploitable comme correction. Réduisez la longueur des données ou relancez avec un budget adapté.`);
           }
           if (!result.content.trim() && result.doneReason === 'length') {
             const id = tracking?.promptId;
@@ -1078,9 +1104,9 @@ export function createOllamaProvider(
               return ''; // The direct-image loop handles both empty and partial length stops.
             }
             const isDirectDiagram = isDirectGrading || id === 'diagram.direct-repair' || id === 'diagram.direct-stable-prefix-repair';
-            throw new Error(`Limite de génération atteinte sans réponse finale (done_reason=length, num_predict=${tracking?.generationTokenLimit ?? 2048}).${isDirectDiagram ? ' [diagram-output:generation-limit]' : ''} Réessayez avec un modèle plus rapide ou un barème plus court ; aucune note n’a été attribuée.`);
+            throw new GradingResponseFailure('generation', `Limite de génération atteinte sans réponse finale (done_reason=length, num_predict=${tracking?.generationTokenLimit ?? 2048}).${isDirectDiagram ? ' [diagram-output:generation-limit]' : ''} Réessayez avec un modèle plus rapide ou un barème plus court ; aucune note n’a été attribuée.`);
           }
-          if (emptyResponseError) throw new Error(emptyResponseError);
+          if (emptyResponseError) throw new GradingResponseFailure('generation', emptyResponseError);
           requestedModels.add(model);
           finishRequest();
           return gradingContent;
@@ -1088,13 +1114,13 @@ export function createOllamaProvider(
           finishRequest();
           if (timing) requestAbortController.abort();
           if (timedOut) {
-            const timeoutError = new Error(firstResponseTimeoutMessage);
+            const timeoutError = new GradingResponseFailure('transport', firstResponseTimeoutMessage);
             if (!diagnosticResultEmitted) publishFailedCall(timeoutError);
             throw timeoutError;
           }
           if (signal?.aborted) throw new DOMException('Traitement interrompu par l’enseignant.', 'AbortError');
           if (cause instanceof SyntaxError) {
-            const error = new Error(`Le flux envoyé par ${providerName} est mal formé. Vérifiez la compatibilité du serveur.`);
+            const error = new GradingResponseFailure('generation', `Le flux envoyé par ${providerName} est mal formé. Vérifiez la compatibilité du serveur.`);
             publishFailedCall(error);
             throw error;
           }
@@ -1162,14 +1188,17 @@ export function createOllamaProvider(
                 retryingLength = true;
                 continue;
               }
-              throw new Error(`Limite de génération atteinte pour le schéma (done_reason=length, num_predict=${directGenerationBudget}, num_ctx=${directContextBudget}) [diagram-output:generation-limit]. Aucune note n’a été attribuée : désactivez Think ou essayez un modèle qui produit des justifications plus concises.`);
+              throw new GradingResponseFailure('generation', `Limite de génération atteinte pour le schéma (done_reason=length, num_predict=${directGenerationBudget}, num_ctx=${directContextBudget}) [diagram-output:generation-limit]. Aucune note n’a été attribuée : désactivez Think ou essayez un modèle qui produit des justifications plus concises.`);
             }
             try {
-              const validated = validateGrading(() => targeted
-                ? onlyOne
-                  ? applyDirectDiagramPointRepair(targeted.originalRaw, raw, targeted.issues[0]!, rubricCriteriaForSchema)
-                  : applyDirectDiagramPointsRepair(targeted.originalRaw, raw, targeted.issues, rubricCriteriaForSchema)
-                : parseDirectDiagramOutput(raw, rubricCriteriaForSchema));
+              const validated = validateGrading(() => {
+                const parsed = targeted
+                  ? onlyOne
+                    ? applyDirectDiagramPointRepair(targeted.originalRaw, raw, targeted.issues[0]!, rubricCriteriaForSchema)
+                    : applyDirectDiagramPointsRepair(targeted.originalRaw, raw, targeted.issues, rubricCriteriaForSchema)
+                  : parseDirectDiagramOutput(raw, rubricCriteriaForSchema);
+                return unverifiedInspection ? holdUncertainGlobalDiagramGrade(parsed, rubricCriteriaForSchema) : parsed;
+              });
               if (hasFacts && !targeted && request.reviewDiagramFacts !== false) {
                 const review = createDiagramFactReview(raw, rubricCriteriaForSchema);
                 if (review) try {
@@ -1177,7 +1206,10 @@ export function createOllamaProvider(
                     (request.images ?? []).map(providerImage), undefined, review.schema, directThinking,
                     { kind: 'model', stage: 'analysis', promptId: 'diagram.fact-review', intent: 'Vérifier les attendus élémentaires incertains' });
                   signal?.throwIfAborted();
-                  return validateGrading(() => parseDirectDiagramOutput(review.apply(checked), rubricCriteriaForSchema));
+                  return validateGrading(() => {
+                    const reviewed = parseDirectDiagramOutput(review.apply(checked), rubricCriteriaForSchema);
+                    return unverifiedInspection ? holdUncertainGlobalDiagramGrade(reviewed, rubricCriteriaForSchema) : reviewed;
+                  });
                 } catch (cause) {
                   signal?.throwIfAborted();
                   if (cause instanceof SharedResponsesContextLost) throw cause;
@@ -1187,9 +1219,11 @@ export function createOllamaProvider(
             } catch (cause) {
               if (signal?.aborted || cause instanceof SharedResponsesContextLost) throw cause;
               const reason = cause instanceof Error ? cause.message : 'Sortie schéma invalide.';
+              if (lastGradingCall?.failure === 'engine') throw new GradingResponseFailure('engine', reason, cause);
               if (attempt === 1) {
                 const markers = pointRepair ? diagramInvalidPointMarkers(pointRepair.issues) : '';
-                throw new Error(`Évaluation du schéma inexploitable après la seconde tentative : ${reason}${markers ? ' ' + markers : ''}`);
+                throw new GradingResponseFailure(lastGradingCall?.failure ?? 'structure',
+                  `Évaluation du schéma inexploitable après la seconde tentative : ${reason}${markers ? ' ' + markers : ''}`, cause);
               }
               repairReason = reason;
               if (!hasFacts && reason.includes('[diagram-output:invalid-points]')) {
@@ -1728,7 +1762,7 @@ export function createOllamaProvider(
               succeeded = true;
               break;
             } catch (cause) {
-              reportValidation(false);
+              reportValidation(false, cause);
               lastError = cause instanceof Error ? cause.message : 'Échec de l’analyse du critère.';
               const retryable = /Preuve manquante|JSON invalide|JSON tronquée|réponse JSON|proposition valide|en dehors du barème|limite de génération|done_reason=length|réponse vide|tronqué|incomplet|somme des sous-critères|sous-critère manquant|évaluation invalide pour le sous-critère|preuve manquante pour le sous-critère|ne contient pas tous les sous-critères/i.test(lastError);
               if (attempt === 1 && retryable) continue;

@@ -1,3 +1,5 @@
+import { gradingFailureOf, type GradingCallFailure } from '../../shared/domain/gradingDiagnostics.ts';
+import { subscribeGradingDiagnostics } from '../../shared/ports/gradingDiagnostics.ts';
 import {
   correctScientificDiagramDirect, mergeScientificDiagramCriteria, parseGradingProposal,
   partitionScientificRubric, routeScientificPages, transcribeSubjectReference, validateRubric,
@@ -95,7 +97,7 @@ async function runCopy(
   input: ExperimentalInput, images: ImageInput[], plan: ReturnType<typeof planExperiment>, gateway: ExperimentalGateway,
   classifier: Pick<ScientificDiagramAnalysisService, 'classifyPages'>,
   signal: AbortSignal, report: (phase: string) => void, diagnostic: (result: DiagnosticModelResult) => void,
-  diagramCallbacks: Pick<DiagramImageGradingInput, 'onActiveDiagramWorkers' | 'onResponsesRound' | 'onAiCall'>,
+  diagramCallbacks: Pick<DiagramImageGradingInput, 'onActiveDiagramWorkers' | 'onResponsesRound' | 'onAiCall' | 'diagnosticCorrectionId'>,
 ): Promise<GradingProposal> {
   const { applied: configuration, textCriteria, diagramCriteria, directDecision } = plan;
   const wholeCopy = directDecision || input.category === 'biology' || configuration.correctionMethod === 'decision';
@@ -218,6 +220,13 @@ export async function runExperimentalCorrection(
       report(phase);
       let proposal: GradingProposal | undefined;
       let errorMessage: string | undefined;
+      const diagnosticCorrectionId = crypto.randomUUID();
+      const finalFailures = new Set<GradingCallFailure>();
+      const unsubscribe = subscribeGradingDiagnostics(event => {
+        if (event.type === 'result' && event.target.correctionId === diagnosticCorrectionId && event.result === 'failed') {
+          finalFailures.add(event.failure ?? 'engine');
+        }
+      });
       try {
         proposal = await runCopy({ ...input, question }, copy.images, plan, gateway, classifier, signal, report, result => {
           if (signal.aborted) return;
@@ -226,6 +235,7 @@ export async function runExperimentalCorrection(
           calls += result.requestCount ?? 1;
           report(phase);
         }, {
+          diagnosticCorrectionId,
           onActiveDiagramWorkers: count => { peakWorkers = Math.max(peakWorkers, count); },
           onAiCall: call => { if (!signal.aborted) scheduledCalls.push(call); },
           onResponsesRound: round => { if (!signal.aborted) responses.push(round); },
@@ -233,11 +243,14 @@ export async function runExperimentalCorrection(
       } catch (cause) {
         signal.throwIfAborted();
         errorMessage = cause instanceof Error ? cause.message : 'La correction a échoué.';
+        if (!finalFailures.size) finalFailures.add(gradingFailureOf(cause));
+      } finally {
+        unsubscribe();
       }
       if (responses.some(round => round.role === 'child' && !round.error && round.status !== undefined && round.status < 400)) sharedContextTrials += 1;
       trials.push({
         copy: copy.id, repetition, elapsedMs: Math.round(performance.now() - elapsedFrom),
-        error: Boolean(errorMessage) || diagnostics.some(item => Boolean(item.error)), errorMessage,
+        error: finalFailures.size > 0, errorMessage, finalFailures: [...finalFailures],
         intervention: !proposal || Boolean(proposal.scoreIncomplete || proposal.questionsForTeacher.length ||
           proposal.criteria.some(item => item.confidence === 'low' || item.questionForTeacher ||
             item.subcriteria?.some(leaf => leaf.questionForTeacher || leaf.evidenceStatus === 'needs-review'))),
@@ -248,6 +261,9 @@ export async function runExperimentalCorrection(
   const assessment = Object.keys(references).length === input.copies.length
     ? assessCampaign(targets, references, trials) : undefined;
   const issues = [...plan.limitations];
+  if (trials.some(trial => trial.finalFailures?.some(stage => stage === 'engine' || stage === 'provider' || stage === 'transport'))) {
+    issues.push('Campagne non concluante : des incidents techniques ont empêché certaines mesures. Ne pas les interpréter comme des notes du modèle.');
+  }
   if (!input.classroomCorpus || distinctCopies !== input.copies.length)
     issues.push('La validation exige des copies de classe distinctes et anonymisées.');
   if (!input.runtime.trim() || !input.quantization.trim()) issues.push('Renseignez le moteur et la quantification utilisés.');

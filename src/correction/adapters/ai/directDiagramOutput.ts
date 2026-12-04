@@ -327,3 +327,20 @@ export function parseDirectDiagramOutput(raw: string, criteria: RubricCriterion[
   parseGradingProposal(output, { title: 'Schéma', criteria });
   return output;
 }
+
+/** A structurally and pedagogically valid result is still provisional when
+ * the model reports low confidence after an inspection that delivered no crop.
+ * Preserve evidence and any model question, but do not count provisional points. */
+export function holdUncertainGlobalDiagramGrade(validated: string, criteria: RubricCriterion[]): string {
+  const proposal = parseGradingProposal(validated, { title: 'Schéma', criteria });
+  if (!proposal.criteria.some(criterion => criterion.confidence === 'low')) return validated;
+  return JSON.stringify({
+    ...proposal,
+    criteria: proposal.criteria.map(criterion => {
+      if (criterion.confidence !== 'low') return criterion;
+      const questionForTeacher = criterion.questionForTeacher ?? 'La vue globale ne permet pas de confirmer cet attendu. Pouvez-vous le vérifier ?';
+      return { ...criterion, questionForTeacher, assessmentStatus: 'not-evaluated',
+        subcriteria: criterion.subcriteria?.map(leaf => ({ ...leaf, questionForTeacher, assessmentStatus: 'not-evaluated' })) };
+    }),
+  });
+}

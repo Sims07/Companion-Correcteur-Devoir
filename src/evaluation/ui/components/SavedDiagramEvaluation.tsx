@@ -1,3 +1,4 @@
+import { gradingFailureLabels } from '../../../shared/domain/gradingDiagnostics.ts';
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '../../../shared/ui/design-system/index.ts';
 import { downloadJson } from '../../../shared/ui/downloadJson.ts';
@@ -91,6 +92,7 @@ export function useSavedDiagramEvaluation(service: CorrectionWorkspaceService,
 export function SavedDiagramEvaluationReport({ task }: { task: ReturnType<typeof useSavedDiagramEvaluation> }) {
   const { campaign, progress, error, notice } = task;
   if (!campaign && !progress && !error && !notice) return null;
+  const incomplete = campaign?.trials.some(trial => trial.error || trial.scores.some(score => score === null));
   const number = (value: number) => value.toLocaleString('fr-FR', { maximumFractionDigits: 2 });
   const percent = (value: number) => number(100 * value) + ' %';
   return <section className="panel" aria-labelledby="radar-saved-configuration-title">
@@ -107,8 +109,10 @@ export function SavedDiagramEvaluationReport({ task }: { task: ReturnType<typeof
         {' · Contexte mère '}{campaign.applied.sharedResponsesCorrection ? 'activé' : 'désactivé'}.
         {' Parallélisme : '}{campaign.requested.criterionConcurrency === 'auto' ? 'Auto, résolu à ' : ''}×{campaign.applied.criterionConcurrency}.</p>
       <p>Les notes de référence de ces dessins synthétiques sont provisoires. Cette batterie ne valide pas à elle seule une méthode pour des copies réelles.</p>
-      {campaign.assessment && <p>Accord exact : {percent(campaign.assessment.metrics.exactness)} · Barème évalué : {percent(campaign.assessment.metrics.completeness)}
-        {' · Écart absolu (critères mesurés) : '}{percent(campaign.assessment.metrics.meanError)}.</p>}
+      {incomplete && <p>Comparaison non concluante : certaines notes manquent. Elles ne sont pas remplacées par des zéros.</p>}
+      {campaign.assessment && <p>Barème évalué : {percent(campaign.assessment.metrics.completeness)}
+        {!incomplete && <> · Accord exact : {percent(campaign.assessment.metrics.exactness)}
+          {' · Écart absolu : '}{percent(campaign.assessment.metrics.meanError)}</>}.</p>}
       <div className="radar-method-audit-scroll"><table>
         <caption>Résultats par dessin</caption>
         <thead><tr><th>Dessin</th><th>Note /10</th><th>Référence /10</th><th>Faux positifs du raccourci décisionnel</th><th>Temps</th><th>Pic de parallélisme</th><th>Contexte mère observé</th><th>Tokens en cache déclarés</th><th>Requêtes avec recadrage</th></tr></thead>
@@ -121,7 +125,8 @@ export function SavedDiagramEvaluationReport({ task }: { task: ReturnType<typeof
               ? [leaf.points > campaign.references[trial.copy]![index]! + .00001] : [];
           });
           return <tr key={trial.copy}>
-            <th scope="row">{trial.copy}</th><td>{!trial.proposal || trial.scores.some(score => score === null) ? 'Incomplète' : number(trial.proposal.finalScore)}</td>
+            <th scope="row">{trial.copy}</th><td>{!trial.proposal || trial.scores.some(score => score === null) ? 'Incomplète' : number(trial.proposal.finalScore)}
+              {trial.finalFailures?.map(stage => <p key={stage}>{gradingFailureLabels[stage]}</p>)}</td>
             <td>{number(campaign.references[trial.copy]!.reduce((sum, score) => sum + score, 0))}</td>
             <td>{fast.length ? fast.filter(Boolean).length + ' / ' + fast.length : 'Aucun raccourci'}</td>
             <td>{number(trial.elapsedMs / 1000)} s</td><td>{trial.peakWorkers ? '×' + trial.peakWorkers : 'Non mesuré'}</td>

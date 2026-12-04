@@ -23,6 +23,7 @@ export interface ZoomDiagramTurn {
   scheduledAttempt?: number;
   contextRole?: SharedResponsesRole;
   onRound?: (round: ResponsesRoundMetrics) => void;
+  onVisualConclusion?: (outcome: { rejected: number; noCropAfterInspection: boolean }) => void;
   store?: boolean;
   multimodalPrefix?: string;
   stream?: boolean;

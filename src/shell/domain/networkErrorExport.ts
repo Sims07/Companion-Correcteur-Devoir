@@ -1,3 +1,4 @@
+import { gradingFailureLabels, gradingStopLabels } from '../../shared/domain/gradingDiagnostics.ts';
 import type { GradingCallDiagnostic, GradingTargetDiagnostic } from '../../shared/domain/gradingDiagnostics.ts';
 import { isTokenCount, type ResponsesDiagnostics } from '../../shared/domain/responsesOutput.ts';
 
@@ -45,7 +46,7 @@ function jsonObject(body: string): Record<string, unknown> | null {
 }
 const unresolved = (record: ErrorExportRequest) => record.state === 'error'
   || failureOutcomes.includes(record.responsesDiagnostics?.outcome ?? '')
-  || record.grading?.call?.syntax === 'invalid' || record.grading?.call?.validation === 'invalid';
+  || Boolean(record.grading?.call?.failure) || record.grading?.call?.syntax === 'invalid' || record.grading?.call?.validation === 'invalid';
 
 export function isRecoveredNetworkAnomaly(record: ErrorExportRequest): boolean {
   const grading = record.grading;
@@ -76,6 +77,8 @@ function exportCall(call: GradingCallDiagnostic) {
     errorPosition: count(call.position),
     localRepair: allowed(call.repair, repairTypes),
     localRepairSucceeded: call.syntax === 'repairable' ? Boolean(allowed(call.repair, repairTypes)) : call.syntax === 'invalid' ? false : null,
+    failureStage: allowed(call.failure, Object.keys(gradingFailureLabels)),
+    rejectedZooms: count(call.rejectedZooms),
     businessValidation: allowed(call.validation, ['pending', 'valid', 'invalid', 'not-run']),
     providerStatus: allowed(call.providerStatus, ['completed', 'failed', 'cancelled', 'incomplete', 'in_progress']),
     finishReason: allowed(call.finishReason, ['stop', 'length', 'tool_calls', 'content_filter', 'error', 'no_verdict']),
@@ -91,6 +94,8 @@ function exportTarget(item: GradingTargetDiagnostic) {
     correctionId: anonymousId(item.target.correctionId), targetId: anonymousId(item.target.targetId),
     kind: allowed(item.target.kind, ['copy', 'criterion', 'subcriterion']),
     index: count(item.target.index), total: count(item.target.total),
+    failureStage: allowed(item.failure, Object.keys(gradingFailureLabels)),
+    retryStopped: allowed(item.retryStopped, Object.keys(gradingStopLabels)),
     attempts: count(item.attempts), finalStatus: allowed(item.result, targetStates),
   };
 }
@@ -156,6 +161,9 @@ export function buildNetworkErrorExport(records: readonly ErrorExportRequest[], 
       } : {}) };
     }),
     recovered: records.filter(isRecoveredNetworkAnomaly).map(exportRequest),
+    zoomWarnings: gradingHistory.flatMap(target => target.calls
+      .filter(call => call.rejectedZooms && call.validation === 'valid')
+      .map(call => ({ ...exportTarget(target), call: exportCall(call) }))),
     corrections: gradingHistory.filter(target => target.result === 'failed' || target.calls.some(call => call.repair
       || call.syntax === 'invalid' || call.validation === 'invalid' || call.purpose !== 'grading') || target.attempts > 1)
       .map(target => ({ ...exportTarget(target), calls: target.calls.map(exportCall) })),

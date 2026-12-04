@@ -1,3 +1,4 @@
+import { gradingFailureLabels, gradingStopLabels } from '../../shared/domain/gradingDiagnostics.ts';
 import { useEffect, useMemo, useState } from 'react';
 import { useNetworkOperations } from './BrowserOperationsContext.tsx';
 import { AiWaveTimeline } from '../../shared/ui/components/AiWaveTimeline.tsx';
@@ -9,7 +10,7 @@ export function GradingDiagnosticsPanel() {
   const { loadAiWaveHistory, loadGradingHistory } = network;
   const [waves, setWaves] = useState(loadAiWaveHistory);
   const [targets, setTargets] = useState(loadGradingHistory);
-  const [filter, setFilter] = useState<'recovered' | 'failed'>('recovered');
+  const [filter, setFilter] = useState<'recovered' | 'failed' | 'zoom'>('recovered');
   useEffect(() => {
     const refresh = () => { setTargets(loadGradingHistory()); setWaves(loadAiWaveHistory()); };
     const unsubscribe = network.subscribe(refresh);
@@ -18,6 +19,7 @@ export function GradingDiagnosticsPanel() {
   }, [network, loadAiWaveHistory, loadGradingHistory]);
   const summary = useMemo(() => summarizeGradingDiagnostics(targets), [targets]);
   const visible = targets.filter(target => filter === 'failed' ? target.result === 'failed'
+    : filter === 'zoom' ? target.calls.some(call => call.rejectedZooms && call.validation === 'valid')
     : target.result === 'validated' && hasGradingAnomaly(target));
   const percentages = (value: number | null) => value === null ? '—' : Math.round(value) + ' %';
   const metrics = [
@@ -41,6 +43,7 @@ export function GradingDiagnosticsPanel() {
     <p>{summary.validatedLeaves} sous-critère(s) validé(s) sur {summary.finishedLeaves} terminé(s).</p>
     <div className="network-filter-buttons" role="group" aria-label="Filtrer les diagnostics de correction">
       <button type="button" aria-pressed={filter === 'recovered'} onClick={() => setFilter('recovered')}>Récupérés ({summary.recovered})</button>
+      <button type="button" aria-pressed={filter === 'zoom'} onClick={() => setFilter('zoom')}>Zooms rejetés, réponse évaluée</button>
       <button type="button" aria-pressed={filter === 'failed'} onClick={() => setFilter('failed')}>Échecs définitifs ({summary.finalFailures})</button>
     </div>
     {waves.length > 0 && <details>
@@ -52,6 +55,8 @@ export function GradingDiagnosticsPanel() {
       {entry.target.kind === 'subcriterion' ? 'Sous-critère' : entry.target.kind === 'criterion' ? 'Critère' : 'Correction complète'}
       {entry.target.index !== undefined && ' ' + entry.target.index + '/' + entry.target.total}
       {' · ' + entry.attempts + ' tentative(s) · ' + entry.calls.length + ' appel(s) de correction'}
+      {entry.failure && ' · ' + gradingFailureLabels[entry.failure]}
+      {entry.retryStopped && ' · ' + gradingStopLabels[entry.retryStopped]}
     </li>)}</ul> : <p>Aucun résultat pour ce filtre.</p>}
   </section>;
 }

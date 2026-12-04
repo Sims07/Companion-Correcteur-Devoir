@@ -18,14 +18,17 @@ async function openSavedRadar(page: Page, endpoint = 'http://localhost:1234/v1/r
 
 test.describe.configure({ mode: 'serial', timeout: 180_000 });
 
-for (const smartZoom of [false, true]) {
-test('le vrai bouton exécute les huit cas en hybride ×8 avec contexte mère, zoom ' + (smartZoom ? 'activé' : 'désactivé'), async ({ page }) => {
+for (const zoomMode of ['off', 'crop', 'reject'] as const) {
+const smartZoom = zoomMode !== 'off';
+test('le vrai bouton exécute les huit cas en hybride ×8 avec contexte mère, zoom ' + zoomMode, async ({ page }) => {
   test.setTimeout(180_000);
   let parents = 0;
   let active = 0;
   let peak = 0;
   let cropRequest = '';
   let crops = 0;
+  let rejected = 0;
+  let providerFailure = false;
   const decisionParents = new Set<string>();
   const generationParents = new Set<string>();
   const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET,POST,OPTIONS' };
@@ -38,6 +41,26 @@ test('le vrai bouton exécute les huit cas en hybride ×8 avec contexte mère, z
     expect(new URL(request.url()).pathname).toBe('/v1/responses');
     const body = request.postDataJSON();
     expect(body.model).toBe('qwen-exact');
+    if (zoomMode === 'reject' && ['resp_exact_inspection', 'resp_reject_1'].includes(body.previous_response_id)) {
+      expect(body.tools[0].name).toBe('inspect_region');
+      rejected++;
+      return route.fulfill({ headers, json: { id: 'resp_reject_' + rejected, status: 'completed', output: [{
+        type: 'function_call', name: 'inspect_region', call_id: 'reject_' + rejected,
+        arguments: JSON.stringify({ page: 99, x: .1, y: .1, width: .2, height: .2 }),
+      }] } });
+    }
+    if (zoomMode === 'reject' && body.previous_response_id === 'resp_reject_2') {
+      expect(body.tools).toBeUndefined();
+      expect(body.input[0]).toMatchObject({ type: 'function_call_output', call_id: 'reject_2' });
+      return route.fulfill({ headers: { ...headers, 'content-type': 'text/event-stream' },
+        body: [
+          { type: 'response.reasoning_text.delta', delta: 'Vue globale.' },
+          { type: 'response.output_text.delta', delta: cropRequest },
+          { type: 'response.completed', response: { id: 'resp_zoom_conclusion', status: 'completed', output: [],
+            usage: { output_tokens: 231, output_tokens_details: { reasoning_tokens: 80 } } } },
+        ].map(event => 'data: ' + JSON.stringify(event) + '\n\n').join(''),
+      });
+    }
     if (body.previous_response_id === 'resp_exact_inspection') {
       expect(body.tools[0].name).toBe('inspect_region');
       return route.fulfill({ headers, json: { id: 'resp_exact_tool', status: 'completed', output: [{
@@ -82,6 +105,10 @@ test('le vrai bouton exécute les huit cas en hybride ×8 avec contexte mère, z
           ...(Boolean(value.properties.observations) && { observations: { underlined: false, framed: false, uppercase: false } }),
         }])) }];
     }));
+    if (zoomMode === 'reject' && body.previous_response_id === 'resp_exact_2' && !providerFailure) {
+      providerFailure = true;
+      return route.fulfill({ headers, status: 400, json: { error: { message: 'Requête refusée.' } } });
+    }
     if (smartZoom && !cropRequest) {
       cropRequest = JSON.stringify({ criteria });
       return answer(JSON.stringify({ criteria, inspection: {
@@ -106,7 +133,19 @@ test('le vrai bouton exécute les huit cas en hybride ×8 avec contexte mère, z
   expect(decisionParents).toEqual(generationParents);
   expect(decisionParents.size).toBe(8);
   expect(peak).toBe(8);
-  expect(crops).toBe(smartZoom ? 1 : 0);
+  expect(crops).toBe(zoomMode === 'crop' ? 1 : 0);
+  expect(rejected).toBe(zoomMode === 'reject' ? 2 : 0);
+  if (zoomMode === 'reject') {
+    await expect(report.getByText('Comparaison non concluante', { exact: false })).toBeVisible();
+    await expect(report.getByRole('row').nth(1).getByText('Incomplète')).toHaveCount(0);
+    await expect(report.getByRole('row').nth(2)).toContainText('Requête refusée ou interrompue par le fournisseur');
+    const history = await page.evaluate(() => JSON.parse(localStorage.getItem('companion-correcteur:grading-diagnostics:v1') ?? '[]'));
+    expect(history).toContainEqual(expect.objectContaining({
+      result: 'validated', attempts: 1, calls: expect.arrayContaining([expect.objectContaining({
+        validation: 'valid', syntax: 'valid', providerStatus: 'completed', rejectedZooms: 2,
+      })]),
+    }));
+  }
 });
 }
 

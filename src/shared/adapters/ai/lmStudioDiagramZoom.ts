@@ -1,7 +1,8 @@
+import { GradingResponseFailure } from '../../domain/gradingDiagnostics.ts';
 import type { AiCallTiming } from '../../domain/aiCallScheduling.ts';
 import { rejectedResponsesContext, SharedResponsesContextLost, type ResponsesRoundMetrics } from '../../domain/sharedResponsesContext.ts';
 import { normalizeModelJson } from '../../domain/modelJson.ts';
-import { inspectionQuestion, inspectionVerdict, redundantInspection, requestedInspection, withVisualInspectionSchema } from '../../domain/adaptiveDiagramZoom.ts';
+import { inspectionVerdict, redundantInspection, requestedInspection, withVisualInspectionSchema } from '../../domain/adaptiveDiagramZoom.ts';
 import { DEFAULT_ZOOM_BUDGET, parseZoomBudget } from '../../domain/smartZoomBudget.ts';
 import { responsesEndpoint } from '../../domain/lmStudioTransport.ts';
 import { isTokenCount, ResponsesOutput, responsesAtLimit, responsesMessage, responsesReasoning, type ResponsesOutputItem, type ResponsesPayload } from '../../domain/responsesOutput.ts';
@@ -39,7 +40,7 @@ async function readResponsesPayload(response: Response, onToken?: () => void): P
   if (!/text\/event-stream/i.test(response.headers.get('content-type') ?? '')) {
     return await response.json() as ResponsesPayload;
   }
-  if (!response.body) throw new Error('Flux LM Studio Responses absent.');
+  if (!response.body) throw new GradingResponseFailure('generation', 'Flux LM Studio Responses absent.');
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   const output = new ResponsesOutput();
@@ -47,8 +48,8 @@ async function readResponsesPayload(response: Response, onToken?: () => void): P
     const event = JSON.parse(data);
     if (event.type === 'response.output_text.delta' && event.delta) onToken?.();
     output.consume(event);
-    if (output.error) throw new Error(output.error);
-  }, () => { throw new Error('Événement SSE LM Studio Responses trop volumineux.'); });
+    if (output.error) throw new GradingResponseFailure('provider', output.error);
+  }, () => { throw new GradingResponseFailure('generation', 'Événement SSE LM Studio Responses trop volumineux.'); });
   try {
     while (true) {
       const { value, done } = await reader.read();
@@ -57,7 +58,7 @@ async function readResponsesPayload(response: Response, onToken?: () => void): P
     }
     events.append(decoder.decode());
     events.finish();
-    if (!output.terminal) throw new Error('Flux LM Studio Responses interrompu avant la réponse finale.');
+    if (!output.terminal) throw new GradingResponseFailure('generation', 'Flux LM Studio Responses interrompu avant la réponse finale.');
     return { ...output.reconcile(output.terminal), streamedReasoning: output.streamedReasoning };
   } catch (error) {
     void reader.cancel().catch(() => {});
@@ -94,6 +95,7 @@ export async function sendLmStudioZoomDiagramTurn(
   conversation.zoomRejections ??= {};
   const rejections = conversation.zoomRejections;
   let rejected = adaptive?.leaf.rejected ?? rejections[criterion] ?? 0;
+  const priorRejections = rejected;
   let concluding = false;
   let recovered = false;
   const reject = () => { rejected++; if (adaptive) adaptive.leaf.rejected = rejected; rejections[criterion] = rejected; };
@@ -248,7 +250,7 @@ export async function sendLmStudioZoomDiagramTurn(
       if (sharedBranch && error instanceof Error && !(error instanceof SharedResponsesContextLost) && rejectedResponsesContext(error.message)) {
         throw new SharedResponsesContextLost('Contexte Responses indisponible ou rejeté pendant la génération.');
       }
-      if (error instanceof SyntaxError) throw new Error('Réponse LM Studio Responses illisible.');
+      if (error instanceof SyntaxError) throw new GradingResponseFailure('generation', 'Réponse LM Studio Responses illisible.');
       throw error;
     } finally {
       if (round) {
@@ -257,7 +259,7 @@ export async function sendLmStudioZoomDiagramTurn(
       }
     }
     if ((turn.store !== false && !payload.id?.startsWith('resp_')) || (!Array.isArray(payload.output) && !payload.output_text?.trim() && payload.status !== 'incomplete')) {
-      throw new Error('LM Studio n’a pas retourné de réponse Responses exploitable.');
+      throw new GradingResponseFailure('generation', 'LM Studio n’a pas retourné de réponse Responses exploitable.');
     }
     // Record only completed, readable provider responses. A prepared crop
     // is not evidence that the model received or interpreted its pixels.
@@ -278,13 +280,13 @@ export async function sendLmStudioZoomDiagramTurn(
     totalOutput += payload.usage?.output_tokens ?? 0;
     total += payload.usage?.total_tokens ?? 0;
     const calls = (payload.output ?? []).filter((item): item is Extract<ResponsesOutputItem, { type: 'function_call' }> => item.type === 'function_call');
-    if (turn.store === false && calls.length) throw new Error('Réponse inattendue : le modèle a demandé un outil.');
+    if (turn.store === false && calls.length) throw new GradingResponseFailure('generation', 'Réponse inattendue : le modèle a demandé un outil.');
     const incomplete = payload.status === 'incomplete';
     if (payload.status && payload.status !== 'completed' && !incomplete) {
-      throw new Error('LM Studio Responses : réponse non terminée (' + payload.status + ').');
+      throw new GradingResponseFailure('provider', 'LM Studio Responses : réponse non terminée (' + payload.status + ').');
     }
     if (incomplete && payload.incomplete_details?.reason !== 'max_output_tokens') {
-      throw new Error('LM Studio Responses : génération incomplète (' + (payload.incomplete_details?.reason ?? 'cause inconnue') + ').');
+      throw new GradingResponseFailure('provider', 'LM Studio Responses : génération incomplète (' + (payload.incomplete_details?.reason ?? 'cause inconnue') + ').');
     }
     if (calls.length === 0 || incomplete) {
       text = responsesMessage(payload);
@@ -303,7 +305,7 @@ export async function sendLmStudioZoomDiagramTurn(
         before = inspectionVerdict(inspectionText);
         initial = false;
         inspectionStarted = true;
-        input = [{ role: 'user', content: [{ type: 'input_text', text: 'Inspecte uniquement la zone indiquée avec inspect_region. Si le recadrage est indisponible ou si le doute persiste, indique la limite dans la preuve et renseigne questionForTeacher. Renvoie la correction finale sans propriété inspection.' + schemaInstruction(turn.format) }] }];
+        input = [{ role: 'user', content: [{ type: 'input_text', text: 'Inspecte uniquement la zone indiquée avec inspect_region. Si le doute persiste, indique la limite dans la preuve et renseigne questionForTeacher. Si la vue globale suffit finalement, explique pourquoi dans la preuve. Renvoie la correction finale sans propriété inspection.' + schemaInstruction(turn.format) }] }];
         continue;
       }
       const reasoning = responsesReasoning(payload) || payload.streamedReasoning;
@@ -313,8 +315,10 @@ export async function sendLmStudioZoomDiagramTurn(
         input = [{ role: 'user', content: [{ type: 'input_text', text: CONCLUDE }] }];
         continue;
       }
-      if (inspectionStarted && !atLimit && inspections === priorInspections && turn.format && !inspectionQuestion(inspectionText)) {
-        throw new Error('Inspection visuelle non résolue : aucun recadrage transmis et aucune question à l’enseignant [diagram-output:inspection].');
+      // A rejected optional tool does not invalidate the final answer. The grading
+      // validator, not the transport, decides whether the global view suffices.
+      if (!atLimit && text.trim() && (inspectionStarted || rejected > priorRejections)) {
+        turn.onVisualConclusion?.({ rejected: rejected - priorRejections, noCropAfterInspection: inspections === priorInspections });
       }
       if (inspectionStarted && inspections > priorInspections && previousId && (text.trim() || atLimit)) conversation.inspectedResponseId = previousId;
       // Never promote reasoning or truncated JSON to a final answer.
@@ -340,7 +344,7 @@ export async function sendLmStudioZoomDiagramTurn(
     const next: unknown[] = [];
     for (const call of calls) {
       const cropStartedAt = performance.now();
-      if (!call.call_id) throw new Error('Appel de zoom sans identifiant.');
+      if (!call.call_id) throw new GradingResponseFailure('generation', 'Appel de zoom sans identifiant.');
       if (!toolsAllowed || call.name !== 'inspect_region' || inspections >= budget || rejected >= rejectionLimit || (adaptive && adaptive.copy.used >= adaptive.copy.limit)) {
         next.push({ type: 'function_call_output', call_id: call.call_id,
           output: 'Outil non autorisé ou budget d’inspection atteint. ' + CONCLUDE });
@@ -402,12 +406,12 @@ export async function sendLmStudioZoomDiagramTurn(
       }
     }
     if (!toolsAllowed) {
-      if (recovered) throw new Error('LM Studio continue à demander des outils après le tour de conclusion.');
+      if (recovered) throw new GradingResponseFailure('generation', 'LM Studio continue à demander des outils après le tour de conclusion.');
       recovered = true;
       concluding = true;
       next.push({ role: 'user', content: [{ type: 'input_text', text: CONCLUDE }] });
     }
     input = next;
   }
-  throw new Error('La correction a dépassé la limite de tours des outils de zoom.');
+  throw new GradingResponseFailure('generation', 'La correction a dépassé la limite de tours des outils de zoom.');
 }
