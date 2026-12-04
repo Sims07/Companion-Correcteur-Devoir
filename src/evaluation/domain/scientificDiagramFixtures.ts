@@ -434,6 +434,30 @@ export function buildScientificDiagramFixtureReport(
   };
 }
 
+/** Read the local leader-line score difference even if another rubric target
+ * makes the overall grade unavailable. Works with already archived reports. */
+export function fixturePointerScoreDifference(
+  report: ReturnType<typeof buildScientificDiagramFixtureReport>,
+  pair: { profileId: string; model: string; method: string; repetition: number },
+): number | null {
+  const key = SCIENTIFIC_DIAGRAM_LABEL_POINTER_TARGET;
+  const control = report.cases.find(item => item.caseId === 'D');
+  const altered = report.cases.find(item => item.caseId === 'E');
+  const maximum = control?.expectedPoints?.[key];
+  if (typeof maximum !== 'number' || !Number.isFinite(maximum) || maximum <= 0 || altered?.expectedPoints?.[key] !== 0) return null;
+  const grade = (item: typeof control) => {
+    const run = item?.experiments.find(candidate => candidate.profileId === pair.profileId
+      && candidate.model === pair.model && candidate.method === pair.method && candidate.repetition === pair.repetition);
+    const observation = run?.observations.find(value => value.key === key);
+    const points = observation?.awardedPoints;
+    return run?.status === 'success' && observation && observation.choice !== 'uncertain'
+      && !observation.teacherReviewRequested && Math.abs(observation.maxPoints - maximum) < 0.0001
+      && typeof points === 'number' && Number.isFinite(points) && points >= 0 && points <= maximum ? points : null;
+  };
+  const d = grade(control), e = grade(altered);
+  return d === null || e === null ? null : Number((d - e).toFixed(4));
+}
+
 /** Merge a targeted retry into the saved campaign while keeping one row per
  * profile/method/drawing/repetition. Replaced failures remain in resumeHistory. */
 export function mergeScientificDiagramFixtureReports(
