@@ -128,3 +128,27 @@ body:has(.global-ai-settings-shell) :is(.memory-fab, .memory-panel) {
   display: grid;
   gap: var(--ds-space-2);
 }
+
+.teacher-method-summary,
+.teacher-method-summary dd {
+  margin: 0;
+}
+
+.teacher-method-summary {
+  display: grid;
+  gap: var(--ds-space-2);
+}
+
+.teacher-method-summary dt {
+  font-weight: 600;
+}
+
+.teacher-method-summary dd {
+  overflow-wrap: anywhere;
+}
+
+.teacher-ai-expert-fields {
+  display: grid;
+  gap: var(--ds-space-3);
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+}

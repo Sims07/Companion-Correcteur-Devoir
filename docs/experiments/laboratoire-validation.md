@@ -46,7 +46,7 @@ Les promotions sont locales. **Historique des promotions** permet de retirer une
 
 - Sans promotion, configurez le serveur et le modèle principal. Le profil Standard fonctionne sans ouvrir le Laboratoire.
 - Dans la confirmation du Radar, activez « Activer pour cette catégorie dans Correction » si vous voulez l’utiliser pour les prochaines copies. Les modèles et le protocole du serveur doivent correspondre à la méthode testée. L’application vous prévient si ce n’est pas le cas, sans modifier la méthode précédente ni les connexions.
-- Dans **Réglages IA → Profil de correction**, les cartes Biologie, Schémas et Devoirs mixtes indiquent les méthodes utilisées et permettent de choisir une autre méthode, de revenir à la précédente ou au Standard.
+- Dans **Réglages IA → Mode expert → Profil de correction**, les cartes Biologie, Schémas et Devoirs mixtes indiquent les méthodes utilisées et permettent de choisir une autre méthode, de revenir à la précédente ou au Standard.
 - Sans méthode mixte explicitement activée, le texte et les schémas suivent leurs réglages respectifs. Le Standard couvre les parties sans méthode compatible. Les critères restent partitionnés selon le barème ; les notes ne sont pas doublées.
 - Le détail d’une correction conserve les modèles et les versions décidés au lancement. Les futures promotions ou révocations ne modifient pas les corrections enregistrées.
 

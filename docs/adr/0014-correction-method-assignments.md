@@ -34,6 +34,9 @@ mixte évaluée prime sur le routage spécialisé seulement si son affectation e
 et compatible. Sinon, le barème est partitionné et le texte comme les schémas résolvent
 chacun leur propre méthode, avec le Standard comme repli local explicite.
 
+Le [mode expert](0017-teacher-expert-settings.md) ajoute les réglages personnels
+locaux à ce même mécanisme, sans modifier les promotions enregistrées.
+
 ## Conséquences positives
 
 Les affectations, retours arrière et révocations sont indépendants. Une nouvelle

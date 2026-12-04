@@ -5,6 +5,7 @@ import { supportsSharedResponsesContext } from '../../shared/domain/sharedRespon
 import { hybridVisualLogprobIssue } from '../../shared/domain/hybridVisualLogprobs.ts';
 import { isNativeDecisionModel, isVisualDecisionModel } from '../../shared/domain/decisionModelCapabilities.ts';
 import type { CorrectionMethod } from '../../shared/domain/correctionMethod.ts';
+import { personalCandidate, type PersonalWorkload, type PersonalCorrectionMethod } from './personalCorrectionMethod.ts';
 
 export type TeacherProvider = 'ollama' | 'lmstudio' | 'compatible';
 export interface TeacherConnection { provider: TeacherProvider; address: string; token: string }
@@ -28,6 +29,7 @@ export interface OperationalConfiguration {
   /** A present, empty category means Standard (or scoped routing for mixed). */
   assignments?: MethodAssignments;
   standardOverrides?: Partial<Record<CorrectionWorkload, boolean>>;
+  personalMethods?: Partial<Record<PersonalWorkload, PersonalCorrectionMethod>>;
 }
 export type OperationalInferenceSettings = Pick<AiModelConfiguration,
   'endpoint' | 'apiCompatible' | 'apiKey' | 'analysisModel' | 'visionModel' | 'criterionByCriterion'
@@ -169,7 +171,7 @@ function settingsFor(configuration: OperationalConfiguration, profile: Execution
   };
 }
 
-export function resolveSingleOperationalExecution(configuration: OperationalConfiguration, catalogues: OperationalCatalogues = {}, workload?: CorrectionWorkload, candidate = configuration.adopted.at(-1)): CorrectionExecutionSnapshot {
+export function resolveSingleOperationalExecution(configuration: OperationalConfiguration, catalogues: OperationalCatalogues = {}, workload?: CorrectionWorkload, candidate = configuration.adopted.at(-1), personal = false): CorrectionExecutionSnapshot {
   const validatedWorkload = candidate?.profile.validatedWorkload;
   const disabledModel = candidate && (
     (configuration.decision?.enabled === false && ['decision', 'visual-decision'].includes(candidate.profile.strategy))
@@ -192,18 +194,29 @@ export function resolveSingleOperationalExecution(configuration: OperationalConf
   const capabilities = (binding: ModelBinding) => catalogueFor(configuration, catalogues, binding);
   const optionalDecision = configuration.decision?.enabled === true && configured.decision && workload !== 'diagram'
     && capabilities(configured.decision).includes('decision') ? configured.decision : undefined;
+  const explicitDecision = personal && (saved?.profile.strategy === 'decision' || saved?.profile.strategy === 'visual-decision');
+  if (explicitDecision && !configured.decision) throw new Error('Choisissez un modèle décisionnel dans les réglages IA.');
+  if (personal && workload === 'diagram' && saved) {
+    if (saved.profile.strategy === 'hybrid-logprobs' && saved.profile.parameters?.sharedContext)
+      throw new Error('LogProbs ne peut pas utiliser le contexte mère partagé.');
+    if (saved.profile.granularity === 'criterion' && (saved.profile.parameters?.sharedContext || saved.profile.strategy === 'hybrid-choice'))
+      throw new Error('Choisissez une granularité automatique ou par sous-critère.');
+  }
   const profile: ExecutionProfile = saved ? {
-    ...saved.profile, roles: { ...stable.roles, generation: operationalGeneration, ...(saved.profile.roles.decision && { decision: configuredDecision }) },
+    ...saved.profile, roles: { ...stable.roles, generation: operationalGeneration,
+      ...(saved.profile.roles.decision && { decision: configuredDecision }),
+      ...(personal && hybridMethod && { decision: configured.diagram }),
+      ...(explicitDecision && { decision: configured.decision }) },
   } : optionalDecision ? { ...stable, roles: { ...stable.roles, decision: optionalDecision }, strategy: 'decision' } : stable;
   if (saved) {
     const transport = saved.profile.validatedTransport;
     const connectionIds = new Set([operationalGeneration.connectionId,
       ...(validatedWorkload !== 'standard' ? [configured.diagram.connectionId] : []),
-      ...(saved.profile.roles.decision ? [configuredDecision.connectionId] : []),
+      ...(profile.roles.decision ? [profile.roles.decision.connectionId] : []),
     ]);
     if (validatedWorkload && [...connectionIds].some(connectionId =>
       !isPrivateInferenceEndpoint(operationalTransport(connectionFor(configuration, { connectionId, model: '' })).endpoint))) {
-      throw new Error('Choisissez une adresse locale pour utiliser cette méthode du Laboratoire. Aucun fournisseur cloud ne sera choisi automatiquement.');
+      throw new Error('Choisissez une adresse locale pour utiliser cette méthode. Aucun fournisseur cloud ne sera choisi automatiquement.');
     }
     if (transport && [...connectionIds].some(connectionId => {
       const connection = operationalTransport(connectionFor(configuration, { connectionId, model: '' }));
@@ -288,10 +301,12 @@ export function resolveOperationalExecution(
 ): CorrectionExecutionSnapshot {
   if (!workload) return resolveSingleOperationalExecution(configuration, catalogues);
   const clean = { ...configuration, adopted: [] };
-  const pick = (category: CorrectionWorkload, candidate = assignedMethod(configuration, category)) => {
-    const availability = !candidate?.profile.validatedWorkload || !available ? true : available.get(candidate.revision);
+  const pick = (category: CorrectionWorkload, publication = assignedMethod(configuration, category)) => {
+    const manual = category === 'mixed' ? undefined : personalCandidate(category, configuration.personalMethods?.[category]);
+    const candidate = manual ?? publication;
+    const availability = manual || !candidate?.profile.validatedWorkload || !available ? true : available.get(candidate.revision);
     const resolve = (p?: PublishedMethod) => {
-      const run = resolveSingleOperationalExecution(clean, catalogues, category, p);
+      const run = resolveSingleOperationalExecution(clean, catalogues, category, p, Boolean(p && manual));
       if (p && run.revision !== p.revision) throw new Error('Un modèle nécessaire à cette méthode est désactivé.');
       if (p && workload === 'mixed' && run.standard.correctionMethod === 'visual-decision') {
         throw new Error('La décision directe sur image ne peut pas se substituer à la partie texte d’un devoir mixte.');
@@ -308,6 +323,7 @@ export function resolveOperationalExecution(
     }
     const identity: OperationalSelection = {
       revision: value.revision, profile: value.profile, label: selected?.label, promotedAt: selected?.promotedAt,
+      ...(manual && selected && { source: 'personal' as const }),
       ...(fallback && { fallback }),
     };
     return { value, identity };

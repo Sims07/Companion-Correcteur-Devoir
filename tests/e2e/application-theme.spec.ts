@@ -77,7 +77,7 @@ for (const viewport of viewports) {
           await expect(control).toHaveCSS('color', lightPalette.text);
           await expect(control).toHaveCSS('border-top-color', lightPalette.strongBorder);
         }
-        const diagram = settings.getByRole('switch', { name: 'Modèle pour les schémas scientifiques' });
+        const diagram = settings.getByRole('switch', { name: 'Mode expert' });
         await expect(diagram).toHaveCSS('background-color', lightPalette.switchOff);
         await expect(diagram).toHaveCSS('box-shadow', 'none');
         await diagram.check();

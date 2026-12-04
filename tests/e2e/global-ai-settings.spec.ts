@@ -17,6 +17,7 @@ test('global settings survive navigation, reload and disabled specialist switche
   await expect(settings.getByRole('status')).toContainText('1 modèle');
   await settings.getByLabel('Modèle principal').selectOption('vision-locale');
 
+  await settings.getByRole('switch', { name: 'Mode expert' }).check();
   const diagram = settings.getByRole('group', { name: 'Modèle pour les schémas scientifiques' });
   const diagramSwitch = diagram.getByRole('switch', { name: 'Modèle pour les schémas scientifiques' });
   await expect(diagram.getByLabel('Modèle spécialisé')).toHaveCount(0);
@@ -63,4 +64,39 @@ test('global settings survive navigation, reload and disabled specialist switche
   await expect(page.getByRole('heading', { name: 'Mes devoirs' })).toBeVisible();
   await page.goBack();
   await expect(settings).toBeVisible();
+});
+
+test('expert visibility never switches the selected correction method', async ({ page }) => {
+  await page.goto('/');
+  const nav = page.getByRole('navigation', { name: 'Navigation principale' });
+  await nav.getByRole('button', { name: 'Réglages IA' }).click();
+  const settings = page.getByRole('region', { name: settingsTitle });
+  const visibility = settings.getByRole('switch', { name: 'Mode expert' });
+  await expect(visibility).not.toBeChecked();
+  const editor = settings.getByRole('group', { name: 'Réglages personnels · Schémas scientifiques' });
+  await expect(editor).toHaveCount(0);
+  await settings.getByLabel('Modèle principal').fill('vision-locale');
+  const summary = settings.getByRole('region', { name: 'Méthodes utilisées' });
+  await expect(summary).toContainText('Standard · Générative · vision-locale');
+  await visibility.check();
+  await editor.getByLabel('Parallélisme').selectOption('8');
+  await editor.getByLabel('Activer le raisonnement (Thinking)').check();
+  await editor.getByLabel('Niveau de raisonnement').selectOption('low');
+  await expect(summary).not.toContainText('Réglages personnels');
+  await editor.getByLabel('Utiliser mes réglages pour cette catégorie').check();
+  await expect(summary).toContainText('Réglages personnels · Générative · vision-locale');
+  await visibility.uncheck();
+  await expect(editor).toHaveCount(0);
+  await expect(summary).toContainText('Réglages personnels · Générative · vision-locale');
+  const saved = await page.evaluate(() => localStorage.getItem('companion:correction-ai:v1'));
+  await page.reload();
+  await expect(visibility).not.toBeChecked();
+  await expect(summary).toContainText('Réglages personnels · Générative · vision-locale');
+  await visibility.check();
+  await expect(editor.getByLabel('Parallélisme')).toHaveValue('8');
+  await expect(editor.getByLabel('Niveau de raisonnement')).toHaveValue('low');
+  expect(await page.evaluate(() => localStorage.getItem('companion:correction-ai:v1'))).toBe(saved);
+  await editor.getByLabel('Utiliser mes réglages pour cette catégorie').uncheck();
+  await expect(summary).not.toContainText('Réglages personnels');
+  await expect(editor.getByLabel('Parallélisme')).toHaveValue('8');
 });

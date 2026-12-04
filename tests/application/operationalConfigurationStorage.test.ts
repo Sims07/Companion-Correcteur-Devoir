@@ -83,3 +83,23 @@ it('restores per-category assignments and explicit Standard overrides without re
   repository.save(restored);
   expect(repository.read()).toEqual(restored);
 });
+
+it('retains the personal draft with no connection fields and ignores out-of-range values on restore', () => {
+  const repository = operationalConfigurationStorage(localStorage);
+  const old = repository.read();
+  expect(old.personalMethods).toBeUndefined();
+  localStorage.setItem(OPERATIONAL_CONFIGURATION_KEY, JSON.stringify({ ...old, personalMethods: {
+    diagram: { enabled: false, strategy: 'hybrid-choice', concurrency: 8, scheduling: 'continuous',
+      granularity: 'subcriterion', parameters: { thinking: true, reasoningEffort: 'low', temperature: 0.6,
+        smartZoomCopyBudget: 6, zoomBudget: 25, endpoint: 'https://other.invalid', apiKey: 'not-an-option' } },
+    standard: { enabled: true, strategy: 'arbitrary', concurrency: 999, scheduling: 'continuous',
+      granularity: 'subcriterion', parameters: { outputTokens: 4096, topP: -1 } },
+  } }));
+  const restored = repository.read();
+  expect(restored.personalMethods?.diagram).toEqual({ enabled: false, strategy: 'hybrid-choice', concurrency: 8,
+    scheduling: 'continuous', granularity: 'subcriterion', parameters: { smartZoomCopyBudget: 6, thinking: true,
+      reasoningEffort: 'low', temperature: 0.6 } });
+  expect(restored.personalMethods?.standard).toMatchObject({ strategy: 'generative', concurrency: 1, parameters: { outputTokens: 4096 } });
+  repository.save(restored);
+  expect(repository.read()).toEqual(restored);
+});

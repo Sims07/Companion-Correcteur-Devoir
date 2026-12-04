@@ -148,11 +148,13 @@ for (const withDecision of [false, true]) {
     await connect.click();
     await panel.getByLabel('Modèle principal').selectOption('local:4b');
     if (withDecision) {
+      await panel.getByRole('switch', { name: 'Mode expert' }).check();
       const group = panel.getByRole('group', { name: 'Modèle décisionnel facultatif' });
       await group.getByRole('switch', { name: 'Modèle décisionnel facultatif' }).check();
       await group.getByRole('switch', { name: 'Utiliser une autre connexion' }).check();
       await group.getByLabel('Adresse du serveur').fill('http://localhost:11435');
       await group.getByLabel('Modèle décisionnel', { exact: true }).fill('tev1:4b');
+      await panel.getByRole('switch', { name: 'Mode expert' }).uncheck();
     }
     await expect(panel.getByText('Paramètres experts')).toHaveCount(0);
     await expect(panel.getByLabel('Raisonnement')).toHaveCount(0);

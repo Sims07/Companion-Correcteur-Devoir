@@ -66,7 +66,9 @@ La règle produit centrale est de rendre la correction nettement plus rapide à 
 
 Les nouvelles installations démarrent en mode **Professeur**. Activez le **Mode Laboratoire** dans **Paramètres généraux → Fonctionnalités avancées** pour accéder aux tests. Les Radars et l’Observabilité disposent de leurs propres interrupteurs. Les installations existantes conservent leurs préférences.
 
-Les corrections et les sauvegardes restent accessibles dans les deux modes. Dans **Réglages IA → Profil de correction**, choisissez une méthode du Laboratoire sans saisir d’identifiant. Elle peut provenir du Radar ou d’une copie figée d’une configuration IA enregistrée. Activez-la après vérification de sa compatibilité, ou revenez au Standard par catégorie. Chaque copie conserve les réglages et la version capturés pour son traitement.
+Dans **Réglages IA**, le mode simple montre la méthode, son origine et le modèle prévus pour chaque catégorie. Le switch **Mode expert** affiche les modèles spécialisés, la lecture et les paramètres d’exécution. Il ne modifie pas la méthode active et conserve tous les réglages quand vous le désactivez.
+
+Pour utiliser vos paramètres sans publier de profil, ouvrez **Réglages personnels** pour la biologie ou les schémas, configurez-les, puis activez **Utiliser mes réglages pour cette catégorie**. Les réglages personnels restent actifs quand le mode expert est masqué. Le **Profil de correction** accessible en mode expert permet toujours d’activer une méthode du Laboratoire ou de revenir au Standard. Une méthode mixte explicitement activée prime sur le routage par contenu lorsqu’elle est compatible. Chaque copie conserve les réglages et la méthode capturés au lancement.
 
 
 ## Barème et sous-critères

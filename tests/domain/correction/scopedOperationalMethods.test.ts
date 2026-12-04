@@ -82,3 +82,46 @@ describe('method selection by correction category', () => {
     expect(migrateMethodAssignments({ ...old, assignments:{ standard:[] } }).assignments?.standard).toEqual([]);
   });
 });
+
+describe('personal correction methods', () => {
+  const personal = {
+    enabled: true, strategy: 'hybrid-choice' as const, concurrency: 8 as const,
+    scheduling: 'synchronized-waves' as const, granularity: 'subcriterion' as const,
+    parameters: { thinking: true, reasoningEffort: 'low' as const, smartZoom: true, zoomBudget: 2,
+      sharedContext: true, temperature: 0.6, prefixMode: 'first-useful' as const },
+  };
+
+  it('executes personal diagram options with the configured model and preserves the text promotion and snapshot', () => {
+    const settings = { ...withBoth(), personalMethods: { diagram: personal } };
+    const snapshot = resolveOperationalExecution(settings, {}, 'mixed', new Map([['bio',true],['sci',false]]));
+    expect(snapshot.methods).toMatchObject({ standard: { revision: 'bio' }, diagram: { source: 'personal' } });
+    expect(snapshot.diagram).toMatchObject({ analysisModel: diagram.model, criterionConcurrency: 8,
+      callScheduling: 'synchronized-waves', thinking: true, thinkingLevel: 'low', sharedResponsesCorrection: true,
+      hybridVisualChoice: true, smartZoom: true, smartZoomBudget: 2, analysisTemperature: 0.6,
+      multimodalPrefixMode: 'first-useful' });
+    expect(hasAdoptedDiagramStrategy(snapshot)).toBe(true);
+    expect(JSON.stringify(describeExecution(snapshot))).not.toContain('secret');
+    const changed = { ...settings, personalMethods: { diagram: { ...personal, enabled: false } } };
+    expect(resolveOperationalExecution(changed, {}, 'diagram').revision).toBe('sci');
+    expect(snapshot.diagram.criterionConcurrency).toBe(8);
+  });
+
+  it('keeps the previous draft after a deliberate switch to Standard or a promotion', () => {
+    const settings = { ...withBoth(), personalMethods: { diagram: personal } };
+    const standard = selectStandardMethod(settings, 'diagram');
+    expect(standard.personalMethods?.diagram).toEqual({ ...personal, enabled: false });
+    expect(resolveOperationalExecution(standard, {}, 'diagram').revision).toBe('standard-v1');
+    const promoted = adoptExecutionProfile(settings, d, {});
+    expect(promoted.personalMethods?.diagram).toEqual({ ...personal, enabled: false });
+    expect(resolveOperationalExecution(promoted, {}, 'diagram').revision).toBe('sci');
+  });
+
+  it('explains an incompatible personal method and never sends an automatic fallback to a cloud address', () => {
+    const broken = { ...configuration, personalMethods: { diagram: { ...personal, strategy: 'hybrid-logprobs' as const } } };
+    const fallback = resolveOperationalExecution(broken, {}, 'diagram');
+    expect(fallback.methods?.diagram?.fallback?.reason).toMatch(/LogProbs/);
+    expect(fallback.revision).toBe('standard-v1');
+    const cloud = { ...diagram, connection: { ...diagram.connection, address: 'https://public-server.example.com/v1/responses' } };
+    expect(() => resolveOperationalExecution({ ...broken, diagram: cloud }, {}, 'diagram')).toThrow(/Aucun repli/);
+  });
+});

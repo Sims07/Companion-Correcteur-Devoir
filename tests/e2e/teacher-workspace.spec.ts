@@ -67,9 +67,10 @@ test('the teacher journey starts with Copies, keeps advanced options collapsed a
   await expect(page.getByLabel('Adresse du serveur')).toBeVisible();
   await expect(page.getByLabel('Modèle principal')).toBeVisible();
   await expect(page.getByLabel('Modèle décisionnel', { exact: true })).toHaveCount(0);
+  await page.getByRole('switch', { name: 'Mode expert' }).check();
   await page.getByRole('switch', { name: 'Modèle décisionnel facultatif' }).check();
   await expect(page.getByLabel('Modèle décisionnel', { exact: true })).toBeVisible();
-  await expect(page.getByLabel('Modèle de lecture des copies')).toHaveCount(0);
+  await expect(page.getByLabel('Modèle de lecture', { exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Ajouter une copie' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Terminé', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Ajouter une copie' })).toBeVisible();

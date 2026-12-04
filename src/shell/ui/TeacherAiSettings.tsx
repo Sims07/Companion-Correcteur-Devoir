@@ -3,6 +3,8 @@ import { Button, DesignSystemSelect, Field, StatusNotice, Switch, TextInput } fr
 import { defaultTeacherAddress, standardRevision, type CorrectionWorkload, type OperationalConfiguration, type TeacherConnection, type TeacherModel, type TeacherProvider } from '../../correction/domain/operationalConfiguration.ts';
 import type { CorrectionMethodCard } from '../../correction/application/correctionMethodSettings.ts';
 import type { TeacherConnectionFeedback, TeacherConnectionId } from './useTeacherAiConfiguration.ts';
+import { personalMethodDefaults, personalWorkloads } from '../../correction/domain/personalCorrectionMethod.ts';
+import { methodNames, TeacherPersonalMethodFields } from './TeacherPersonalMethodFields.tsx';
 import './TeacherAiSettings.css';
 
 
@@ -24,6 +26,15 @@ interface Props {
 
 export function TeacherAiSettings({ methods, catalogueIssue, configuration, feedback, onChange, onTest, onCancel, onAdopt, onRollback, onStandard, issue, disabled, adopting }: Props) {
   const { primary, diagram, decision } = configuration;
+  const [expert, setExpert] = useState(() => {
+    try { return localStorage.getItem('companion:ai-settings:expert') === 'true'; }
+    catch { return false; }
+  });
+  function showExpert(show: boolean) {
+    setExpert(show);
+    try { localStorage.setItem('companion:ai-settings:expert', String(show)); } catch { /* Display preference only. */ }
+  }
+
   const testStartedAt = Object.values(feedback).find(result => result?.status === 'running')?.startedAt;
   const connecting = testStartedAt !== undefined;
   const [now, setNow] = useState(Date.now);
@@ -71,7 +82,7 @@ export function TeacherAiSettings({ methods, catalogueIssue, configuration, feed
     </div>;
   }
 
-  function modelField(id: TeacherConnectionId, label: string, value: string, change: (model: string) => void, catalogueId: TeacherConnectionId) {
+  function modelField(id: TeacherConnectionId | 'transcription', label: string, value: string, change: (model: string) => void, catalogueId: TeacherConnectionId) {
     const models = feedback[catalogueId]?.models?.filter(model => id === 'decision' ? model.decision !== false : model.decision !== true);
     const fieldId = `ai-${id}-model`;
     return <Field label={label} htmlFor={fieldId} required={id === 'primary'}>
@@ -110,6 +121,27 @@ export function TeacherAiSettings({ methods, catalogueIssue, configuration, feed
   }
 
   return <div className="teacher-ai-settings ai-config">
+    <section className="ai-config-section">
+      <label className="teacher-ai-section-heading">
+        <strong>Mode expert</strong>
+        <Switch checked={expert} onChange={event => showExpert(event.target.checked)} aria-describedby="teacher-expert-description" />
+      </label>
+      <p className="teacher-ai-description" id="teacher-expert-description">Affiche les réglages avancés. Les masquer ne change ni les modèles ni la méthode utilisée.</p>
+    </section>
+    <section className="ai-config-section" aria-label="Méthodes utilisées">
+      <h3>Méthodes utilisées pour les prochaines corrections</h3>
+      <dl className="teacher-method-summary">
+        {methods.map(card => <div key={card.category}>
+          <dt>{categoryNames[card.category]}</dt>
+          <dd>{card.category === 'mixed' && (!card.method || card.method.fallback) ? 'Routage par contenu' : methodOrigin(card)}
+            {card.method && !(card.category === 'mixed' && card.method.fallback) && <> · {methodNames[card.method.profile.strategy]}</>}
+            {card.models.length > 0 && <> · {card.models.join(' · ')}</>}
+            {card.method?.label && card.method.source !== 'personal' && <> · {card.method.label}</>}
+            {card.compatibility && <p>{card.compatibility}</p>}
+          </dd>
+        </div>)}
+      </dl>
+    </section>
     <fieldset className="ai-config-section" disabled={disabled} aria-label="Connexion IA">
       <h3>Connexion IA et modèle principal</h3>
       {connectionFields('primary', primary, connection => onChange({ ...configuration,
@@ -117,8 +149,19 @@ export function TeacherAiSettings({ methods, catalogueIssue, configuration, feed
       {modelField('primary', 'Modèle principal', primary.model, model => onChange({ ...configuration,
         primary: { ...primary, model }, transcription: undefined }), 'primary')}
     </fieldset>
+    {expert && <>
     {specialistFields('diagram', 'Modèle pour les schémas scientifiques', 'Utilisez un modèle spécialisé pour analyser les dessins et schémas scientifiques.', diagram)}
     {specialistFields('decision', 'Modèle décisionnel facultatif', 'Utilisez un modèle complémentaire pour accélérer certaines étapes de la correction.', decision)}
+    <fieldset className="ai-config-section" disabled={disabled} aria-labelledby="teacher-transcription-title">
+      <h3 id="teacher-transcription-title">Modèle de lecture des copies</h3>
+      <p className="teacher-ai-description">Laissez vide pour utiliser le modèle principal.</p>
+      {modelField('transcription', 'Modèle de lecture', configuration.transcription ?? '',
+        value => onChange({ ...configuration, transcription: value || undefined }), 'primary')}
+    </fieldset>
+    {personalWorkloads.map(category => <TeacherPersonalMethodFields key={category} category={category}
+      title={'Réglages personnels · ' + categoryNames[category]}
+      value={configuration.personalMethods?.[category] ?? personalMethodDefaults} disabled={disabled || connecting}
+      onChange={value => onChange({ ...configuration, personalMethods: { ...configuration.personalMethods, [category]: value } })} />)}
     <details className="ai-config-section ai-config-experts">
       <summary>Profil de correction</summary>
       {catalogueIssue && <StatusNotice tone="info">{catalogueIssue}</StatusNotice>}
@@ -129,14 +172,18 @@ export function TeacherAiSettings({ methods, catalogueIssue, configuration, feed
           adopting={adopting} onAdopt={onAdopt} onStandard={onStandard} onRollback={onRollback} />)}
       </div>
     </details>
+    </>}
     {issue && <StatusNotice tone="info">{issue}</StatusNotice>}
   </div>;
 }
 
 
 const categoryNames = { standard: 'Biologie classique', diagram: 'Schémas scientifiques', mixed: 'Devoirs mixtes' };
-const methodNames = { generative: 'Générative', decision: 'Décisionnelle', 'visual-decision': 'Décisionnelle sur image',
-  'hybrid-choice': 'Hybride décisionnelle', 'hybrid-logprobs': 'Hybride LogProbs' };
+function methodOrigin({ method }: CorrectionMethodCard) {
+  if (method?.source === 'personal') return 'Réglages personnels';
+  if (!method) return 'Méthode non disponible';
+  return method.revision === standardRevision ? 'Standard' : 'Laboratoire';
+}
 
 function MethodCard({ card, disabled, adopting, onAdopt, onStandard, onRollback }: {
   card: CorrectionMethodCard;
@@ -148,12 +195,13 @@ function MethodCard({ card, disabled, adopting, onAdopt, onStandard, onRollback 
   const { category, assigned, method, choices, compatibility, models, hasPrevious } = card;
   const [selected, setSelected] = useState('');
   const availableChoice = choices.find(item => item.method.revision === selected);
-  const promoted = Boolean(method && method.revision !== standardRevision);
+  const promoted = Boolean(method && method.revision !== standardRevision && method.source !== 'personal');
   const title = categoryNames[category];
   const id = 'teacher-method-' + category;
   return <section className="teacher-method-card" aria-label={title}>
     <h3>{title}</h3>
-    <p>{promoted ? 'Profil actif · Laboratoire' : category === 'mixed' ? 'Routage automatique par contenu' : 'Profil actif · Standard'}</p>
+    <p>{category === 'mixed' && (!method || method.fallback) ? 'Routage automatique par contenu'
+      : 'Profil actif · ' + methodOrigin(card)}</p>
     <p>{models.join(' · ') || 'Aucun modèle opérationnel sélectionné'}
       {method && <> · {methodNames[method.profile.strategy]}</>}</p>
     {method?.label && <p>{method.label}</p>}

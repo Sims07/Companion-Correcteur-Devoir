@@ -22,6 +22,13 @@ export function checkExecutionProfile(
   return run;
 }
 
+function disablePersonal(configuration: OperationalConfiguration, category: CorrectionWorkload): OperationalConfiguration {
+  const personal = category !== 'mixed' ? configuration.personalMethods?.[category] : undefined;
+  return personal?.enabled ? { ...configuration,
+    personalMethods: { ...configuration.personalMethods, [category]: { ...personal, enabled: false } },
+  } : configuration;
+}
+
 export function adoptExecutionProfile(
   configuration: OperationalConfiguration, candidate: ProfileRevision, catalogues: OperationalCatalogues,
   category = candidate.profile.validatedWorkload,
@@ -31,7 +38,7 @@ export function adoptExecutionProfile(
     return configuration.adopted.at(-1)?.revision === candidate.revision ? configuration
       : { ...configuration, adopted: [...configuration.adopted, structuredClone(candidate)] };
   }
-  const current = migrateMethodAssignments(configuration);
+  const current = disablePersonal(migrateMethodAssignments(configuration), category);
   const history = current.assignments?.[category] ?? [];
   const next = history.at(-1)?.revision === candidate.revision ? history : [...history, structuredClone(candidate)];
   return { ...current, standardOverrides: { ...current.standardOverrides, [category]: false },
@@ -39,14 +46,14 @@ export function adoptExecutionProfile(
 }
 
 export function selectStandardMethod(configuration: OperationalConfiguration, category: CorrectionWorkload) {
-  const current = migrateMethodAssignments(configuration);
+  const current = disablePersonal(migrateMethodAssignments(configuration), category);
   return { ...current, standardOverrides: { ...current.standardOverrides, [category]: true } };
 }
 
 export function previousMethod(configuration: OperationalConfiguration, category: CorrectionWorkload, catalogues: OperationalCatalogues,
   available: ReadonlyMap<string, boolean>,
 ) {
-  const current = migrateMethodAssignments(configuration);
+  const current = disablePersonal(migrateMethodAssignments(configuration), category);
   const history = current.assignments?.[category] ?? [];
   for (let index = history.length - (current.standardOverrides?.[category] ? 1 : 2); index >= 0; index--) {
     const item = history[index]!;
