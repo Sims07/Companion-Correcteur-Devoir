@@ -78,3 +78,7 @@ Le rapport affiche la note et sa référence provisoire, le temps, le pic de par
 Un recadrage rejeté n’annule pas une évaluation. La réponse finale sur la vue globale suit la même validation du barème qu’une réponse après recadrage. Dans **Suivi & diagnostic**, le rejet du zoom, les étapes de validation et le résultat final sont distincts. Une conclusion de faible confiance qui n’a reçu aucun recadrage reste à vérifier. Dans la batterie de configuration enregistrée, un passage incomplet n’est jamais converti en note nulle et la comparaison est signalée comme non concluante.
 
 Pour comparer avec une campagne antérieure affectée, relancez les mêmes dessins et la même configuration, sans modifier le thinking. Comparez d’abord la couverture du barème et les erreurs techniques, puis les scores et la durée. Les rapports historiques restent intacts.
+
+### Correspondance des légendes D/E non mesurée
+
+Un passage terminé avec une réponse valide ne garantit pas une note exploitable pour chaque sous-critère. L’axe **Correspondance des légendes** exige une note des traits de rappel utilisable sur les deux dessins. Si elle manque, nécessite une validation du professeur, ou n’est pas compatible avec le barème, le Radar précise le dessin et le passage concernés. **Consulter la campagne** ouvre le résultat déjà enregistré : il n’est pas nécessaire de relancer uniquement pour lire ce diagnostic. Une note absente ou incertaine n’est pas convertie en 0.

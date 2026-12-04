@@ -57,7 +57,7 @@ test('benchmark radar ranks complete scientific candidates and reveals the origi
 
   await page.goto('/');
   await page.getByRole('button', { name: 'Laboratoire' }).waitFor();
-  await page.evaluate(async (items) => {
+  const storeCampaigns = async (campaigns: typeof inputs) => page.evaluate(async (items) => {
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open('companion-correcteur-devoir', 7);
       request.onsuccess = () => resolve(request.result);
@@ -70,7 +70,8 @@ test('benchmark radar ranks complete scientific candidates and reveals the origi
       transaction.onerror = () => reject(transaction.error);
     });
     database.close();
-  }, inputs);
+  }, campaigns);
+  await storeCampaigns(inputs);
 
   await page.getByRole('button', { name: 'Laboratoire' }).click();
   await page.getByRole('navigation', { name: 'Espaces de l’évaluation' }).getByRole('button', { name: 'Tests', exact: true }).click();
@@ -127,6 +128,27 @@ test('benchmark radar ranks complete scientific candidates and reveals the origi
   await expect(reopened.getByLabel('Priorité du classement')).toHaveValue('balanced');
   await reopened.getByLabel('Regrouper les candidats').selectOption('method');
   await expect(reopened.getByText(/aucune mesure de graphe n’est attribuée artificiellement/)).toBeVisible();
+
+  // Successful passages can include a target that still requires review.
+  const pointerCampaign = inputs.find(item => item.protocol === 'arrows')!;
+  const altered = pointerCampaign.report.cases.find(item => item.caseId === 'E')!;
+  const targetRun = altered.experiments.find(item => item.profileId === 'profile-mixed' && item.repetition === 1)!;
+  if (!Array.isArray(targetRun.observations)) throw new Error('D/E requires target observations');
+  const target = targetRun.observations.find(item => item.key === SCIENTIFIC_DIAGRAM_LABEL_POINTER_TARGET)!;
+  target.teacherReviewRequested = true;
+  await storeCampaigns([pointerCampaign]);
+  await page.reload();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
+  const nav = page.getByRole('navigation', { name: 'Espaces de l’évaluation' });
+  await nav.getByRole('button', { name: 'Radars' }).click();
+  await page.getByRole('article', { name: 'Schémas scientifiques' }).getByRole('button', { name: 'Détail du radar' }).click();
+  await reopened.getByLabel('Regrouper les candidats').selectOption('model');
+  await reopened.getByLabel('Choisir un LLM').selectOption('profile-mixed');
+  await reopened.getByRole('group', { name: 'Axe à examiner' }).getByRole('button', { name: 'Correspondance des légendes' }).click();
+  await expect(reopened.locator('.diagram-radar-axis-score')).toHaveText('Non mesuré');
+  await expect(reopened.getByText(/Dessin E, passage 1 : validation du professeur requise/)).toBeVisible();
+  await expect(reopened.getByRole('button', { name: 'Consulter la campagne' })).toBeVisible();
+  await expect(reopened.getByRole('button', { name: 'Lancer le test manquant' })).toHaveCount(0);
 });
 
 test('radar is reachable from the general evaluation notebook without a previous science campaign', async ({ page }) => {

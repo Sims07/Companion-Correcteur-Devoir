@@ -436,40 +436,69 @@ export function buildScientificDiagramFixtureReport(
 
 /** Numerical evidence shared by the Radar and campaign details. Never infer
  * points from the categorical choice; only an evaluated target is measurable. */
-export function usableFixturePointerPoints(
-  observation: { awardedPoints?: number | null; maxPoints?: number | null; teacherReviewRequested?: boolean } | undefined,
-  choice: string | undefined,
-  maximum: number,
-): number | null {
-  if (!observation || observation.teacherReviewRequested === true ||
-    (choice !== 'present' && choice !== 'partial' && choice !== 'absent')) return null;
+type FixturePointerObservation = { awardedPoints?: number | null; maxPoints?: number | null; teacherReviewRequested?: boolean };
+type FixturePointerIssue = 'missing-observation' | 'teacher-review' | 'unresolved-choice'
+  | 'missing-points' | 'invalid-maximum' | 'out-of-range' | 'missing-passage' | 'invalid-reference';
+type FixturePointerReading = { points: number; issue: null } | { points: null; issue: FixturePointerIssue };
+
+export const fixturePointerIssueLabels: Record<FixturePointerIssue, string> = {
+  'missing-observation': 'sous-critère absent du rapport',
+  'teacher-review': 'validation du professeur requise',
+  'unresolved-choice': 'décision non tranchée',
+  'missing-points': 'aucun point enregistré pour ce sous-critère',
+  'invalid-maximum': 'maximum enregistré incompatible avec le barème de référence',
+  'out-of-range': 'points enregistrés hors barème',
+  'missing-passage': 'passage absent ou en échec',
+  'invalid-reference': 'barème D/E absent ou invalide',
+};
+
+export function readFixturePointerPoints(
+  observation: FixturePointerObservation | undefined, choice: string | undefined, maximum: number,
+): FixturePointerReading {
+  if (!observation) return { points: null, issue: 'missing-observation' };
+  if (observation.teacherReviewRequested === true) return { points: null, issue: 'teacher-review' };
   const { awardedPoints, maxPoints } = observation;
-  if (typeof maxPoints !== 'number' || !Number.isFinite(maxPoints) || Math.abs(maxPoints - maximum) > 0.0001 ||
-    typeof awardedPoints !== 'number' || !Number.isFinite(awardedPoints) ||
-    awardedPoints < 0 || awardedPoints > maxPoints || awardedPoints > maximum) return null;
-  return awardedPoints;
+  if (awardedPoints == null) return { points: null, issue: 'missing-points' };
+  if (typeof maxPoints !== 'number' || !Number.isFinite(maxPoints) || Math.abs(maxPoints - maximum) > 0.0001)
+    return { points: null, issue: 'invalid-maximum' };
+  if (typeof awardedPoints !== 'number' || !Number.isFinite(awardedPoints) ||
+    awardedPoints < 0 || awardedPoints > maxPoints || awardedPoints > maximum)
+    return { points: null, issue: 'out-of-range' };
+  if (choice !== 'present' && choice !== 'partial' && choice !== 'absent')
+    return { points: null, issue: 'unresolved-choice' };
+  return { points: awardedPoints, issue: null };
 }
 
-/** Read the local leader-line score difference even if another rubric target
- * makes the overall grade unavailable. Works with already archived reports. */
-export function fixturePointerScoreDifference(
+/** Read the local leader-line scores even when another rubric target makes
+ * the overall grade unavailable. No numeric grade is inferred from a choice. */
+export function fixturePointerPairReadings(
   report: ReturnType<typeof buildScientificDiagramFixtureReport>,
   pair: { profileId: string; model: string; method: string; repetition: number },
-): number | null {
+): Record<'D' | 'E', FixturePointerReading> {
   const key = SCIENTIFIC_DIAGRAM_LABEL_POINTER_TARGET;
   const control = report.cases.find(item => item.caseId === 'D');
   const altered = report.cases.find(item => item.caseId === 'E');
   const maximum = control?.expectedPoints?.[key];
-  if (typeof maximum !== 'number' || !Number.isFinite(maximum) || maximum <= 0 || altered?.expectedPoints?.[key] !== 0) return null;
-  const grade = (item: typeof control) => {
+  if (typeof maximum !== 'number' || !Number.isFinite(maximum) || maximum <= 0 || altered?.expectedPoints?.[key] !== 0) {
+    const invalid = { points: null, issue: 'invalid-reference' } as const;
+    return { D: invalid, E: invalid };
+  }
+  const grade = (item: typeof control): FixturePointerReading => {
     const run = item?.experiments.find(candidate => candidate.profileId === pair.profileId
       && candidate.model === pair.model && candidate.method === pair.method && candidate.repetition === pair.repetition);
     const observation = run?.observations.find(value => value.key === key);
     return run?.status === 'success'
-      ? usableFixturePointerPoints(observation, observation?.choice, maximum) : null;
+      ? readFixturePointerPoints(observation, observation?.choice, maximum) : { points: null, issue: 'missing-passage' };
   };
-  const d = grade(control), e = grade(altered);
-  return d === null || e === null ? null : Number((d - e).toFixed(4));
+  return { D: grade(control), E: grade(altered) };
+}
+
+export function fixturePointerScoreDifference(
+  report: ReturnType<typeof buildScientificDiagramFixtureReport>,
+  pair: { profileId: string; model: string; method: string; repetition: number },
+): number | null {
+  const { D, E } = fixturePointerPairReadings(report, pair);
+  return D.points === null || E.points === null ? null : Number((D.points - E.points).toFixed(4));
 }
 
 /** Merge a targeted retry into the saved campaign while keeping one row per
