@@ -109,7 +109,13 @@ test('le vrai bouton exécute les huit cas en hybride ×8 avec contexte mère, z
       providerFailure = true;
       return route.fulfill({ headers, status: 400, json: { error: { message: 'Requête refusée.' } } });
     }
-    if (smartZoom && !cropRequest) {
+    const title = Object.values(criteria).find(item => 'title-horizontal' in item.subcriteria);
+    if (smartZoom && !cropRequest && (zoomMode !== 'reject' || title)) {
+      if (zoomMode === 'reject') {
+        const evidence = 'Le titre est horizontal sur la vue globale.';
+        title!.evidence = evidence;
+        Object.assign(title!.subcriteria['title-horizontal']!, { points: .33, evidence });
+      }
       cropRequest = JSON.stringify({ criteria });
       return answer(JSON.stringify({ criteria, inspection: {
         kind: 'visual', detail: 'Pointe', reason: 'Petit détail', zone: 'En haut à gauche', verify: 'Cible',
@@ -137,7 +143,7 @@ test('le vrai bouton exécute les huit cas en hybride ×8 avec contexte mère, z
   expect(rejected).toBe(zoomMode === 'reject' ? 2 : 0);
   if (zoomMode === 'reject') {
     await expect(report.getByText('Comparaison non concluante', { exact: false })).toBeVisible();
-    await expect(report.getByRole('row').nth(1).getByText('Incomplète')).toHaveCount(0);
+    await expect(report.getByRole('row').nth(1).getByRole('cell').first()).toHaveText('0,33');
     await expect(report.getByRole('row').nth(2)).toContainText('Requête refusée ou interrompue par le fournisseur');
     const history = await page.evaluate(() => JSON.parse(localStorage.getItem('companion-correcteur:grading-diagnostics:v1') ?? '[]'));
     expect(history).toContainEqual(expect.objectContaining({

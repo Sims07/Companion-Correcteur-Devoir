@@ -382,7 +382,7 @@ describe('adaptive inspections', () => {
       expect(calls[0].tools).toBeUndefined();
     });
 
-  it.each(['valid', 'local repair', 'targeted repair', 'uncertain', 'absent'] as const)(
+  it.each(['valid', 'local repair', 'targeted repair', 'uncertain', 'absent', 'internal'] as const)(
     'processes the tool-free conclusion after two rejected zooms: %s', async mode => {
     const title = SCIENTIFIC_DIAGRAM_REFERENCE_RUBRIC.criteria[1]!;
     const horizontal = title.subcriteria!.find(sub => sub.id === 'title-horizontal')!;
@@ -404,6 +404,7 @@ describe('adaptive inspections', () => {
         expect(body.input[0].content.at(-1).text).toContain('title-horizontal');
         return completion('resp_repaired', message(JSON.stringify({ points: .33, evidence })));
       }
+      if (mode === 'internal') throw new TypeError('Invariant du moteur simulé');
       const text = JSON.stringify(answer);
       return new Response([
         { type: 'response.reasoning_text.delta', delta: 'Je vérifie le titre sur la vue globale.' },
@@ -418,13 +419,15 @@ describe('adaptive inspections', () => {
     try {
       const pending = gradeDiagramImages(createProvider(), { rubric, question: 'Observer le dessin', images: originals,
         execution: { level: 1, createProvider, granularity: 'subcriterion' }, onSubcriterion }, true, undefined, true);
-      if (mode === 'absent') {
-        await expect(pending).rejects.toThrow('aucune réponse finale exploitable');
+      if (mode === 'absent' || mode === 'internal') {
+        const failure = mode === 'absent' ? 'generation' : 'engine';
+        await expect(pending).rejects.toThrow(mode === 'absent' ? 'aucune réponse finale exploitable' : 'Erreur interne');
+        expect(onSubcriterion).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ proposal: undefined }));
         expect(diagnostic).toHaveBeenCalledWith(expect.objectContaining({ type: 'call', call: expect.objectContaining({
-          validation: 'not-run', failure: 'generation', providerStatus: 'completed',
+          validation: 'not-run', failure, ...(mode === 'absent' && { providerStatus: 'completed' }),
         }) }));
         expect(diagnostic).toHaveBeenCalledWith(expect.objectContaining({ type: 'result', result: 'failed',
-          failure: 'generation', retryStopped: 'not-retryable', attempts: 1 }));
+          failure, retryStopped: 'not-retryable', attempts: 1 }));
       } else {
         const grade = await pending;
         const uncertain = mode === 'uncertain';
