@@ -54,7 +54,7 @@ aucun protocole du Radar et ne produit aucun score. Une configuration incompatib
 avec la catégorie doit être modifiée, pas convertie automatiquement.
 
 **Confirmer la promotion** ajoute une copie indépendante au catalogue de Correction.
-L’activation est facultative et exige une connexion opérationnelle compatible.
+L’activation est facultative et exige une connexion opérationnelle compatible. Le contrôle d’activation attend jusqu’à 60 secondes pour laisser au serveur le temps de charger un modèle à froid. Sans confirmation, la méthode active reste inchangée.
 Les adresses et identifiants du Laboratoire ne sont jamais copiés. Modifier ou
 supprimer la configuration de test n’altère pas une révision existante.
 Pour appliquer de nouveaux réglages en Correction, publiez une autre version et
