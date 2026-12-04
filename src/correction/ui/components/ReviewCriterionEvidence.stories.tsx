@@ -7,7 +7,7 @@ const meta = {
   tags: ['autodocs'],
   args: {
     title: 'Compréhension',
-    maximum: 2,
+    rubricDescription: 'Les phases requises sont représentées.',
     criterion: {
       criterionId: 'comprehension', points: 1.32, teacherPoints: 1.32,
       rationale: 'Vérification nécessaire', evidence: 'La télophase est dessinée, mais aucune interphase n’est visible.',

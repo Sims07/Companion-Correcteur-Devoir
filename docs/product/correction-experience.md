@@ -49,7 +49,8 @@ Ces limites de longueur sont des objectifs de lisibilité, pas une autorisation 
 
 - La proposition de l'IA est retenue par défaut dès que l'analyse complète est terminée : aucune validation critère par critère ou confirmation groupée n'est requise pour poursuivre. L'action unique « Valider et passer à la suivante » archive la correction ; elle ne publie aucune note.
 - Cette acceptation par défaut est un état de travail, pas une publication ni une communication automatique de la note à l'étudiant. Le professeur reste libre de modifier les points et commentaires avant de reporter la note sur la copie.
-- Les points retirés, les preuves manquantes, les faibles confiances et les ambiguïtés restent signalés visuellement et prioritaires à la lecture, sans bloquer l'accès à la copie suivante.
+- Une note déjà proposée mais signalée reste facultative à confirmer individuellement. La carte montre la note du critère et, s'il y en a, les sous-critères à l'origine des points retirés.
+- Un sous-critère non évalué est affiché avec sa proposition chiffrée et sa question. Il doit être tranché avant de valider la copie, sauf si l'enseignant saisit explicitement une note globale pour son critère.
 - L'enseignant peut toujours afficher tous les critères, modifier les points et saisir un commentaire ; ces actions ne doivent jamais être imposées.
 - Une correction active privilégie les exceptions ; une correction archivée affiche tous les critères par défaut.
 - Le calcul des totaux, plafonds et cohérences reste déterministe côté application, jamais délégué au texte explicatif du modèle.
@@ -59,7 +60,8 @@ Ces limites de longueur sont des objectifs de lisibilité, pas une autorisation 
 - Donner la priorité visuelle à la note et aux décisions en attente, pas aux paragraphes explicatifs.
 - Ne pas afficher en permanence les preuves, justifications, commentaires suggérés et ventilations détaillées. Les détails des sous-critères et des schémas sont repliés par défaut, même lorsqu'un point est signalé.
 - Conserver la copie originale comme source de vérité et rendre les preuves localisables sur la page.
-- Signaler clairement les critères à examiner et le nombre de critères sans alerte.
+- Distinguer dans le bilan une note de critère à examiner d'un sous-critère à trancher. Ne pas compter les deux pour une même décision.
+- Regrouper les preuves, le barème et l'analyse détaillée derrière « Détails du barème et de l’analyse ». La synthèse brute de l'IA reste dans l'export JSON, pas au-dessus des notes.
 - Permettre d'ouvrir tous les critères sans perdre les modifications déjà effectuées.
 - Les libellés doivent être compréhensibles par un professeur, sans vocabulaire de laboratoire IA.
 - Le mode Diagnostic IA reste séparé du parcours enseignant.

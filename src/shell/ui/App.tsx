@@ -1314,12 +1314,16 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
   const reviewFocus = useMemo(() => getReviewFocus(review, rubric.criteria), [review, rubric.criteria]);
   const flaggedCriteriaIds = useMemo(() => new Set(reviewFocus.flaggedCriteriaIds.filter((id) => !review.some((item) => item.criterionId === id && item.reviewedByTeacher && item.assessmentStatus !== 'not-evaluated'))), [reviewFocus, review]);
   const reliableCriteriaCount = reviewFocus.reliableCriteriaIds.length;
+  const pendingSubcriterionCounts = review.filter((item) => flaggedCriteriaIds.has(item.criterionId))
+    .map((item) => item.subcriteria?.filter((entry) => entry.assessmentStatus === 'not-evaluated').length ?? 0);
+  const pendingSubcriterionCount = pendingSubcriterionCounts.reduce((sum, count) => sum + count, 0);
+  const standaloneFlaggedCriterionCount = pendingSubcriterionCounts.filter((count) => count === 0).length;
   const shouldFocusExceptions = showOnlyFlagged && (flaggedCriteriaIds.size > 0 || !review.some((item) => item.reviewedByTeacher)) && review.length === rubric.criteria.length;
   const orderedReviewCriteria = useMemo(() => [
     ...rubric.criteria.filter((criterion) => flaggedCriteriaIds.has(criterion.id)),
     ...rubric.criteria.filter((criterion) => !flaggedCriteriaIds.has(criterion.id)),
   ], [rubric.criteria, flaggedCriteriaIds]);
-  const unreadableCopySignal = hasUnreadableCopySignal(transcription, images.length > 0);
+  const unreadableCopySignal = !isScientificDiagramAssignment && hasUnreadableCopySignal(transcription, images.length > 0);
   useEffect(() => { setShowOnlyFlagged(!isFinalized); }, [isFinalized]);
   const subjectReady = isScientificDiagramAssignment || correctionMode === 'integrated' || subjectImages.length > 0 || Boolean(subjectTranscription);
   const existingTeacherExecution = currentBackgroundJobId ? activeBackgroundJob?.executionSnapshot
@@ -6892,7 +6896,9 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
               if (criterionId) {
                 event.preventDefault();
                 const item = review.find((entry) => entry.criterionId === criterionId);
-                if (item && item.assessmentStatus !== 'not-evaluated') confirmReview(item);
+                if (item && !isAnalyzing && !isFinalized && flaggedCriteriaIds.has(item.criterionId)
+                  && item.assessmentStatus !== 'not-evaluated'
+                  && !item.subcriteria?.some((entry) => entry.assessmentStatus === 'not-evaluated')) confirmReview(item);
               }
             }
           }}>
@@ -6901,7 +6907,8 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
           {pageClassifications?.filter((page) => page.kind === 'ambiguous').map((page) => <div className="copy-review-alert-chip copy-review-classification-alert" role="group" aria-label={`Classification incertaine de la page ${page.pageNumber}`} key={page.pageNumber}><span role="alert">{page.warning ?? (page.confidence < 0.75 ? `Page ${page.pageNumber} : schéma possible, confiance faible.` : `Page ${page.pageNumber} : classification incertaine, à vérifier.`)}</span><button type="button" className="secondary-button" onClick={() => setPageClassifications((current) => current ? resolveAmbiguousPageClassification(current, page.pageNumber, 'scientific-diagram') : current)}>Analyser comme schéma</button><button type="button" className="text-button" onClick={() => setPageClassifications((current) => current ? resolveAmbiguousPageClassification(current, page.pageNumber, 'text') : current)}>Ignorer</button></div>)}
         </section>}
         <ReviewAttentionSummary
-          flaggedCriteriaCount={flaggedCriteriaIds.size}
+          flaggedCriteriaCount={standaloneFlaggedCriterionCount}
+          pendingSubcriterionCount={pendingSubcriterionCount}
           reliableCriteriaCount={reliableCriteriaCount}
           readingNeedsReview={unreadableCopySignal && !pageClassifications?.some((page) => page.kind === 'ambiguous')}
           showOnlyFlagged={shouldFocusExceptions}
@@ -6913,10 +6920,6 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
               {isAnalyzing && <small>Cette note n’est pas définitive et évoluera avec les prochains critères.</small>}
               <small>{criterionProgress.completedCount - unassessedCount} / {criterionProgress.totalCount} critères évalués</small>
             </div>}
-            {proposal?.summary?.trim() && <details className="review-summary-details review-analysis-summary">
-              <summary>Synthèse de l’analyse IA</summary>
-              <p>{proposal.summary}</p>
-            </details>}
         {shouldFocusExceptions && reliableCriteriaCount > 0 && <div className="review-safe-summary-row">
           <details className="review-safe-summary">
             <summary>{reliableCriteriaCount} critères sans alerte · preuves disponibles</summary>
@@ -6954,45 +6957,33 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
           const isFlagged = flaggedCriteriaIds.has(item.criterionId);
           const alertReasons = getReviewAlertReasons(item, criterion?.maxPoints ?? 0);
           const pageNumber = item.pageNumber !== undefined && Number.isInteger(item.pageNumber) && item.pageNumber > 0 && item.pageNumber <= images.length ? item.pageNumber : undefined;
-          const explanation = reviewExplanationContent(item, isFlagged);
+          const explanation = !isFlagged ? reviewExplanationContent(item, isFlagged) : null;
+          const hasPendingSubcriteria = item.subcriteria?.some((entry) => entry.assessmentStatus === 'not-evaluated') ?? false;
           return <article tabIndex={0} data-criterion-id={item.criterionId} className={isFlagged ? "panel review-card is-flagged" : "panel review-card"} key={item.criterionId}>
             <div className="review-card-heading">
-              <div><h3>{criterion.title}</h3><p>Maximum : {criterion?.maxPoints ?? 0} points</p></div>
+              <div><h3>{criterion.title}</h3></div>
               <div className="review-card-result">
-                <strong>{item.assessmentStatus === 'not-evaluated' ? 'À évaluer' : item.teacherPoints + ' / ' + (criterion?.maxPoints ?? 0)}</strong>
-                <span className={item.reviewedByTeacher && !isFlagged ? 'review-result-status is-confirmed' : isFlagged ? 'review-result-status needs-review' : 'review-result-status'}>{isFlagged ? 'À examiner' : item.reviewedByTeacher ? 'Vérifié' : 'Sans alerte'}</span>
+                <strong>{hasPendingSubcriteria ? 'Note partielle' : item.assessmentStatus === 'not-evaluated' ? 'À noter' : item.teacherPoints.toLocaleString('fr-FR') + ' / ' + criterion.maxPoints.toLocaleString('fr-FR')}</strong>
+                <span className={item.reviewedByTeacher && !isFlagged ? 'review-result-status is-confirmed' : isFlagged ? 'review-result-status needs-review' : 'review-result-status'}>{hasPendingSubcriteria ? 'Voir les sous-critères ci-dessous' : isFlagged ? item.assessmentStatus === 'not-evaluated' ? 'Note à renseigner' : 'Note proposée · à examiner' : item.reviewedByTeacher ? 'Vérifié' : 'Sans alerte'}</span>
               </div>
             </div>
             {!isFlagged && pageNumber && <button type="button" className="evidence-location-button" onClick={() => showEvidencePage(pageNumber)}>Voir la page {pageNumber}</button>}
+            {isFlagged && !hasPendingSubcriteria && <TeacherReviewAlert
+              reasons={alertReasons}
+              rationale=""
+              questionForTeacher={item.questionForTeacher}
+            />}
             {isFlagged && <ReviewCriterionEvidence
               criterion={item}
               title={criterion.title}
-              maximum={criterion.maxPoints}
+              rubricDescription={criterion.description}
               pageNumber={pageNumber}
               onShowPage={pageNumber ? () => showEvidencePage(pageNumber) : undefined}
               onResolveSubcriterion={(subcriterionId, action) => verifySubcriterion(item.criterionId, subcriterionId, action)}
               disabled={isAnalyzing}
             />}
-            {copyAnnotationsEnabled && <div className="copy-annotation-actions">
-              <button type="button" className="secondary-button" disabled={isAnalyzing} onClick={() => {
-                const message = copyAnnotationMessage(item);
-                selectCopyAnnotation({
-                  annotation: { id: crypto.randomUUID(), message, criterionId: item.criterionId, status: 'accepted' },
-                  selecting: false, saveOnPlacement: false,
-                });
-              }}>Annoter la copie</button>
-            </div>}
-            {isFlagged && criterion.description && <p className="review-rubric-context"><strong>Attendu du barème</strong><br />{criterion.description}</p>}
-            {isFlagged && <TeacherReviewAlert
-              reasons={alertReasons}
-              rationale={item.rationale}
-              evidence={item.evidence}
-              questionForTeacher={item.questionForTeacher}
-              hasPendingSubcriteria={item.subcriteria?.some((entry) => entry.assessmentStatus === 'not-evaluated')}
-              annotationSuggestion={item.annotationSuggestion}
-            />}
-            {explanation.visible && <details className="review-explanation" open={!isFlagged && (item.subcriteria?.some((sub) => sub.assessmentStatus === 'not-evaluated' || sub.verificationSource === 'teacher') || undefined)}>
-              <summary>{isFlagged ? 'Compléments de l’analyse IA' : 'Voir la preuve et la justification détaillées'}</summary>
+            {explanation?.visible && <details className="review-explanation">
+              <summary>Voir la preuve et la justification détaillées</summary>
             {explanation.evidence && <div className="evidence"><span>ÉLÉMENTS REPÉRÉS</span>{item.evidence.trim() && <p>{item.evidence}</p>}</div>}
             {explanation.annotation && <section className="annotation-suggestion" aria-label={`Suggestion d’annotation pour le critère ${criterion?.title ?? item.criterionId}`}>
               <div className="annotation-suggestion-heading"><span className="eyebrow">COMMENTAIRE ÉVENTUEL À REPORTER AU STYLO</span><span className="annotation-suggestion-status">Suggestion IA</span></div>
@@ -7001,24 +6992,13 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
             {explanation.rationale && <p className="rationale">{item.rationale}</p>}
 
 
-            {explanation.subcriteria && item.subcriteria && <details className="scientific-diagram-quality-details review-quality-details" open={item.subcriteria.some((entry) => entry.assessmentStatus === 'not-evaluated' || entry.verificationSource === 'teacher') || undefined}>
-              <summary>Sous-critères · {item.subcriteria.filter((entry) => entry.assessmentStatus === 'not-evaluated').length
-                ? item.subcriteria.filter((entry) => entry.assessmentStatus === 'not-evaluated').length + ' à vérifier sur ' + item.subcriteria.length
-                : item.subcriteria.length + ' évalués'}</summary>
+            {explanation.subcriteria && item.subcriteria && <details className="scientific-diagram-quality-details review-quality-details">
+              <summary>Sous-critères · {item.subcriteria.length} évalués</summary>
               <ul>{item.subcriteria.map((subcriterion) => <li key={subcriterion.subcriterionId}>
                 <div><strong>{subcriterion.title}</strong>
-                  <span className="quality-status">{subcriterion.assessmentStatus === 'not-evaluated'
-                    ? 'À vérifier · proposition ' + subcriterion.points + ' / ' + subcriterion.maxPoints
-                    : subcriterion.points + ' / ' + subcriterion.maxPoints + ' pt'}</span></div>
+                  <span className="quality-status">{subcriterion.points} / {subcriterion.maxPoints} pt</span></div>
                 <p>{subcriterion.evidence}</p>
                 {subcriterion.verificationSource === 'teacher' && <small>Vérifié par le professeur</small>}
-                {subcriterion.assessmentStatus === 'not-evaluated' && <>
-                  <p className="teacher-question">{subcriterion.questionForTeacher || 'Vérifiez cette décision sur la réponse de l’étudiant.'}</p>
-                  {!isAnalyzing && <div className="review-controls" role="group" aria-label={`Arbitrage du sous-critère ${subcriterion.title}`}>
-                    <button type="button" className="secondary-button" onClick={() => verifySubcriterion(item.criterionId, subcriterion.subcriterionId, 'confirm')}><CopyActionIcon name="review" />Confirmer {subcriterion.points} pt</button>
-                    {subcriterion.points > 0 && <button type="button" className="text-button" onClick={() => verifySubcriterion(item.criterionId, subcriterion.subcriterionId, 'reject')}>Refuser · 0 pt</button>}
-                  </div>}
-                </>}
               </li>)}</ul>
             </details>}
             {explanation.question && <p className="teacher-question"><strong>Question pour vous :</strong> {item.questionForTeacher}</p>}
@@ -7033,19 +7013,29 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
               {!item.scientificDiagramElements && <p>{item.rationale}</p>}
             </details>}
             {scientificDiagramAnalysis?.diagrams.some((diagram) => diagram.criteria.some((result) => result.criterionId === item.criterionId)) && <details className="scientific-diagram-criterion-details"><summary>Analyse du schéma scientifique · {scientificDiagramAnalysis.diagrams.filter((diagram) => diagram.criteria.some((result) => result.criterionId === item.criterionId)).length} résultat(s)</summary>{scientificDiagramAnalysis.diagrams.filter((diagram) => diagram.criteria.some((result) => result.criterionId === item.criterionId)).map((diagram) => { const result = diagram.criteria.find((entry) => entry.criterionId === item.criterionId)!; return <article key={diagram.id}><strong>{diagram.diagramType || 'Schéma'} · page {diagram.pageNumber}</strong><p>{diagram.summary}</p><p>{result.evidence}</p><small>Confiance indicative : {Math.round(result.confidence * 100)} %{result.requiresTeacherReview ? ' · Vérification requise' : ''}</small>{diagram.uncertainties.map((uncertainty, index) => <p className="review-alert review-alert-warning" key={index}>{uncertainty}</p>)}</article>; })}{scientificDiagramAnalysis.overallUncertainties.map((uncertainty, index) => <p className="review-alert review-alert-warning" key={index}>{uncertainty}</p>)}</details>}
+            {copyAnnotationsEnabled && <div className="copy-annotation-actions">
+              <button type="button" className="secondary-button" disabled={isAnalyzing} onClick={() => {
+                const message = copyAnnotationMessage(item);
+                selectCopyAnnotation({
+                  annotation: { id: crypto.randomUUID(), message, criterionId: item.criterionId, status: 'accepted' },
+                  selecting: false, saveOnPlacement: false,
+                });
+              }}>Annoter la copie</button>
+            </div>}
             <div className="review-decision-actions" role="group" aria-label={`Décision du professeur pour ${criterion.title}`}>
               <details className="review-quick-edit">
                 <summary className="review-edit-toggle">
-                  Modifier la note ou ajouter un commentaire
+                  {hasPendingSubcriteria ? 'Saisir une note pour tout le critère' : 'Modifier la note ou ajouter un commentaire'}
                   {item.teacherComment.trim() && <span className="review-edit-comment-indicator">Commentaire renseigné</span>}
                 </summary>
                 <div className="review-controls">
+                  {hasPendingSubcriteria && <p>Saisir une note globale remplace l’arbitrage des sous-critères.</p>}
                   <label><span className="field-label">Votre note</span><input type="number" min={Math.min(0, criterion?.maxPoints ?? 0)} max={Math.max(0, criterion?.maxPoints ?? 0)} step="0.01" value={item.assessmentStatus === 'not-evaluated' ? '' : item.teacherPoints} placeholder={item.assessmentStatus === 'not-evaluated' ? 'À attribuer' : undefined} onChange={(event) => { if (event.target.value.trim()) updateReview(item.criterionId, { teacherPoints: normalizeGradeScore(Number(event.target.value)), decision: 'adjusted', reviewedByTeacher: false }); }} /></label>
                   <label className="comment-field"><span className="field-label">Commentaire enseignant</span><input value={item.teacherComment} onChange={(event) => updateReview(item.criterionId, { teacherComment: event.target.value })} placeholder="Précision ou correction éventuelle" /></label>
                 </div>
               </details>
-              {isFlagged && !isAnalyzing && !isFinalized && item.assessmentStatus !== 'not-evaluated' && <div className="review-confirmation-action">
-                <Button variant="secondary" onClick={() => confirmReview(item)}>{item.teacherComment.trim() ? 'Confirmer la note et le commentaire' : 'Confirmer la note'}</Button>
+              {isFlagged && !hasPendingSubcriteria && !isAnalyzing && !isFinalized && item.assessmentStatus !== 'not-evaluated' && <div className="review-confirmation-action">
+                <Button variant="secondary" onClick={() => confirmReview(item)}>{item.teacherComment.trim() ? 'Confirmer la note et le commentaire' : 'Confirmer la note'} ({item.teacherPoints.toLocaleString('fr-FR')} / {criterion.maxPoints.toLocaleString('fr-FR')})</Button>
               </div>}
             </div>
           </article>;
@@ -7059,7 +7049,7 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
           <div className="copy-review-validation-bar" aria-live="polite"><div><span>{unassessedCount > 0 || !criterionProgress.isComplete ? 'Note partielle' : isFinalized ? 'Note validée' : 'Note proposée'}</span><strong>{criterionProgress.completedCount > unassessedCount
             ? reviewedTotal.toLocaleString('fr-FR') + ' / ' + validation.maximumPoints.toLocaleString('fr-FR') : 'Aucune note'}</strong><small>{isFinalized ? 'Correction enregistrée'
               : missingReviewCount > 0 ? `${missingReviewCount} critère(s) sans note`
-              : teacherReviewStatus(unassessedCount, flaggedCriteriaIds.size)}</small></div><div className="copy-review-final-actions">{copyAnnotationsEnabled && service.exportCopyAnnotationPdf && !isAnalyzing && images.length > 0 && proposal && unassessedCount === 0 && criterionProgress.isComplete && <CopyAnnotationPdfPanel
+              : teacherReviewStatus(unassessedCount, flaggedCriteriaIds.size, pendingSubcriterionCount)}</small></div><div className="copy-review-final-actions">{copyAnnotationsEnabled && service.exportCopyAnnotationPdf && !isAnalyzing && images.length > 0 && proposal && unassessedCount === 0 && criterionProgress.isComplete && <CopyAnnotationPdfPanel
                 createPdf={service.exportCopyAnnotationPdf}
                 key={`${activeAssignmentId}-${currentCopyId}`}
                 copy={{ assignmentTitle, studentLabel, images, annotations: copyAnnotations, score: reviewedTotal,

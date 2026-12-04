@@ -28,6 +28,11 @@ describe('ReviewAttentionSummary', () => {
     expect(html).not.toContain('critère(s) à examiner');
   });
 
+  it('separates criteria to review from decisions on subcriteria', () => {
+    expect(render({ flaggedCriteriaCount: 1, pendingSubcriterionCount: 2 })).toContain('1 critère et 2 sous-critères à vérifier sur la copie');
+    expect(render({ flaggedCriteriaCount: 0, pendingSubcriterionCount: 1 })).toContain('1 sous-critère à vérifier sur la copie');
+  });
+
   it('hides the irrelevant filter when there are no flagged criteria', () => {
     const html = render({ flaggedCriteriaCount: 0, reliableCriteriaCount: 4, readingNeedsReview: false });
     expect(html).toContain('Proposition de correction');

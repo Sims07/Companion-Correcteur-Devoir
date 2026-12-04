@@ -155,16 +155,10 @@ test('review workspace keeps original evidence beside grading criteria on deskto
   const flaggedCard = page.locator('.review-card').filter({ has: page.getByRole('heading', { name: 'Rôle de la membrane' }) });
   // The proposed total belongs to the persistent validation bar, never to a second card below it.
   await expect(page.locator('.review-score-summary')).toHaveCount(0);
-  await expect(page.locator('.review-analysis-summary')).toBeVisible();
-  await expect(page.locator('.review-analysis-summary > summary')).toHaveText('Synthèse de l’analyse IA');
-  const analysisBox = await page.locator('.review-analysis-summary').boundingBox();
-  const firstCriterionBox = await flaggedCard.boundingBox();
-  expect(analysisBox).not.toBeNull();
-  expect(firstCriterionBox).not.toBeNull();
-  expect(analysisBox!.y + analysisBox!.height).toBeLessThanOrEqual(firstCriterionBox!.y);
+  await expect(page.locator('.review-analysis-summary')).toHaveCount(0);
   await expect(page.locator('.review-source-pane')).toBeInViewport();
-  await expect(flaggedCard.getByText('Expliquer la barrière sélective.', { exact: false }).first()).toBeVisible();
-  await expect(flaggedCard.locator('.review-result-status')).toHaveText('À examiner');
+  await expect(flaggedCard.getByText('Expliquer la barrière sélective.', { exact: false }).first()).toBeHidden();
+  await expect(flaggedCard.locator('.review-result-status')).toHaveText('Note proposée · à examiner');
   await expect(flaggedCard).toBeInViewport();
   await expect(flaggedCard).toHaveClass(/is-flagged/);
   const attentionColor = await page.evaluate(() => {
@@ -179,13 +173,13 @@ test('review workspace keeps original evidence beside grading criteria on deskto
   await expect(page.locator('.review-source-pane')).toHaveCSS('background-color', 'rgb(255, 253, 249)');
   await expect(page.locator('.review-workspace')).toHaveCSS('grid-template-columns', /px.*px/);
   // The deduction is already readable in the breakdown, so no duplicate status chips.
-  await expect(flaggedCard.locator('.review-evidence-scoreline')).toContainText('−2 pt');
+  await expect(flaggedCard.locator('.review-card-result > strong')).toHaveText('2 / 4');
   await expect(flaggedCard.getByText('Point retiré', { exact: true })).toHaveCount(0);
   await expect(flaggedCard.getByText('Confiance à vérifier', { exact: true })).toHaveCount(0);
   await expect(flaggedCard.locator('.teacher-review-attention')).toContainText('Interprétation à confirmer');
-  await expect(flaggedCard.locator('.teacher-review-explanation')).toContainText('Le mécanisme est partiellement expliqué.');
+  await expect(flaggedCard.locator('.review-evidence-rationale')).toBeHidden();
   await expect(flaggedCard.getByText('Précise le rôle de la membrane.')).toBeHidden();
-  await expect(flaggedCard.getByRole('button', { name: 'Copier le commentaire' })).toBeVisible();
+  await expect(flaggedCard.getByRole('button', { name: 'Copier le commentaire', includeHidden: true })).toBeHidden();
   await expect(flaggedCard.getByRole('button', { name: 'Repérer sur la page 1' })).toBeVisible();
   await expect(flaggedCard.getByRole('button', { name: 'Voir la page 1' })).toHaveCount(0);
   const elementDetails = flaggedCard.locator('details.review-quality-details');
@@ -210,12 +204,12 @@ test('review workspace keeps original evidence beside grading criteria on deskto
   await expect(safeSummary.getByText('Transport membranaire')).toBeVisible();
   await expect(safeSummary.getByText('La membrane contrôle les échanges.')).toBeVisible();
   await expect(page.locator('.review-focus-overview')).toHaveCount(0);
-  const explanation = page.locator('details.review-explanation');
+  const explanation = flaggedCard.locator('details.review-evidence-details');
   await expect(explanation).toHaveCount(1);
   await expect(explanation).not.toHaveAttribute('open', '');
   await explanation.locator('summary').click();
   await expect(flaggedCard.locator('.review-evidence-source').getByText('La réponse mentionne la membrane.')).toBeVisible();
-  await expect(flaggedCard.locator('.review-evidence-scoreline')).toContainText('−2 pt');
+  await expect(flaggedCard.locator('.review-card-result > strong')).toHaveText('2 / 4');
   await expect(explanation.getByText('Précise le rôle de la membrane.')).toBeVisible();
   await expect(page.locator('.copy-review-header').getByRole('button', { name: /Valider et passer à la suivante/ })).toHaveCount(0);
   await expect(page.getByRole('img', { name: 'Page de travail 1 de la copie' })).toBeVisible();
@@ -332,8 +326,8 @@ test('review workspace keeps original evidence beside grading criteria on deskto
   await page.getByRole('button', { name: 'Consulter la correction' }).click();
   const conciseCard = page.locator('.review-card').filter({ has: page.getByRole('heading', { name: 'Rôle de la membrane' }) });
   await expect(conciseCard).toHaveClass(/is-flagged/);
-  await expect(conciseCard.locator('.review-evidence-source')).toBeVisible();
-  await expect(conciseCard.locator('details.review-explanation')).toHaveCount(0);
+  await expect(conciseCard.locator('.review-evidence-source')).toBeHidden();
+  await expect(conciseCard.locator('details.review-evidence-details')).not.toHaveAttribute('open', '');
   await expect(page.locator('.review-analysis-summary')).toHaveCount(0);
 
   await page.evaluate(async () => {
