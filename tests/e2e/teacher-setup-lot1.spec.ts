@@ -14,6 +14,9 @@ test('creation starts with a concise form, validates the title and then opens th
   await expect(page.getByRole('heading', { name: 'Devoir et barème' })).toBeVisible();
   await expect(page.getByLabel('Nom du barème (distinct du devoir)')).toHaveValue('Barème — Partiel de mitose');
   await expect(page.getByRole('button', { name: 'Continuer vers les copies' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Ajouter un critère' }).click();
+  await expect(page.getByRole('heading', { name: 'Un barème à compléter' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Continuer vers les copies' })).toBeDisabled();
 
   await page.getByRole('button', { name: 'Mes devoirs' }).click();
   await expect(page.locator('.assignment-overview-card').filter({ hasText: 'Partiel de mitose' })).toBeVisible();

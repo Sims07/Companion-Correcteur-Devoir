@@ -274,7 +274,7 @@ test('teacher verifies a flagged criterion, validates the copy and lands on the 
   const actions = flaggedCard.locator('.review-decision-actions');
   const adjustment = actions.locator('details.review-quick-edit');
   const toggle = adjustment.locator('summary');
-  const confirm = actions.getByRole('button', { name: 'Confirmer la note (6 / 8)', exact: true });
+  const confirm = actions.getByRole('button', { name: 'Garder la note proposée (6 / 8)', exact: true });
   await expect(adjustment).not.toHaveAttribute('open', '');
   await expect(toggle).toHaveText('Modifier la note ou ajouter un commentaire');
   await expect(toggle).not.toHaveClass(/secondary-button|ds-button/);
@@ -296,6 +296,8 @@ test('teacher verifies a flagged criterion, validates the copy and lands on the 
   await expect(page.locator('.copy-review-validation-bar')).toContainText('2 critères à examiner');
 
   await page.keyboard.press('Control+Enter');
+  await page.getByRole('dialog', { name: 'Valider sans tout vérifier ?' })
+    .getByRole('button', { name: 'Accepter les notes et valider' }).click();
   await expect(studentName).toHaveText('Copie ancienne');
   await expect(page.getByRole('heading', { name: 'Connaissances scientifiques' })).toBeVisible();
 
@@ -470,4 +472,38 @@ test('the copy search has one border and a single accessible focus ring', async 
   await expect(page.locator('.copy-overview-grid .correction-series-card')).toHaveCount(1);
   await expect(page.locator('.copy-overview-grid')).toContainText('Copie ciblée');
   await expect(page.locator('.copy-overview-grid')).not.toContainText('Copie de contrôle');
+});
+
+test('an unchecked criterion requires an explicit override and a validated copy can be exported without annotations', async ({ page }) => {
+  await prepareLocalWorkspace(page);
+  await seedJobs(page, [
+    { id: 'copy-open-question', label: 'Copie à arbitrer', status: 'ready', updatedAt: '2026-11-02T09:00:00.000Z' },
+  ]);
+  await page.reload();
+  await openActiveAssignment(page);
+  await copyNavigation(page).click();
+  await page.getByRole('button', { name: 'Vérifier la copie suivante' }).click();
+  const bar = page.locator('.copy-review-validation-bar');
+  const flagged = page.locator('.review-card.is-flagged').first();
+  const dialog = page.getByRole('dialog', { name: 'Valider sans tout vérifier ?' });
+  await bar.getByRole('button', { name: /Voir les? points? à vérifier/ }).click();
+  await expect(flagged).toBeFocused();
+  await bar.getByRole('button', { name: 'Valider et passer à la suivante' }).click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Revenir aux points à vérifier' }).click();
+  await expect(flagged).toBeFocused();
+  await expect(bar).toContainText('Note proposée');
+  await page.keyboard.press('Control+Enter');
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Accepter les notes et valider' }).click();
+  await expect(bar).toContainText('Note validée');
+  await expect(flagged).toHaveCount(0);
+  await expect(page.getByText('Accepté sans vérification', { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole('switch', { name: 'Annotations' })).not.toBeChecked();
+  await bar.getByRole('button', { name: 'Télécharger la copie corrigée' }).click();
+  const downloaded = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Télécharger le PDF' }).click();
+  expect((await downloaded).suggestedFilename()).toBe('Copie à arbitrer-corrigee.pdf');
+  await page.reload();
+  await expect(page.getByText('Accepté sans vérification', { exact: true }).first()).toBeVisible();
 });

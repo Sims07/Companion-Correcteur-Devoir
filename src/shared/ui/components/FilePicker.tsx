@@ -9,6 +9,7 @@ export interface FilePickerProps {
   multiple?: boolean;
   disabled?: boolean;
   compact?: boolean;
+  displaySelectedFiles?: boolean;
   onFilesSelected: (files: FileList | null) => void;
 }
 
@@ -20,7 +21,7 @@ function formatFileSize(bytes: number): string {
 
 export function FilePicker({
   id, title, description, accept, actionLabel = 'Parcourir les fichiers',
-  multiple = false, disabled = false, compact = false, onFilesSelected,
+  multiple = false, disabled = false, compact = false, displaySelectedFiles = true, onFilesSelected,
 }: FilePickerProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
@@ -58,7 +59,7 @@ export function FilePicker({
       <div className="file-picker-copy">
         <strong>{title}</strong>
         <p>{description}</p>
-        {selectedFiles.length > 0 && (
+        {displaySelectedFiles && selectedFiles.length > 0 && (
           <ul className="file-picker-selected" aria-live="polite" aria-label="Fichiers sélectionnés">
             {selectedFiles.map((file, index) => (
               <li key={`${file.name}-${index}`}>

@@ -180,7 +180,7 @@ test('review workspace keeps original evidence beside grading criteria on deskto
   await expect(flaggedCard.locator('.review-evidence-rationale')).toBeHidden();
   await expect(flaggedCard.getByText('Précise le rôle de la membrane.')).toBeHidden();
   await expect(flaggedCard.getByRole('button', { name: 'Copier le commentaire', includeHidden: true })).toBeHidden();
-  await expect(flaggedCard.getByRole('button', { name: 'Repérer sur la page 1' })).toBeVisible();
+  await expect(flaggedCard.getByRole('button', { name: 'Ouvrir la page 1' })).toBeVisible();
   await expect(flaggedCard.getByRole('button', { name: 'Voir la page 1' })).toHaveCount(0);
   const elementDetails = flaggedCard.locator('details.review-quality-details');
   await expect(elementDetails).not.toHaveAttribute('open', '');
@@ -214,7 +214,7 @@ test('review workspace keeps original evidence beside grading criteria on deskto
   await expect(page.locator('.copy-review-header').getByRole('button', { name: /Valider et passer à la suivante/ })).toHaveCount(0);
   await expect(page.getByRole('img', { name: 'Page de travail 1 de la copie' })).toBeVisible();
   await expect(page.getByText('Transcription de la copie')).toBeVisible();
-  const locateEvidence = flaggedCard.getByRole('button', { name: 'Repérer sur la page 1' });
+  const locateEvidence = flaggedCard.getByRole('button', { name: 'Ouvrir la page 1' });
   await expect(locateEvidence).toBeVisible();
   await locateEvidence.click();
   await expect(page.locator('#review-copy-page-1')).toHaveClass(/evidence-page-focused/);

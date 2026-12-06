@@ -59,6 +59,8 @@ export interface ReviewedCriterion extends CriterionProposal {
   /** Optional teacher-positioned note: part of the review archive, never a model decision. */
   annotationPlacement?: import('./copyAnnotationFeature.ts').CopyAnnotationPlacement;
   reviewedByTeacher?: boolean;
+  /** Explicit global override; this does not certify that the criterion was checked. */
+  acceptedWithoutReview?: boolean;
   teacherPoints: number;
   teacherComment: string;
   decision: 'pending' | 'accepted' | 'adjusted';

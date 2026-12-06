@@ -133,7 +133,11 @@ export function TeacherAiSettings({ methods, catalogueIssue, configuration, feed
       <dl className="teacher-method-summary">
         {methods.map(card => <div key={card.category}>
           <dt>{categoryNames[card.category]}</dt>
-          <dd>{card.category === 'mixed' && (!card.method || card.method.fallback) ? 'Routage par contenu' : methodOrigin(card)}
+          <dd>{!primary.model.trim() && !card.method
+              ? feedback.primary?.status === 'success' && feedback.primary.models?.some(model => model.decision !== true)
+                ? 'Choisissez un modèle principal détecté'
+                : 'Configurez la connexion et choisissez un modèle principal'
+              : card.category === 'mixed' && (!card.method || card.method.fallback) ? 'Routage par contenu' : methodOrigin(card)}
             {card.method && !(card.category === 'mixed' && card.method.fallback) && <> · {methodNames[card.method.profile.strategy]}</>}
             {card.models.length > 0 && <> · {card.models.join(' · ')}</>}
             {card.method?.label && card.method.source !== 'personal' && <> · {card.method.label}</>}

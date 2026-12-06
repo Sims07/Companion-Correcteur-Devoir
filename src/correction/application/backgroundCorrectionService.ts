@@ -69,7 +69,7 @@ export interface BackgroundCorrectionService {
   pauseAndWait(modelToKeepWarm?: string): Promise<void>;
   stopAndWait(): Promise<void>;
   resume(assignmentId: string): void;
-  processPending(settings: OllamaSettings, assignmentId: string): Promise<void>;
+  processPending(settings: OllamaSettings, assignmentId: string, releaseHeld?: boolean): Promise<void>;
   subscribe(listener: (jobs: BackgroundCorrectionJob[]) => void): () => void;
   subscribeOverviews?(listener: (jobs: BackgroundCorrectionJob[]) => void): () => void;
   subscribeSummaries(listener: (jobs: BackgroundJobSummary[]) => void): () => void;
@@ -279,7 +279,7 @@ export function createBackgroundCorrectionService(
         const job = repository.getNextPendingJob
           ? await repository.getNextPendingJob(assignmentId)
           : (await repository.listJobs(assignmentId))
-            .filter((candidate) => candidate.status === 'pending' || candidate.status === 'processing')
+            .filter((candidate) => !candidate.holdForTeacher && (candidate.status === 'pending' || candidate.status === 'processing'))
             .sort((left, right) => left.createdAt.localeCompare(right.createdAt))[0];
         if (!job) break;
         const assignmentSettings = settingsByAssignment.get(assignmentId) ?? settings;
@@ -701,7 +701,7 @@ export function createBackgroundCorrectionService(
     if (!paused && !foregroundPriority) {
       const remaining = repository.getNextPendingJob
         ? await repository.getNextPendingJob(assignmentId)
-        : (await repository.listJobs(assignmentId)).find((item) => item.status === 'pending' || item.status === 'processing');
+        : (await repository.listJobs(assignmentId)).find((item) => !item.holdForTeacher && (item.status === 'pending' || item.status === 'processing'));
       if (remaining) {
         await run(settings, assignmentId);
       }
@@ -710,7 +710,7 @@ export function createBackgroundCorrectionService(
 
   return {
     async enqueue(job, settings) {
-      autoEnabled = settings.autoBackgroundCorrection !== false;
+      if (!job.holdForTeacher) autoEnabled = settings.autoBackgroundCorrection !== false;
       const executionSnapshot = job.executionSnapshot ?? settings.executionSnapshot;
       const snapshot = executionSnapshot ? structuredClone(executionSnapshot) : undefined;
       const fingerprint = await repository.fingerprintImages(job.images);
@@ -733,6 +733,7 @@ export function createBackgroundCorrectionService(
         error: null,
         updatedAt: new Date().toISOString(),
       });
+      if (job.holdForTeacher) return;
       void (async () => {
         if (autoEnabled) {
           // The first useful OCR request itself loads the model.
@@ -835,7 +836,14 @@ export function createBackgroundCorrectionService(
       const settings = settingsByAssignment.get(assignmentId);
       if (autoEnabled && settings) void run(settings, assignmentId);
     },
-    async processPending(settings, assignmentId) {
+    async processPending(settings, assignmentId, releaseHeld = false) {
+      if (releaseHeld) {
+        const held = (await listOverviewJobs(assignmentId)).filter(job => job.status === 'pending' && job.holdForTeacher);
+        for (const { id } of held) {
+          const job = await readStoredJob(id);
+          if (job?.holdForTeacher && job.status === 'pending') await persist({ ...job, holdForTeacher: false });
+        }
+      }
       // Manual launch explicitly resumes only the selected assignment's queue.
       foregroundPriority = false;
       paused = false;
@@ -878,6 +886,7 @@ export function createBackgroundCorrectionService(
         updatedAt: new Date().toISOString(),
       };
       await persist(updated);
+      if (job.holdForTeacher) return;
       settingsByAssignment.set(job.assignmentId, settings);
       autoEnabled = settings.autoBackgroundCorrection !== false;
       if (autoEnabled && !foregroundPriority) {

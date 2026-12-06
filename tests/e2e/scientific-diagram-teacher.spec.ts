@@ -52,6 +52,7 @@ async function addCopies(page: Page, names: string[], buffers: Buffer[] = []) {
   await page.locator('#teacher-copy-intake-files').setInputFiles(names.map((name, index) => ({
     name, mimeType: 'image/png', buffer: buffers[index] ?? onePixelPng,
   })));
+  await page.getByRole('button', { name: 'Ajouter sans corriger' }).click();
   await expect(page.locator('.copy-overview-grid .correction-series-card')).toHaveCount(names.length);
 }
 
@@ -294,6 +295,8 @@ test('a diagram devoir has the normal library, several copies, review rail and l
   await expect(proof.getByText('Observation à vérifier')).toBeVisible();
 
   await page.getByRole('button', { name: 'Valider et passer à la suivante' }).click();
+  await page.getByRole('dialog', { name: 'Valider sans tout vérifier ?' })
+    .getByRole('button', { name: 'Accepter les notes et valider' }).click();
   await page.getByRole('button', { name: 'Mes devoirs' }).click();
   // Real teacher behavior: an assignment, its type and validated copies survive reload.
   await page.reload();
@@ -344,6 +347,7 @@ test('remote diagram assignments accept image copies without consent banners and
   await page.locator('#teacher-copy-intake-files').setInputFiles({
     name: 'dessin.png', mimeType: 'image/png', buffer: onePixelPng,
   });
+  await page.getByRole('button', { name: 'Ajouter sans corriger' }).click();
   await expect(page.locator('.copy-overview-grid .correction-series-card')).toHaveCount(1);
   expect(remoteCalls).toBe(0);
 

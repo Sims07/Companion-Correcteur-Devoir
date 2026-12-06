@@ -1140,6 +1140,7 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
   }, [copyAnnotationsEnabled]);
   useEffect(() => { setCopyAnnotationEdit(null); setCopyAnnotationListOpen(false); }, [activeAssignmentId, currentBackgroundJobId, teacherCorrectionId, teacherImages]);
   const [showOnlyFlagged, setShowOnlyFlagged] = useState(true);
+  const [reviewOverride, setReviewOverride] = useState<{ copyId: string | null; advance: boolean } | null>(null);
   const [focusedEvidencePage, setFocusedEvidencePage] = useState<number | null>(null);
   const [teacherQuestions, setTeacherQuestions] = useLaboratoryInput(inLaboratory, '', '');
   const [reviewMessage, setReviewMessage] = useLaboratoryInput(inLaboratory, '', '');
@@ -1202,6 +1203,11 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
 
   const [networkInitialFilter, setNetworkInitialFilter] = useState<'all' | 'error'>('all');
   const validation = useMemo(() => validateRubric(rubric), [rubric]);
+  const hasUntitledTeacherCriteria = rubric.criteria.some(criterion => !criterion.title.trim()
+    || (criterion.title.trim() === 'Nouveau critère' && !criterion.description.trim() && !getRubricSubcriteria(criterion).length && !criterion.correctionContract));
+  const teacherRubricReady = validation.valid && !hasUntitledTeacherCriteria;
+  const rubricReadyForWorkspace = interfaceMode === 'teacher' ? teacherRubricReady : validation.valid;
+  const rubricWorkspaceErrors = hasUntitledTeacherCriteria && interfaceMode === 'teacher' ? 'Donnez un intitulé à chaque critère.' : validation.errors.join(' ');
   const subscribeAudit = useCallback((listener: () => void) => subscribeRubricAuditTask(activeAssignmentId, listener), [activeAssignmentId]);
   const getAudit = useCallback(() => getRubricAuditTask(activeAssignmentId), [activeAssignmentId]);
   const audit = useSyncExternalStore(subscribeAudit, getAudit, getAudit);
@@ -1312,13 +1318,13 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
   }, [activeAssignmentId, allBackgroundJobs, archivedCorrectionsForActiveAssignment, copyOverviewFilterTouched, currentBackgroundJobId, images.length, isAnalyzing, isFinalized, proposal, setCopyOverviewFilter]);
 
   const reviewFocus = useMemo(() => getReviewFocus(review, rubric.criteria), [review, rubric.criteria]);
-  const flaggedCriteriaIds = useMemo(() => new Set(reviewFocus.flaggedCriteriaIds.filter((id) => !review.some((item) => item.criterionId === id && item.reviewedByTeacher && item.assessmentStatus !== 'not-evaluated'))), [reviewFocus, review]);
+  const flaggedCriteriaIds = useMemo(() => new Set(reviewFocus.flaggedCriteriaIds.filter((id) => !review.some((item) => item.criterionId === id && (item.reviewedByTeacher || item.acceptedWithoutReview) && item.assessmentStatus !== 'not-evaluated'))), [reviewFocus, review]);
   const reliableCriteriaCount = reviewFocus.reliableCriteriaIds.length;
   const pendingSubcriterionCounts = review.filter((item) => flaggedCriteriaIds.has(item.criterionId))
     .map((item) => item.subcriteria?.filter((entry) => entry.assessmentStatus === 'not-evaluated').length ?? 0);
   const pendingSubcriterionCount = pendingSubcriterionCounts.reduce((sum, count) => sum + count, 0);
   const standaloneFlaggedCriterionCount = pendingSubcriterionCounts.filter((count) => count === 0).length;
-  const shouldFocusExceptions = showOnlyFlagged && (flaggedCriteriaIds.size > 0 || !review.some((item) => item.reviewedByTeacher)) && review.length === rubric.criteria.length;
+  const shouldFocusExceptions = showOnlyFlagged && (flaggedCriteriaIds.size > 0 || !review.some((item) => item.reviewedByTeacher || item.acceptedWithoutReview)) && review.length === rubric.criteria.length;
   const orderedReviewCriteria = useMemo(() => [
     ...rubric.criteria.filter((criterion) => flaggedCriteriaIds.has(criterion.id)),
     ...rubric.criteria.filter((criterion) => !flaggedCriteriaIds.has(criterion.id)),
@@ -3888,7 +3894,7 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
   }
 
   function confirmReview(item: ReviewedCriterion) {
-    updateReview(item.criterionId, { decision: item.decision === 'adjusted' ? 'adjusted' : 'accepted', reviewedByTeacher: true });
+    updateReview(item.criterionId, { decision: item.decision === 'adjusted' ? 'adjusted' : 'accepted', reviewedByTeacher: true, acceptedWithoutReview: undefined });
     requestAnimationFrame(() => {
       const next = document.querySelector<HTMLElement>('.review-card.is-flagged')
         ?? document.querySelector<HTMLElement>('.copy-review-validation-bar button');
@@ -3904,7 +3910,7 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
     }
     setReview((current) => current.map((item) => item.criterionId === id
       ? patch.teacherPoints !== undefined && !patch.subcriteria
-        ? resolveManualCriterionOverride({ ...item, ...patch })
+        ? resolveManualCriterionOverride({ ...item, acceptedWithoutReview: undefined, ...patch })
         : { ...item, ...patch }
       : item));
   }
@@ -4007,7 +4013,11 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
     });
   }
 
-  async function finalizeReview(advanceToNextCopy = false) {
+  function focusFirstReviewPoint() {
+    document.querySelector<HTMLElement>('.review-card.is-flagged')?.focus();
+  }
+
+  async function finalizeReview(advanceToNextCopy = false, acceptWithoutReview = false) {
     await finalizeReviewAction.current(async () => {
     if (annotationGeneration.state.status === 'running') {
       setReviewMessage('Attendez la fin de la génération des annotations ou arrêtez-la avant de valider la correction.');
@@ -4022,6 +4032,13 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
       setReviewMessage(reviewValidation.errors[0] ?? 'Vérifiez les notes avant de valider la correction.');
       return;
     }
+    if (interfaceMode === 'teacher' && flaggedCriteriaIds.size && !acceptWithoutReview) {
+      setReviewOverride({ copyId: currentCopyId, advance: advanceToNextCopy });
+      return;
+    }
+    const archivedReview = acceptWithoutReview
+      ? review.map(item => flaggedCriteriaIds.has(item.criterionId) ? { ...item, acceptedWithoutReview: true } : item)
+      : review;
     const now = new Date().toISOString();
     const id = currentCorrectionId ?? `correction-${crypto.randomUUID()}`;
     const previous = archivedCorrections.find((item) => item.id === id);
@@ -4036,7 +4053,7 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
       question,
       rubric: structuredClone(rubric),
       proposal: structuredClone(proposal),
-      review: structuredClone(review),
+      review: structuredClone(archivedReview),
       copyAnnotations: structuredClone(copyAnnotations),
       teacherQuestions,
       images: structuredClone(images),
@@ -4098,6 +4115,7 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
       const saved = await (archiveService.listCorrectionSummaries?.() ?? archiveService.listCorrections());
       setArchivedCorrections(saved.filter((item) => Boolean(item.snapshot)));
       setCurrentCorrectionId(id);
+      setReview(archivedReview);
       setIsFinalized(true);
       const memoryStatus = memorySaveFailed
         ? ` ${savedDecisionCount} décision(s) ont été conservées, mais la mémoire locale n’a pas pu être entièrement mise à jour.`
@@ -4240,14 +4258,15 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
     setShowAssignmentsHome(false);
   }
 
-  async function enqueueBackgroundCopy(files: FileList | null) {
+  async function enqueueBackgroundCopy(files: FileList | readonly File[] | null, start?: boolean): Promise<boolean> {
     const activeSettings = isScientificDiagramAssignment ? teacherDiagramSettings : teacherSettings;
     const { endpoint, apiCompatible, apiKey, visionModel = '', analysisModel = '', thinking: analysisThinking = false,
       correctionMethod = 'generative' } = activeSettings;
-    if (!files?.length || isAnalyzing || isPreparingSeriesCopies) return;
-    if (diagramIssue) { setError(diagramIssue); return; }
-    if (!validation.valid) { setError(validation.errors.join(' ')); return; }
-    if (!isScientificDiagramAssignment && correctionMode === 'separate' && !subjectImages.length && !subjectTranscription) { setError('Importez le sujet de référence avant d’ajouter des copies.'); return; }
+    if (!files?.length || isAnalyzing || isPreparingSeriesCopies) return false;
+    if (diagramIssue && start !== false) { setError(diagramIssue); return false; }
+    if (!teacherRubricReady) { setError(hasUntitledTeacherCriteria ? 'Donnez un intitulé à chaque critère.' : validation.errors.join(' ')); return false; }
+    if (!isScientificDiagramAssignment && correctionMode === 'separate' && !subjectImages.length && !subjectTranscription) { setError('Importez le sujet de référence avant d’ajouter des copies.'); return false; }
+    if (start === true && !teacherExecution) { setError(teacherConfigurationIssue || 'Choisissez un modèle principal avant de corriger.'); return false; }
     setIsPreparingSeriesCopies(true);
     setCopyOverviewNotice('');
     setError('');
@@ -4269,6 +4288,7 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
             id: `queued-copy-${crypto.randomUUID()}`,
             assignmentId: activeAssignmentId,
             label,
+            ...(start === false ? { holdForTeacher: true } : {}),
             question: buildAssignmentContext({ title: assignmentTitle, description: assignmentDescription, educationLevel, question }),
             rubric: structuredClone(rubric),
             correctionMode,
@@ -4292,7 +4312,7 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
       let preparedJobs = jobs;
       let automaticRotationCount = 0;
       let automaticRotationUnavailable = false;
-      if (autoRotateScientificDiagrams && !isScientificDiagramAssignment) {
+      if (start !== false && autoRotateScientificDiagrams && !isScientificDiagramAssignment) {
         try {
           preparedJobs = [];
           for (const job of jobs) {
@@ -4310,7 +4330,7 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
         }
       }
       const settings = {
-        ...teacherRunSettings, autoBackgroundCorrection,
+        ...teacherRunSettings, autoBackgroundCorrection: start ?? autoBackgroundCorrection,
       };
       for (const job of preparedJobs) await backgroundService.enqueue(job, settings);
       setBackgroundCopyLabel('');
@@ -4321,12 +4341,22 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
         ? ' La détection d’orientation a échoué : les images originales sont conservées sans rotation.'
         : automaticRotationCount > 0
           ? ` ${automaticRotationCount} page(s) de schéma tournée(s) automatiquement après vérification.`
-          : autoRotateScientificDiagrams ? ' Aucune rotation fiable nécessaire.' : '';
-      setReviewMessage((autoBackgroundCorrection
+          : start !== false && autoRotateScientificDiagrams ? ' Aucune rotation fiable nécessaire.' : '';
+      const notice = (start ?? autoBackgroundCorrection
         ? `${preparedJobs.length} copie(s) ajoutée(s). Les corrections démarrent automatiquement, l’une après l’autre.`
-        : `${preparedJobs.length} copie(s) ajoutée(s). Vérifiez la liste ci-dessous, puis démarrez les corrections lorsque vous êtes prêt.`) + rotationMessage);
+        : `${preparedJobs.length} copie(s) ajoutée(s). Vérifiez la liste ci-dessous, puis démarrez les corrections lorsque vous êtes prêt.`) + rotationMessage;
+      setReviewMessage(notice);
+      if (start !== undefined) {
+        setCopyOverviewNotice(notice);
+        setShowCopyIntake(false);
+        setCopyOverviewFilter('all');
+        setCopyOverviewFilterTouched(true);
+        if (!start && preparedJobs.some(job => job.images.length > 1)) setDetailsThumbnailsOpen(true);
+      }
+      return true;
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Impossible d’ajouter ces copies à la liste des copies à corriger.');
+      return false;
     } finally {
       setIsPreparingSeriesCopies(false);
     }
@@ -4740,7 +4770,7 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
     setCopyOverviewNotice('');
     setReviewMessage(`Préparation de la première copie du devoir « ${assignmentTitle} » avant la correction de ${pendingCount} copie(s)…`);
     try {
-      await backgroundService.processPending({ ...teacherRunSettings, autoBackgroundCorrection: false }, activeAssignmentId);
+      await backgroundService.processPending({ ...teacherRunSettings, autoBackgroundCorrection: false }, activeAssignmentId, true);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Impossible de démarrer les corrections.');
     } finally {
@@ -5514,8 +5544,8 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
         activeCopyId={currentCopyId}
         aiConfigured={gradingModelsReady}
         isAnalyzing={isAnalyzing}
-        processingStatus={isAnalyzing ? analysisStage === 'checking' ? 'Préparation de la correction' : analysisStage === 'reading' ? 'Lecture de la copie' : 'Correction des réponses' : 'Aucune correction en cours'}
-        processingDetail={isAnalyzing ? formatElapsed(elapsedSeconds) + ' écoulées' : 'Sélectionnez une copie à corriger'}
+        processingStatus={isAnalyzing ? analysisStage === 'checking' ? 'Préparation de la correction' : analysisStage === 'reading' ? 'Lecture de la copie' : 'Correction des réponses' : backgroundJobs.some(job => job.assignmentId === activeAssignmentId && job.status === 'processing') ? 'Correction en cours dans le suivi des copies' : 'Aucune correction en cours'}
+        processingDetail={isAnalyzing ? formatElapsed(elapsedSeconds) + ' écoulées' : backgroundJobs.some(job => job.assignmentId === activeAssignmentId && job.status === 'processing') ? 'Consultez la progression dans Suivi des copies' : 'Sélectionnez une copie à corriger'}
         onBackToAssignments={() => { setShowAiSettings(false); setShowAssignmentsHome(true); }}
         onSelectCopies={() => { restoreCurrentAssignmentSettings(); setShowAiSettings(false); setShowCopyIntake(false); setTeacherStep('overview'); }}
         onSelectRubric={() => { restoreCurrentAssignmentSettings(); setShowAiSettings(false); setShowCopyIntake(false); setTeacherStep('rubric'); }}
@@ -6183,16 +6213,17 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
         onStudentLabelChange={setBackgroundCopyLabel}
         hasTeacherAnnotations={backgroundCopyDetectTeacherAnnotations}
         onTeacherAnnotationsChange={setBackgroundCopyDetectTeacherAnnotations}
-        onFilesSelected={(files) => { void enqueueBackgroundCopy(files); }}
+        onImport={enqueueBackgroundCopy}
+        canStart={Boolean(teacherExecution) && !diagramIssue}
         onClose={() => setShowCopyIntake(false)}
         onOpenDetailedCopy={() => { setShowCopyIntake(false); void startNextCopy({ forceNew: true }); }}
         busy={isPreparingSeriesCopies || isAnalyzing}
-        rubricReady={validation.valid}
+        rubricReady={teacherRubricReady}
         />}
       </CorrectionOverview>}
 
-      {interfaceMode === 'teacher' && teacherStep === 'overview' && backgroundJobs.some((job) => job.assignmentId === activeAssignmentId && job.status !== 'completed') && <details className="copy-queue copy-overview-queue teacher-copy-pages-details" onToggle={(event) => setDetailsThumbnailsOpen(event.currentTarget.open)}>
-        <summary>Vérifier l’ordre et l’orientation des pages <span>({backgroundJobs.filter((job) => job.assignmentId === activeAssignmentId && job.status !== 'completed').length} copies)</span></summary>
+      {interfaceMode === 'teacher' && teacherStep === 'overview' && backgroundJobs.some((job) => job.assignmentId === activeAssignmentId && job.status !== 'completed') && <details className="copy-queue copy-overview-queue teacher-copy-pages-details" open={detailsThumbnailsOpen} onToggle={(event) => setDetailsThumbnailsOpen(event.currentTarget.open)}>
+        <summary>Vérifier les pages et leur orientation <span>({backgroundJobs.filter((job) => job.assignmentId === activeAssignmentId && job.status !== 'completed').length} copies)</span></summary>
         <ol className="batch-copy-queue-list">{backgroundJobs.filter((job) => job.assignmentId === activeAssignmentId && job.status !== 'completed').map((job, index) => <li key={job.id}><span className="queue-position">{index + 1}</span><div className="queue-copy-content"><span className="queue-copy-label"><strong>Aperçu de la copie {index + 1}</strong><small>{job.images.length} page(s) · {backgroundCorrectionStatusLabel(job.status)}</small></span><div className="batch-copy-page-previews" aria-label={`Pages de ${job.label}`}>{job.images.map((image, pageIndex) => { const preview = detailThumbnails[job.id]?.[pageIndex]; return <figure className="batch-copy-page-preview" key={image.fileName + '-' + pageIndex}><button type="button" className="copy-page-preview-trigger" aria-label={`Agrandir la page ${pageIndex + 1} de ${job.label}`} onClick={() => { void openQueuedCopyViewer(job.id, pageIndex); }}>{preview ? <img loading="lazy" src={`data:${preview.mimeType};base64,${preview.base64}`} alt={`Aperçu de la page ${pageIndex + 1} de ${job.label}`} /> : <span className="copy-page-thumbnail-loading" aria-hidden="true">Aperçu en cours…</span>}<span aria-hidden="true">Agrandir ↗</span></button><figcaption>Page {pageIndex + 1}{job.rotationAngles?.[pageIndex] ? ` · tournée de ${job.rotationAngles[pageIndex]}°` : ''}</figcaption><div className="copy-image-rotation-controls"><button type="button" className="text-button" aria-label={`Tourner la page ${pageIndex + 1} de ${job.label} à gauche de 90 degrés`} disabled={isPreparingSeriesCopies || rotatingQueuedPage !== null} onClick={() => { void rotateQueuedCopyPage(job, pageIndex, 270); }}>↶ 90°</button><button type="button" className="text-button" aria-label={`Tourner la page ${pageIndex + 1} de ${job.label} à droite de 90 degrés`} disabled={isPreparingSeriesCopies || rotatingQueuedPage !== null} onClick={() => { void rotateQueuedCopyPage(job, pageIndex, 90); }}>↷ 90°</button></div></figure>; })}</div></div><div className="batch-copy-actions">{(['needs-review', 'failed'].includes(job.status) || (job.status === 'reviewing' && job.completedCriteria < job.totalCriteria && job.id !== currentBackgroundJobId)) && <button type="button" className="text-button" disabled={isAnalyzing} onClick={() => { void retryQueuedCorrection(job.id); }}>Corriger</button>}<button type="button" className="text-button" disabled={isAnalyzing} onClick={() => { void loadNextQueuedCopy(job.id); }}>Ouvrir</button></div></li>)}</ol>
       </details>}
 
@@ -6292,7 +6323,7 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
           {rubricImportMessage && <StatusNotice tone={rubricImportTone}>{rubricImportMessage}</StatusNotice>}
         </div></details>
         <ContractPreparationPanel key={activeAssignmentId} assignmentId={activeAssignmentId ?? 'current'} rubric={rubric} service={service} settings={{ ...teacherSettings, visionModel: teacherVisionModel, analysisModel: teacherGenerationModel, thinking: analysisThinking, correctionMethod: 'generative' }} disabled={busy || rubricFileImporting || rubricImageImporting} existingDocument={subjectTranscription || rubricImportVisionResponse} onApply={(next) => { setRubric(next); setProposal(null); setReview([]); setScientificDiagramAnalysis(null); }} />
-        <div className="rubric-editor-toolbar"><button type="button" className="primary-button" onClick={addCriterion}><CopyActionIcon name="add" />Ajouter un critère</button><span className={validation.valid ? 'validation valid' : 'validation invalid'}>{validation.valid ? '✓ Barème cohérent' : validation.errors.join(' ')}</span></div>
+        <div className="rubric-editor-toolbar"><button type="button" className="primary-button" onClick={addCriterion}><CopyActionIcon name="add" />Ajouter un critère</button><span className={rubricReadyForWorkspace ? 'validation valid' : 'validation invalid'}>{rubricReadyForWorkspace ? '✓ Barème cohérent' : rubricWorkspaceErrors}</span></div>
         <div className="criteria-list">
           {rubric.criteria.map((criterion, criterionIndex) => <details className="criterion-editor" key={criterion.id} open={expandedCriterionId === criterion.id}>
             <summary className="criterion-editor-summary" onClick={(event) => { event.preventDefault(); setExpandedCriterionId((current) => current === criterion.id ? null : criterion.id); }}><span className="atelier-criterion-index" aria-hidden="true">{String(criterionIndex + 1).padStart(2, "0")}</span><span><strong>{criterion.title.trim() || 'Critère sans titre'}</strong><small> · {getRubricSubcriteria(criterion).length} sous-critère(s)</small><RubricCriterionEnrichmentCount rubric={rubric} assignmentId={activeAssignmentId} criterionId={criterion.id} /></span><span>{criterion.maxPoints} pt · {expandedCriterionId === criterion.id ? '⌃' : '⌄'}</span></summary>
@@ -6332,15 +6363,15 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
       </section>
       {interfaceMode === 'teacher' && <aside className="atelier-rubric-synthesis" aria-label="Synthèse du barème">
         <p className="eyebrow">SYNTHÈSE</p>
-        <h3>{validation.valid ? 'Un barème prêt à corriger' : 'Un barème à compléter'}</h3>
+        <h3>{teacherRubricReady ? 'Un barème prêt à corriger' : 'Un barème à compléter'}</h3>
         <dl>
           <div><dt>Critères définis</dt><dd>{rubric.criteria.length} critère{rubric.criteria.length > 1 ? 's' : ''}</dd></div>
           <div><dt>Total de points</dt><dd>{validation.maximumPoints.toLocaleString('fr-FR')} points</dd></div>
           <div><dt>Niveau pédagogique</dt><dd>{assignmentProfiles.find((profile) => profile.id === activeAssignmentId)?.educationLevel || 'Non renseigné'}</dd></div>
         </dl>
-        <div className={validation.valid ? 'atelier-rubric-synthesis-status is-ready' : 'atelier-rubric-synthesis-status is-incomplete'}>
-          <strong>{validation.valid ? '✓ Barème cohérent' : 'À vérifier avant la correction'}</strong>
-          <span>{validation.valid ? 'Les critères et leurs points sont définis.' : 'Complétez les critères et vérifiez leurs points.'}</span>
+        <div className={teacherRubricReady ? 'atelier-rubric-synthesis-status is-ready' : 'atelier-rubric-synthesis-status is-incomplete'}>
+          <strong>{teacherRubricReady ? '✓ Barème cohérent' : 'À vérifier avant la correction'}</strong>
+          <span>{teacherRubricReady ? 'Les critères et leurs points sont définis.' : hasUntitledTeacherCriteria ? 'Donnez un intitulé à chaque critère.' : 'Complétez les critères et vérifiez leurs points.'}</span>
         </div>
         <RubricBaselineRestoreControl key={activeAssignmentId} rubric={rubric} assignmentId={activeAssignmentId}
           disabled={auditIsRunning} onRestore={(restored) => {
@@ -6349,7 +6380,7 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
       </aside>}
       </div>
 
-      {interfaceMode === 'teacher' && validation.valid && <RubricAuditPanel key={activeAssignmentId} rubric={rubric} assignmentId={activeAssignmentId} endpoint={teacherSettings.endpoint} model={teacherGenerationModel} thinking={!teacherSettings.apiCompatible && teacherSettings.thinking === true} onApply={(clarified) => { setRubric(clarified); setProposal(null); setReview([]); setScientificDiagramAnalysis(null); }} />}
+      {interfaceMode === 'teacher' && teacherRubricReady && <RubricAuditPanel key={activeAssignmentId} rubric={rubric} assignmentId={activeAssignmentId} endpoint={teacherSettings.endpoint} model={teacherGenerationModel} thinking={!teacherSettings.apiCompatible && teacherSettings.thinking === true} onApply={(clarified) => { setRubric(clarified); setProposal(null); setReview([]); setScientificDiagramAnalysis(null); }} />}
 
       {interfaceMode === 'teacher' && <section className="panel atelier-rubric-secondary-tools" aria-labelledby="rubric-transfer-heading">
         <h3 id="rubric-transfer-heading" tabIndex={-1}>Réutiliser, importer ou exporter des critères</h3>
@@ -6360,7 +6391,7 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
           </div>
       </section>}
 
-       {interfaceMode === 'teacher' && <div className="teacher-step-footer"><span>{auditIsRunning ? 'Vérification du barème en cours : terminez-la ou arrêtez-la avant de passer aux copies.' : 'Le devoir est prêt ? Ajoutez les copies à corriger.'}</span><button type="button" className="primary-button" disabled={!validation.valid || auditIsRunning} onClick={() => setTeacherStep('overview')}>Continuer vers les copies <span aria-hidden="true">→</span></button></div>}
+       {interfaceMode === 'teacher' && <div className="teacher-step-footer"><span>{auditIsRunning ? 'Vérification du barème en cours : terminez-la ou arrêtez-la avant de passer aux copies.' : 'Le devoir est prêt ? Ajoutez les copies à corriger.'}</span><button type="button" className="primary-button" disabled={!teacherRubricReady || auditIsRunning} onClick={() => setTeacherStep('overview')}>Continuer vers les copies <span aria-hidden="true">→</span></button></div>}
       </>}
 
       {((interfaceMode === 'diagnostic' && evaluationWorkspaceStep === 'configuration' && evaluationStageMode !== 'analysis' && evaluationJourney === 'custom') || (interfaceMode === 'teacher' && teacherStep === 'copy')) && <>
@@ -6964,7 +6995,7 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
               <div><h3>{criterion.title}</h3></div>
               <div className="review-card-result">
                 <strong>{hasPendingSubcriteria ? 'Note partielle' : item.assessmentStatus === 'not-evaluated' ? 'À noter' : item.teacherPoints.toLocaleString('fr-FR') + ' / ' + criterion.maxPoints.toLocaleString('fr-FR')}</strong>
-                <span className={item.reviewedByTeacher && !isFlagged ? 'review-result-status is-confirmed' : isFlagged ? 'review-result-status needs-review' : 'review-result-status'}>{hasPendingSubcriteria ? 'Voir les sous-critères ci-dessous' : isFlagged ? item.assessmentStatus === 'not-evaluated' ? 'Note à renseigner' : 'Note proposée · à examiner' : item.reviewedByTeacher ? 'Vérifié' : 'Sans alerte'}</span>
+                <span className={item.reviewedByTeacher && !isFlagged ? 'review-result-status is-confirmed' : isFlagged ? 'review-result-status needs-review' : 'review-result-status'}>{hasPendingSubcriteria ? 'Voir les sous-critères ci-dessous' : isFlagged ? item.assessmentStatus === 'not-evaluated' ? 'Note à renseigner' : 'Note proposée · à examiner' : item.reviewedByTeacher ? 'Vérifié' : item.acceptedWithoutReview ? 'Accepté sans vérification' : 'Sans alerte'}</span>
               </div>
             </div>
             {!isFlagged && pageNumber && <button type="button" className="evidence-location-button" onClick={() => showEvidencePage(pageNumber)}>Voir la page {pageNumber}</button>}
@@ -7035,7 +7066,7 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
                 </div>
               </details>
               {isFlagged && !hasPendingSubcriteria && !isAnalyzing && !isFinalized && item.assessmentStatus !== 'not-evaluated' && <div className="review-confirmation-action">
-                <Button variant="secondary" onClick={() => confirmReview(item)}>{item.teacherComment.trim() ? 'Confirmer la note et le commentaire' : 'Confirmer la note'} ({item.teacherPoints.toLocaleString('fr-FR')} / {criterion.maxPoints.toLocaleString('fr-FR')})</Button>
+                <Button variant="secondary" onClick={() => confirmReview(item)}>{item.teacherComment.trim() ? 'Confirmer la note et le commentaire' : item.decision === 'adjusted' ? 'Confirmer la note modifiée' : 'Garder la note proposée'} ({item.teacherPoints.toLocaleString('fr-FR')} / {criterion.maxPoints.toLocaleString('fr-FR')})</Button>
               </div>}
             </div>
           </article>;
@@ -7049,17 +7080,36 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
           <div className="copy-review-validation-bar" aria-live="polite"><div><span>{unassessedCount > 0 || !criterionProgress.isComplete ? 'Note partielle' : isFinalized ? 'Note validée' : 'Note proposée'}</span><strong>{criterionProgress.completedCount > unassessedCount
             ? reviewedTotal.toLocaleString('fr-FR') + ' / ' + validation.maximumPoints.toLocaleString('fr-FR') : 'Aucune note'}</strong><small>{isFinalized ? 'Correction enregistrée'
               : missingReviewCount > 0 ? `${missingReviewCount} critère(s) sans note`
-              : teacherReviewStatus(unassessedCount, flaggedCriteriaIds.size, pendingSubcriterionCount)}</small></div><div className="copy-review-final-actions">{copyAnnotationsEnabled && service.exportCopyAnnotationPdf && !isAnalyzing && images.length > 0 && proposal && unassessedCount === 0 && criterionProgress.isComplete && <CopyAnnotationPdfPanel
+              : teacherReviewStatus(unassessedCount, flaggedCriteriaIds.size, pendingSubcriterionCount)}</small></div><div className="copy-review-final-actions">{(isFinalized || copyAnnotationsEnabled) && service.exportCopyAnnotationPdf && !isAnalyzing && images.length > 0 && proposal && unassessedCount === 0 && criterionProgress.isComplete && <CopyAnnotationPdfPanel
                 createPdf={service.exportCopyAnnotationPdf}
                 key={`${activeAssignmentId}-${currentCopyId}`}
                 copy={{ assignmentTitle, studentLabel, images, annotations: copyAnnotations, score: reviewedTotal,
                   maximum: validation.maximumPoints, finalized: isFinalized }}
-              />}<button type="button" className="primary-button" aria-keyshortcuts="Control+Enter Meta+Enter" disabled={isAnalyzing || isFinalized || unassessedCount > 0 || review.length !== rubric.criteria.length} onClick={() => void finalizeReview(true)}>{isFinalized ? 'Correction validée' : 'Valider et passer à la suivante'}</button></div></div>
+              />}{!isFinalized && !isAnalyzing && flaggedCriteriaIds.size > 0 && <Button variant="primary" onClick={focusFirstReviewPoint}>
+                {flaggedCriteriaIds.size === 1 ? 'Voir le point à vérifier' : 'Voir les points à vérifier'}
+              </Button>}<button type="button" className={flaggedCriteriaIds.size > 0 && !isFinalized ? 'secondary-button' : 'primary-button'} aria-keyshortcuts="Control+Enter Meta+Enter" disabled={isAnalyzing || isFinalized || unassessedCount > 0 || review.length !== rubric.criteria.length} onClick={() => void finalizeReview(true)}>{isFinalized ? 'Correction validée' : 'Valider et passer à la suivante'}</button></div></div>
           </div>
         </div>
       </section>}
 
       </>}
+      {reviewOverride && reviewOverride.copyId === currentCopyId && !isFinalized && <Dialog
+        title="Valider sans tout vérifier ?"
+        onClose={() => setReviewOverride(null)}
+        actions={<>
+          <Button variant="secondary" onClick={() => {
+            setReviewOverride(null);
+            requestAnimationFrame(focusFirstReviewPoint);
+          }}>Revenir aux points à vérifier</Button>
+          <Button onClick={() => {
+            const { advance } = reviewOverride;
+            setReviewOverride(null);
+            void finalizeReview(advance, true);
+          }}>Accepter les notes et valider</Button>
+        </>}
+      >
+        <p>{flaggedCriteriaIds.size === 1 ? 'Il reste un critère à vérifier.' : `Il reste ${flaggedCriteriaIds.size} critères à vérifier.`} Vous pouvez conserver ces notes, mais ces critères ne seront pas marqués comme vérifiés.</p>
+      </Dialog>}
       {pendingTeacherAnnotationReview.length > 0 && <Dialog
         title="Vérifier les annotations incertaines"
         subtitle={pendingTeacherAnnotationReview.length + ' élément(s) à confirmer'}
