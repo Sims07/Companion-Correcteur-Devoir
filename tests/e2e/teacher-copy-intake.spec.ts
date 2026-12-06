@@ -115,7 +115,7 @@ test('the overview opens a large page viewer and persists multipage orientation 
   await page.getByRole('button', { name: 'Ajouter sans corriger' }).click();
   await expect(page.locator('.copy-overview-grid .correction-series-card')).toHaveCount(1);
 
-  await page.locator('.teacher-copy-pages-details summary').click();
+  await expect(page.locator('.teacher-copy-pages-details')).toHaveAttribute('open', '');
   const preview = page.locator('.batch-copy-page-preview').first();
   const openViewer = preview.getByRole('button', { name: 'Agrandir la page 1 de Étudiant exemple' });
   await expect(openViewer).toBeVisible();
