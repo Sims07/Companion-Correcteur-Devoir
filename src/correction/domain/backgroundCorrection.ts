@@ -36,6 +36,8 @@ export interface BackgroundJobSummary {
 }
 
 export interface BackgroundCorrectionJob {
+  /** Imported without requesting any model work; released only by an explicit launch. */
+  holdForTeacher?: boolean;
   executionSnapshot?: import('./operationalConfiguration.ts').CorrectionExecutionSnapshot;
   /** Runtime evidence kept apart from the immutable selection. */
   diagramFallbacks?: string[];

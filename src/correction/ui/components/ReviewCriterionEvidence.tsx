@@ -54,7 +54,7 @@ export function ReviewCriterionEvidence({
         <span className="review-evidence-item-points">{formatReviewPoints(entry.points)} / {formatReviewPoints(entry.maxPoints)} pt</span>
       </li>)}</ul>
     </div>}
-    {pageNumber !== undefined && onShowPage && <button type="button" className="evidence-location-button" onClick={onShowPage}>Repérer sur la page {pageNumber}</button>}
+    {pageNumber !== undefined && onShowPage && <button type="button" className="evidence-location-button" onClick={onShowPage}>Ouvrir la page {pageNumber}</button>}
     {(evidence || description || subcriteria.length > 0 || contextualQuestion || rationale || annotation) && <details className="review-explanation review-evidence-details">
       <summary>Détails du barème et de l’analyse</summary>
       {contextualQuestion && <p><strong>Question sur le critère :</strong> {contextualQuestion}</p>}

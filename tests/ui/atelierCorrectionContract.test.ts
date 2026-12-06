@@ -118,7 +118,7 @@ describe('Atelier pédagogique correction workspace', () => {
     expect(sequence).toContain('<summary className="review-edit-toggle">');
     expect(sequence).not.toContain('<summary className="secondary-button">Ajuster la note');
     expect(sequence.indexOf('<summary className="review-edit-toggle">')).toBeLessThan(sequence.indexOf('onClick={() => confirmReview(item)}'));
-    expect(sequence).toContain("item.teacherComment.trim() ? 'Confirmer la note et le commentaire' : 'Confirmer la note'");
+    expect(sequence).toContain("item.teacherComment.trim() ? 'Confirmer la note et le commentaire' : item.decision === 'adjusted' ? 'Confirmer la note modifiée' : 'Garder la note proposée'");
     const css = read('src/correction/ui/correctionAtelier.css');
     expect(css).toContain('.review-quick-edit > summary.review-edit-toggle');
     expect(css).toContain('text-decoration: underline');

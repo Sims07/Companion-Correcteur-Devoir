@@ -10,10 +10,10 @@ describe('Atelier B rubric composition', () => {
   it('renders live rubric totals and validation state in a separate summary', () => {
     expect(app).toContain('className="atelier-rubric-synthesis"');
     expect(app).toContain('aria-label="Synthèse du barème"');
-    expect(app).toContain("validation.valid ? 'Un barème prêt à corriger' : 'Un barème à compléter'");
+    expect(app).toContain("teacherRubricReady ? 'Un barème prêt à corriger' : 'Un barème à compléter'");
     expect(app).toContain('{rubric.criteria.length} critère');
     expect(app).toContain("{validation.maximumPoints.toLocaleString('fr-FR')} points");
-    expect(app).toContain("validation.valid ? 'atelier-rubric-synthesis-status is-ready'");
+    expect(app).toContain("teacherRubricReady ? 'atelier-rubric-synthesis-status is-ready'");
   });
 
   it('numbers the actual criteria, preserving their edit controls and compact details', () => {

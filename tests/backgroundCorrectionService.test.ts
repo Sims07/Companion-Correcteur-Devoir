@@ -77,6 +77,21 @@ function fixture() {
 }
 
 describe('background correction service', () => {
+  it('does not warm or process a held copy until the teacher starts it', async () => {
+    const f = fixture();
+    const settings = { endpoint: 'http://localhost:11434', visionModel: 'vision:4b', analysisModel: 'analysis:4b', autoBackgroundCorrection: true };
+    const service = createBackgroundCorrectionService(f.repository, f.workspace);
+    await service.enqueue({ ...f.job, holdForTeacher: true }, settings);
+    await service.updateImages(f.job.id, f.job.images, {}, settings);
+    const reloaded = createBackgroundCorrectionService(f.repository, f.workspace);
+    await reloaded.processPending(settings, f.job.assignmentId);
+    expect(f.workspace.prewarmModel).not.toHaveBeenCalled();
+    expect(f.requests).toHaveLength(0);
+    expect(f.jobs.get(f.job.id)).toMatchObject({ status: 'pending', holdForTeacher: true });
+    await reloaded.processPending(settings, f.job.assignmentId, true);
+    expect(f.requests).not.toHaveLength(0);
+    expect(f.jobs.get(f.job.id)).toMatchObject({ status: 'ready', holdForTeacher: false });
+  });
   it('uses the captured endpoint, model and revision after recreating the worker', async () => {
     const f = fixture();
     const settings = { provider: 'ollama' as const, address: 'http://localhost:11434', model: 'avant', token: '' };

@@ -179,7 +179,7 @@ describe('UI design system', () => {
   it('provides an explicit local copy queue for serial grading', () => {
     expect(appComponent).toContain('function queueCurrentCopy()');
     expect(appComponent).toContain('function loadNextQueuedCopy(jobId?: string)');
-    expect(appComponent).toContain('function enqueueBackgroundCopy(files: FileList | null)');
+    expect(appComponent).toContain('function enqueueBackgroundCopy(files: FileList | readonly File[] | null, start?: boolean)');
     expect(appComponent).toContain('<TeacherCopyIntake');
     expect(copyIntakeComponent).toContain('id="teacher-copy-intake-files"');
     expect(copyIntakeComponent).toContain('Plusieurs fichiers pour une copie');

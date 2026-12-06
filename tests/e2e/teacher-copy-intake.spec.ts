@@ -29,13 +29,13 @@ test('the only overview intake handles one multipage copy without splitting its 
     { name: 'page-1.png', mimeType: 'image/png', buffer: png },
     { name: 'page-2.png', mimeType: 'image/png', buffer: png },
   ]);
+  await page.getByRole('button', { name: 'Ajouter sans corriger' }).click();
   const card = page.locator('.copy-overview-grid .correction-series-card');
   await expect(card).toHaveCount(1);
   await expect(card).toContainText('Étudiant exemple');
   await expect(card).toContainText('2 pages');
   await expect(card).not.toContainText('2 page(s)');
   await expect(page.getByRole('button', { name: /En attente/ })).toContainText('1');
-  await panel.getByRole('button', { name: 'Fermer' }).click();
   await expect(panel).toHaveCount(0);
   await expect(card).toHaveCount(1);
 });
@@ -47,13 +47,15 @@ test('multiple files become separate copies and the active follow-up summarizes 
     { name: 'etudiant-1.png', mimeType: 'image/png', buffer: png },
     { name: 'etudiant-2.png', mimeType: 'image/png', buffer: png },
   ]);
+  await page.getByRole('button', { name: 'Ajouter sans corriger' }).click();
   await expect(page.locator('.copy-overview-grid .correction-series-card')).toHaveCount(2);
   const summary = page.getByRole('group', { name: 'Filtrer les copies' });
   await expect(summary).toContainText('À vérifier');
   await expect(summary).toContainText('Corrigées');
   await expect(page.getByRole('button', { name: /En attente/ })).toContainText('2');
   await expect(page.locator('.teacher-copy-pages-details')).toBeVisible();
-  await page.locator('.teacher-copy-pages-details summary').click();
+  const pages = page.locator('.teacher-copy-pages-details');
+  if ((await pages.getAttribute('open')) === null) await pages.locator('summary').click();
   await expect(page.locator('.batch-copy-page-preview')).toHaveCount(2);
 });
 
@@ -63,6 +65,7 @@ test('a teacher can cancel or confirm removing one imported copy without affecti
     { name: 'etudiant-a.png', mimeType: 'image/png', buffer: png },
     { name: 'etudiant-b.png', mimeType: 'image/png', buffer: png },
   ]);
+  await page.getByRole('button', { name: 'Ajouter sans corriger' }).click();
   const cards = page.locator('.copy-overview-grid .correction-series-card');
   await expect(cards).toHaveCount(2);
   const first = cards.filter({ hasText: 'etudiant-a.png' });
@@ -109,10 +112,10 @@ test('the overview opens a large page viewer and persists multipage orientation 
     { name: 'copie-page-1.png', mimeType: 'image/png', buffer: Buffer.from(source, 'base64') },
     { name: 'copie-page-2.png', mimeType: 'image/png', buffer: Buffer.from(source, 'base64') },
   ]);
+  await page.getByRole('button', { name: 'Ajouter sans corriger' }).click();
   await expect(page.locator('.copy-overview-grid .correction-series-card')).toHaveCount(1);
-  await intake.getByRole('button', { name: 'Fermer' }).click();
 
-  await page.locator('.teacher-copy-pages-details summary').click();
+  await expect(page.locator('.teacher-copy-pages-details')).toHaveAttribute('open', '');
   const preview = page.locator('.batch-copy-page-preview').first();
   const openViewer = preview.getByRole('button', { name: 'Agrandir la page 1 de Étudiant exemple' });
   await expect(openViewer).toBeVisible();
@@ -145,4 +148,34 @@ test('the overview opens a large page viewer and persists multipage orientation 
   const savedPreview = page.locator('.batch-copy-page-preview').first();
   await expect(savedPreview).toContainText('tournée de 90°');
   await expect.poll(() => savedPreview.locator('img').evaluate((element: HTMLImageElement) => [element.naturalWidth, element.naturalHeight])).toEqual([4, 8]);
+});
+
+test('five photos can be ordered before import and stay waiting after reload', async ({ page }) => {
+  let generations = 0;
+  await page.route('http://localhost:11434/api/chat', async route => {
+    generations += 1;
+    await route.abort();
+  });
+  await page.locator('.copy-overview-heading').getByRole('button', { name: /Ajouter des copies/ }).click();
+  const intake = page.locator('#teacher-copy-intake');
+  await intake.getByRole('radio', { name: /Plusieurs fichiers pour une copie/ }).check();
+  await intake.getByLabel('Nom de l’étudiant (facultatif)').fill('Copie de cinq pages');
+  await intake.locator('#teacher-copy-intake-files').setInputFiles([2, 1, 3, 4, 5].map(number => ({
+    name: `photo-${number}.png`, mimeType: 'image/png', buffer: png,
+  })));
+  await expect(intake.getByText('5 fichiers → 1 copie')).toBeVisible();
+  await expect(page.locator('.copy-overview-grid .correction-series-card')).toHaveCount(0);
+  await intake.getByRole('button', { name: 'Remonter photo-1.png' }).click();
+  await expect(intake.getByRole('list', { name: 'Ordre des fichiers de la copie' }).getByRole('listitem'))
+    .toHaveText([/1\. photo-1/, /2\. photo-2/, /3\. photo-3/, /4\. photo-4/, /5\. photo-5/]);
+  await page.getByRole('button', { name: 'Ajouter sans corriger' }).click();
+  await expect(page.locator('.copy-overview-grid .correction-series-card')).toContainText('5 pages');
+  await page.evaluate(() => localStorage.setItem('companion-correcteur:auto-background-correction:v1', 'true'));
+  await page.reload();
+  await expect(page.locator('.copy-overview-grid .correction-series-card')).toContainText('En attente');
+  const pages = page.locator('.teacher-copy-pages-details');
+  if ((await pages.getAttribute('open')) === null) await pages.locator('summary').click();
+  await page.getByRole('button', { name: 'Agrandir la page 1 de Copie de cinq pages' }).click();
+  await expect(page.getByRole('dialog')).toContainText('photo-1.png');
+  expect(generations).toBe(0);
 });

@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 import { openActiveAssignment } from './helpers/teacher-workspace';
 
 const pageImage = {
-  base64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jxioAAAAASUVORK5CYII=',
+  base64: 'iVBORw0KGgoAAAANSUhEUgAAABAAAAAYCAIAAAB8wupbAAAAKklEQVR4nGP8//8/AymAiSTVdNHAAmcxMjLiUQf3KuMw8PSohlENw1gDAAauCSuVwP8VAAAAAElFTkSuQmCC',
   mimeType: 'image/png',
   fileName: 'page-1.png',
 };
@@ -43,7 +43,7 @@ async function prepareLocalWorkspace(page: Page) {
   await expect(page.getByRole('heading', { name: 'Mes devoirs' })).toBeVisible();
 }
 
-async function seedJobs(page: Page, jobs: Array<{ id: string; label: string; status: 'ready' | 'failed' | 'pending' | 'processing'; updatedAt: string; error?: string }>, readyProposal = proposal) {
+async function seedJobs(page: Page, jobs: Array<{ id: string; label: string; status: 'ready' | 'failed' | 'pending' | 'processing'; updatedAt: string; error?: string; pageCount?: number }>, readyProposal = proposal) {
   await page.evaluate(async ({ input, rubric: jobRubric, pageImage: image, proposal: readyProposal }) => {
     const request = indexedDB.open('companion-correcteur-devoir', 7);
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
@@ -54,6 +54,7 @@ async function seedJobs(page: Page, jobs: Array<{ id: string; label: string; sta
     const transaction = database.transaction('background-corrections', 'readwrite');
     for (const item of input) {
       const now = item.updatedAt;
+      const images = Array.from({ length: item.pageCount ?? 1 }, (_, index) => ({ ...image, fileName: `page-${index + 1}.png` }));
       transaction.objectStore('background-corrections').put({
         id: item.id,
         assignmentId: 'assignment-default',
@@ -61,8 +62,8 @@ async function seedJobs(page: Page, jobs: Array<{ id: string; label: string; sta
         question: 'Évaluez la réponse manuscrite à la question de biologie.',
         rubric: jobRubric,
         correctionMode: 'integrated',
-        images: [image],
-        originalImages: [image],
+        images,
+        originalImages: images,
         subjectImages: [],
         detectTeacherAnnotations: false,
         annotationInkColor: 'none',
@@ -74,7 +75,7 @@ async function seedJobs(page: Page, jobs: Array<{ id: string; label: string; sta
         updatedAt: now,
         status: item.status,
         phase: item.status === 'ready' ? 'complete' : item.status === 'pending' ? 'preparation' : item.status === 'processing' ? 'grading' : 'reading',
-        completedPages: item.status === 'ready' || item.status === 'processing' ? 1 : 0,
+        completedPages: item.status === 'ready' || item.status === 'processing' ? images.length : 0,
         completedCriteria: item.status === 'ready' ? 3 : item.status === 'processing' ? 1 : 0,
         activeCriterionId: item.status === 'processing' ? 'reasoning' : null,
         totalCriteria: 3,
@@ -274,7 +275,7 @@ test('teacher verifies a flagged criterion, validates the copy and lands on the 
   const actions = flaggedCard.locator('.review-decision-actions');
   const adjustment = actions.locator('details.review-quick-edit');
   const toggle = adjustment.locator('summary');
-  const confirm = actions.getByRole('button', { name: 'Confirmer la note (6 / 8)', exact: true });
+  const confirm = actions.getByRole('button', { name: 'Garder la note proposée (6 / 8)', exact: true });
   await expect(adjustment).not.toHaveAttribute('open', '');
   await expect(toggle).toHaveText('Modifier la note ou ajouter un commentaire');
   await expect(toggle).not.toHaveClass(/secondary-button|ds-button/);
@@ -296,6 +297,8 @@ test('teacher verifies a flagged criterion, validates the copy and lands on the 
   await expect(page.locator('.copy-review-validation-bar')).toContainText('2 critères à examiner');
 
   await page.keyboard.press('Control+Enter');
+  await page.getByRole('dialog', { name: 'Valider sans tout vérifier ?' })
+    .getByRole('button', { name: 'Accepter les notes et valider' }).click();
   await expect(studentName).toHaveText('Copie ancienne');
   await expect(page.getByRole('heading', { name: 'Connaissances scientifiques' })).toBeVisible();
 
@@ -470,4 +473,47 @@ test('the copy search has one border and a single accessible focus ring', async 
   await expect(page.locator('.copy-overview-grid .correction-series-card')).toHaveCount(1);
   await expect(page.locator('.copy-overview-grid')).toContainText('Copie ciblée');
   await expect(page.locator('.copy-overview-grid')).not.toContainText('Copie de contrôle');
+});
+
+test('an unchecked criterion requires an explicit override and a validated copy can be exported without annotations', async ({ page }) => {
+  await prepareLocalWorkspace(page);
+  await seedJobs(page, [
+    { id: 'copy-open-question', label: 'Copie à arbitrer', status: 'ready', updatedAt: '2026-11-02T09:00:00.000Z', pageCount: 5 },
+  ], { ...proposal, criteria: proposal.criteria.map((criterion, index) => index === 0 ? { ...criterion, pageNumber: 5 } : criterion) });
+  await page.reload();
+  await openActiveAssignment(page);
+  await copyNavigation(page).click();
+  await page.getByRole('button', { name: 'Vérifier la copie suivante' }).click();
+  const bar = page.locator('.copy-review-validation-bar');
+  const flagged = page.locator('.review-card.is-flagged').first();
+  const dialog = page.getByRole('dialog', { name: 'Valider sans tout vérifier ?' });
+  await bar.getByRole('button', { name: /Voir les? points? à vérifier/ }).click();
+  await expect(flagged).toBeFocused();
+  await flagged.getByRole('button', { name: 'Ouvrir la page 5' }).click();
+  const chooser = page.getByRole('combobox', { name: 'Aller à une page de la copie' });
+  await expect(chooser).toHaveValue('5');
+  await page.getByRole('button', { name: 'Agrandir la page sélectionnée' }).click();
+  const viewer = page.getByRole('dialog', { name: 'Visualiseur de la page 5' });
+  await expect(viewer).toContainText('Page 5 / 5');
+  await viewer.getByRole('button', { name: 'Fermer le visualiseur' }).click();
+  await bar.getByRole('button', { name: 'Valider et passer à la suivante' }).click();
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Revenir aux points à vérifier' }).click();
+  await expect(flagged).toBeFocused();
+  await expect(bar).toContainText('Note proposée');
+  await page.keyboard.press('Control+Enter');
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole('button', { name: 'Accepter les notes et valider' }).click();
+  await expect(bar).toContainText('Note validée');
+  await expect(flagged).toHaveCount(0);
+  await expect(page.getByText('Accepté sans vérification', { exact: true }).first()).toBeVisible();
+  await expect(page.getByRole('switch', { name: 'Annotations' })).not.toBeChecked();
+  await bar.getByRole('button', { name: 'Télécharger la copie corrigée' }).click();
+  const downloaded = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Télécharger le PDF' }).click();
+  expect((await downloaded).suggestedFilename()).toBe('Copie à arbitrer-corrigee.pdf');
+  await expect(page).toHaveURL(/\/copie\/correction-/);
+  await page.reload();
+  await expect(bar).toContainText('Note validée');
+  await expect(page.getByText('Accepté sans vérification', { exact: true }).first()).toBeVisible();
 });

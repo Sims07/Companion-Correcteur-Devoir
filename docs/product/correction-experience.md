@@ -47,7 +47,7 @@ Ces limites de longueur sont des objectifs de lisibilité, pas une autorisation 
 
 ## Actions humaines et sécurité de notation
 
-- La proposition de l'IA est retenue par défaut dès que l'analyse complète est terminée : aucune validation critère par critère ou confirmation groupée n'est requise pour poursuivre. L'action unique « Valider et passer à la suivante » archive la correction ; elle ne publie aucune note.
+- La proposition de l'IA est retenue par défaut dès que l'analyse complète est terminée : une copie sans alerte peut être validée en une seule action. S’il reste des critères évalués mais signalés, « Voir les points à vérifier » y conduit et la validation globale demande une confirmation explicite. Une note conservée de cette manière est archivée comme « Accepté sans vérification », jamais comme « Vérifié ». Le raccourci de validation suit la même règle. L’archivage ne publie aucune note.
 - Cette acceptation par défaut est un état de travail, pas une publication ni une communication automatique de la note à l'étudiant. Le professeur reste libre de modifier les points et commentaires avant de reporter la note sur la copie.
 - Une note déjà proposée mais signalée reste facultative à confirmer individuellement. La carte montre la note du critère et, s'il y en a, les sous-critères à l'origine des points retirés.
 - Un sous-critère non évalué est affiché avec sa proposition chiffrée et sa question. Il doit être tranché avant de valider la copie, sauf si l'enseignant saisit explicitement une note globale pour son critère.
@@ -77,6 +77,12 @@ Une évolution de la correction doit être évaluée selon :
 - la capacité à retrouver rapidement la preuve originale d'une décision.
 
 Le succès n'est pas la quantité de texte générée ni le nombre de justifications affichées. C'est la réduction du temps de lecture et de décision, sans perte de fiabilité pédagogique.
+
+## Ajouter des copies et les restituer
+
+Dans « Suivi des copies », un PDF multipage reste une copie. Pour un devoir scanné en plusieurs photos, choisissez « Plusieurs fichiers pour une copie » et vérifiez l’ordre des fichiers à l’aide des flèches. « Ajouter sans corriger » n’envoie rien au modèle et garde les copies en attente, même après rechargement. Ouvrez l’aperçu pour vérifier ou pivoter les pages, puis cliquez sur « Démarrer les corrections ». « Ajouter et corriger » démarre directement l’analyse et nécessite un modèle utilisable.
+
+Après validation, « Télécharger la copie corrigée » est accessible même si l’éditeur d’annotations est désactivé. Le PDF inclut la note validée, les pages et, si vous les renseignez, l’appréciation et les annotations validées.
 
 ## Recorriger une copie déjà validée
 

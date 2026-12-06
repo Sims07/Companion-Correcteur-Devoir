@@ -248,7 +248,7 @@ export class IndexedDbBackgroundCorrectionRepository implements BackgroundCorrec
           const current = cursor.result;
           if (!current) { resolve(null); return; }
           const job = current.value as BackgroundCorrectionJob;
-          if (job.assignmentId === assignmentId && (job.status === 'pending' || job.status === 'processing')) {
+          if (job.assignmentId === assignmentId && !job.holdForTeacher && (job.status === 'pending' || job.status === 'processing')) {
             resolve(job);
             return;
           }

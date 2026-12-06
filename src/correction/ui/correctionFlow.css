@@ -3088,3 +3088,6 @@
 @media (prefers-reduced-motion: reduce) {
   .copy-page-preview-trigger > span { transition: none; }
 }
+
+.review-page-navigation { display: flex; flex-wrap: wrap; align-items: center; gap: var(--ds-space-2); }
+.review-page-navigation select { flex: 1 1 8rem; min-width: 0; }

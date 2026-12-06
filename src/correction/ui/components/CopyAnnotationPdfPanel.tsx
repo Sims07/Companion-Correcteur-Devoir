@@ -33,8 +33,8 @@ export function CopyAnnotationPdfPanel({ copy, createPdf }: { copy: Omit<CopyAnn
   }
 
   return <>
-    <button type="button" className="secondary-button copy-annotation-export-button" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-label="Exporter la copie annotée">
-      <CopyActionIcon name="download" /> PDF
+    <button type="button" className="secondary-button copy-annotation-export-button" onClick={() => setOpen(true)} aria-haspopup="dialog" aria-label={copy.finalized ? 'Télécharger la copie corrigée' : 'Exporter la copie annotée'}>
+      <CopyActionIcon name="download" /> {copy.finalized ? 'Télécharger la copie corrigée' : 'PDF'}
     </button>
     {open && <Dialog title="Exporter la copie annotée" className="copy-annotation-export-dialog"
       subtitle="Préparez le document à remettre à l’étudiant." onClose={() => setOpen(false)}

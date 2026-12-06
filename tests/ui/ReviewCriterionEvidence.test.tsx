@@ -63,7 +63,7 @@ describe('preuve immédiate du critère à examiner', () => {
     const confirm = [...(pending?.querySelectorAll('button') ?? [])].find((button) => button.textContent?.includes('Confirmer'));
     await act(async () => confirm?.click());
     expect(onResolveSubcriterion).toHaveBeenCalledWith('c', 'confirm');
-    const page = [...container.querySelectorAll('button')].find((button) => button.textContent?.includes('Repérer sur la page 1'));
+    const page = [...container.querySelectorAll('button')].find((button) => button.textContent?.includes('Ouvrir la page 1'));
     await act(async () => page?.click());
     expect(onShowPage).toHaveBeenCalledOnce();
   });
