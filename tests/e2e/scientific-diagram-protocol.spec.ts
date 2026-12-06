@@ -71,9 +71,10 @@ test('Qwen direct diagram repairs missing evidence and exports all 19 decisions 
   await panel.getByRole('combobox', { name: 'Méthode de correction scientifique à tester' }).selectOption('direct-image-generative');
   await panel.getByRole('button', { name: 'Tester les 3 schémas en un clic' }).click();
   const results = panel.getByRole('region', { name: 'Résultats des schémas scientifiques' });
-  await expect(results.locator('tbody tr')).toHaveCount(3);
   const activity = page.getByRole('status', { name: 'Dernière expérience lancée' });
-  await expect(activity).toContainText('TEST TERMINÉ');
+  // Wait for the campaign, not for faster workers to render all three partial rows.
+  await expect(activity).toContainText('TEST TERMINÉ', { timeout: 20_000 });
+  await expect(results.locator('tbody tr')).toHaveCount(3);
   await activity.getByRole('button', { name: 'Masquer le bandeau' }).click();
   await expect(activity).toHaveCount(0);
   // Closing the sticky banner must not erase the completed fixture results.
