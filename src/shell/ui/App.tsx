@@ -4130,6 +4130,8 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
         if (nextToReview?.kind === 'job') {
           await loadNextQueuedCopy(nextToReview.id);
         } else {
+          // The completed job is no longer the canonical address of this copy.
+          setCurrentBackgroundJobId(null);
           setReviewMessage('Aucune autre copie à vérifier pour le moment.');
         }
       } else { setCopyOverviewFilter('completed'); setCopyOverviewFilterTouched(true); setTeacherStep('overview'); }
@@ -4363,13 +4365,13 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
   }
 
   function showEvidencePage(pageNumber: number) {
+    setFocusedEvidencePage(pageNumber);
     const page = document.getElementById('review-copy-page-' + pageNumber);
     const pane = page?.closest<HTMLElement>('.review-source-pane');
     if (!page || !pane || getComputedStyle(pane).position !== 'sticky') {
       setCopyViewerPage(pageNumber - 1);
       return;
     }
-    setFocusedEvidencePage(pageNumber);
     pane.scrollTop += page.getBoundingClientRect().top - pane.getBoundingClientRect().top - pane.clientTop;
   }
 
@@ -6823,7 +6825,7 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
         </div>
       </section>}
 
-      {activeBackgroundJob?.status === 'pending' && interfaceMode === 'teacher' && teacherStep === 'review' && <section className="analysis-progress teacher-progress-card" role="status"><strong>{preparingCopy?.id === activeBackgroundJob.id ? 'Préparation de cette copie' : 'Copie en attente de correction'}</strong><p>{preparingCopy?.id === activeBackgroundJob.id ? 'Le modèle IA se prépare. La lecture commencera ensuite.' : 'La copie sera analysée lorsque viendra son tour. Aucune note n’a encore été attribuée.'}</p></section>}
+      {activeBackgroundJob?.status === 'pending' && interfaceMode === 'teacher' && teacherStep === 'review' && <section className="analysis-progress teacher-progress-card" role="status"><strong>{preparingCopy?.id === activeBackgroundJob.id ? 'Préparation de cette copie' : 'Copie en attente de correction'}</strong><p>{preparingCopy?.id === activeBackgroundJob.id ? 'Le modèle IA se prépare. La lecture commencera ensuite.' : activeBackgroundJob.holdForTeacher ? 'La copie a été ajoutée sans analyse. Lancez la correction depuis le suivi des copies quand les pages sont prêtes.' : 'La copie sera analysée lorsque viendra son tour. Aucune note n’a encore été attribuée.'}</p></section>}
       {(teacherStep === 'copy' || teacherStep === 'progress' || teacherStep === 'review') && (currentBackgroundJobId || currentCorrectionId || (compactReview && currentDraftNavigationItem)) && activeBackgroundJob?.status !== 'processing' && interfaceMode === 'teacher' && !showAiSettings && <section className="review-section copy-navigation-only">
         <CopyReviewHeader studentLabel={studentLabel} onStudentLabelChange={(value) => { void renameDisplayedCopy(value); }} position={reviewPosition} totalCopies={reviewTotalCopies}
           status={isFinalized ? 'Corrigée' : currentDraftNavigationItem ? currentDraftNavigationItem.status : activeBackgroundJob?.status === 'pending' ? 'En attente' : activeBackgroundJob?.status === 'failed' || activeBackgroundJob?.status === 'needs-review' || (activeBackgroundJob?.status === 'reviewing' && activeBackgroundJob.completedCriteria < activeBackgroundJob.totalCriteria) ? 'À reprendre' : 'À vérifier'}
@@ -6855,6 +6857,15 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
         <div className="review-workspace">
           <aside className="review-source-pane" aria-labelledby="review-source-pane-title">
             <div className="review-source-heading"><h3 id="review-source-pane-title">Copie de l’étudiant</h3><p>{images.length} {images.length === 1 ? 'page' : 'pages'}</p></div>
+            {images.length > 1 && <div className="review-page-navigation">
+              <DesignSystemSelect aria-label="Aller à une page de la copie" value={focusedEvidencePage ?? ''} onChange={(event) => {
+                if (event.target.value) showEvidencePage(Number(event.target.value));
+              }}>
+                <option value="" disabled>Aller à une page…</option>
+                {images.map((_, index) => <option key={index} value={index + 1}>Page {index + 1} sur {images.length}</option>)}
+              </DesignSystemSelect>
+              <Button variant="secondary" aria-label="Agrandir la page sélectionnée" onClick={() => setCopyViewerPage((focusedEvidencePage ?? 1) - 1)}>Agrandir</Button>
+            </div>}
             <CopyAnnotationPanel
               enabled={copyAnnotationsEnabled} listOpen={copyAnnotationListOpen} onListOpen={setCopyAnnotationListOpen}
               toggle={<label className="copy-annotation-switch">
