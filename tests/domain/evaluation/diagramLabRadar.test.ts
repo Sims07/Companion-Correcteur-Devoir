@@ -3,6 +3,7 @@ import type { DiagramLabArchiveEntry, DiagramLabProtocol } from '../../../src/ev
 import { radarEvaluationOutcome, planRadarModelEvaluation } from '../../../src/evaluation/domain/diagramLabRadarLaunch.ts';
 import { DIAGRAM_SENSITIVITY_CASES } from '../../../src/evaluation/domain/scientificDiagramSensitivity.ts';
 import { SCIENTIFIC_DIAGRAM_FIXTURES, SCIENTIFIC_DIAGRAM_LABEL_POINTER_TARGET, fixturePointerScoreDifference } from '../../../src/evaluation/domain/scientificDiagramFixtures.ts';
+import { describeDiagramCampaign } from '../../../src/evaluation/domain/diagramCampaignVerdict.ts';
 import { trialSteps } from '../../../src/evaluation/domain/radarTimeline.ts';
 import { scienceMethodProgress } from '../../../src/evaluation/domain/radarMethodProgress.ts';
 import { buildDiagramLabRadar, diagnoseUnmeasuredRadarAxis, compareRadarCommonAxes, observedRadarScore, RADAR_PRESETS, rankDiagramLabRadar, validRadarWeights } from '../../../src/evaluation/domain/diagramLabRadar.ts';
@@ -234,6 +235,34 @@ describe('scientific benchmark 9-axis radar', () => {
     expect(JSON.stringify(entry)).toBe(before);
   });
 
+  it('replays the Dec 7 archive with both proposed grades flagged for review in the campaign and radar', () => {
+    const { entry, report } = scoredPointerPair(0.57, 0.50);
+    for (const item of report.cases) {
+      item.experiments[0]!.observations.find(observation => observation.key === SCIENTIFIC_DIAGRAM_LABEL_POINTER_TARGET)!.teacherReviewRequested = true;
+      item.experiments[0]!.score = item.caseId === 'D' ? 9.12 : 8.20;
+    }
+    const before = JSON.stringify(entry);
+    const verdict = describeDiagramCampaign(entry);
+    expect(verdict.measured).toBe(true);
+    expect(verdict.scores).toEqual([expect.objectContaining({ value: 55.1 })]);
+    const axis = buildDiagramLabRadar([entry])[0]!.axes.arrows;
+    expect(axis.value).toBe(55.1);
+    expect(axis.reason).toContain('0,07 / 0,68 pt');
+    expect(axis.reason).toContain('Accord catégoriel exact : 0/2');
+    expect(axis.reason).toContain('Vérification humaine demandée : 2/2');
+    expect(axis.evidence).toEqual([
+      expect.objectContaining({ observed: 0.75, total: 1.36 }),
+      expect.objectContaining({ observed: 0, total: 2 }),
+    ]);
+    const previous = sample('arrows', '2026-11-14T12:23:00Z');
+    const reference = sample('reference', '2026-12-03T12:00:00Z', 3);
+    const combined = buildDiagramLabRadar([entry, previous, reference])[0]!;
+    expect(combined.axes.arrows.value).toBe(55.1);
+    expect(combined.axes.graphics.value).toBe(100);
+    expect(combined.axes.stability.value).toBe(100);
+    expect(JSON.stringify(entry)).toBe(before);
+  });
+
   it('measures exact grades and truly inverted grades at the endpoints', () => {
     expect(buildDiagramLabRadar([scoredPointerPair(0.68, 0).entry])[0]!.axes.arrows.value).toBe(100);
     expect(buildDiagramLabRadar([scoredPointerPair(0, 0.68).entry])[0]!.axes.arrows.value).toBe(0);
@@ -248,11 +277,11 @@ describe('scientific benchmark 9-axis radar', () => {
     const { entry, report } = scoredPointerPair(0.57, 0.23);
     const pointer = report.cases[1]!.experiments[0]!.observations.find(item => item.key === SCIENTIFIC_DIAGRAM_LABEL_POINTER_TARGET)!;
     pointer.teacherReviewRequested = true;
-    expect(buildDiagramLabRadar([entry])[0]!.axes.arrows.value).toBeNull();
+    expect(buildDiagramLabRadar([entry])[0]!.axes.arrows.value).toBe(75);
     if (entry.report.format !== 'companion-scientific-diagram-fixture-report') throw Error('Fixture required');
     const pair = { profileId: 'profile-q', model: 'qwen:4b', method: 'direct-image-generative', repetition: 1 };
-    expect(fixturePointerScoreDifference(entry.report, pair)).toBeNull();
-    pointer.teacherReviewRequested = false;
+    expect(fixturePointerScoreDifference(entry.report, pair)).toBe(0.34);
+    // Review does not make genuinely unresolved observations measurable.
     pointer.choice = 'non renseigné';
     expect(buildDiagramLabRadar([entry])[0]!.axes.arrows.value).toBeNull();
     expect(fixturePointerScoreDifference(entry.report, pair)).toBeNull();
@@ -266,10 +295,9 @@ describe('scientific benchmark 9-axis radar', () => {
     altered!.maxPoints = 0.67;
     let axis = buildDiagramLabRadar([entry])[0]!.axes.arrows;
     expect(axis.value).toBeNull();
-    expect(axis.reason).toContain('Dessin D, passage 1 : validation du professeur requise');
+    expect(axis.reason).not.toContain('Dessin D');
     expect(axis.reason).toContain('Dessin E, passage 1 : maximum enregistré incompatible avec le barème de référence');
 
-    control!.teacherReviewRequested = false;
     altered!.maxPoints = 0.68;
     altered!.awardedPoints = null;
     axis = buildDiagramLabRadar([entry])[0]!.axes.arrows;

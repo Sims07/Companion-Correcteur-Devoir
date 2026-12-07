@@ -145,8 +145,8 @@ test('benchmark radar ranks complete scientific candidates and reveals the origi
   await reopened.getByLabel('Regrouper les candidats').selectOption('model');
   await reopened.getByLabel('Choisir un LLM').selectOption('profile-mixed');
   await reopened.getByRole('group', { name: 'Axe à examiner' }).getByRole('button', { name: 'Correspondance des légendes' }).click();
-  await expect(reopened.locator('.diagram-radar-axis-score')).toHaveText('Non mesuré');
-  await expect(reopened.getByText(/Dessin E, passage 1 : validation du professeur requise/)).toBeVisible();
+  await expect(reopened.locator('.diagram-radar-axis-score')).toHaveText('75 / 100');
+  await expect(reopened.getByText(/Vérification humaine demandée : 1\//)).toBeVisible();
   await expect(reopened.getByRole('button', { name: 'Consulter la campagne' })).toBeVisible();
   await expect(reopened.getByRole('button', { name: 'Lancer le test manquant' })).toHaveCount(0);
 });

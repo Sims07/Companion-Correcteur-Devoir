@@ -245,8 +245,10 @@ function labelPointerScore(battery: Battery | null): RadarAxisScore {
   const key = SCIENTIFIC_DIAGRAM_LABEL_POINTER_TARGET;
   const rows = battery.readings.filter(run => run.caseId === 'D' || run.caseId === 'E');
   const exact = goldAccuracy(battery, key);
-  const determinate = (run: Reading) => ['present', 'partial', 'absent'].includes(run.observations[key] ?? '')
-    && run.pointObservations?.[key]?.teacherReviewRequested !== true;
+  const determinate = (run: Reading) => ['present', 'partial', 'absent'].includes(run.observations[key] ?? '');
+  const reviewCount = rows.filter(run => run.pointObservations?.[key]?.teacherReviewRequested === true).length;
+  const reviewNotice = reviewCount ? ' Vérification humaine demandée : ' + reviewCount + '/' + rows.length
+    + ' passages (propositions mesurées, non validées par un professeur).' : '';
   const numeric = rows.some(run => {
     const observation = run.pointObservations?.[key];
     return observation?.awardedPoints != null || observation?.decisionSource === 'scored-proposal'
@@ -256,7 +258,8 @@ function labelPointerScore(battery: Battery | null): RadarAxisScore {
     // Historical/decision-only campaigns do not contain numerical grades.
     // Preserve their original metric, explicitly labelled and never fabricated.
     if (!rows.length || !rows.every(determinate)) return empty(missing);
-    return fromFraction(battery, 'Correspondance D/E : accord catégoriel exact (points non disponibles)', exact, missing);
+    const score = fromFraction(battery, 'Correspondance D/E : accord catégoriel exact (points non disponibles)', exact, missing);
+    return { ...score, reason: score.reason + reviewNotice };
   }
   let error = 0, maximum = 0;
   const differences = new Map<string, { D?: number; E?: number }>();
@@ -295,7 +298,7 @@ function labelPointerScore(battery: Battery | null): RadarAxisScore {
   const displayNumber = (n: number) => Number(n.toFixed(4)).toLocaleString('fr-FR');
   const label = 'Fidélité au barème D/E : 1 − erreur absolue / maximum.';
   const reason = label + ' Écart moyen des points D−E : ' + displayNumber(meanDifference) + ' / ' + displayNumber(referenceMax) + ' pt.'
-    + (exact ? ' Accord catégoriel exact : ' + exact.n + '/' + exact.d + '.' : '');
+    + (exact ? ' Accord catégoriel exact : ' + exact.n + '/' + exact.d + '.' : '') + reviewNotice;
   return { value: percent(maximum - error, maximum), reason, evidence: [
     evidence(battery, 'Points de fidélité au barème (maximum − erreur absolue)', Number((maximum - error).toFixed(8)), Number(maximum.toFixed(8))),
     ...(exact ? [evidence(battery, 'Accord catégoriel exact (indicateur complémentaire)', exact.n, exact.d)] : []),
