@@ -1,6 +1,7 @@
 import { chooseEvaluationModel } from './helpers/evaluation-models';
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
+import { defaultAiModelConfiguration } from '../../src/shared/domain/aiModelProfiles.ts';
 import { SCIENTIFIC_DIAGRAM_FIXTURE_RUBRIC } from '../../src/evaluation/domain/scientificDiagramFixtures.ts';
 
 test('scientific batteries explain the exact 10-point rubric and personal diagrams can choose 8 or 10 points', async ({ page }) => {
@@ -90,6 +91,55 @@ test('Qwen direct diagram repairs missing evidence and exports all 19 decisions 
   // A subsequent run brings back the activity banner, without reloading the app.
   await panel.getByRole('button', { name: 'Tester les 3 schémas en un clic' }).click();
   await expect(page.getByRole('status', { name: 'Dernière expérience lancée' })).toBeVisible();
+});
+
+test('manual D/E sends the saved LM Studio reasoning level for real grading requests', async ({ page }) => {
+  const efforts = { 'qwen-medium': 'medium', 'qwen-low': 'low', 'qwen-off': 'none' } as const;
+  const profiles = Object.entries(efforts).map(([model, effort]) => ({
+    id: model, name: model, mode: 'single', updatedAt: '2026-12-07T08:00:00Z',
+    configuration: { ...defaultAiModelConfiguration, endpoint: 'http://localhost:1234/v1/responses',
+      apiCompatible: true, analysisModel: model, analysisThinking: effort !== 'none',
+      // An old saved effort must not reactivate an explicitly disabled profile.
+      analysisReasoningEffort: effort === 'none' ? 'high' : effort, criterionByCriterion: false },
+  }));
+  await page.addInitScript(saved => localStorage.setItem('companion-correcteur:ollama-profiles:v1', JSON.stringify(saved)), profiles);
+  const sent: Array<{ model: string; effort: string | undefined }> = [];
+  const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*',
+    'access-control-allow-methods': 'GET,POST,OPTIONS' };
+  const criteria = Object.fromEntries(SCIENTIFIC_DIAGRAM_FIXTURE_RUBRIC.criteria.map(c => [
+    c.id, { evidence: 'Observation visible', confidence: 'high', questionForTeacher: '',
+      subcriteria: Object.fromEntries(c.subcriteria!.map(s => [s.id, { points: 0, evidence: 'Élément absent' }])) },
+  ]));
+  await page.route('http://localhost:1234/**', async route => {
+    const request = route.request();
+    if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+    if (request.method() === 'GET') return route.fulfill({ headers, json: { data: Object.keys(efforts).map(id => ({ id })) } });
+    expect(new URL(request.url()).pathname).toBe('/v1/responses');
+    const body = request.postDataJSON();
+    sent.push({ model: body.model, effort: body.reasoning?.effort });
+    return route.fulfill({ headers, json: { id: 'resp_synthetic_' + sent.length, status: 'completed',
+      output_text: JSON.stringify({ criteria }), usage: { output_tokens: 300 } } });
+  });
+
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
+  await page.getByRole('navigation', { name: 'Espaces de l’évaluation' }).getByRole('button', { name: 'Tests', exact: true }).click();
+  await page.getByRole('group', { name: 'Parcours de test' }).getByRole('button', { name: /Schémas scientifiques/ }).click();
+  const panel = page.getByRole('region', { name: 'Protocole schémas scientifiques' });
+  await panel.getByRole('tab', { name: /Traits de rappel/ }).click();
+  await page.getByRole('button', { name: 'Gérer les configurations' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Gérer les configurations IA' });
+  const group = dialog.getByRole('group', { name: 'Configurations à exécuter' });
+  for (const model of Object.keys(efforts)) await group.getByRole('checkbox', { name: new RegExp(model) }).check();
+  await dialog.getByRole('button', { name: 'Terminer' }).click();
+  await panel.getByRole('combobox', { name: 'Méthode de correction scientifique à tester' }).selectOption('direct-image-generative');
+  await panel.getByRole('button', { name: 'Tester les traits D/E en un clic' }).click();
+  await expect(page.getByRole('status', { name: 'Dernière expérience lancée' })).toContainText('TEST TERMINÉ', { timeout: 30_000 });
+  await expect(panel.getByRole('region', { name: 'Résultats des schémas scientifiques' }).locator('tbody tr')).toHaveCount(6);
+  expect(sent).toHaveLength(6);
+  for (const [model, effort] of Object.entries(efforts)) {
+    expect(sent.filter(request => request.model === model).map(request => request.effort)).toEqual([effort, effort]);
+  }
 });
 
 test('a scientific diagram protocol accepts a photo, rubric, teacher decisions and saved models', async ({ page }) => {

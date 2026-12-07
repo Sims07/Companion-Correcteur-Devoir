@@ -14,6 +14,8 @@ Les protocoles du Radar comparent les méthodes d’un modèle, et imposent parf
 
 Le Laboratoire lance une batterie de notation distincte, sur les huit dessins de référence, en figeant le profil sélectionné. Les réglages automatiques sont résolus une fois pour cette batterie, les combinaisons incompatibles sont refusées sans conversion, et la notation passe par le même parcours que la correction scientifique directe. Seuls le dessin et la référence associée changent d’un passage à l’autre ; la référence n’est jamais envoyée au modèle. Une variante nécessitant volontairement une stratégie différente reste dans la comparaison de protocoles.
 
+Dans **Tester les traits D/E en un clic**, la notation reprend aussi le niveau de raisonnement du profil enregistré, sans modifier la méthode, les dessins ni le barème. Le comparatif explicite Think OFF/ON garde ses deux réglages imposés. Les rapports déjà enregistrés conservent les paramètres effectivement envoyés.
+
 Le rapport de campagne distingue la configuration enregistrée, le plan appliqué et les mesures observées. La présence d’un contexte mère ne prouve pas l’utilisation de tokens mis en cache et un résultat synthétique ne constitue pas une validation pédagogique. La campagne est conservée dans l’historique expérimental sans modifier les scores des protocoles ni activer un profil professeur.
 
 ## Alternatives envisagées

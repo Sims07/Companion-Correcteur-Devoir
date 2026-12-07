@@ -3352,6 +3352,11 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
     if (!cases.length || cases.some((testCase) => !testCase.images.length)) {
       throw new Error('Chaque schéma doit contenir au moins une image.');
     }
+    // The D/E action can compare saved effort levels without also running A/B/C.
+    // Keep explicit Think OFF/ON comparisons and historical resume semantics intact.
+    const respectProfileThinking = Boolean(radarBatteryRef.current) ||
+      (!resumeSlots && methodSelection !== 'compare-thinking' &&
+        cases.every(testCase => testCase.id === 'D' || testCase.id === 'E'));
     const runs: Array<{ caseId: DiagramCaseInput['id']; repetition: number; record: ModelEvaluationRecord; clientDurationMs?: number; promptMode?: DiagramSensitivityPromptMode }> = [];
     pilotStopRef.current = false;
     evaluationAbortController.current = new AbortController();
@@ -3409,7 +3414,7 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
                     question: ((testCase.context ?? context) || 'Évalue uniquement les propriétés visibles du schéma scientifique selon le barème fourni.')
                       + ' Vérifie chaque attendu sur le dessin original. N’invente pas de structures absentes ; signale les éléments incertains.',
                     method, previousDecisionRun: previousCheckpoint, inspectionCheckpoint,
-                    ...(radarBatteryRef.current ? { respectProfileThinking: true } : {}),
+                    ...(respectProfileThinking ? { respectProfileThinking: true } : {}),
                     ...(method === 'direct-image-generative-thinking' ? { thinkSetting } : {}),
                   },
                 };
