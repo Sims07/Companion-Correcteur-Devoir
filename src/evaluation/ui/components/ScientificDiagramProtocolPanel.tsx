@@ -541,7 +541,7 @@ export function ScientificDiagramProtocolPanel({
         <option value="compare">Comparer toutes les méthodes compatibles (recommandé)</option>
         <option value="graph-first-v1">{diagramMethodLabels['graph-first-v1']}</option>
         <option value="graph-first-v2">{diagramMethodLabels['graph-first-v2']}</option>
-        <option value="direct-image-generative">Image → modèle génératif — sans OCR, Think OFF</option>
+        <option value="direct-image-generative">Image → modèle génératif — sans OCR, raisonnement du profil</option>
         <option value="parallel-no-zoom">{diagramMethodLabels['parallel-no-zoom']}</option>
         <option value="parallel-historical-zoom">{diagramMethodLabels['parallel-historical-zoom']}</option>
         <option value="parallel-adaptive-zoom">{diagramMethodLabels['parallel-adaptive-zoom']}</option>
@@ -554,7 +554,7 @@ export function ScientificDiagramProtocolPanel({
               <option value="direct-image-decision-hybrid-zoom">Image → hybride décisionnel + génératif + zoom</option>
               <option value="direct-image-hybrid-zoom">Image → hybride logprobs + génératif + zoom · expérimental</option>
       </DesignSystemSelect>
-      <details className="diagram-lab-explanation"><summary>Compatibilité et limites des méthodes</summary><p className="pilot-evaluation-hint">Les méthodes sont choisies dans ce laboratoire uniquement. Le choix habituel « Comparer toutes les méthodes » n’active jamais Think. L’option OFF / ON fonctionne avec tout modèle génératif Vision sur Ollama local qui prend en charge Think : le serveur est interrogé sur les capacités du modèle avant l’essai. Les niveaux nommés sont respectés quand Ollama en indique un. 4 096 tokens maximum par appel Think et 1 passage par défaut. Pensez à « Arrêter » si l’essai est trop long. Le rapport distingue Thinking demandé et trace réellement émise, sans enregistrer le raisonnement. Les modèles génératifs multimodaux reçoivent directement les images. Les modèles décisionnels compatibles image utilisent System One direct. Vision puis analyse est conservée uniquement dans les anciens rapports, pas dans les nouveaux tests.</p></details>
+      <details className="diagram-lab-explanation"><summary>Compatibilité et limites des méthodes</summary><p className="pilot-evaluation-hint">Les méthodes sont choisies dans ce laboratoire uniquement. Les essais ordinaires respectent le raisonnement du profil (désactivé, faible, moyen ou élevé). Seule la comparaison explicite OFF / ON impose les deux modes. L’option OFF / ON fonctionne avec tout modèle génératif Vision sur Ollama local qui prend en charge Think : le serveur est interrogé sur les capacités du modèle avant l’essai. Les niveaux nommés sont respectés quand Ollama en indique un. 4 096 tokens maximum par appel Think et 1 passage par défaut. Pensez à « Arrêter » si l’essai est trop long. Le rapport distingue Thinking demandé et trace réellement émise, sans enregistrer le raisonnement. Les modèles génératifs multimodaux reçoivent directement les images. Les modèles décisionnels compatibles image utilisent System One direct. Vision puis analyse est conservée uniquement dans les anciens rapports, pas dans les nouveaux tests.</p></details>
     </div>)}
     {(activeProtocol === 'reference' || activeProtocol === 'arrows' || activeProtocol === 'classroom') && <section id="evaluation-diagram-fixture-launch" className="diagram-protocol-fixtures" aria-label="Schémas de référence intégrés">
       <div className="diagram-protocol-fixtures-heading">

@@ -1,4 +1,5 @@
-import { openCustomTests } from './helpers/evaluation-models.ts';
+import { readFile } from 'node:fs/promises';
+import { chooseEvaluationModel, openCustomTests } from './helpers/evaluation-models.ts';
 import { expect, test } from '@playwright/test';
 import { defaultAiModelConfiguration } from '../../src/shared/domain/aiModelProfiles.ts';
 
@@ -130,3 +131,58 @@ test('le contexte LM Studio Chat est facultatif et sauvegardé dans les réglage
     JSON.parse(localStorage.getItem('companion-correcteur:ollama-configuration:v1') ?? '{}').contextLength))
     .toBe(16384);
 });
+
+for (const effort of ['medium', 'high'] as const) {
+  test('A/B/C manual Responses campaign preserves ' + effort + ' reasoning', async ({ page }) => {
+    test.setTimeout(60_000);
+    await page.addInitScript(({ configuration, effort }) => {
+      localStorage.setItem('companion-correcteur:ollama-profiles:v1', JSON.stringify([{
+        id: 'qwen-reasoning', name: 'Qwen reasoning', mode: 'single', updatedAt: new Date().toISOString(),
+        configuration: { ...configuration, endpoint: location.origin + '/v1/responses', apiCompatible: true,
+          analysisModel: 'qwen/qwen3.8-27b', visionModel: 'qwen/qwen3.8-27b', correctionMethod: 'generative',
+          analysisThinking: true, analysisReasoningEffort: effort, omitReasoningParameter: false,
+          smartZoom: false, criterionByCriterion: true, sharedResponsesCorrection: false },
+      }]));
+    }, { configuration: defaultAiModelConfiguration, effort });
+    const requests: string[] = [];
+    await page.route('**/v1/responses', async route => {
+      const body = route.request().postDataJSON();
+      const prompt = body.input[0].content.at(-1).text;
+      const marker = 'Réponds avec un JSON conforme à ce schéma :\n';
+      if (!prompt.includes(marker)) return route.fulfill({ json: { status: 'completed', output_text: 'OK' } });
+      requests.push(body.reasoning?.effort);
+      const schema = JSON.parse(prompt.split(marker).at(-1));
+      const criteria = Object.fromEntries(Object.entries(schema.properties.criteria.properties).map(([id, value]) => {
+        const leaves = (value as { properties: { subcriteria: { properties: Record<string, { properties: Record<string, unknown> }> } } }).properties.subcriteria.properties;
+        return [id, { evidence: 'Non observé', confidence: 'high', questionForTeacher: '',
+          subcriteria: Object.fromEntries(Object.entries(leaves).map(([sid, leaf]) => [sid, {
+            points: 0, evidence: 'Non observé', ...(leaf.properties.observations ? {
+              observations: { underlined: false, framed: false, uppercase: false } } : {}),
+          }])) }];
+      }));
+      return route.fulfill({ json: { status: 'completed', output_text: JSON.stringify({ criteria }),
+        usage: { input_tokens: 100, output_tokens: 50 } } });
+    });
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Laboratoire' }).click();
+    await page.getByRole('navigation', { name: 'Espaces de l’évaluation' }).getByRole('button', { name: 'Tests', exact: true }).click();
+    await page.getByRole('group', { name: 'Parcours de test' }).getByRole('button', { name: /Schémas scientifiques/ }).click();
+    await chooseEvaluationModel(page, 'Qwen reasoning');
+    const panel = page.getByRole('region', { name: 'Protocole schémas scientifiques' });
+    await panel.getByRole('combobox', { name: 'Méthode de correction scientifique à tester' }).selectOption('direct-image-generative');
+    const fixtures = panel.getByRole('region', { name: 'Schémas de référence intégrés' });
+    await fixtures.getByRole('button', { name: 'Tester les 3 schémas en un clic' }).click();
+    const results = fixtures.getByRole('region', { name: 'Résultats des schémas scientifiques' });
+    await expect(results.locator('tbody tr')).toHaveCount(3, { timeout: 45_000 });
+    expect(requests.length).toBeGreaterThanOrEqual(3);
+    expect(new Set(requests)).toEqual(new Set([effort]));
+    const download = page.waitForEvent('download');
+    await results.getByRole('button', { name: 'Exporter le rapport JSON' }).click();
+    const report = JSON.parse(await readFile(await (await download).path(), 'utf8'));
+    for (const item of report.cases.filter((entry: { caseId: string }) => ['A', 'B', 'C'].includes(entry.caseId))) {
+      expect(item.experiments).toHaveLength(1);
+      expect(item.experiments[0]).toMatchObject({ status: 'success', method: 'direct-image-generative-thinking',
+        thinkingRequested: true, thinkingSetting: effort, benchmarkSettings: { thinking: effort } });
+    }
+  });
+}

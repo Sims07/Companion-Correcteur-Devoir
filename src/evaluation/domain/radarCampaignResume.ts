@@ -26,7 +26,13 @@ export async function radarExecutionFingerprint(input: {
 }): Promise<string | null> {
   const subtle = globalThis.crypto?.subtle;
   if (!subtle) return null;
-  const bytes = new TextEncoder().encode(JSON.stringify(stable(input)));
+  // Old archives could contain Think OFF proposals despite a saved Think ON
+  // profile. Do not mix those passages with the corrected execution policy.
+  const thinkingEnabled = Boolean(input.configuration && typeof input.configuration === 'object'
+    && 'analysisThinking' in input.configuration && input.configuration.analysisThinking === true);
+  const policyInput = thinkingEnabled && input.method !== 'compare-thinking'
+    ? { ...input, reasoningPolicy: 'respect-profile-v2' } : input;
+  const bytes = new TextEncoder().encode(JSON.stringify(stable(policyInput)));
   const digest = await subtle.digest('SHA-256', bytes);
   return [...new Uint8Array(digest)].map(byte => byte.toString(16).padStart(2, '0')).join('');
 }

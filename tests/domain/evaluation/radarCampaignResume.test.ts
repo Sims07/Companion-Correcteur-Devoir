@@ -44,3 +44,19 @@ describe('radar campaign recovery', () => {
     expect(first).not.toContain('secret');
   });
 });
+
+it('does not resume historical Think ON profiles under the old execution policy', async () => {
+  const input = { configuration: { analysisThinking: true, analysisReasoningEffort: 'medium' },
+    protocol: 'reference' as const, method: 'direct-image-generative', plannedRepetitions: 3,
+    caseIds: ['A', 'B', 'C'], rubric: {}, protocolId: 'v9' };
+  const stable = (value: unknown): unknown => Array.isArray(value) ? value.map(stable)
+    : value && typeof value === 'object' ? Object.fromEntries(Object.keys(value).sort().map(key =>
+      [key, stable((value as Record<string, unknown>)[key])])) : value;
+  const oldFingerprint = async (value: unknown) => Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',
+    new TextEncoder().encode(JSON.stringify(stable(value)))))).map(byte => byte.toString(16).padStart(2, '0')).join('');
+  expect(await radarExecutionFingerprint(input)).not.toBe(await oldFingerprint(input));
+  const off = { ...input, configuration: { ...input.configuration, analysisThinking: false } };
+  expect(await radarExecutionFingerprint(off)).toBe(await oldFingerprint(off));
+  const comparison = { ...input, method: 'compare-thinking' };
+  expect(await radarExecutionFingerprint(comparison)).toBe(await oldFingerprint(comparison));
+});
