@@ -6,6 +6,8 @@ import {
   buildScientificDiagramProtocolReport,
   availableDiagramMethods,
   selectDiagramMethods,
+  respectsDiagramProfileThinking,
+  diagramResumeMethod,
   diagramMethodIssue,
   diagramAnalysisDiagnostics,
   diagramFailureCategory,
@@ -512,4 +514,18 @@ it('measures improved visual decisions against the teacher reference and preserv
     improvedDecisions: 1, prepared: 1, cachedInputTokens: null, promptEvaluationMs: null,
   });
   expect(JSON.stringify(report)).not.toContain('PRIVATE_BASE64');
+});
+
+describe('scientific diagram reasoning policy', () => {
+  it('respects the saved profile for normal runs and keeps explicit OFF/ON controls distinct', () => {
+    for (const selection of ['compare', 'direct-image-generative', 'direct-image-batch', 'graph-first-v2'] as const) {
+      expect(respectsDiagramProfileThinking(selection)).toBe(true);
+      expect(diagramResumeMethod('direct-image-generative', selection, true)).toBe('direct-image-generative-thinking');
+      expect(diagramResumeMethod('direct-image-generative', selection, false)).toBe('direct-image-generative');
+    }
+    expect(respectsDiagramProfileThinking('compare-thinking')).toBe(false);
+    expect(diagramResumeMethod('direct-image-generative', 'compare-thinking', true)).toBe('direct-image-generative');
+    expect(diagramResumeMethod('direct-image-generative-thinking', 'compare-thinking', true)).toBe('direct-image-generative-thinking');
+    expect(diagramResumeMethod('direct-image-batch', 'direct-image-batch', true)).toBe('direct-image-batch');
+  });
 });

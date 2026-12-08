@@ -24,6 +24,18 @@ export type DiagramProtocolCount = 1 | 3 | 5;
 export type DiagramMethod = InspectionStrategy | 'graph-first-v1' | 'graph-first-v2' | 'vision-then-analysis' | 'direct-image-generative' | 'direct-image-batch' | 'direct-image-generative-thinking' | 'direct-image-systemone' | LogprobRadarMethod | typeof decisionHybridDiagramMethod;
 export type DiagramMethodSelection = DiagramMethod | 'compare' | 'compare-thinking';
 
+/** Only a deliberate OFF/ON experiment may override the saved profile. */
+export function respectsDiagramProfileThinking(selection: DiagramMethodSelection): boolean {
+  return selection !== 'compare-thinking';
+}
+
+/** The report identifies direct generative runs by their actual thinking mode. */
+export function diagramResumeMethod(method: DiagramMethod, selection: DiagramMethodSelection,
+  profileThinking: boolean): DiagramMethod {
+  return method === 'direct-image-generative' && respectsDiagramProfileThinking(selection) && profileThinking
+    ? 'direct-image-generative-thinking' : method;
+}
+
 export const diagramMethodLabels: Record<DiagramMethod, string> = {
   ...inspectionStrategies,
   'graph-first-v1': 'Image → graphe → correction · v1',

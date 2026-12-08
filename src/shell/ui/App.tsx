@@ -134,7 +134,7 @@ import { evaluateLogprobRadar } from '../../evaluation/application/evaluateLogpr
 import { createDecisionDiagramShortcut, decisionHybridDiagramMethod, type DiagramDecisionRun } from '../../correction/api/index.ts';
 import { isLogprobRadarMethod, type LogprobRadarTrace } from '../../evaluation/domain/logprobRadar.ts';
 import { correctScientificDiagramDirect, directDiagramAssignmentIssue } from '../../correction/application/directScientificDiagramCorrection.ts';
-import { SCIENTIFIC_DIAGRAM_PROTOCOL_ID, buildScientificDiagramProtocolReport, diagramMethodIssue, diagramMethodLabels, selectDiagramMethods, usesDirectDiagramVision, type DiagramMethod, type DiagramMethodSelection, type DiagramProtocolCount } from '../../evaluation/domain/scientificDiagramProtocol.ts';
+import { SCIENTIFIC_DIAGRAM_PROTOCOL_ID, buildScientificDiagramProtocolReport, diagramMethodIssue, diagramMethodLabels, selectDiagramMethods, respectsDiagramProfileThinking, diagramResumeMethod, usesDirectDiagramVision, type DiagramMethod, type DiagramMethodSelection, type DiagramProtocolCount } from '../../evaluation/domain/scientificDiagramProtocol.ts';
 import { SCIENTIFIC_DIAGRAM_FIXTURE_CONTEXT, SCIENTIFIC_DIAGRAM_FIXTURE_RUBRIC, buildScientificDiagramFixtureReport, mergeScientificDiagramFixtureReports, type ScientificDiagramFixtureId, type ScientificDiagramFixtureRun } from '../../evaluation/domain/scientificDiagramFixtures.ts';
 import { identifyRadarResumeSlots, radarExecutionFingerprint, resumeFingerprintKey, radarProtocolCases, type RadarResumeSlot } from '../../evaluation/domain/radarCampaignResume.ts';
 import { DIAGRAM_SENSITIVITY_CASE_IDS, DIAGRAM_SENSITIVITY_CONTEXT, DIAGRAM_SENSITIVITY_RUBRIC, buildScientificDiagramSensitivityReport, type DiagramSensitivityCaseId, type DiagramSensitivityRun, type DiagramSensitivityPromptMode } from '../../evaluation/domain/scientificDiagramSensitivity.ts';
@@ -2493,8 +2493,8 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
         apiKey: profile.configuration.apiKey,
         visionModel: profile.configuration.visionModel,
         analysisModel: profile.configuration.analysisModel,
-        // Ordinary method benchmarks keep their explicit Think OFF/ON protocol.
-        // Radar comparisons instead honor the saved profile (Off/Low/Medium/High).
+        // Normal laboratory runs honor the saved profile. Only an explicit
+        // Think OFF/ON comparison overrides the saved reasoning preference.
         thinking: diagramMethod
           ? diagramMethod === 'direct-image-generative-thinking' ||
             ((Boolean(inspectionStrategy) || hybridDiagram || options?.diagram?.respectProfileThinking === true) && profile.configuration.analysisThinking)
@@ -3352,11 +3352,8 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
     if (!cases.length || cases.some((testCase) => !testCase.images.length)) {
       throw new Error('Chaque schéma doit contenir au moins une image.');
     }
-    // The D/E action can compare saved effort levels without also running A/B/C.
-    // Keep explicit Think OFF/ON comparisons and historical resume semantics intact.
-    const respectProfileThinking = Boolean(radarBatteryRef.current) ||
-      (!resumeSlots && methodSelection !== 'compare-thinking' &&
-        cases.every(testCase => testCase.id === 'D' || testCase.id === 'E'));
+    // The choice of fixture battery must never override the saved reasoning level.
+    const respectProfileThinking = respectsDiagramProfileThinking(methodSelection);
     const runs: Array<{ caseId: DiagramCaseInput['id']; repetition: number; record: ModelEvaluationRecord; clientDurationMs?: number; promptMode?: DiagramSensitivityPromptMode }> = [];
     pilotStopRef.current = false;
     evaluationAbortController.current = new AbortController();
@@ -3385,7 +3382,7 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
             for (const testCase of cases) {
               for (let repetition = 1; repetition <= repetitions; repetition++) {
                 if (pilotStopRef.current || evaluationCancelledRef.current) break;
-                if (resumeSlots && !resumeSlots.some(slot => slot.caseId === testCase.id && slot.repetition === repetition && slot.method === method)) continue;
+                if (resumeSlots && !resumeSlots.some(slot => slot.caseId === testCase.id && slot.repetition === repetition && slot.method === diagramResumeMethod(method, methodSelection, profile.configuration.analysisThinking === true))) continue;
                 setDiagramProtocolProgress('Schéma ' + testCase.id + ' · ' + profile.name + ' · passage '
                   + repetition + '/' + repetitions + ' · ' + diagramMethodLabels[method]);
                 const checkpointKey = JSON.stringify([profile.id, testCase.id, testCase.promptMode ?? null, repetition]);
