@@ -8,6 +8,7 @@ import type { aiTransport } from '../../shared/domain/lmStudioTransport.ts';
 import type { assessCampaign, TrialMeasurement, ValidationCategory, ValidationTarget } from './experimentalValidation.ts';
 
 export interface ExperimentalTrial extends TrialMeasurement {
+  arm?: import('./referenceComparison.ts').ReferenceArm;
   proposal?: GradingProposal;
   diagnostics: DiagnosticModelResult[];
   peakWorkers: number;
@@ -25,6 +26,7 @@ export interface ExperimentalCampaign {
   createdAt: string;
   category: ValidationCategory;
   corpusId: string;
+  referenceGrades?: Record<string, number>;
   targets: ValidationTarget[];
   references: Record<string, number[]>;
   trials: ExperimentalTrial[];

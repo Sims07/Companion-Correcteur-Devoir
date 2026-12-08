@@ -11,6 +11,7 @@ import {
   type ValidationCategory,
 } from '../../domain/experimentalValidation.ts';
 import type { ExperimentalLabRepository } from '../../ports/experimentalLabRepository.ts';
+import { pairedGradeErrors } from '../../domain/referenceComparison.ts';
 import './ExperimentalCorrectionPanel.css';
 
 const percent = (value: number) => new Intl.NumberFormat('fr-FR', { style: 'percent', maximumFractionDigits: 1 }).format(value);
@@ -34,6 +35,7 @@ export function ExperimentalCorrectionPanel({ view, repository, service, classif
   const [rubric, setRubric] = useState<Rubric>();
   const [subjectImages, setSubjectImages] = useState<ImageInput[]>([]);
   const [copies, setCopies] = useState<ExperimentalCopy[]>([]);
+  const [compareReferences, setCompareReferences] = useState(false);
   const [repetitions, setRepetitions] = useState(1);
   const [classroomCorpus, setClassroomCorpus] = useState(false);
   const [runtime, setRuntime] = useState('');
@@ -91,11 +93,11 @@ export function ExperimentalCorrectionPanel({ view, repository, service, classif
       run.current = controller;
       startedAt.current = performance.now();
       setElapsed(0);
-      setProgress({ current: 0, total: copies.length * repetitions, phase: 'Préparation du corpus', calls: 0 });
+      setProgress({ current: 0, total: copies.length * repetitions * (compareReferences ? 2 : 1), phase: 'Préparation du corpus', calls: 0 });
       try {
         const campaign = await runExperimentalCorrection({
           category, question, rubric, copies, subjectImages, configuration,
-          repetitions, classroomCorpus, runtime, quantization,
+          repetitions, classroomCorpus, runtime, quantization, compareReferences,
         }, service, classifier, controller.signal, setProgress);
         run.current = null;
         setProgress(undefined);
@@ -117,7 +119,7 @@ export function ExperimentalCorrectionPanel({ view, repository, service, classif
       const imported = await service.importRubric(file);
       setRubric(imported.rubric);
       setClassroomCorpus(false);
-      setCopies(previous => previous.map(copy => ({ ...copy, reference: [] })));
+      setCopies(previous => previous.map(copy => ({ ...copy, reference: [], grade: undefined })));
       setNotice(imported.warnings.length ? imported.warnings.join(' ') : 'Barème importé.');
     });
   }
@@ -173,8 +175,17 @@ export function ExperimentalCorrectionPanel({ view, repository, service, classif
           setClassroomCorpus(false);
           setNotice('Copie de Correction ajoutée à cet essai.');
         }}>Ajouter la copie ouverte dans Correction à cet essai</button>}
+        <label><input type="checkbox" checked={compareReferences} onChange={event => setCompareReferences(event.target.checked)} />
+          Comparer avec et sans copies corrigées</label>
+        {compareReferences && <p>Importez les versions anonymisées sans notes visibles et saisissez les notes séparément.
+          Chaque copie sera évaluée deux fois avec les mêmes réglages. Seules les transcriptions et les notes des autres copies serviront d’exemples.</p>}
         {copies.map((copy, index) => <details key={copy.id}>
           <summary>Copie de test {index + 1} · {copy.images.length} page(s) · Notes de référence</summary>
+          {compareReferences && <label>Note globale de la copie {index + 1} (facultative si le détail est complet)
+            <input type="number" step="any" min="0" value={copy.grade ?? ''} onChange={event => {
+              const grade = event.target.value === '' ? undefined : Number(event.target.value);
+              setCopies(previous => previous.map(item => item.id === copy.id ? { ...item, grade } : item));
+            }} /></label>}
           <div className="experimental-references">
             {targets.map((target, targetIndex) => <label key={targetIndex}>
               {target.label} / {target.max}
@@ -223,9 +234,14 @@ export function ExperimentalCorrectionPanel({ view, repository, service, classif
 
 function CampaignResult({ campaign }: { campaign: ExperimentalCampaign }) {
   const metrics = campaign.assessment?.metrics;
+  const paired = campaign.referenceGrades && pairedGradeErrors(campaign.trials, campaign.referenceGrades);
   const copies = [...new Set(campaign.trials.map(trial => trial.copy))];
   return <div className="experimental-result">
     <p>{campaign.profile.strategy} · {campaign.applied.transport} · {campaign.runtime || 'Moteur non renseigné'} · {campaign.quantization || 'Quantification non renseignée'}</p>
+    {paired && <section><h4>Comparaison avec les notes du professeur</h4>
+      <p>{paired.pairs}/{paired.attempted} paires complètes · {paired.improved} améliorées · {paired.worse} dégradées · {paired.pairs - paired.improved - paired.worse} inchangées.</p>
+      {paired.pairs > 0 && <p>Écart absolu moyen en points sur les mêmes essais · sans exemples {paired.baseline?.toFixed(2)} · avec exemples {paired.examples?.toFixed(2)}.</p>}
+    </section>}
     {metrics && <dl className="experimental-metrics">
       <div><dt>Exactitude</dt><dd>{percent(metrics.exactness)}</dd></div>
       <div><dt>Écart absolu moyen</dt><dd>{percent(metrics.meanError)}</dd></div>
@@ -236,8 +252,8 @@ function CampaignResult({ campaign }: { campaign: ExperimentalCampaign }) {
       <div><dt>Durée moyenne</dt><dd>{seconds(metrics.meanDurationMs)}</dd></div>
     </dl>}
     {campaign.issues.length ? <ul>{campaign.issues.map(issue => <li key={issue}>{issue}</li>)}</ul> : <p>Seuils de validation atteints.</p>}
-    {campaign.trials.map(trial => <details key={trial.copy + ':' + trial.repetition}>
-      <summary>Copie {copies.indexOf(trial.copy) + 1} · Essai {trial.repetition} · {seconds(trial.elapsedMs)} · {trial.calls} appels</summary>
+    {campaign.trials.map(trial => <details key={JSON.stringify([trial.copy, trial.repetition, trial.arm])}>
+      <summary>Copie {copies.indexOf(trial.copy) + 1} · Essai {trial.repetition}{trial.arm && (trial.arm === 'baseline' ? ' · Sans exemples' : ' · Avec exemples')}{campaign.referenceGrades && ' · Note du professeur '+campaign.referenceGrades[trial.copy]} · {seconds(trial.elapsedMs)} · {trial.calls} appels</summary>
       {trial.errorMessage && <p>{trial.errorMessage}</p>}
       {trial.proposal && <>
         <p>{trial.proposal.summary} · {trial.proposal.finalScore} points{trial.proposal.scoreIncomplete ? ' · Note partielle' : ''}</p>

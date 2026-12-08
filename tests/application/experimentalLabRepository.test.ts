@@ -135,3 +135,46 @@ it('routes mixed copies through the shared text provider and the direct diagram 
   expect(result.trials[0].proposal?.finalScore).toBe(3);
   expect(result.profile.validatedWorkload).toBe('mixed');
 });
+
+it('compares paired grades with only the other transcribed responses and teacher marks', async () => {
+  const generate = vi.fn(async (request: Parameters<ReturnType<CorrectionWorkspaceService['createProvider']>['generate']>[0]) =>
+    request.visionOnly ? 'Texte-' + request.images?.[0].base64 : rawAnswer);
+  const study = { ...input, compareReferences: true, repetitions: 1,
+    copies: input.copies.map((copy, i) => ({ ...copy, grade: i, reference: [] })) };
+  const result = await runExperimentalCorrection(study, { ...gateway(), createProvider: () => ({ id: 'fake', generate }) }, classifier, signal(), vi.fn());
+  const requests = generate.mock.calls.map(([r]) => r);
+  expect(requests.slice(0, 2).every(r => r.visionOnly)).toBe(true);
+  for (const [index, trial] of result.trials.entries()) {
+    const prompt = requests[index + 2].question;
+    if (trial.arm === 'baseline') expect(prompt).toBe(input.question);
+    else {
+      expect(prompt).toContain(trial.copy === 'a' ? 'Texte-b' : 'Texte-a');
+      expect(prompt).not.toContain('Texte-' + trial.copy);
+      expect(prompt).toContain('"total":' + (trial.copy === 'a' ? 1 : 0));
+    }
+  }
+  expect(result.trials.map(t => t.arm)).toEqual(['baseline', 'examples', 'examples', 'baseline']);
+  expect(result.assessment).toBeUndefined();
+  const { pairedGradeErrors } = await import('../../src/evaluation/domain/referenceComparison.ts');
+  expect(pairedGradeErrors(result.trials, result.referenceGrades!)).toMatchObject({ pairs: 2, baseline: 1.5, examples: 1.5 });
+  expect(pairedGradeErrors(result.trials.map((trial, i) => ({ ...trial, error: i === 1 })), result.referenceGrades!))
+    .toMatchObject({ pairs: 1, attempted: 2, baseline: 1 });
+  await expect(runExperimentalCorrection({ ...study, copies: study.copies.map(copy => ({ ...copy, images: study.copies[0].images })) },
+    gateway(), classifier, signal(), vi.fn())).rejects.toThrow('distinctes');
+});
+
+it('includes the other response in question-specific instructions and rejects contradictory marks', async () => {
+  const generate = vi.fn(async (request: Parameters<ReturnType<CorrectionWorkspaceService['createProvider']>['generate']>[0]) =>
+    request.visionOnly ? 'Texte-' + request.images?.[0].base64 : rawAnswer);
+  const study = { ...input, compareReferences: true, repetitions: 1, rubric: { ...rubric, criteria: rubric.criteria.map(c => ({
+    ...c, correctionContract: { question: { id: '1', instruction: 'Justifiez.' }, expectedRelation: '', acceptedAlternatives: '', contradictions: '' },
+  })) } };
+  const provider = { ...gateway(), createProvider: () => ({ id: 'fake', generate }) };
+  await runExperimentalCorrection(study, provider, classifier, signal(), vi.fn());
+  const contract = (index: number) => JSON.parse(generate.mock.calls[index][0].rubric).criteria[0].correctionContract.question.instruction;
+  expect(contract(2)).toBe('Justifiez.');
+  expect(contract(3)).toContain('Texte-b');
+  expect(contract(3)).not.toContain('Texte-a');
+  await expect(runExperimentalCorrection({ ...study, copies: input.copies.map(copy => ({ ...copy, grade: 1 })) },
+    provider, classifier, signal(), vi.fn())).rejects.toThrow('correspondre');
+});
