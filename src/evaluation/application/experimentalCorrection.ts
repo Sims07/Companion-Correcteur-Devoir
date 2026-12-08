@@ -14,7 +14,8 @@ import type { AiModelConfiguration } from '../../shared/domain/aiModelProfiles.t
 import { configuredMethod, isHybridMethod } from '../../shared/domain/aiConfigurationCompatibility.ts';
 import { resolveCriterionLevel } from '../../shared/domain/concurrencyCalibration.ts';
 import { resolveDiagramGranularity } from '../../shared/domain/criterionConcurrency.ts';
-import { aiTransport } from '../../shared/domain/lmStudioTransport.ts';
+import { referenceQuestion, type ReferenceArm } from '../domain/referenceComparison.ts';
+import { aiTransport, isPrivateInferenceEndpoint } from '../../shared/domain/lmStudioTransport.ts';
 import { supportsSharedResponsesContext } from '../../shared/domain/sharedResponsesContext.ts';
 import type { ImageInput } from '../../shared/domain/imageInput.ts';
 import {
@@ -27,7 +28,7 @@ import type { AiModelProfile } from '../../shared/domain/aiModelProfiles.ts';
 import type { ExperimentalCampaign, ExperimentalTrial } from '../domain/experimentalCampaign.ts';
 export type { ExperimentalCampaign, ExperimentalTrial } from '../domain/experimentalCampaign.ts';
 
-export interface ExperimentalCopy { id: string; images: ImageInput[]; reference: Array<number | null> }
+export interface ExperimentalCopy { grade?: number; id: string; images: ImageInput[]; reference: Array<number | null> }
 export interface ExperimentalInput {
   category: ValidationCategory;
   question: string;
@@ -35,6 +36,7 @@ export interface ExperimentalInput {
   subjectImages: ImageInput[];
   copies: ExperimentalCopy[];
   configuration: AiModelConfiguration;
+  compareReferences?: boolean;
   repetitions: number;
   classroomCorpus: boolean;
   runtime: string;
@@ -197,14 +199,42 @@ export async function runExperimentalCorrection(
     image: await fingerprint(copy.images.map(image => image.base64)), reference: references[copy.id],
   })));
   const distinctCopies = new Set(corpus.map(copy => copy.image)).size;
-  const corpusId = await fingerprint([input.category, question, input.subjectImages.map(image => image.base64),
-    input.rubric, corpus.map(copy => JSON.stringify(copy)).sort()]);
-  const trials: ExperimentalTrial[] = [];
+  const grades: Record<string, number> = {};
+  const examples = new Map<string, { response: string; marks: unknown }>();
   let calls = 0;
-  let sharedContextTrials = 0;
-  const total = input.copies.length * input.repetitions;
-  for (let repetition = 1; repetition <= input.repetitions; repetition += 1) {
+  const total = input.copies.length * input.repetitions * (input.compareReferences ? 2 : 1);
+  if (input.compareReferences) {
+    if (!isPrivateInferenceEndpoint(input.configuration.endpoint)) throw new Error('Choisissez une connexion locale pour comparer les copies corrigées.');
+    const pages = input.copies.flatMap(copy => copy.images.map(image => image.base64));
+    if (distinctCopies < 2 || new Set(pages).size !== pages.length) throw new Error('Ajoutez au moins deux copies distinctes, sans page commune.');
     for (const copy of input.copies) {
+      const grade = copy.grade ?? references[copy.id]?.reduce((sum, score) => sum + score, 0);
+      if (grade === undefined || !Number.isFinite(grade) || grade < 0 || grade > validation.maximumPoints)
+        throw new Error('Renseignez une note globale ou le détail des points pour chaque copie.');
+      grades[copy.id] = grade;
+    }
+    const reader = gateway.createProvider({ ...input.configuration, visionModel: input.configuration.visionModel || input.configuration.analysisModel });
+    for (const [index, copy] of input.copies.entries()) {
+      signal.throwIfAborted();
+      onProgress({ current: 0, total, calls, phase: `Lecture de la copie de référence ${index + 1}/${input.copies.length}` });
+      const response = await reader.generate({ question, images: copy.images, rubric: JSON.stringify(input.rubric), visionOnly: true },
+        undefined, undefined, undefined, diagnostic => { calls += diagnostic.requestCount ?? 1; }, undefined, undefined, undefined, signal);
+      signal.throwIfAborted();
+      if (!response.trim()) throw new Error(`La transcription de la copie ${index + 1} est vide.`);
+      examples.set(copy.id, { response, marks: { total: grades[copy.id], criteria: references[copy.id]?.map((points, i) => ({ criterion: targets[i].label, points })) } });
+    }
+  }
+  const corpusId = await fingerprint([input.category, question, input.subjectImages.map(image => image.base64),
+    input.rubric, corpus.map((copy, i) => JSON.stringify(input.compareReferences ? { ...copy, grade: grades[input.copies[i].id] } : copy)).sort()]);
+  const trials: ExperimentalTrial[] = [];
+  let sharedContextTrials = 0;
+  for (let repetition = 1; repetition <= input.repetitions; repetition += 1) {
+    const schedule = input.copies.flatMap((copy, index) => {
+      const arms: (ReferenceArm | undefined)[] = input.compareReferences ? ['baseline', 'examples'] : [undefined];
+      if ((index + repetition) % 2 === 0) arms.reverse();
+      return arms.map(arm => ({ copy, arm }));
+    });
+    for (const { copy, arm } of schedule) {
       signal.throwIfAborted();
       const elapsedFrom = performance.now();
       const diagnostics: DiagnosticModelResult[] = [];
@@ -215,7 +245,7 @@ export async function runExperimentalCorrection(
       let phase = 'Préparation';
       const report = (next: string) => {
         phase = next;
-        onProgress({ current: trials.length + 1, total, phase, calls });
+        onProgress({ current: trials.length + 1, total, phase: arm ? (arm === 'baseline' ? 'Sans exemples · ' : 'Avec exemples · ') + phase : phase, calls });
       };
       report(phase);
       let proposal: GradingProposal | undefined;
@@ -228,7 +258,7 @@ export async function runExperimentalCorrection(
         }
       });
       try {
-        proposal = await runCopy({ ...input, question }, copy.images, plan, gateway, classifier, signal, report, result => {
+        proposal = await runCopy({ ...input, question: arm === 'examples' ? referenceQuestion(question, copy.id, examples) : question }, copy.images, plan, gateway, classifier, signal, report, result => {
           if (signal.aborted) return;
           diagnostics.push(result);
           callCount += result.requestCount ?? 1;
@@ -249,7 +279,7 @@ export async function runExperimentalCorrection(
       }
       if (responses.some(round => round.role === 'child' && !round.error && round.status !== undefined && round.status < 400)) sharedContextTrials += 1;
       trials.push({
-        copy: copy.id, repetition, elapsedMs: Math.round(performance.now() - elapsedFrom),
+        ...(arm && { arm }), copy: copy.id, repetition, elapsedMs: Math.round(performance.now() - elapsedFrom),
         error: finalFailures.size > 0, errorMessage, finalFailures: [...finalFailures],
         intervention: !proposal || Boolean(proposal.scoreIncomplete || proposal.questionsForTeacher.length ||
           proposal.criteria.some(item => item.confidence === 'low' || item.questionForTeacher ||
@@ -258,9 +288,10 @@ export async function runExperimentalCorrection(
       });
     }
   }
-  const assessment = Object.keys(references).length === input.copies.length
+  const assessment = !input.compareReferences && Object.keys(references).length === input.copies.length
     ? assessCampaign(targets, references, trials) : undefined;
   const issues = [...plan.limitations];
+  if (input.compareReferences) issues.push('Comparaison réservée au Laboratoire.');
   if (trials.some(trial => trial.finalFailures?.some(stage => stage === 'engine' || stage === 'provider' || stage === 'transport'))) {
     issues.push('Campagne non concluante : des incidents techniques ont empêché certaines mesures. Ne pas les interpréter comme des notes du modèle.');
   }
@@ -271,11 +302,10 @@ export async function runExperimentalCorrection(
   if (!assessment?.passes) issues.push('Les références et les seuils de validation ne sont pas atteints.');
   return {
     id: crypto.randomUUID(), createdAt: new Date().toISOString(), category: input.category,
-    corpusId, targets, references, trials, assessment, issues, profile: plan.profile,
+    ...(input.compareReferences && { referenceGrades: grades }), corpusId, targets, references, trials, assessment, issues, profile: plan.profile,
     requested: snapshot(input.savedDiagramProfile?.configuration ?? input.configuration), applied: snapshot(plan.applied),
     observed: { sharedContextTrials, calls },
     runtime: input.runtime.trim(), quantization: input.quantization.trim(),
     ...(input.savedDiagramProfile && { savedDiagramProfile: { id: input.savedDiagramProfile.id, name: input.savedDiagramProfile.name, updatedAt: input.savedDiagramProfile.updatedAt } }),
   };
 }
-

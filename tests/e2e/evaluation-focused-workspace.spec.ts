@@ -44,3 +44,15 @@ test('evaluation starts with one compact workspace rather than stacked cards', a
   await expect(families.getByRole('button')).toHaveCount(3);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });
+
+test('offers corrected reference copies as an optional laboratory comparison', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
+  await openCustomTests(page);
+  await page.getByRole('button', { name: 'Correction expérimentale' }).click();
+  const option = page.getByRole('checkbox', { name: 'Comparer avec et sans copies corrigées' });
+  await expect(option).not.toBeChecked();
+  await option.check();
+  await expect(page.getByText('Importez les versions anonymisées', { exact: false })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Lancer la correction expérimentale' })).toBeDisabled();
+});
