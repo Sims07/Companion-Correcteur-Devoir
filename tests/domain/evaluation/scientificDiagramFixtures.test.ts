@@ -357,7 +357,7 @@ describe('jeu de dessins scientifiques A/B/C et contrôle des traits de rappel D
     expect(run.observations.find(item => item.key === SCIENTIFIC_DIAGRAM_LABEL_POINTER_TARGET))
       .toMatchObject({ choice: 'absent', maxPoints: 0.68, awardedPoints: 0, teacherReviewRequested: true });
     expect(fixturePointerPairReadings(report, report.pairedDiagnostics[0]!)).toEqual({
-      D: { points: 0.68, issue: null }, E: { points: null, issue: 'teacher-review' },
+      D: { points: 0.68, issue: null }, E: { points: 0, issue: null },
     });
   });
 

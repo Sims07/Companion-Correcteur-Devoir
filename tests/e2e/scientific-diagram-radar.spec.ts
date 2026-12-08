@@ -145,10 +145,15 @@ test('benchmark radar ranks complete scientific candidates and reveals the origi
   await reopened.getByLabel('Regrouper les candidats').selectOption('model');
   await reopened.getByLabel('Choisir un LLM').selectOption('profile-mixed');
   await reopened.getByRole('group', { name: 'Axe à examiner' }).getByRole('button', { name: 'Correspondance des légendes' }).click();
-  await expect(reopened.locator('.diagram-radar-axis-score')).toHaveText('Non mesuré');
-  await expect(reopened.getByText(/Dessin E, passage 1 : validation du professeur requise/)).toBeVisible();
-  await expect(reopened.getByRole('button', { name: 'Consulter la campagne' })).toBeVisible();
+  await expect(reopened.locator('.diagram-radar-axis-score')).toHaveText('75 / 100');
+  await expect(reopened.getByText(/Vérification humaine demandée : 1\//)).toBeVisible();
+  const numericalSource = reopened.locator('.diagram-radar-source').filter({ hasText: 'Points de fidélité au barème' });
+  const categoricalSource = reopened.locator('.diagram-radar-source').filter({ hasText: 'Accord catégoriel exact' });
+  await expect(categoricalSource.getByRole('button', { name: 'Consulter la campagne' })).toBeVisible();
   await expect(reopened.getByRole('button', { name: 'Lancer le test manquant' })).toHaveCount(0);
+  await numericalSource.getByRole('button', { name: 'Consulter la campagne' }).click();
+  await expect(journal.getByRole('group', { name: 'Campagnes enregistrées' }).getByRole('button', { name: /Traits de rappel/ }))
+    .toHaveAttribute('aria-pressed', 'true');
 });
 
 test('radar is reachable from the general evaluation notebook without a previous science campaign', async ({ page }) => {

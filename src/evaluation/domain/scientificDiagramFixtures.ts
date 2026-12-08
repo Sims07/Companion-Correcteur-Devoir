@@ -435,15 +435,15 @@ export function buildScientificDiagramFixtureReport(
 }
 
 /** Numerical evidence shared by the Radar and campaign details. Never infer
- * points from the categorical choice; only an evaluated target is measurable. */
+ * points from the categorical choice; only an evaluated target is measurable.
+ * A teacher-review request is an autonomy signal, not a missing proposal in a benchmark. */
 type FixturePointerObservation = { awardedPoints?: number | null; maxPoints?: number | null; teacherReviewRequested?: boolean };
-type FixturePointerIssue = 'missing-observation' | 'teacher-review' | 'unresolved-choice'
+type FixturePointerIssue = 'missing-observation' | 'unresolved-choice'
   | 'missing-points' | 'invalid-maximum' | 'out-of-range' | 'missing-passage' | 'invalid-reference';
 type FixturePointerReading = { points: number; issue: null } | { points: null; issue: FixturePointerIssue };
 
 export const fixturePointerIssueLabels: Record<FixturePointerIssue, string> = {
   'missing-observation': 'sous-critère absent du rapport',
-  'teacher-review': 'validation du professeur requise',
   'unresolved-choice': 'décision non tranchée',
   'missing-points': 'aucun point enregistré pour ce sous-critère',
   'invalid-maximum': 'maximum enregistré incompatible avec le barème de référence',
@@ -456,7 +456,6 @@ export function readFixturePointerPoints(
   observation: FixturePointerObservation | undefined, choice: string | undefined, maximum: number,
 ): FixturePointerReading {
   if (!observation) return { points: null, issue: 'missing-observation' };
-  if (observation.teacherReviewRequested === true) return { points: null, issue: 'teacher-review' };
   const { awardedPoints, maxPoints } = observation;
   if (awardedPoints == null) return { points: null, issue: 'missing-points' };
   if (typeof maxPoints !== 'number' || !Number.isFinite(maxPoints) || Math.abs(maxPoints - maximum) > 0.0001)
