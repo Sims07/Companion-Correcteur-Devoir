@@ -170,7 +170,7 @@ for (const { effort, split } of [
         parents.push(id);
         return route.fulfill({ headers, json: { id, status: 'completed', output_text: 'OK' } });
       }
-      let grading = criteria;
+      let grading: Record<string, unknown> = criteria;
       if (split) {
         childParents.push(body.previous_response_id);
         const prompt: string = body.input[0].content.at(-1).text;
