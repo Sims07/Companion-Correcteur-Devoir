@@ -14,7 +14,7 @@ import type { AiModelConfiguration } from '../../shared/domain/aiModelProfiles.t
 import { configuredMethod, isHybridMethod } from '../../shared/domain/aiConfigurationCompatibility.ts';
 import { resolveCriterionLevel } from '../../shared/domain/concurrencyCalibration.ts';
 import { resolveDiagramGranularity } from '../../shared/domain/criterionConcurrency.ts';
-import { referenceQuestion, type ReferenceArm } from '../domain/referenceComparison.ts';
+import { referenceQuestion, type ReferenceArm, type ReferenceExample } from '../domain/referenceComparison.ts';
 import { aiTransport, isPrivateInferenceEndpoint } from '../../shared/domain/lmStudioTransport.ts';
 import { supportsSharedResponsesContext } from '../../shared/domain/sharedResponsesContext.ts';
 import type { ImageInput } from '../../shared/domain/imageInput.ts';
@@ -200,7 +200,7 @@ export async function runExperimentalCorrection(
   })));
   const distinctCopies = new Set(corpus.map(copy => copy.image)).size;
   const grades: Record<string, number> = {};
-  const examples = new Map<string, { response: string; marks: unknown }>();
+  const examples = new Map<string, ReferenceExample>();
   let calls = 0;
   const total = input.copies.length * input.repetitions * (input.compareReferences ? 2 : 1);
   if (input.compareReferences) {
@@ -208,7 +208,10 @@ export async function runExperimentalCorrection(
     const pages = input.copies.flatMap(copy => copy.images.map(image => image.base64));
     if (distinctCopies < 2 || new Set(pages).size !== pages.length) throw new Error('Ajoutez au moins deux copies distinctes, sans page commune.');
     for (const copy of input.copies) {
-      const grade = copy.grade ?? references[copy.id]?.reduce((sum, score) => sum + score, 0);
+      const detailed = references[copy.id]?.reduce((sum, score) => sum + score, 0);
+      const grade = copy.grade ?? detailed;
+      if (copy.grade !== undefined && detailed !== undefined && Math.abs(copy.grade - detailed) > 0.00001)
+        throw new Error('La note globale doit correspondre au détail des points.');
       if (grade === undefined || !Number.isFinite(grade) || grade < 0 || grade > validation.maximumPoints)
         throw new Error('Renseignez une note globale ou le détail des points pour chaque copie.');
       grades[copy.id] = grade;
@@ -258,7 +261,17 @@ export async function runExperimentalCorrection(
         }
       });
       try {
-        proposal = await runCopy({ ...input, question: arm === 'examples' ? referenceQuestion(question, copy.id, examples) : question }, copy.images, plan, gateway, classifier, signal, report, result => {
+        let trialInput = { ...input, question };
+        if (arm === 'examples') {
+          const criteria = input.rubric.criteria.map(criterion => {
+            const contract = criterion.correctionContract;
+            if (!contract?.question) return criterion;
+            return { ...criterion, correctionContract: { ...contract, question: { ...contract.question,
+              instruction: referenceQuestion(contract.question.instruction, copy.id, examples) } } };
+          });
+          trialInput = { ...input, question: referenceQuestion(question, copy.id, examples), rubric: { ...input.rubric, criteria } };
+        }
+        proposal = await runCopy(trialInput, copy.images, arm === 'examples' ? planExperiment(trialInput) : plan, gateway, classifier, signal, report, result => {
           if (signal.aborted) return;
           diagnostics.push(result);
           callCount += result.requestCount ?? 1;
@@ -295,11 +308,11 @@ export async function runExperimentalCorrection(
   if (trials.some(trial => trial.finalFailures?.some(stage => stage === 'engine' || stage === 'provider' || stage === 'transport'))) {
     issues.push('Campagne non concluante : des incidents techniques ont empêché certaines mesures. Ne pas les interpréter comme des notes du modèle.');
   }
-  if (!input.classroomCorpus || distinctCopies !== input.copies.length)
+  if (!input.compareReferences && (!input.classroomCorpus || distinctCopies !== input.copies.length))
     issues.push('La validation exige des copies de classe distinctes et anonymisées.');
-  if (!input.runtime.trim() || !input.quantization.trim()) issues.push('Renseignez le moteur et la quantification utilisés.');
+  if (!input.compareReferences && (!input.runtime.trim() || !input.quantization.trim())) issues.push('Renseignez le moteur et la quantification utilisés.');
   if (plan.profile.parameters?.sharedContext && sharedContextTrials !== total) issues.push('La réutilisation du contexte mère n’a pas été observée.');
-  if (!assessment?.passes) issues.push('Les références et les seuils de validation ne sont pas atteints.');
+  if (!input.compareReferences && !assessment?.passes) issues.push('Les références et les seuils de validation ne sont pas atteints.');
   return {
     id: crypto.randomUUID(), createdAt: new Date().toISOString(), category: input.category,
     ...(input.compareReferences && { referenceGrades: grades }), corpusId, targets, references, trials, assessment, issues, profile: plan.profile,
@@ -309,3 +322,4 @@ export async function runExperimentalCorrection(
     ...(input.savedDiagramProfile && { savedDiagramProfile: { id: input.savedDiagramProfile.id, name: input.savedDiagramProfile.name, updatedAt: input.savedDiagramProfile.updatedAt } }),
   };
 }
+

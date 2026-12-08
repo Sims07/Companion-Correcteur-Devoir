@@ -162,3 +162,19 @@ it('compares paired grades with only the other transcribed responses and teacher
   await expect(runExperimentalCorrection({ ...study, copies: study.copies.map(copy => ({ ...copy, images: study.copies[0].images })) },
     gateway(), classifier, signal(), vi.fn())).rejects.toThrow('distinctes');
 });
+
+it('includes the other response in question-specific instructions and rejects contradictory marks', async () => {
+  const generate = vi.fn(async (request: Parameters<ReturnType<CorrectionWorkspaceService['createProvider']>['generate']>[0]) =>
+    request.visionOnly ? 'Texte-' + request.images?.[0].base64 : rawAnswer);
+  const study = { ...input, compareReferences: true, repetitions: 1, rubric: { ...rubric, criteria: rubric.criteria.map(c => ({
+    ...c, correctionContract: { question: { id: '1', instruction: 'Justifiez.' }, expectedRelation: '', acceptedAlternatives: '', contradictions: '' },
+  })) } };
+  const provider = { ...gateway(), createProvider: () => ({ id: 'fake', generate }) };
+  await runExperimentalCorrection(study, provider, classifier, signal(), vi.fn());
+  const contract = (index: number) => JSON.parse(generate.mock.calls[index][0].rubric).criteria[0].correctionContract.question.instruction;
+  expect(contract(2)).toBe('Justifiez.');
+  expect(contract(3)).toContain('Texte-b');
+  expect(contract(3)).not.toContain('Texte-a');
+  await expect(runExperimentalCorrection({ ...study, copies: input.copies.map(copy => ({ ...copy, grade: 1 })) },
+    provider, classifier, signal(), vi.fn())).rejects.toThrow('correspondre');
+});

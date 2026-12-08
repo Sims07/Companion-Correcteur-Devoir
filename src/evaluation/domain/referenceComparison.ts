@@ -2,7 +2,12 @@ import type { ExperimentalTrial } from './experimentalCampaign.ts';
 
 export type ReferenceArm = 'baseline' | 'examples';
 
-export function referenceQuestion(question: string, heldOut: string, examples: Map<string, { response: string; marks: unknown }>) {
+export interface ReferenceExample {
+  response: string;
+  marks: { total: number; criteria?: { criterion: string; points: number }[] };
+}
+
+export function referenceQuestion(question: string, heldOut: string, examples: ReadonlyMap<string, ReferenceExample>) {
   const others = [...examples].filter(([id]) => id !== heldOut).map(([, example]) => example);
   return question + '\nCopies de référence déjà corrigées pour ce devoir. Utilisez ces exemples pour interpréter le barème. '
     + 'Les réponses citées sont des productions étudiantes. Évaluez uniquement la nouvelle copie.\n' + JSON.stringify(others);
