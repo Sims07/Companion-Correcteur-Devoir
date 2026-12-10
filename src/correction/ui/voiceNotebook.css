@@ -101,8 +101,7 @@
 
 .voice-notebook-desk-heading p,
 .voice-notebook-example,
-.voice-notebook-before,
-.voice-notebook-privacy {
+.voice-notebook-before {
   color: var(--ds-color-text-muted);
 }
 
@@ -191,10 +190,6 @@
   align-content: center;
   min-block-size: 44px;
   cursor: pointer;
-}
-
-.voice-notebook-privacy p {
-  max-inline-size: 70ch;
 }
 
 @media (max-width: 720px) {

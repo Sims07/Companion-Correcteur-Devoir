@@ -371,15 +371,10 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
           {undo && <div className="ds-action-group"><Button variant="secondary" onClick={undoDictation} disabled={locked}>Annuler la dernière dictée</Button></div>}
         </>}
         {preview && message?.tone === 'error' && <StatusNotice tone="error">{message.text}</StatusNotice>}
-        <details className="voice-notebook-disclosure voice-notebook-privacy">
-          <summary>Confidentialité et informations techniques</summary>
-          <p>Le micro envoie l’audio uniquement au relais Whisper configuré. Companion traite certaines consignes localement. Sinon, LM Studio reçoit le texte, les noms de copies et les intitulés du barème. Utilisez des serveurs locaux et des noms fictifs pour ce pilote.</p>
-        </details>
       </section>
       <div className="voice-notebook-grid">
         <section className="voice-notebook-panel" aria-labelledby="voice-notebook-copies">
           <h3 id="voice-notebook-copies">Copies du carnet</h3>
-          <p>Pour ce pilote, utilisez des noms fictifs. Vous pouvez saisir les points sans micro.</p>
           <form className="voice-notebook-row" onSubmit={addCopy}>
             <Field label="Nom de la copie" htmlFor="voice-copy-name">
               <TextInput id="voice-copy-name" value={name} onChange={(event) => setName(event.target.value)} maxLength={100} disabled={locked} />

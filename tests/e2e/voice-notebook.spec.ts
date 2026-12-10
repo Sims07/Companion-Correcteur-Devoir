@@ -364,7 +364,7 @@ test('the mobile voice desk puts dictation and the review before manual grading'
   const desk = page.getByRole('region', { name: 'Dictée des points' });
   await expect(desk.getByText('Copie active :')).toContainText('Camille');
   await expect(page.getByLabel('Texte à interpréter')).toBeHidden();
-  await expect(desk.getByText('Le micro envoie', { exact: false })).toBeHidden();
+  await expect(desk.getByText('Confidentialité et informations techniques', { exact: true })).toHaveCount(0);
   const voice = await desk.boundingBox();
   const copies = await page.getByRole('region', { name: 'Copies du carnet' }).boundingBox();
   expect(voice && copies && voice.y < copies.y).toBe(true);

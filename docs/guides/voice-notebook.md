@@ -25,8 +25,7 @@ décide des points. La dictée en facilite la saisie ; elle ne corrige jamais à
    **Terminer la dictée**. L’encadré **Vérifier la dictée** présente les points avant et après
    par copie et par question. Cliquez sur **Appliquer la dictée** pour les enregistrer.
    Pour corriger le texte, choisissez **Ne pas appliquer**, puis **Relire ou corriger la transcription**.
-   Sans micro, ouvrez **Saisir une consigne au clavier**. Pour le détail des échanges, ouvrez
-   **Confidentialité et informations techniques**.
+   Sans micro, ouvrez **Saisir une consigne au clavier**.
 6. Fermez puis rouvrez le Carnet pour vérifier les notes enregistrées. Les sauvegardes Companion
    incluent les points du Carnet. Supprimer le devoir retire ses données du Carnet sans supprimer
    les corrections assistées déjà archivées.
