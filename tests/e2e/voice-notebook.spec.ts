@@ -362,6 +362,7 @@ test('the mobile voice desk puts dictation and the review before manual grading'
   await addCopy(page, 'Camille');
   await configureVoice(page);
   const desk = page.getByRole('region', { name: 'Dictée des points' });
+  await expect(page.getByRole('button', { name: /Règles de correction/ })).toBeHidden();
   await expect(desk.getByText('Copie active :')).toContainText('Camille');
   await expect(page.getByLabel('Texte à interpréter')).toBeHidden();
   await expect(desk.getByText('Confidentialité et informations techniques', { exact: true })).toHaveCount(0);
@@ -382,4 +383,6 @@ test('the mobile voice desk puts dictation and the review before manual grading'
   await desk.getByRole('button', { name: 'Interpréter le texte' }).click();
   await desk.getByRole('button', { name: 'Appliquer la dictée' }).click();
   await expect(page.getByLabel(firstPoint)).toHaveValue('1,75');
+  await page.getByRole('button', { name: 'Retour aux devoirs' }).click();
+  await expect(page.getByRole('button', { name: /Règles de correction/ })).toBeVisible();
 });

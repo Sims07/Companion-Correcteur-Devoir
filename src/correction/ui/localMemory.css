@@ -63,6 +63,8 @@
  * button/dialog cover laboratory controls on desktop or mobile.
  * Correction mode does not have .ai-tools-view and keeps the assistant.
  */
+/* The independent grading rules do not apply to the manual voice notebook. */
+main:has(.voice-notebook) ~ :is(.memory-fab, .memory-panel),
 main.ai-tools-view ~ .memory-fab,
 main.ai-tools-view ~ .memory-panel {
   display: none;
