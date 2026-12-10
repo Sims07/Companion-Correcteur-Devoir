@@ -1,0 +1,77 @@
+import { describe, expect, it, vi } from 'vitest';
+import { addNotebookCopy, applyNotebookCommands, createNotebook } from '../../src/correction/domain/voiceNotebook.ts';
+import { createVoiceNotebookTransport } from '../../src/correction/adapters/ai/voiceNotebook.ts';
+
+const notebook = addNotebookCopy(addNotebookCopy(createNotebook('synthetic', [
+  { id: 'rubric-a', label: 'Partie A', maxPoints: 4 },
+  { id: 'rubric-b', label: 'Partie B', maxPoints: 4 },
+  { id: 'rubric-c', label: 'Partie C', maxPoints: 4 },
+  { id: 'rubric-d', label: 'Partie D', maxPoints: 4 },
+]), 'id-a', 'Copie A'), 'id-b', 'Copie B');
+const connection = { endpoint: 'https://test.example.invalid', model: 'test', token: '' };
+const signal = new AbortController().signal;
+
+describe('dictation on the selected copy', () => {
+  it('proposes four explicit scores locally without changing another copy or saving the notes', async () => {
+    const fetcher = vi.fn<typeof fetch>();
+    const result = await createVoiceNotebookTransport(fetcher).interpret(notebook,
+      '2 points pour la question 1, 1,5 point pour la question 2, 0 point pour la question 3 et 3 points pour la question 4.',
+      connection, signal);
+    const proposal = applyNotebookCommands(notebook, result);
+    expect(proposal.copies[1].points).toEqual({ 'rubric-a': 2, 'rubric-b': 1.5, 'rubric-c': 0, 'rubric-d': 3 });
+    expect(proposal.copies[0].points).toEqual({});
+    expect(notebook.copies[1].points).toEqual({});
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it.each(['Mila', 'Milah'])('replaces the requested score on %s and preserves both copies before confirmation', async name => {
+    const start = { ...notebook, copies: [
+      { id: 'mila', label: 'Mila', points: { 'rubric-a': 3, 'rubric-b': 1 } },
+      notebook.copies[1],
+    ] };
+    const fetcher = vi.fn<typeof fetch>();
+    const result = await createVoiceNotebookTransport(fetcher).interpret(start,
+      `Pour la copie de ${name}, finalement je vais mettre deux points pour la question 1.`, connection, signal);
+    const proposal = applyNotebookCommands(start, result);
+    expect(proposal.activeCopyId).toBe('mila');
+    expect(proposal.copies[0].points).toEqual({ 'rubric-a': 2, 'rubric-b': 1 });
+    expect(proposal.copies[1].points).toEqual({});
+    expect(start.copies[0].points['rubric-a']).toBe(3);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it('asks the teacher to choose instead of guessing between matching spoken names', async () => {
+    const start = addNotebookCopy(addNotebookCopy(notebook, 'mila', 'Mila'), 'milah', 'Milah');
+    const fetcher = vi.fn<typeof fetch>();
+    await expect(createVoiceNotebookTransport(fetcher).interpret(start,
+      'Pour la copie de Milah, finalement je vais mettre deux points pour la question 1.',
+      connection, signal)).rejects.toThrow(/Plusieurs noms de copies se ressemblent/);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it('keeps rubric validation for local proposals', async () => {
+    const fetcher = vi.fn<typeof fetch>();
+    const result = await createVoiceNotebookTransport(fetcher).interpret(notebook,
+      '6 points pour la question 1', connection, signal);
+    expect(() => applyNotebookCommands(notebook, result)).toThrow(/max. 4 points/);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    '2 points pour la question 1 et je passe à la copie A',
+    '2 points pour la question 1, 3 points pour la question 1',
+    '2 points pour la question 1 ?',
+    '2 points pour la question 9',
+    'Copie A, 2 points pour la question 1',
+  ])('does not silently consume an unmatched or ambiguous turn: %s', async text => {
+    const reply = { needsClarification: true, commands: [] };
+    const fetcher = vi.fn<typeof fetch>(async () => Response.json({
+      choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(reply) } }],
+    }));
+    const result = await createVoiceNotebookTransport(fetcher).interpret(notebook, text, connection, signal);
+    expect(result).toEqual(reply);
+    expect(fetcher).toHaveBeenCalledTimes(1);
+    const request = JSON.parse(String(fetcher.mock.calls[0][1]?.body));
+    expect(JSON.parse(request.messages[1].content)).toMatchObject({ copieActive: 'id-b', dictee: text });
+  });
+});

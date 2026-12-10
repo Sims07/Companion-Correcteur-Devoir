@@ -56,7 +56,7 @@ export function applyNotebookCommands(notebook: Notebook, input: unknown): Noteb
   if (!object(input) || typeof input.needsClarification !== 'boolean' || !Array.isArray(input.commands) ||
     input.commands.length > 60) throw new Error('Le modèle n’a pas rendu des commandes lisibles.');
   if (input.needsClarification || !input.commands.length) {
-    throw new Error('Aucun point modifié. Précisez le nom de la copie, la question ou les points.');
+    throw new Error('Aucun point modifié. Le modèle n’a pas proposé de saisie exploitable. Vous pouvez ajuster le texte et réessayer.');
   }
   const copies = notebook.copies.map(copy => ({ ...copy, points: { ...copy.points } }));
   const byCopy = new Map(copies.map(copy => [copy.id, copy]));
