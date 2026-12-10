@@ -30,6 +30,14 @@ décide des points. La dictée en facilite la saisie ; elle ne corrige jamais à
    incluent les points du Carnet. Supprimer le devoir retire ses données du Carnet sans supprimer
    les corrections assistées déjà archivées.
 
+## Suivre les résultats du devoir
+
+Ouvrez **Résultats du devoir** depuis le Carnet pour voir les notes par copie, la
+moyenne et l’écart-type des copies entièrement notées. Une question sans note ne
+compte jamais comme zéro. La courbe conserve les 200 derniers relevés où le nombre
+de copies terminées ou la moyenne a changé, après enregistrement des notes. Pour un
+carnet existant, le premier relevé reflète l’état actuel sans inventer d’historique.
+
 ## Ce qui circule
 
 L'extrait audio est envoyé au relais Whisper configuré, pas à LM Studio. Une liste

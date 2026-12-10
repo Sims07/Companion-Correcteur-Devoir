@@ -9,6 +9,8 @@ import {
   type Notebook,
   type NotebookQuestion,
 } from '../domain/voiceNotebook.ts';
+import { withNotebookProgress } from '../domain/voiceNotebookResults.ts';
+import { VoiceNotebookResults } from './VoiceNotebookResults.tsx';
 import type { VoiceDictationSettings, VoiceNotebookPort } from '../ports/voiceNotebook.ts';
 import { beginVoiceInterpretationTrace, type VoiceTraceOutcome, type VoiceTurnTrace } from '../../shared/ports/voiceInterpretationTrace.ts';
 import { beginVoiceRecording, voiceRecordingLimit } from './voiceRecording.ts';
@@ -72,6 +74,7 @@ export function VoiceNotebook({ visible, ...props }: Props) {
 function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }: Omit<Props, 'visible'>) {
   const [{ notebook: initial, saved, error: loadError }] = useState(() => read(voice, assignment));
   const [book, setBook] = useState(initial);
+  const [showResults, setShowResults] = useState(false);
   const [persistedRevision, setPersistedRevision] = useState(() => saved ? initial?.revision ?? null : null);
   const [name, setName] = useState('');
   const { relay, relayToken, connection } = settings;
@@ -120,9 +123,10 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
   }
 
   function store(next: Notebook, success?: string, manual = false) {
-    voice.save(next, persistedRevision);
-    setPersistedRevision(next.revision);
-    setBook(next);
+    const recorded = withNotebookProgress(book, next);
+    voice.save(recorded, persistedRevision);
+    setPersistedRevision(recorded.revision);
+    setBook(recorded);
     if (success) setMessage({ tone: 'success', text: success, manual });
   }
 
@@ -295,9 +299,16 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
     }
   }
 
+  if (book && showResults) return <div className="voice-notebook">
+    <div className="ds-action-group"><Button variant="secondary" onClick={() => setShowResults(false)}>← Retour au carnet</Button></div>
+    <VoiceNotebookResults notebook={book} title={assignment.title} />
+  </div>;
+
   return <section className="voice-notebook" aria-labelledby="voice-notebook-title">
     <div className="voice-notebook-row">
       <Button variant="secondary" onClick={onReturn}>← Retour aux devoirs</Button>
+      {book && <Button variant="secondary" disabled={stage !== null || preview !== null}
+        onClick={() => setShowResults(true)}>Résultats du devoir</Button>}
       <span className="eyebrow">ACCÈS PILOTE</span>
     </div>
     <div>

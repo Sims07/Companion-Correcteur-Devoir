@@ -1,0 +1,64 @@
+import { sumGradeScores } from '../../shared/domain/scorePrecision.ts';
+import type { Notebook } from './voiceNotebook.ts';
+
+export interface NotebookAverageObservation {
+  revision: number;
+  completed: number;
+  total: number;
+}
+
+export const notebookHistoryLimit = 200;
+
+export function readNotebookResults(notebook: Notebook) {
+  const max = sumGradeScores(notebook.questions.map(question => question.maxPoints));
+  const rows = notebook.copies.map(copy => {
+    const scores = notebook.questions.flatMap(question =>
+      Object.hasOwn(copy.points, question.id) ? [copy.points[question.id]] : []);
+    const complete = scores.length === notebook.questions.length;
+    return { id: copy.id, label: copy.label, answered: scores.length, total: complete ? sumGradeScores(scores) : null };
+  });
+  const scores = rows.flatMap(row => row.total === null ? [] : [row.total]);
+  const total = sumGradeScores(scores);
+  const average = scores.length ? total / scores.length : null;
+  const deviation = average === null ? null : Math.sqrt(
+    scores.reduce((sum, score) => sum + (score - average) ** 2, 0) / scores.length);
+  return { max, rows, completed: scores.length, total, average, deviation };
+}
+
+function observe(notebook: Notebook): NotebookAverageObservation {
+  const { completed, total } = readNotebookResults(notebook);
+  return { revision: notebook.revision, completed, total };
+}
+
+export function readNotebookProgress(notebook: Notebook): NotebookAverageObservation[] {
+  return notebook.averageHistory?.length
+    ? notebook.averageHistory
+    : readNotebookResults(notebook).completed > 0 ? [observe(notebook)] : [];
+}
+
+/** Record actual saves, not speech, drafts or unconfirmed proposals. */
+export function withNotebookProgress(before: Notebook | null, next: Notebook): Notebook {
+  if (!before) return next;
+  const { completed, total } = observe(before);
+  const entry = observe(next);
+  const prior = readNotebookProgress(before);
+  if (entry.completed === completed && entry.total === total) {
+    return before.averageHistory ? { ...next, averageHistory: before.averageHistory } : next;
+  }
+  return { ...next, averageHistory: [...prior, entry].slice(-notebookHistoryLimit) };
+}
+
+export function parseNotebookProgress(raw: unknown, revision: number, max: number): NotebookAverageObservation[] | undefined {
+  if (!Array.isArray(raw) || !raw.length || raw.length > notebookHistoryLimit) return undefined;
+  const observations: NotebookAverageObservation[] = [];
+  for (const value of raw) {
+    if (!value || typeof value !== 'object') return undefined;
+    const { revision: at, completed, total } = value as Partial<NotebookAverageObservation>;
+    if (typeof at !== 'number' || !Number.isSafeInteger(at) || at < 0 || at > revision ||
+        (observations.at(-1)?.revision ?? -1) >= at ||
+        typeof completed !== 'number' || !Number.isSafeInteger(completed) || completed < 0 || completed > 100 ||
+        typeof total !== 'number' || !Number.isFinite(total) || total < 0 || total > completed * max + 1e-8) return undefined;
+    observations.push({ revision: at, completed, total });
+  }
+  return observations;
+}
