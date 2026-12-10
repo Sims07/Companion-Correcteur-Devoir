@@ -515,7 +515,9 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   const isScientificDiagramAssignment = assignmentKind === 'scientific-diagram';
   const [showAssignmentsHome, setShowAssignmentsHome] = useState(
     () => parseBrowserPage(window.location.hash)?.kind !== 'teacher');
-  const [voiceDictationOverride, setVoiceDictationSettings] = useState<VoiceDictationSettings | null>(null);
+  const [voiceDictationOverride, setVoiceDictationSettings] = useState<VoiceDictationSettings | null>(
+    () => voiceNotebook?.preferences?.load() ?? null,
+  );
   const [voiceNotebookAssignmentId, setVoiceNotebookAssignmentId] = useState<string | null>(null);
   const [assignmentRemovalError, setAssignmentRemovalError] = useState('');
   const [pendingRemoval, setPendingRemoval] = useState<{ kind: 'assignment'; profile: AssignmentProfile } | { kind: 'copy'; job: BackgroundCorrectionJob } | null>(null);

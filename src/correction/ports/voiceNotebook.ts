@@ -5,10 +5,19 @@ export interface VoiceNotebookConnection { endpoint: string; model: string; toke
 export interface VoiceDictationSettings {
   relay: string;
   relayToken: string;
+  relayTokenRemembered?: boolean;
   connection: VoiceNotebookConnection;
 }
 
+export interface VoiceDictationPreferences {
+  load(): VoiceDictationSettings | null;
+  save(settings: VoiceDictationSettings): boolean;
+  rememberRelayToken(endpoint: string, token: string): boolean;
+  forgetRelayToken(): boolean;
+}
+
 export interface VoiceNotebookPort {
+  preferences?: VoiceDictationPreferences;
   load(assignmentId: string): Notebook | null;
   save(next: Notebook, expectedRevision: number | null): void;
   remove(assignmentId: string): void;

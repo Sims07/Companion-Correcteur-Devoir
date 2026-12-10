@@ -53,7 +53,10 @@ le temps de réponse et les erreurs avant emploi avec des notes réelles.
 
 Audio court en mémoire, transport explicite et HTTPS hors boucle locale, jeton
 dédié pour Whisper, origines CORS explicites, délais bornés, pas de fallback
-cloud. Les échanges de dictée sont exclus de l'inspecteur réseau. HTTP 200 et
+cloud. Les adresses et le modèle de dictée sont des préférences locales. Le jeton
+Whisper peut être mémorisé explicitement sur un appareil personnel ; il est lié
+à l’adresse du relais, distinct des sauvegardes et effaçable. Le jeton LM Studio
+de dictée n’est jamais écrit par cet adaptateur. Les échanges de dictée sont exclus de l'inspecteur réseau. HTTP 200 et
 JSON syntaxique n'impliquent pas une saisie correcte : le domaine contrôle les
 commandes et le professeur relit les changements. Les tests couvrent score nul,
 rectification, changement de copie, validation atomique, annulation et refus.

@@ -4,13 +4,14 @@ import type { VoiceDictationSettings, VoiceNotebookPort } from '../ports/voiceNo
 import './voiceNotebook.css';
 
 interface Props {
-  voice: Pick<VoiceNotebookPort, 'listModels'>;
+  voice: Pick<VoiceNotebookPort, 'listModels' | 'preferences'>;
   settings: VoiceDictationSettings;
   onChange: (settings: VoiceDictationSettings) => void;
 }
 
 export function VoiceDictationSettingsPanel({ voice, settings, onChange }: Props) {
-  const { connection, relay, relayToken } = settings;
+  const { connection, relay, relayToken, relayTokenRemembered } = settings;
+  const [storageFeedback, setStorageFeedback] = useState<{ tone: 'error' | 'info'; text: string } | null>(null);
   const [catalogue, setCatalogue] = useState<{ endpoint: string; models: string[] } | null>(null);
   const [feedback, setFeedback] = useState<{ tone: 'error' | 'info'; text: string } | null>(null);
   const [started, setStarted] = useState<number | null>(null);
@@ -25,10 +26,45 @@ export function VoiceDictationSettingsPanel({ voice, settings, onChange }: Props
     return () => clearInterval(timer);
   }, [started]);
 
+  function updateSettings(next: VoiceDictationSettings) {
+    onChange(next);
+    if (voice.preferences && !voice.preferences.save(next)) {
+      setStorageFeedback({ tone: 'error', text: 'Le stockage local est indisponible. Les réglages restent en mémoire pour cette session.' });
+    } else {
+      setStorageFeedback(null);
+    }
+  }
+
+  function updateRelay(patch: Partial<Pick<VoiceDictationSettings, 'relay' | 'relayToken'>>) {
+    if (relayTokenRemembered && !voice.preferences?.forgetRelayToken()) {
+      setStorageFeedback({ tone: 'error', text: 'Impossible d’effacer le jeton mémorisé. Les réglages du relais n’ont pas été modifiés.' });
+      return;
+    }
+    updateSettings({ ...settings, ...patch, relayTokenRemembered: false });
+  }
+
+  function rememberRelayToken() {
+    if (!voice.preferences?.rememberRelayToken(relay, relayToken)) {
+      setStorageFeedback({ tone: 'error', text: 'Le jeton n’a pas été mémorisé. Vérifiez l’adresse du relais et la disponibilité du stockage local.' });
+      return;
+    }
+    onChange({ ...settings, relayTokenRemembered: true });
+    setStorageFeedback({ tone: 'info', text: 'Le jeton Whisper est mémorisé sur cet appareil.' });
+  }
+
+  function forgetRelayToken() {
+    if (!voice.preferences?.forgetRelayToken()) {
+      setStorageFeedback({ tone: 'error', text: 'Impossible d’effacer le jeton mémorisé.' });
+      return;
+    }
+    onChange({ ...settings, relayToken: '', relayTokenRemembered: false });
+    setStorageFeedback({ tone: 'info', text: 'Le jeton Whisper a été effacé.' });
+  }
+
   function updateConnection(patch: Partial<typeof connection>) {
     setFeedback(null);
     setCatalogue(null);
-    onChange({ ...settings, connection: { ...connection, ...patch } });
+    updateSettings({ ...settings, connection: { ...connection, ...patch } });
   }
 
   async function testConnection() {
@@ -43,7 +79,7 @@ export function VoiceDictationSettingsPanel({ voice, settings, onChange }: Props
       if (pending.current !== controller || controller.signal.aborted) return;
       const selected = list.includes(connection.model) ? connection.model : list.length === 1 ? list[0] : '';
       setCatalogue({ endpoint: connection.endpoint, models: list });
-      onChange({ ...settings, connection: { ...connection, model: selected } });
+      updateSettings({ ...settings, connection: { ...connection, model: selected } });
       setFeedback({ tone: 'info', text: list.length === 0
         ? 'LM Studio répond, mais ne propose aucun modèle.'
         : selected ? 'LM Studio est joignable. Le modèle sélectionné est dans son catalogue.'
@@ -64,15 +100,15 @@ export function VoiceDictationSettingsPanel({ voice, settings, onChange }: Props
 
   return <section className="voice-notebook-panel" aria-labelledby="voice-settings-title">
     <h3 id="voice-settings-title">Connexion de dictée</h3>
-    <p>Ces réglages servent au Carnet de correction, sans modifier la correction automatique. Les valeurs de dictée restent en mémoire jusqu’au rechargement de l’application.</p>
+    <p>Ces réglages servent au Carnet de correction. Les adresses et le modèle sont conservés dans ce navigateur, sans modifier la correction automatique.</p>
     <div className="voice-notebook-input-grid">
       <Field label="Adresse du relais Whisper" htmlFor="voice-relay" hint="Adresse HTTPS donnée par le lanceur du Mac mini.">
         <TextInput id="voice-relay" type="url" value={relay} disabled={busy}
-          onChange={(event) => onChange({ ...settings, relay: event.target.value, relayToken: '' })} />
+          onChange={(event) => updateRelay({ relay: event.target.value, relayToken: '' })} />
       </Field>
       <Field label="Jeton du relais Whisper" htmlFor="voice-relay-token">
         <TextInput id="voice-relay-token" type="password" autoComplete="off" value={relayToken} disabled={busy}
-          onChange={(event) => onChange({ ...settings, relayToken: event.target.value })} />
+          onChange={(event) => updateRelay({ relayToken: event.target.value })} />
       </Field>
       <Field label="Adresse LM Studio pour la dictée" htmlFor="voice-lm">
         <TextInput id="voice-lm" type="url" value={connection.endpoint} disabled={busy}
@@ -84,7 +120,7 @@ export function VoiceDictationSettingsPanel({ voice, settings, onChange }: Props
       </Field>
       <Field label="Modèle LM Studio pour la dictée" htmlFor="voice-model">
         <DesignSystemSelect id="voice-model" value={connection.model} disabled={busy || !models?.length}
-          onChange={(event) => onChange({ ...settings, connection: { ...connection, model: event.target.value } })}>
+          onChange={(event) => updateSettings({ ...settings, connection: { ...connection, model: event.target.value } })}>
           <option value="">{models?.length ? 'Choisir un modèle' : 'Tester LM Studio pour afficher les modèles'}</option>
           {!models && connection.model && <option value={connection.model}>{connection.model}</option>}
           {models?.map(model => <option key={model} value={model}>{model}</option>)}
@@ -103,6 +139,13 @@ export function VoiceDictationSettingsPanel({ voice, settings, onChange }: Props
         <span role="status">Lecture du catalogue LM Studio <span aria-hidden="true">· {elapsed} s</span></span>
       </>}
     </div>
+    {voice.preferences && <div>
+      <p>Les jetons restent en mémoire par défaut. Sur un appareil personnel, vous pouvez mémoriser celui de Whisper dans ce navigateur. Ce stockage n’est pas un coffre-fort et n’est pas inclus dans les sauvegardes.</p>
+      {relayTokenRemembered
+        ? <Button variant="secondary" disabled={busy} onClick={forgetRelayToken}>Oublier le jeton Whisper</Button>
+        : <Button variant="secondary" disabled={busy || !relay.trim() || !relayToken.trim()} onClick={rememberRelayToken}>Mémoriser le jeton Whisper sur cet appareil</Button>}
+    </div>}
+    {storageFeedback && <StatusNotice tone={storageFeedback.tone}>{storageFeedback.text}</StatusNotice>}
     {feedback && <StatusNotice tone={feedback.tone}>{feedback.text}</StatusNotice>}
   </section>;
 }
