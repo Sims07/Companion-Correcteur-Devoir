@@ -92,7 +92,7 @@ export function VoiceDictationSettingsPanel({ voice, settings, onChange }: Props
       </Field>
     </div>
     <div className="voice-notebook-row">
-      <Button onClick={() => { void testConnection(); }} disabled={busy || !connection.endpoint.trim()}>Tester la connexion à LM Studio</Button>
+      <Button onClick={() => { void testConnection(); }} disabled={busy || !connection.endpoint.trim()}>Détecter les modèles LM Studio</Button>
       {busy && <>
         <Button variant="secondary" onClick={() => {
           pending.current?.abort();

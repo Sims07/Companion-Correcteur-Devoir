@@ -26,7 +26,7 @@ async function configureVoice(page: Page) {
   await page.getByLabel('Adresse du relais Whisper').fill(requestOrigin);
   await page.getByLabel('Jeton du relais Whisper').fill('faux-jeton-test');
   await page.getByLabel('Adresse LM Studio pour la dictée', { exact: true }).fill(requestOrigin + '/v1/responses');
-  await page.getByRole('button', { name: 'Tester la connexion à LM Studio' }).click();
+  await page.getByRole('button', { name: 'Détecter les modèles LM Studio' }).click();
   await expect(page.getByLabel('Modèle LM Studio pour la dictée')).toHaveValue('test-llm');
   await page.getByRole('button', { name: 'Terminé', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Carnet de correction' })).toBeVisible();
@@ -208,7 +208,7 @@ test('LM Studio catalogue during navigation can be cancelled, retried and select
   });
   await page.goto('/');
   await page.getByRole('button', { name: 'Réglages IA', exact: true }).click();
-  const testConnection = page.getByRole('button', { name: 'Tester la connexion à LM Studio' });
+  const testConnection = page.getByRole('button', { name: 'Détecter les modèles LM Studio' });
   await page.getByLabel('Adresse LM Studio pour la dictée', { exact: true }).fill(requestOrigin);
   await testConnection.click();
   await expect(testConnection).toBeDisabled();

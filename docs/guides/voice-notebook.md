@@ -10,7 +10,7 @@ décide des points. La dictée en facilite la saisie ; elle ne corrige jamais à
 3. Pour saisir au clavier, entrez des points ; un champ vide ne vaut pas zéro.
 4. Pour la voix, configurez le [relais Whisper sur votre Mac mini](../../tools/voice-relay/README.md).
    Dans **Réglages IA → Connexion de dictée**, renseignez l’adresse HTTPS du relais et son jeton.
-   Vérifiez l’adresse LM Studio, puis cliquez sur **Tester la connexion à LM Studio**. Le test lit
+   Vérifiez l’adresse LM Studio, puis cliquez sur **Détecter les modèles LM Studio**. Le test lit
    son catalogue sans envoyer de dictée ni lancer de génération. Le modèle déjà compatible avec
    ce catalogue reste sélectionné ; un modèle unique est choisi automatiquement. Si plusieurs
    modèles sont proposés sans sélection valide, choisissez-en un dans la liste.
