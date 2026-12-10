@@ -50,15 +50,27 @@ Le pilote saisit les points par critère du barème, sans sous-critères ni malu
 détecte un nouveau barème, il ne déplace ni ne recalcule les points automatiquement.
 Le remplissage du classeur Excel existant n'est pas activé dans cette première tranche.
 
-## Diagnostiquer une interprétation
+## Diagnostiquer une dictée
 
-Dans **Suivi & diagnostic → Inspecteur réseau**, ouvrez **Dictée · échange LM Studio**
-et cliquez sur **Capturer la prochaine interprétation**. Revenez au Carnet, puis
-cliquez sur **Interpréter le texte** : cette fois, même si les points sont simples,
-le texte passera par LM Studio pour permettre de comparer le payload et la réponse brute.
-Revenez dans l’inspecteur pour consulter le statut HTTP et le JSON reçu.
+Dans **Suivi & diagnostic → Inspecteur réseau → Dictée · échange LM Studio**,
+choisissez **Capturer le prochain parcours normal** et revenez au Carnet. La capture
+ne change pas le fonctionnement de la dictée : démarrez le micro ou interprétez
+le texte saisi ou corrigé. Au retour dans l’inspecteur, les étapes montrent :
 
-Testez avec des copies fictives. La capture unique peut contenir des noms et des notes.
-Elle ne capture ni audio, ni en-têtes HTTP ni jeton de connexion, ne rejoint pas
-l’historique et n’est incluse dans aucun export. Pour l’effacer, utilisez **Effacer
-la trace de dictée** ou rechargez l’application.
+1. Le format, la taille et la langue transmis à Whisper, le statut HTTP et le
+   texte de la transcription. Sans micro, aucun appel Whisper n’est effectué.
+2. Le texte effectivement interprété. L’inspecteur indique si Companion a reconnu
+   localement la consigne ou si LM Studio a reçu le texte et le contexte
+   (copie active, liste des copies, questions et maximums du barème). Dans ce
+   dernier cas, il montre le payload, le statut HTTP et la réponse brute, après
+   masquage des jetons connus et des adresses.
+3. Le résultat du contrôle local et l’issue de l’aperçu : appliqué, non appliqué
+   ou quitté sans enregistrer. L’enregistrement exige toujours une confirmation.
+
+**Capturer la prochaine interprétation** est un test distinct qui force le passage
+par LM Studio même si Companion reconnaît habituellement la phrase seul.
+
+Testez avec des copies fictives. La capture unique peut contenir des noms,
+des notes et du texte dicté. Elle ne contient ni enregistrement audio ni en-têtes
+HTTP, ne rejoint pas l’historique et n’est incluse dans aucun export. Pour l’effacer,
+utilisez **Effacer la trace de dictée** ou rechargez l’application.

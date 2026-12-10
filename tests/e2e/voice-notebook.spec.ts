@@ -89,6 +89,36 @@ test('one temporary LM Studio capture is visible only in the network inspector',
   await expect(page.getByLabel('Réponse brute de LM Studio')).toHaveCount(0);
 });
 
+test('normal dictation trace shows Whisper, the local shortcut and the applied result', async ({ page }) => {
+  const spoken = '2 points pour la question 1';
+  await mockMicrophone(page);
+  await page.route(requestOrigin + '/v1/audio/transcriptions', route => route.fulfill({ json: { text: spoken } }));
+  let modelCalls = 0;
+  await page.route(requestOrigin + '/v1/chat/completions', route => { modelCalls += 1; return route.abort(); });
+  await page.goto('/');
+  const navigation = page.getByRole('navigation', { name: 'Navigation principale' });
+  await navigation.getByRole('button', { name: 'Suivi & diagnostic' }).click();
+  await page.getByText('Dictée · échange LM Studio', { exact: true }).click();
+  await page.getByRole('button', { name: 'Capturer le prochain parcours normal' }).click();
+  await navigation.getByRole('button', { name: 'Mes devoirs' }).click();
+  await openNotebook(page);
+  await addCopy(page, 'Copie fictive');
+  await configureVoice(page);
+  await page.getByRole('button', { name: 'Dicter', exact: true }).click();
+  await page.getByRole('button', { name: 'Terminer la dictée', exact: true }).click();
+  await page.getByRole('button', { name: 'Appliquer la dictée', exact: true }).click();
+  await expect(page.getByLabel(firstPoint)).toHaveValue('2');
+  await navigation.getByRole('button', { name: 'Suivi & diagnostic' }).click();
+  await expect(page.getByText(/POST \/v1\/audio\/transcriptions.*HTTP 200/u)).toBeVisible();
+  await expect(page.getByLabel('Texte retourné par Whisper')).toHaveText(spoken);
+  await expect(page.getByLabel('Texte utilisé pour l’interprétation')).toHaveText(spoken);
+  await expect(page.getByText(/LM Studio non appelé\. Companion a reconnu des notes explicites/u)).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Contrôle local des notes' })).toContainText('notes enregistrées dans le Carnet');
+  expect(modelCalls).toBe(0);
+  await page.getByRole('button', { name: 'Effacer la trace de dictée' }).click();
+  await expect(page.getByLabel('Texte retourné par Whisper')).toHaveCount(0);
+});
+
 test('numeric dictation needs no copy name when a copy is selected', async ({ page }) => {
   let modelCalls = 0;
   await page.route(requestOrigin + '/v1/chat/completions', async route => {

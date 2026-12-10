@@ -2,7 +2,6 @@ import { readExplicitNotebookRevision, readExplicitNotebookScores } from '../../
 import { notebookPrompt } from '../../domain/voiceNotebook.ts';
 import type { VoiceNotebookPort } from '../../ports/voiceNotebook.ts';
 import { currentFetch } from '../../../shared/adapters/ai/currentFetch.ts';
-import { beginVoiceInterpretationTrace, voiceInterpretationTraceArmed } from '../../../shared/ports/voiceInterpretationTrace.ts';
 import { omitNetworkInspection } from '../../../shared/ports/networkRequestMetadata.ts';
 
 const TIMEOUT_MS = 60_000;
@@ -56,7 +55,7 @@ async function readBoundedBody(res: Response, service: string): Promise<string> 
   return raw;
 }
 
-async function requestJson(fetcher: typeof fetch, url: URL, init: RequestInit, signal: AbortSignal, service: string, timeoutMs = TIMEOUT_MS, observe?: (status: number, body?: string) => void): Promise<unknown> {
+async function requestJson(fetcher: typeof fetch, url: URL, init: RequestInit, signal: AbortSignal, service: string, timeoutMs = TIMEOUT_MS, observe?: (status: number, body?: string) => void, retainErrorBody = false): Promise<unknown> {
   const timeout = AbortSignal.timeout(timeoutMs);
   try {
     const res = await fetcher(url, omitNetworkInspection({
@@ -65,7 +64,7 @@ async function requestJson(fetcher: typeof fetch, url: URL, init: RequestInit, s
     }));
     observe?.(res.status);
     if (!res.ok) {
-      if (observe && res.body) {
+      if (retainErrorBody && observe && res.body) {
         try { observe(res.status, await readBoundedBody(res, service)); } catch { /* The HTTP status still explains this failure. */ }
       } else void res.body?.cancel().catch(() => undefined);
       if (res.status === 401 || res.status === 403) throw new Error(`${service} : accès refusé. Vérifiez le jeton et l’origine autorisée.`);
@@ -127,25 +126,44 @@ export function createVoiceNotebookTransport(fetcher = currentFetch): Pick<Voice
         .filter((id): id is string => typeof id === 'string' && id.trim().length > 0 && id.length <= 512);
       return [...new Set(ids)];
     },
-    async transcribe(audio, endpoint, token, signal) {
+    async transcribe(audio, endpoint, token, signal, trace) {
       if (!audio.size || audio.size > MAX_AUDIO_BYTES) throw new Error('Enregistrement vide ou trop long. Dictez un extrait plus court.');
       if (!token.trim()) throw new Error('Le jeton du relais Whisper est nécessaire.');
       const body = new FormData();
       body.append('file', audio, audioFilename(audio));
       body.append('language', 'fr');
-      const result = jsonObject(await requestJson(fetcher, localEndpoint(endpoint, '/v1/audio/transcriptions'),
-        { body, headers: { Authorization: 'Bearer ' + token.trim() } }, signal, 'Whisper'));
+      const url = localEndpoint(endpoint, '/v1/audio/transcriptions');
+      signal.throwIfAborted();
+      trace?.audio(audio.type, audio.size);
+      const result = jsonObject(await requestJson(fetcher, url,
+        { body, headers: { Authorization: 'Bearer ' + token.trim() } }, signal, 'Whisper', TIMEOUT_MS, trace?.whisperStatus));
+      if (typeof result?.text === 'string') trace?.transcript(result.text);
       if (typeof result?.text !== 'string' || !result.text.trim() || result.text.length > MAX_TEXT_CHARS) {
         throw new Error('Whisper n’a pas reconnu de dictée exploitable.');
       }
       return result.text.trim();
     },
-    async interpret(notebook, text, connection, signal) {
+    async interpret(notebook, text, connection, signal, trace) {
       if (!text.trim() || text.length > MAX_TEXT_CHARS) throw new Error('La dictée est vide ou trop longue.');
       signal.throwIfAborted();
-      const scores = voiceInterpretationTraceArmed() ? null
-        : readExplicitNotebookScores(notebook, text) ?? readExplicitNotebookRevision(notebook, text);
-      if (scores) return { needsClarification: false, commands: scores };
+      trace?.input(text.trim());
+      if (!trace?.forceLm) {
+        try {
+          const scores = readExplicitNotebookScores(notebook, text);
+          if (scores) {
+            trace?.localRule('scores');
+            return { needsClarification: false, commands: scores };
+          }
+          const revision = readExplicitNotebookRevision(notebook, text);
+          if (revision) {
+            trace?.localRule('revision');
+            return { needsClarification: false, commands: revision };
+          }
+        } catch (error) {
+          trace?.localRule('rejected');
+          throw error;
+        }
+      }
       if (!connection.model.trim()) throw new Error('Indiquez l’identifiant du modèle chargé dans LM Studio.');
       const headers = { 'Content-Type': 'application/json', ...(connection.token.trim() ? { Authorization: 'Bearer ' + connection.token.trim() } : {}) };
       const body = JSON.stringify({
@@ -154,9 +172,9 @@ export function createVoiceNotebookTransport(fetcher = currentFetch): Pick<Voice
         response_format: { type: 'json_schema', json_schema: { name: 'voice_notebook_commands', strict: true, schema } },
       });
       const endpoint = localEndpoint(connection.endpoint, '/v1/chat/completions');
-      const trace = beginVoiceInterpretationTrace(body, connection.token);
+      const exchange = trace?.lmRequest(body);
       try {
-        const result = jsonObject(await requestJson(fetcher, endpoint, { body, headers }, signal, 'LM Studio', TIMEOUT_MS, trace?.response));
+        const result = jsonObject(await requestJson(fetcher, endpoint, { body, headers }, signal, 'LM Studio', TIMEOUT_MS, exchange?.response, exchange !== undefined));
         const choice = Array.isArray(result?.choices) ? jsonObject(result.choices[0]) : null;
         const message = jsonObject(choice?.message);
         if (choice?.finish_reason !== 'stop' || typeof message?.content !== 'string') {
@@ -164,10 +182,10 @@ export function createVoiceNotebookTransport(fetcher = currentFetch): Pick<Voice
         }
         let proposal: unknown;
         try { proposal = JSON.parse(message.content); } catch { throw new Error('LM Studio n’a pas renvoyé les commandes attendues.'); }
-        trace?.finish(true);
+        exchange?.finish(true);
         return proposal;
       } catch (error) {
-        trace?.finish(false);
+        exchange?.finish(false);
         throw error;
       }
     },
