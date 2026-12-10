@@ -62,6 +62,33 @@ async function mockMicrophone(page: Page) {
   });
 }
 
+test('one temporary LM Studio capture is visible only in the network inspector', async ({ page }) => {
+  const diagnosticText = '2 points pour la question 1';
+  await page.route(requestOrigin + '/v1/chat/completions', async route => {
+    const body = route.request().postDataJSON();
+    expect(JSON.parse(body.messages[1].content).dictee).toBe(diagnosticText);
+    await route.fulfill({ json: { choices: [{ finish_reason: 'stop', message: { content: '{"needsClarification":true,"commands":[]}' } }] } });
+  });
+  await page.goto('/');
+  const navigation = page.getByRole('navigation', { name: 'Navigation principale' });
+  await navigation.getByRole('button', { name: 'Suivi & diagnostic' }).click();
+  await page.getByText('Dictée · échange LM Studio', { exact: true }).click();
+  await page.getByRole('button', { name: 'Capturer la prochaine interprétation' }).click();
+  await navigation.getByRole('button', { name: 'Mes devoirs' }).click();
+  await openNotebook(page);
+  await addCopy(page, 'Copie fictive');
+  await configureVoice(page);
+  await page.getByLabel('Texte à interpréter').fill(diagnosticText);
+  await page.getByRole('button', { name: 'Interpréter le texte' }).click();
+  await expect(page.getByRole('alert').filter({ hasText: 'Aucun point modifié' })).toBeVisible();
+  await navigation.getByRole('button', { name: 'Suivi & diagnostic' }).click();
+  await expect(page.getByLabel('Payload envoyé à LM Studio')).toContainText(diagnosticText);
+  await expect(page.getByLabel('Réponse brute de LM Studio')).toContainText('needsClarification');
+  await expect(page.getByRole('list', { name: 'Requêtes HTTP' })).not.toContainText('/test-voice/v1/chat/completions');
+  await page.reload();
+  await expect(page.getByLabel('Réponse brute de LM Studio')).toHaveCount(0);
+});
+
 test('numeric dictation needs no copy name when a copy is selected', async ({ page }) => {
   let modelCalls = 0;
   await page.route(requestOrigin + '/v1/chat/completions', async route => {
