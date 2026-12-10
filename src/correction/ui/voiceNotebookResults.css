@@ -18,6 +18,7 @@
 
 .voice-results-kpis > div {
   padding: var(--ds-space-4);
+  overflow-wrap: anywhere;
   border: 1px solid var(--ds-color-border);
   border-radius: var(--ds-radius-lg);
   background: var(--ds-color-surface-subtle);
@@ -76,4 +77,22 @@
 
 .voice-results-table td:last-child {
   font-variant-numeric: tabular-nums;
+}
+
+.voice-results-table th:first-child {
+  inline-size: 40%;
+}
+
+@media (max-width: 640px) {
+  .voice-results-kpis {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+
+  .voice-results-kpis > div {
+    padding: var(--ds-space-3);
+  }
+
+  .voice-results-kpis dd {
+    font-size: 1.25rem;
+  }
 }
