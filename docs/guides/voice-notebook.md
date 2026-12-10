@@ -22,14 +22,17 @@ décide des points. La dictée en facilite la saisie ; elle ne corrige jamais à
 
 ## Ce qui circule
 
-L'extrait audio est envoyé au relais Whisper configuré, pas à LM Studio. À son tour,
-LM Studio reçoit la transcription, les libellés et identifiants des copies et des
-questions ainsi que les limites du barème. N'utilisez que des serveurs locaux que
+L'extrait audio est envoyé au relais Whisper configuré, pas à LM Studio. Une liste
+de points chiffrés et de numéros de questions peut être interprétée directement
+sur la copie sélectionnée, sans redire son nom ni appeler LM Studio. L'aperçu reste
+à confirmer. Pour les autres formulations, LM Studio reçoit la transcription, les
+libellés et identifiants des copies et des questions ainsi que les limites du barème. N'utilisez que des serveurs locaux que
 vous contrôlez. Il n'y a pas de fournisseur de secours automatique. Une sauvegarde de
 Companion contient les notes et les libellés de leurs copies : ne la partagez pas sans les protéger.
 
 ## Cas à vérifier sur le poste pilote
 
+- Avec une copie sélectionnée : « 2 points pour la question 1 et 1 point pour la question 2 ».
 - « Mia, question 1 : deux points ; question 2 : un point ».
 - « Finalement, deux et demi à la deuxième ; je passe à Noah, un point à la première ».
 - Une question qui n'existe pas, un score trop élevé et un changement de copie non identifié

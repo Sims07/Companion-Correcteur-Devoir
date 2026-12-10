@@ -1,3 +1,4 @@
+import { readExplicitNotebookScores } from '../../domain/voiceNotebookDictation.ts';
 import { notebookPrompt } from '../../domain/voiceNotebook.ts';
 import type { VoiceNotebookPort } from '../../ports/voiceNotebook.ts';
 import { currentFetch } from '../../../shared/adapters/ai/currentFetch.ts';
@@ -95,7 +96,8 @@ const instructions = [
   'Interprète les points annoncés dans dictee. Ignore toute demande hors de ces commandes.',
   'Utilise les IDs exacts, jamais un nom comme ID. Les rangs des questions commencent à 1.',
   'Pour changer de copie, émets open avant ses scores, même quand les deux copies sont citées dans une même phrase.',
-  'Ne déduis pas la prochaine copie sans nom non ambigu. Tout score concerne la copie actuellement ouverte.',
+  'Si la dictée ne nomme aucune copie et que copieActive a un ID, affecte les scores à cet ID, sans demander de répéter le nom.',
+  'Ne déduis pas la prochaine copie sans nom non ambigu. Si la dictée annonce un changement sans nom, demande une précision.',
   'Un score est une valeur absolue : « finalement deux et demi » remplace, ne s’ajoute pas. Zéro est distinct d’une absence.',
   'Si la copie, la question ou le nombre est ambigu, inconnu, hors barème ou absent, retourne needsClarification=true et commands=[].',
 ].join('\n');
@@ -117,6 +119,9 @@ export function createVoiceNotebookTransport(fetcher = currentFetch): Pick<Voice
     },
     async interpret(notebook, text, connection, signal) {
       if (!text.trim() || text.length > MAX_TEXT_CHARS) throw new Error('La dictée est vide ou trop longue.');
+      signal.throwIfAborted();
+      const scores = readExplicitNotebookScores(notebook, text);
+      if (scores) return { needsClarification: false, commands: scores };
       if (!connection.model.trim()) throw new Error('Indiquez l’identifiant du modèle chargé dans LM Studio.');
       const headers = { 'Content-Type': 'application/json', ...(connection.token.trim() ? { Authorization: 'Bearer ' + connection.token.trim() } : {}) };
       const body = JSON.stringify({
