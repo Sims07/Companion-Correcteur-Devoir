@@ -229,7 +229,10 @@ describe('teacher and AI diagnostic interface modes', () => {
     expect(text).toContain('<AiConfigurationFields prefix="evaluation"');
     expect(text).toContain('className="debug-advanced-settings"');
     expect(text).toContain('id="diagnostic-strategy"');
-    expect(text).toContain("showAiSettings && <section id=");
+    // Keep the dictation connection check mounted when switching views, but hide
+    // the settings screen outside its route and only mount the correction settings inside it.
+    expect(text).toContain('<div hidden={!showAiSettings}><section id="teacher-ai-settings-panel"');
+    expect(text).toContain('{showAiSettings && <TeacherAiSettings');
     expect(text).toContain('Réglages de l’intelligence artificielle');
     expect(teacherNavigation()).toContain('Configurer l’IA');
     expect(teacherNavigation()).not.toContain('Réglages IA');
