@@ -1,0 +1,64 @@
+# ADR-0018 — Carnet vocal : interpréter les décisions du professeur
+
+## Métadonnées
+
+- Statut : Proposé
+- Date : 2026-12-10
+- PR de référence : lot pilote Carnet vocal
+- ADR associés/remplacés : [ADR-0003](0003-local-first-privacy.md), [ADR-0012](0012-human-grading.md)
+
+## Contexte
+
+Les enseignants continuent de lire et d'annoter les copies sur papier. Le pilote
+teste si dicter les points évite une ressaisie. Il ne lance aucune correction
+assistée et n'importe ni scan ni annotation de copie.
+
+## Alternatives envisagées
+
+Une application à part dupliquerait les devoirs et barèmes. Un seul modèle
+audio→JSON réduit le nombre d'appels mais rend les erreurs de transcription et
+d'interprétation difficiles à dissocier. La dictée intégrée au navigateur ou une
+transcription cloud imposerait des garanties supplémentaires de confidentialité.
+
+## Décision
+
+Dans **Mes devoirs**, ouvrir le Carnet en parallèle du parcours existant. Réutiliser
+l'identité du devoir et ses critères, dont le Carnet prend un instantané. Le
+navigateur enregistre un extrait court, un relais HTTPS authentifié sur le Mac mini
+demande la transcription à Whisper en boucle locale, puis LM Studio interprète
+le texte avec un schéma de commandes. Les notes ne sont écrites qu'après aperçu
+et confirmation ; le clavier passe par les mêmes règles et supports locaux.
+
+Le domaine valide toutes les commandes avant d'appliquer le lot : copie active,
+critère exact, score borné, zéro distinct d'une absence. Une rectification
+remplace une valeur ; aucun score ne s'additionne. Les copies vocales ne sont
+ni des propositions du moteur de correction, ni des copies numériques archivées.
+
+## Conséquences positives
+
+Le Carnet ne change ni l'adoption des profils, ni le démarrage de corrections,
+ni les campagnes du Laboratoire. Le même contrat de commandes permet de tester
+un autre moteur vocal sans modifier les règles de saisie.
+
+## Compromis et limites
+
+Pilote : critères positifs ou nuls au niveau question, roster de copies renseigné
+manuellement, aperçu avant application, pas de réaffectation automatique si le
+barème change, pas de classeur Excel modifié. Les points sont stockés avec les
+sauvegardes locales existantes ; ni l'audio ni le texte de la dictée ne sont
+archivés. Des tests sur le Mac mini cible avec extraits fictifs doivent mesurer
+le temps de réponse et les erreurs avant emploi avec des notes réelles.
+
+## Garde-fous et tests
+
+Audio court en mémoire, transport explicite et HTTPS hors boucle locale, jeton
+dédié pour Whisper, origines CORS explicites, délais bornés, pas de fallback
+cloud. Les échanges de dictée sont exclus de l'inspecteur réseau. HTTP 200 et
+JSON syntaxique n'impliquent pas une saisie correcte : le domaine contrôle les
+commandes et le professeur relit les changements. Les tests couvrent score nul,
+rectification, changement de copie, validation atomique, annulation et refus.
+
+## Références
+
+- [Installer et raccorder le relais Mac mini](../../tools/voice-relay/README.md)
+- [Mode d'emploi du pilote](../guides/voice-notebook.md)

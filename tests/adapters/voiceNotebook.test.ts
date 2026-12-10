@@ -1,0 +1,81 @@
+import { describe, expect, it, vi } from 'vitest';
+import { addNotebookCopy, createNotebook } from '../../src/correction/domain/voiceNotebook.ts';
+import { createVoiceNotebookStorage } from '../../src/correction/adapters/storage/voiceNotebook.ts';
+import { createVoiceNotebookTransport } from '../../src/correction/adapters/ai/voiceNotebook.ts';
+import { isPrivateNetworkRequest } from '../../src/shared/ports/networkRequestMetadata.ts';
+
+const notebook = addNotebookCopy(createNotebook('fictif', [{ id: 'q1', label: 'Question 1', maxPoints: 4 }]), 'm1', 'Mia');
+const audio = new Blob(['fixture'], { type: 'audio/webm;codecs=opus' });
+const connection = { endpoint: 'https://mac-mini.example/v1/responses', model: 'modele-test', token: 'test-token' };
+const signal = () => new AbortController().signal;
+const stub = (value: unknown) => vi.fn<typeof fetch>(async () => Response.json(value));
+
+describe('local-only pilot', () => {
+  it('stores notes by assignment, rejects stale writes and never stores extra fields', () => {
+    const data = new Map<string, string>();
+    const storage = createVoiceNotebookStorage({
+      getItem: key => data.get(key) ?? null,
+      setItem: (key, value) => { data.set(key, value); },
+      removeItem: key => { data.delete(key); },
+    });
+    expect(storage.load('fictif')).toBeNull();
+    const extras = { ...notebook, token: 'must-not-write' };
+    storage.save(extras, null);
+    expect(storage.load('fictif')).toEqual(notebook);
+    expect(storage.load('other')).toBeNull();
+    expect([...data.values()].join()).not.toContain('must-not-write');
+    expect(() => storage.save({ ...notebook, revision: 2 }, null)).toThrow(/autre fenêtre/);
+    expect(() => storage.save({ ...notebook, revision: 4 }, 1)).toThrow(/à jour/);
+    const key = [...data.keys()][0];
+    data.set(key, '{bad');
+    expect(() => storage.save(notebook, null)).toThrow(/pas être lu/);
+    expect(data.get(key)).toBe('{bad');
+    storage.remove('fictif');
+    expect(storage.load('fictif')).toBeNull();
+  });
+
+  it('uploads only the clip to Whisper with the requested language and blocks diagnostics', async () => {
+    const fetcher = stub({ text: 'Mia, Q1 deux.' });
+    await expect(createVoiceNotebookTransport(fetcher).transcribe(audio, 'https://mac-mini.example', 'relay-test', signal())).resolves.toBe('Mia, Q1 deux.');
+    const [url, options] = fetcher.mock.calls[0];
+    expect(String(url)).toBe('https://mac-mini.example/v1/audio/transcriptions');
+    expect(options).toMatchObject({ method: 'POST', headers: { Authorization: 'Bearer relay-test' }, cache: 'no-store', credentials: 'omit', redirect: 'error' });
+    expect(isPrivateNetworkRequest(options)).toBe(true);
+    const body = options?.body as FormData;
+    expect((body.get('file') as File).name).toBe('dictation.webm');
+    expect(body.get('language')).toBe('fr');
+    expect([...body.keys()]).toEqual(['file', 'language']);
+  });
+
+  it('sends only text and context to LM Studio with a constrained JSON response', async () => {
+    const expected = { needsClarification: false, commands: [{ type: 'score', copyId: 'm1', questionId: 'q1', points: 2 }] };
+    const fetcher = stub({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(expected) } }] });
+    await expect(createVoiceNotebookTransport(fetcher).interpret(notebook, 'Deux points', connection, signal())).resolves.toEqual(expected);
+    const [url, options] = fetcher.mock.calls[0];
+    expect(String(url)).toBe('https://mac-mini.example/v1/chat/completions');
+    expect(isPrivateNetworkRequest(options)).toBe(true);
+    const body = JSON.parse(String(options?.body));
+    expect(body).toMatchObject({ model: 'modele-test', stream: false, response_format: { type: 'json_schema' } });
+    expect(JSON.parse(body.messages[1].content)).toMatchObject({ dictee: 'Deux points', copieActive: 'm1' });
+    expect(String(options?.body)).not.toContain('relay-test');
+  });
+
+  it('fails without fallback for insecure configuration, uncaptured speech, auth errors, and unfinished JSON', async () => {
+    const fetcher = stub({ text: '' });
+    const port = createVoiceNotebookTransport(fetcher);
+    await expect(port.transcribe(audio, 'http://mac-mini.example', 'test', signal())).rejects.toThrow(/HTTPS/);
+    await expect(port.transcribe(audio, 'https://mac-mini.example', '', signal())).rejects.toThrow(/jeton/);
+    await expect(port.transcribe(new Blob(), 'https://mac-mini.example', 'test', signal())).rejects.toThrow(/vide/);
+    await expect(port.transcribe(new Blob(['x'], { type: 'application/octet-stream' }), 'https://mac-mini.example', 'test', signal())).rejects.toThrow(/format/);
+    expect(fetcher).not.toHaveBeenCalled();
+    await expect(port.transcribe(audio, 'https://mac-mini.example', 'test', signal())).rejects.toThrow(/exploitable/);
+    fetcher.mockResolvedValueOnce(Response.json({ detail: 'do not surface this' }, { status: 401 }));
+    await expect(port.interpret(notebook, 'Deux points', connection, signal())).rejects.toThrow(/accès refusé/);
+    fetcher.mockResolvedValueOnce(Response.json({ choices: [{ finish_reason: 'length', message: { content: '{}' } }] }));
+    await expect(port.interpret(notebook, 'Deux points', connection, signal())).rejects.toThrow(/terminé/);
+    fetcher.mockRejectedValueOnce(new TypeError('network'));
+    await expect(port.interpret(notebook, 'Deux points', connection, signal())).rejects.toThrow(/inaccessible/);
+    fetcher.mockResolvedValueOnce(new Response('x'.repeat(100_001)));
+    await expect(port.interpret(notebook, 'Deux points', connection, signal())).rejects.toThrow(/trop longue/);
+  });
+});

@@ -1,0 +1,80 @@
+.voice-notebook,
+.voice-notebook-panel {
+  display: grid;
+  gap: var(--ds-space-4);
+  min-width: 0;
+}
+
+.voice-notebook {
+  margin-block: var(--ds-space-6);
+}
+
+.voice-notebook h2,
+.voice-notebook h3,
+.voice-notebook h4,
+.voice-notebook p {
+  margin-block: 0;
+}
+
+.voice-notebook-panel {
+  padding: var(--ds-space-5);
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-lg);
+  background: var(--ds-color-surface);
+}
+
+.voice-notebook-grid {
+  display: grid;
+  align-items: start;
+  gap: var(--ds-space-4);
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+}
+
+.voice-notebook-row,
+.voice-notebook-copies > li {
+  display: flex;
+  gap: var(--ds-space-3);
+  flex-wrap: wrap;
+  align-items: baseline;
+}
+
+.voice-notebook-row > .ds-field {
+  flex: 1 1 12rem;
+}
+
+.voice-notebook-input-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));
+  gap: var(--ds-space-4);
+}
+
+.voice-notebook-copies {
+  display: grid;
+  gap: var(--ds-space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.voice-notebook-copies > li {
+  justify-content: space-between;
+}
+
+.voice-notebook-copies button[aria-pressed='true'] {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+
+.voice-notebook details[open] > :not(summary) {
+  margin-block-start: var(--ds-space-3);
+}
+
+.voice-notebook-panel > .ds-button {
+  justify-self: start;
+}
+
+@media (max-width: 720px) {
+  .voice-notebook-grid {
+    grid-template-columns: 1fr;
+  }
+}

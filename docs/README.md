@@ -7,6 +7,7 @@
 
 - [CONTRIBUTING_AI_AND_TESTING](guides/CONTRIBUTING_AI_AND_TESTING.md)
 - [pwa](guides/pwa.md)
+- [Carnet vocal de correction](guides/voice-notebook.md)
 
 ## Références techniques
 

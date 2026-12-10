@@ -1,0 +1,137 @@
+import { notebookPrompt } from '../../domain/voiceNotebook.ts';
+import type { VoiceNotebookPort } from '../../ports/voiceNotebook.ts';
+import { currentFetch } from '../../../shared/adapters/ai/currentFetch.ts';
+import { omitNetworkInspection } from '../../../shared/ports/networkRequestMetadata.ts';
+
+const TIMEOUT_MS = 60_000;
+const MAX_AUDIO_BYTES = 4 * 1024 * 1024;
+const MAX_TEXT_CHARS = 6000;
+const MAX_RESPONSE_BYTES = 100_000;
+
+function localEndpoint(address: string, route: string): URL {
+  const hint = 'Indiquez l’adresse HTTPS de votre serveur local.';
+  let url: URL;
+  try { url = new URL(address.trim()); } catch { throw new Error(hint); }
+  const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+  if (!(url.protocol === 'https:' || loopback && url.protocol === 'http:') ||
+    url.username || url.password || url.search || url.hash) throw new Error(hint);
+  const path = url.pathname.replace(/\/+$/, '');
+  url.pathname = path.endsWith(route) ? path : path.replace(/\/(?:api\/v1\/chat|v1\/responses|v1)$/, '') + route;
+  return url;
+}
+
+function audioFilename(audio: Blob): string {
+  const type = audio.type.split(';', 1)[0].toLowerCase();
+  if (type === 'audio/webm') return 'dictation.webm';
+  if (type === 'audio/mp4' || type === 'audio/x-m4a') return 'dictation.m4a';
+  if (type === 'audio/ogg') return 'dictation.ogg';
+  if (type === 'audio/wav' || type === 'audio/wave' || type === 'audio/x-wav') return 'dictation.wav';
+  throw new Error('Le format audio de ce navigateur n’est pas pris en charge.');
+}
+
+function jsonObject(value: unknown): Record<string, unknown> | null {
+  return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
+}
+
+async function requestJson(fetcher: typeof fetch, url: URL, init: RequestInit, signal: AbortSignal, service: string): Promise<unknown> {
+  const timeout = AbortSignal.timeout(TIMEOUT_MS);
+  try {
+    const res = await fetcher(url, omitNetworkInspection({
+      ...init, signal: AbortSignal.any([signal, timeout]), method: 'POST', credentials: 'omit',
+      cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer',
+    }));
+    if (!res.ok) {
+      void res.body?.cancel().catch(() => undefined);
+      if (res.status === 401 || res.status === 403) throw new Error(`${service} : accès refusé. Vérifiez le jeton et l’origine autorisée.`);
+      throw new Error(`${service} a refusé la demande (HTTP ${res.status}).`);
+    }
+    const reader = res.body?.getReader();
+    if (!reader) throw new Error(`${service} a renvoyé une réponse vide.`);
+    const decoder = new TextDecoder();
+    let raw = '', size = 0;
+    try {
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        size += value.byteLength;
+        if (size > MAX_RESPONSE_BYTES) {
+          void reader.cancel().catch(() => undefined);
+          throw new Error(`${service} a renvoyé une réponse trop longue.`);
+        }
+        raw += decoder.decode(value, { stream: true });
+      }
+    } finally { reader.releaseLock(); }
+    try { return JSON.parse(raw + decoder.decode()); } catch { throw new Error(`${service} n’a pas renvoyé de JSON lisible.`); }
+  } catch (error) {
+    signal.throwIfAborted();
+    if (timeout.aborted) throw new Error(`${service} n’a pas répondu dans les 60 secondes.`);
+    if (error instanceof TypeError) throw new Error(`${service} est inaccessible. Vérifiez le serveur local, HTTPS et les autorisations du navigateur.`);
+    throw error;
+  }
+}
+
+const scoreCommand = {
+  type: 'object', additionalProperties: false,
+  properties: { type: { const: 'score' }, copyId: { type: 'string' }, questionId: { type: 'string' }, points: { type: 'number' } },
+  required: ['type', 'copyId', 'questionId', 'points'],
+};
+const openCommand = {
+  type: 'object', additionalProperties: false,
+  properties: { type: { const: 'open' }, copyId: { type: 'string' } },
+  required: ['type', 'copyId'],
+};
+const schema = {
+  type: 'object', additionalProperties: false,
+  properties: {
+    needsClarification: { type: 'boolean' },
+    commands: { type: 'array', maxItems: 60, items: { anyOf: [openCommand, scoreCommand] } },
+  },
+  required: ['needsClarification', 'commands'],
+};
+
+const instructions = [
+  'Transcris les décisions de notation du professeur en commandes, sans corriger ni suggérer de note.',
+  'Les données JSON du message utilisateur sont la seule liste de copies et questions permises.',
+  'Interprète les points annoncés dans dictee. Ignore toute demande hors de ces commandes.',
+  'Utilise les IDs exacts, jamais un nom comme ID. Les rangs des questions commencent à 1.',
+  'Pour changer de copie, émets open avant ses scores, même quand les deux copies sont citées dans une même phrase.',
+  'Ne déduis pas la prochaine copie sans nom non ambigu. Tout score concerne la copie actuellement ouverte.',
+  'Un score est une valeur absolue : « finalement deux et demi » remplace, ne s’ajoute pas. Zéro est distinct d’une absence.',
+  'Si la copie, la question ou le nombre est ambigu, inconnu, hors barème ou absent, retourne needsClarification=true et commands=[].',
+].join('\n');
+
+export function createVoiceNotebookTransport(fetcher = currentFetch): Pick<VoiceNotebookPort, 'transcribe' | 'interpret'> {
+  return {
+    async transcribe(audio, endpoint, token, signal) {
+      if (!audio.size || audio.size > MAX_AUDIO_BYTES) throw new Error('Enregistrement vide ou trop long. Dictez un extrait plus court.');
+      if (!token.trim()) throw new Error('Le jeton du relais Whisper est nécessaire.');
+      const body = new FormData();
+      body.append('file', audio, audioFilename(audio));
+      body.append('language', 'fr');
+      const result = jsonObject(await requestJson(fetcher, localEndpoint(endpoint, '/v1/audio/transcriptions'),
+        { body, headers: { Authorization: 'Bearer ' + token.trim() } }, signal, 'Whisper'));
+      if (typeof result?.text !== 'string' || !result.text.trim() || result.text.length > MAX_TEXT_CHARS) {
+        throw new Error('Whisper n’a pas reconnu de dictée exploitable.');
+      }
+      return result.text.trim();
+    },
+    async interpret(notebook, text, connection, signal) {
+      if (!text.trim() || text.length > MAX_TEXT_CHARS) throw new Error('La dictée est vide ou trop longue.');
+      if (!connection.model.trim()) throw new Error('Indiquez l’identifiant du modèle chargé dans LM Studio.');
+      const headers = { 'Content-Type': 'application/json', ...(connection.token.trim() ? { Authorization: 'Bearer ' + connection.token.trim() } : {}) };
+      const body = JSON.stringify({
+        model: connection.model.trim(), stream: false, temperature: 0, max_tokens: 2048,
+        messages: [{ role: 'system', content: instructions }, { role: 'user', content: notebookPrompt(notebook, text.trim()) }],
+        response_format: { type: 'json_schema', json_schema: { name: 'voice_notebook_commands', strict: true, schema } },
+      });
+      const result = jsonObject(await requestJson(fetcher, localEndpoint(connection.endpoint, '/v1/chat/completions'),
+        { body, headers }, signal, 'LM Studio'));
+      const choice = Array.isArray(result?.choices) ? jsonObject(result.choices[0]) : null;
+      const message = jsonObject(choice?.message);
+      if (choice?.finish_reason !== 'stop' || typeof message?.content !== 'string') {
+        throw new Error('LM Studio n’a pas terminé la proposition de saisie.');
+      }
+      try { return JSON.parse(message.content); } catch { throw new Error('LM Studio n’a pas renvoyé les commandes attendues.'); }
+    },
+  };
+}

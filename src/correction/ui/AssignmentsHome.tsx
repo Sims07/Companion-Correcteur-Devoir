@@ -28,13 +28,14 @@ type Props = {
   onCreate: (details: NewAssignmentDetails) => void;
   onDuplicate: (profile: AssignmentCardProfile) => void;
   onOpen: (profile: AssignmentCardProfile) => void;
+  onOpenVoiceNotebook?: (profile: AssignmentCardProfile) => void;
   onDelete: (profile: AssignmentCardProfile) => void;
   onReturn: () => void;
   disabled: boolean;
 };
 type Filter = 'all' | 'with-copies' | 'to-prepare';
 
-export function AssignmentsHome({ assignments, activeAssignmentId, archivedCorrections, backgroundJobs, currentCopy, onCreate, onDuplicate, onOpen, onDelete, onReturn, disabled }: Props) {
+export function AssignmentsHome({ assignments, activeAssignmentId, archivedCorrections, backgroundJobs, currentCopy, onCreate, onDuplicate, onOpen, onOpenVoiceNotebook, onDelete, onReturn, disabled }: Props) {
   const [query, setQuery] = useState('');
   const [creating, setCreating] = useState(false);
   const [filter, setFilter] = useState<Filter>('all');
@@ -77,6 +78,12 @@ export function AssignmentsHome({ assignments, activeAssignmentId, archivedCorre
           <button type="button" className="secondary-button" onClick={() => onDuplicate(profile)} disabled={disabled} aria-label="Dupliquer sans les copies" title="Dupliquer sans les copies"><CopyActionIcon name="duplicate" /></button>
           <button type="button" className="secondary-button" onClick={() => onDelete(profile)} disabled={disabled || assignments.length <= 1} aria-label="Supprimer" title="Supprimer le devoir"><CopyActionIcon name="remove" /></button>
         </div>
+        {onOpenVoiceNotebook && <div>
+          <button type="button" className="secondary-button" onClick={() => onOpenVoiceNotebook(profile)}
+            disabled={disabled || profile.rubric.criteria.length === 0 || profile.rubric.criteria.some(criterion => !criterion.title.trim() || !Number.isFinite(criterion.maxPoints) || criterion.maxPoints < 0)}>
+            Carnet de correction <small> · Pilote</small>
+          </button>
+        </div>}
       </article>;
     })}</div> : <div className="assignments-empty"><span aria-hidden="true">⌕</span><h3>Aucun devoir trouvé</h3><p>Modifiez votre recherche ou créez un nouveau devoir.</p><button type="button" className="secondary-button" onClick={() => { setQuery(''); setFilter('all'); }}>Effacer les filtres</button></div>}
     <div className="assignments-home-footer"><button type="button" className="text-button" onClick={onReturn} disabled={disabled}><CopyActionIcon name="back" />Retour au devoir actif</button></div>

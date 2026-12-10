@@ -1,3 +1,5 @@
+import { VoiceNotebook } from '../../correction/ui/VoiceNotebook.tsx';
+import type { VoiceNotebookPort } from '../../correction/ports/voiceNotebook.ts';
 import type { RadarPromotions } from '../../evaluation/ports/radarPromotions.ts';
 import { ExperimentalCorrectionPanel } from '../../evaluation/ui/components/ExperimentalCorrectionPanel.tsx';
 import { EXPERT_CONFIGURATION_KEY } from '../../evaluation/ports/expertConfiguration.ts';
@@ -468,7 +470,7 @@ function useLaboratoryInput<T>(laboratory: boolean, initial: T | (() => T), test
   return [value, setValue, teacher[0]] as const;
 }
 
-export function App({ radarPromotions, workspacePreferencesStorage, evaluationVision = {}, service, archiveService, evaluationService, backgroundCorrectionService, diagramAnalysisService, diagramLabArchive, storageDiagnosticsService, releasePilotModels, publishedExecutionProfiles, operationalStorage, experimentalLab }: { radarPromotions?: RadarPromotions; workspacePreferencesStorage: WorkspacePreferencesStorage; evaluationVision?: EvaluationVisionGateway; service: CorrectionWorkspaceService; archiveService: LocalCorrectionService; evaluationService: ModelEvaluationService; backgroundCorrectionService?: BackgroundCorrectionService; diagramAnalysisService: ScientificDiagramAnalysisService; diagramLabArchive?: DiagramLabArchiveRepository; storageDiagnosticsService?: StorageDiagnosticsService; releasePilotModels?: PilotModelMemoryRelease; publishedExecutionProfiles?: PublishedExecutionProfiles; operationalStorage?: OperationalConfigurationStorage; experimentalLab?: ExperimentalLabRepository }) {
+export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorage, evaluationVision = {}, service, archiveService, evaluationService, backgroundCorrectionService, diagramAnalysisService, diagramLabArchive, storageDiagnosticsService, releasePilotModels, publishedExecutionProfiles, operationalStorage, experimentalLab }: { voiceNotebook?: VoiceNotebookPort; radarPromotions?: RadarPromotions; workspacePreferencesStorage: WorkspacePreferencesStorage; evaluationVision?: EvaluationVisionGateway; service: CorrectionWorkspaceService; archiveService: LocalCorrectionService; evaluationService: ModelEvaluationService; backgroundCorrectionService?: BackgroundCorrectionService; diagramAnalysisService: ScientificDiagramAnalysisService; diagramLabArchive?: DiagramLabArchiveRepository; storageDiagnosticsService?: StorageDiagnosticsService; releasePilotModels?: PilotModelMemoryRelease; publishedExecutionProfiles?: PublishedExecutionProfiles; operationalStorage?: OperationalConfigurationStorage; experimentalLab?: ExperimentalLabRepository }) {
   const diagramArchive = diagramLabArchive ?? inactiveDiagramLabArchive;
   const [workspacePreferences, setWorkspacePreferences] = useState(() => workspacePreferencesStorage.read());
   const [showWorkspaceSettings, setShowWorkspaceSettings] = useState(false);
@@ -512,6 +514,8 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
   const isScientificDiagramAssignment = assignmentKind === 'scientific-diagram';
   const [showAssignmentsHome, setShowAssignmentsHome] = useState(
     () => parseBrowserPage(window.location.hash)?.kind !== 'teacher');
+  const [voiceNotebookAssignmentId, setVoiceNotebookAssignmentId] = useState<string | null>(null);
+  const [assignmentRemovalError, setAssignmentRemovalError] = useState('');
   const [pendingRemoval, setPendingRemoval] = useState<{ kind: 'assignment'; profile: AssignmentProfile } | { kind: 'copy'; job: BackgroundCorrectionJob } | null>(null);
   const [showCopyIntake, setShowCopyIntake] = useState(
     () => { const page = parseBrowserPage(window.location.hash); return page?.kind === 'teacher' && page.section === 'add'; });
@@ -4212,6 +4216,11 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
   function deleteAssignment(profile: AssignmentProfile) {
     if (isAnalyzing || assignmentProfiles.length <= 1) return;
 
+    try { voiceNotebook?.remove(profile.id); } catch {
+      setAssignmentRemovalError('Le Carnet vocal n’a pas pu être retiré du stockage local. Le devoir n’a pas été supprimé.');
+      return;
+    }
+    setAssignmentRemovalError('');
     const nextProfiles = assignmentProfiles.filter((item) => item.id !== profile.id);
     setAssignmentProfiles(nextProfiles);
     setAssignmentDrafts((current) => {
@@ -5190,12 +5199,15 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
   // Auto batteries are sequenced by ScientificDiagramProtocolPanel. Keep its
   // instance alive through navigation, including the gap between batteries.
   const keepingScientificCampaign = radarAutoBusy || Boolean(radarAutoRequest);
+  const voiceNotebookProfile = assignmentProfiles.find(profile => profile.id === voiceNotebookAssignmentId);
+  const voiceNotebookVisible = !showAiSettings && interfaceMode === 'teacher' && showAssignmentsHome && Boolean(voiceNotebookProfile);
   const showingWorkspaceContent = !showAiSettings && interfaceMode !== 'debug' && !(interfaceMode === 'teacher' && showAssignmentsHome);
 
   useEffect(() => {
     const onLocationChange = () => {
       // Direct hash edits and the browser's Previous/Next controls are both supported.
       restoringCopyRef.current = null;
+      setVoiceNotebookAssignmentId(null);
       setBrowserNavigationRequest(parseBrowserPage(window.location.hash) ?? { kind: 'assignments' });
     };
     // Existing links inside the rubric target headings with #anchor IDs. Do
@@ -5456,7 +5468,7 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
         <div className="topbar-actions"><NotificationCenter onNavigate={openNotification} showEvaluation={visibility.laboratory} showDiagnostic={visibility.observability} />{hasRunningCorrections && <button type="button" className="context-stop-button topbar-stop-button" aria-label="Arrêter les corrections en cours" title="Interrompre les corrections en cours" disabled={isStoppingOperation} onClick={() => { void stopCurrentOperations(); }}>{isStoppingOperation ? 'Arrêt en cours…' : 'Arrêter'}</button>}{interfaceMode === 'teacher' && (activeQueueCopy || isAnalyzing) && <button type="button" className="teacher-processing-copy-link" onClick={() => { setShowAssignmentsHome(false); setShowAiSettings(false); if (activeQueueCopy) void loadNextQueuedCopy(activeQueueCopy.id); else setTeacherStep(proposal ? 'review' : 'copy'); }}><span aria-hidden="true">◌</span> {activeQueueCopy ? (processingCopy ? 'Copie en cours' : 'Préparation de la copie') : 'Copie en cours'} : {activeQueueCopy?.label || studentLabel || images[0]?.fileName || 'Copie sans nom'} <span aria-hidden="true">→</span></button>}<nav className="view-switch" aria-label="Navigation principale">
           <button type="button" className={interfaceMode === 'teacher' && !showAiSettings ? 'view-switch-button active' : 'view-switch-button'}
             aria-current={interfaceMode === 'teacher' && !showAiSettings ? 'page' : undefined}
-            onClick={() => { setShowAiSettings(false); setShowAssignmentsHome(true); setInterfaceMode('teacher'); }}>Mes devoirs</button>
+            onClick={() => { setVoiceNotebookAssignmentId(null); setShowAiSettings(false); setShowAssignmentsHome(true); setInterfaceMode('teacher'); }}>Mes devoirs</button>
           <button type="button" className={showAiSettings ? 'view-switch-button active' : 'view-switch-button'}
             aria-current={showAiSettings ? 'page' : undefined}
             onClick={() => setShowAiSettings(true)}>Réglages IA</button>
@@ -5496,7 +5508,22 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
         </details>
       </section>}
       {!showAiSettings && interfaceMode === 'debug' && <NetworkInspector initialFilter={networkInitialFilter} hasRunningCorrections={hasRunningCorrections} isStoppingCorrections={isStoppingOperation} onStopCorrections={() => { void stopCurrentOperations(); }} />}
-      {!showAiSettings && interfaceMode === 'teacher' && showAssignmentsHome && <AssignmentsHome
+      {assignmentRemovalError && <p role="alert">{assignmentRemovalError}</p>}
+      {voiceNotebook && voiceNotebookProfile && <VoiceNotebook
+        key={voiceNotebookProfile.id}
+        assignment={{
+          id: voiceNotebookProfile.id,
+          title: voiceNotebookProfile.title,
+          questions: voiceNotebookProfile.rubric.criteria.map(({ id, title, maxPoints }) => ({ id, label: title, maxPoints })),
+        }}
+        voice={voiceNotebook}
+        visible={voiceNotebookVisible}
+        initialConnection={operationalConfiguration.primary.provider === 'lmstudio'
+          ? { endpoint: teacherConnection.endpoint, model: teacherGenerationModel, token: teacherConnection.apiKey }
+          : undefined}
+        onReturn={() => setVoiceNotebookAssignmentId(null)}
+      />}
+      {!showAiSettings && interfaceMode === 'teacher' && showAssignmentsHome && !voiceNotebookVisible && <AssignmentsHome
         assignments={assignmentProfiles}
         activeAssignmentId={activeAssignmentId}
         archivedCorrections={archivedCorrections}
@@ -5505,6 +5532,7 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
         onCreate={(details) => { createNewAssignment(details); setShowAssignmentsHome(false); }}
         onDuplicate={duplicateAssignment}
         onOpen={resumeAssignment}
+        onOpenVoiceNotebook={voiceNotebook ? profile => setVoiceNotebookAssignmentId(profile.id) : undefined}
         onDelete={requestDeleteAssignment}
         onReturn={() => setShowAssignmentsHome(false)}
         disabled={isAnalyzing}
@@ -7243,7 +7271,7 @@ export function App({ radarPromotions, workspacePreferencesStorage, evaluationVi
         </>}
       >
         {pendingRemoval.kind === 'assignment'
-          ? <p>Ce devoir sera retiré de votre liste. Les corrections déjà archivées seront conservées.</p>
+          ? <p>Ce devoir sera retiré de votre liste. Les corrections déjà archivées seront conservées. Les points du Carnet vocal de ce devoir seront supprimés.</p>
           : <p>Cette copie et ses {pendingRemoval.job.images.length} page(s) seront retirées du devoir. Les données locales associées à cette copie seront supprimées.</p>}
       </Dialog>}
     </main>
