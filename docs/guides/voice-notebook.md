@@ -15,7 +15,12 @@ décide des points. La dictée en facilite la saisie ; elle ne corrige jamais à
    ce catalogue reste sélectionné ; un modèle unique est choisi automatiquement. Si plusieurs
    modèles sont proposés sans sélection valide, choisissez-en un dans la liste.
    La configuration principale LM Studio sert de point de départ sans être modifiée.
-   Les valeurs propres à la dictée restent en mémoire jusqu’au rechargement de l’application.
+   Les adresses et le modèle sont conservés dans ce navigateur. Par défaut, les jetons
+   restent en mémoire pour la session. Sur un appareil personnel, cliquez sur
+   **Mémoriser le jeton Whisper sur cet appareil** pour éviter la ressaisie, ou sur
+   **Oublier le jeton Whisper** pour l’effacer. Ce stockage local n’est pas un coffre-fort.
+   Les préférences et le jeton mémorisé ne sont ni synchronisés ni inclus dans les sauvegardes.
+   Le jeton LM Studio reste en mémoire ; un changement d’adresse retire le jeton correspondant.
 5. Cliquez sur **Dicter**, autorisez le micro, annoncez les points, puis terminez la dictée.
    Vérifiez la transcription et l'aperçu des notes avant d'appliquer. Si vous avez rectifié une
    note ou changé de copie au milieu de l'extrait, vérifiez aussi la dernière copie sélectionnée.

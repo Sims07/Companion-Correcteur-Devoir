@@ -319,3 +319,29 @@ test('LM Studio catalogue during navigation can be cancelled, retried and select
   await expect(selection).toHaveValue('');
   await expect(selection).toBeDisabled();
 });
+
+test('dictation addresses and model survive reload, and the Whisper token requires opt-in', async ({ page }) => {
+  await page.goto('/');
+  await openNotebook(page);
+  await addCopy(page, 'Mia');
+  await configureVoice(page);
+  await page.reload();
+  await page.getByRole('button', { name: 'Réglages IA', exact: true }).click();
+  const address = page.getByLabel('Adresse du relais Whisper');
+  const token = page.getByLabel('Jeton du relais Whisper');
+  const model = page.getByLabel('Modèle LM Studio pour la dictée', { exact: true });
+  await expect(address).toHaveValue(requestOrigin);
+  await expect(model).toHaveValue('test-llm');
+  await expect(token).toHaveValue('');
+  await token.fill('jeton-demon-strictement-fictif');
+  await page.getByRole('button', { name: 'Mémoriser le jeton Whisper sur cet appareil' }).click();
+  await expect(page.getByText('Le jeton Whisper est mémorisé sur cet appareil.')).toBeVisible();
+  await page.reload();
+  await expect(token).toHaveValue('jeton-demon-strictement-fictif');
+  await page.getByRole('button', { name: 'Oublier le jeton Whisper' }).click();
+  await expect(token).toHaveValue('');
+  await page.reload();
+  await expect(address).toHaveValue(requestOrigin);
+  await expect(token).toHaveValue('');
+  await expect(model).toHaveValue('test-llm');
+});

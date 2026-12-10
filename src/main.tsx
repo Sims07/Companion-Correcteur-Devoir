@@ -1,4 +1,5 @@
 import './instrumentation.ts';
+import { createVoiceDictationPreferences } from './correction/adapters/storage/voiceDictationPreferences.ts';
 import { createVoiceNotebookStorage } from './correction/adapters/storage/voiceNotebook.ts';
 import { createVoiceNotebookTransport } from './correction/adapters/ai/voiceNotebook.ts';
 import { radarPromotionStorage } from './evaluation/adapters/storage/radarPromotions.ts';
@@ -72,7 +73,7 @@ import './shared/ui/aiToolsAtelier.css';
 import './evaluation/ui/modelEvaluationWorkspace.css';
 import './correction/ui/atelierBProcessing.css';
 
-const voiceNotebook = { ...createVoiceNotebookStorage(window.localStorage), ...createVoiceNotebookTransport() };
+const voiceNotebook = { ...createVoiceNotebookStorage(window.localStorage), ...createVoiceNotebookTransport(), preferences: createVoiceDictationPreferences(window.localStorage) };
 const operationalStorage = operationalConfigurationStorage(window.localStorage);
 const laboratory = experimentalLabRepository(publishedExecutionProfileStorage(window.localStorage));
 const radarPromotions = radarPromotionStorage(window.localStorage,laboratory);
