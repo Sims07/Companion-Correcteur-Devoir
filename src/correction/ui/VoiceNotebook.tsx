@@ -1,0 +1,373 @@
+import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { Button, Field, StatusNotice, TextArea, TextInput } from '../../shared/ui/design-system/index.ts';
+import {
+  addNotebookCopy,
+  applyNotebookCommands,
+  createNotebook,
+  notebookTotal,
+  selectNotebookCopy,
+  type Notebook,
+  type NotebookQuestion,
+} from '../domain/voiceNotebook.ts';
+import type { VoiceNotebookPort } from '../ports/voiceNotebook.ts';
+import { beginVoiceRecording, voiceRecordingLimit } from './voiceRecording.ts';
+import './voiceNotebook.css';
+
+type Connection = { endpoint: string; model: string; token: string };
+type Assignment = { id: string; title: string; questions: NotebookQuestion[] };
+type Props = {
+  assignment: Assignment;
+  visible: boolean;
+  voice: VoiceNotebookPort;
+  onReturn: () => void;
+  initialConnection?: Connection;
+};
+
+type Stage = 'permission' | 'recording' | 'preparing' | 'transcribing' | 'interpreting';
+type Message = { tone: 'success' | 'error' | 'info'; text: string; manual?: boolean };
+type Pending = { controller: AbortController; recording?: Awaited<ReturnType<typeof beginVoiceRecording>> };
+
+const number = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 4 });
+const stageLabel: Record<Stage, string> = {
+  permission: 'En attente de l’autorisation du micro',
+  recording: 'Micro ouvert',
+  preparing: 'Préparation de l’extrait',
+  transcribing: 'Transcription par Whisper',
+  interpreting: 'Interprétation des points par LM Studio',
+};
+
+function fault(error: unknown) {
+  if (error instanceof DOMException && error.name === 'NotAllowedError') {
+    return 'Accès au micro refusé. Autorisez-le dans le navigateur ou saisissez le texte.';
+  }
+  if (error instanceof DOMException && error.name === 'NotFoundError') {
+    return 'Aucun micro détecté. Branchez-en un ou saisissez le texte.';
+  }
+  return error instanceof Error ? error.message : 'L’opération n’a pas abouti. Réessayez.';
+}
+
+function read(voice: VoiceNotebookPort, assignment: Assignment) {
+  try {
+    const saved = voice.load(assignment.id);
+    return { notebook: saved ?? createNotebook(assignment.id, assignment.questions), saved: saved !== null, error: '' };
+  } catch (error) {
+    return { notebook: null, saved: false, error: fault(error) };
+  }
+}
+
+function point(points: Record<string, number> | undefined, id: string): number | undefined {
+  return points && Object.hasOwn(points, id) ? points[id] : undefined;
+}
+
+function sameQuestions(current: NotebookQuestion[], saved: NotebookQuestion[]) {
+  return current.length === saved.length && current.every((question, index) =>
+    question.id === saved[index]?.id && question.maxPoints === saved[index]?.maxPoints && question.label === saved[index]?.label);
+}
+
+export function VoiceNotebook({ visible, ...props }: Props) {
+  return visible ? <OpenNotebook key={props.assignment.id} {...props} /> : null;
+}
+
+function OpenNotebook({ assignment, voice, onReturn, initialConnection }: Omit<Props, 'visible'>) {
+  const [{ notebook: initial, saved, error: loadError }] = useState(() => read(voice, assignment));
+  const [book, setBook] = useState(initial);
+  const [persistedRevision, setPersistedRevision] = useState(() => saved ? initial?.revision ?? null : null);
+  const [name, setName] = useState('');
+  const [relay, setRelay] = useState('');
+  const [relayToken, setRelayToken] = useState('');
+  const [endpoint, setEndpoint] = useState(initialConnection?.endpoint ?? '');
+  const [model, setModel] = useState(initialConnection?.model ?? '');
+  const [modelToken, setModelToken] = useState(initialConnection?.token ?? '');
+  const [transcript, setTranscript] = useState('');
+  const [preview, setPreview] = useState<Notebook | null>(null);
+  const [undo, setUndo] = useState<Notebook | null>(null);
+  const [message, setMessage] = useState<Message | null>(null);
+  const [stage, setStage] = useState<Stage | null>(null);
+  const [elapsed, setElapsed] = useState(0);
+  const pendingRef = useRef<Pending | null>(null);
+  const previousStep = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const active = book?.copies.find(({ id }) => id === book.activeCopyId);
+  const validRubric = !!book && sameQuestions(assignment.questions, book.questions) && book.questions.length > 0;
+  const locked = !validRubric || stage !== null || preview !== null;
+  const hasModel = !!endpoint.trim() && !!model.trim();
+  const totalMaximum = book?.questions.reduce((sum, question) => sum + question.maxPoints, 0) ?? 0;
+
+  useEffect(() => () => {
+    pendingRef.current?.controller.abort();
+    pendingRef.current = null;
+    if (previousStep.current) clearTimeout(previousStep.current);
+  }, []);
+
+  useEffect(() => {
+    if (!stage) return;
+    const since = Date.now();
+    const timer = setInterval(() => setElapsed(Math.floor((Date.now() - since) / 1000)), 250);
+    return () => clearInterval(timer);
+  }, [stage]);
+
+  function changeStage(next: Stage | null) {
+    setElapsed(0);
+    setStage(next);
+  }
+
+  function store(next: Notebook, success?: string, manual = false) {
+    voice.save(next, persistedRevision);
+    setPersistedRevision(next.revision);
+    setBook(next);
+    if (success) setMessage({ tone: 'success', text: success, manual });
+  }
+
+  function update(mutation: (current: Notebook) => Notebook, success: string) {
+    if (!book || locked || pendingRef.current) return false;
+    try {
+      const next = mutation(book);
+      if (next !== book) {
+        store(next, success, true);
+        setUndo(null);
+      }
+      return true;
+    } catch (error) {
+      setMessage({ tone: 'error', text: fault(error), manual: true });
+      return false;
+    }
+  }
+
+  function addCopy(event: FormEvent) {
+    event.preventDefault();
+    if (update((current) => addNotebookCopy(current, crypto.randomUUID(), name), 'Copie ajoutée au carnet.')) setName('');
+  }
+
+  function enterScore(copyId: string, questionId: string, rawValue: string) {
+    const clean = rawValue.trim().replace(',', '.');
+    if (clean && !/^(?:\d+(?:\.\d+)?|\.\d+)$/.test(clean)) {
+      setMessage({ tone: 'error', text: 'Saisissez un nombre de points, ou laissez vide pour effacer.', manual: true });
+      return false;
+    }
+    return update((current) => applyNotebookCommands(current, {
+      commands: [clean ? { type: 'score', copyId, questionId, points: Number(clean) } : { type: 'clear', copyId, questionId }],
+      needsClarification: false,
+    }), clean ? 'Points enregistrés dans le carnet.' : 'Note effacée du carnet.');
+  }
+
+  function begin(next: Stage) {
+    if (pendingRef.current || locked || !validRubric || !book?.copies.length) return null;
+    const pending = { controller: new AbortController() };
+    pendingRef.current = pending;
+    setMessage(null);
+    changeStage(next);
+    return pending;
+  }
+
+  function isCurrent(pending: Pending) {
+    return pendingRef.current === pending && !pending.controller.signal.aborted;
+  }
+
+  function end(pending: Pending, outcome?: Message) {
+    if (!isCurrent(pending)) return;
+    pendingRef.current = null;
+    pending.controller.abort();
+    if (previousStep.current) clearTimeout(previousStep.current);
+    changeStage(null);
+    if (outcome) setMessage(outcome);
+  }
+
+  function cancel() {
+    if (pendingRef.current) end(pendingRef.current, { tone: 'info', text: 'Dictée interrompue. Aucune note modifiée.' });
+  }
+
+  function startNetworkTimer(pending: Pending) {
+    previousStep.current = setTimeout(() => {
+      end(pending, { tone: 'error', text: 'Le serveur n’a pas répondu à temps. Vérifiez la connexion puis réessayez.' });
+    }, 75_000);
+  }
+
+  async function interpret(pending: Pending, source: string) {
+    if (!isCurrent(pending) || !book) return;
+    if (!source.trim()) throw new Error('Aucun texte reconnu. Réessayez ou saisissez le texte.');
+    changeStage('interpreting');
+    const proposed = await voice.interpret(book, source, { endpoint, model, token: modelToken }, pending.controller.signal);
+    if (!isCurrent(pending)) return;
+    const next = applyNotebookCommands(book, proposed);
+    if (next.activeCopyId === book.activeCopyId && next.copies.every((copy, index) =>
+      book.questions.every(({ id }) => point(copy.points, id) === point(book.copies[index]?.points, id)))) {
+      end(pending, { tone: 'info', text: 'Aucun changement de notes proposé.' });
+      return;
+    }
+    setPreview(next);
+    end(pending, { tone: 'info', text: 'Vérifiez les changements proposés avant de les appliquer.' });
+  }
+
+  async function finishRecording(pending: Pending) {
+    if (!isCurrent(pending) || !pending.recording) return;
+    const recording = pending.recording;
+    pending.recording = undefined;
+    changeStage('preparing');
+    startNetworkTimer(pending);
+    try {
+      const audio = await recording.finish();
+      if (!isCurrent(pending)) return;
+      changeStage('transcribing');
+      const text = await voice.transcribe(audio, relay, relayToken, pending.controller.signal);
+      if (!isCurrent(pending)) return;
+      setTranscript(text);
+      await interpret(pending, text);
+    } catch (error) {
+      end(pending, { tone: 'error', text: fault(error) });
+    }
+  }
+
+  async function record() {
+    const pending = begin('permission');
+    if (!pending) return;
+    try {
+      const recording = await beginVoiceRecording(
+        pending.controller.signal,
+        () => { void finishRecording(pending); },
+        () => end(pending, { tone: 'error', text: 'Le micro a interrompu l’enregistrement. Réessayez.' }),
+      );
+      if (!isCurrent(pending)) return;
+      Object.assign(pending, { recording });
+      changeStage('recording');
+    } catch (error) {
+      end(pending, { tone: 'error', text: fault(error) });
+    }
+  }
+
+  async function interpretText() {
+    const pending = begin('interpreting');
+    if (!pending) return;
+    startNetworkTimer(pending);
+    try {
+      await interpret(pending, transcript);
+    } catch (error) {
+      end(pending, { tone: 'error', text: fault(error) });
+    }
+  }
+
+  function confirm() {
+    if (!book || !preview || !validRubric) return;
+    try {
+      store(preview, 'Dictée appliquée et enregistrée dans le carnet.');
+      setUndo(book);
+      setPreview(null);
+      setTranscript('');
+    } catch (error) {
+      setMessage({ tone: 'error', text: fault(error) });
+    }
+  }
+
+  function undoDictation() {
+    if (!book || !undo || locked) return;
+    try {
+      store({ ...undo, revision: book.revision + 1 }, 'Dernière dictée annulée.');
+      setUndo(null);
+    } catch (error) {
+      setMessage({ tone: 'error', text: fault(error) });
+    }
+  }
+
+  return <section className="voice-notebook" aria-labelledby="voice-notebook-title">
+    <div className="voice-notebook-row">
+      <Button variant="secondary" onClick={onReturn}>← Retour aux devoirs</Button>
+      <span className="eyebrow">ACCÈS PILOTE</span>
+    </div>
+    <div>
+      <h2 id="voice-notebook-title">Carnet de correction</h2>
+      <p>{assignment.title} · Notes indépendantes du parcours de correction automatique.</p>
+    </div>
+    {loadError && <StatusNotice tone="error">{loadError}</StatusNotice>}
+    {book && !validRubric && <StatusNotice tone="warning">Le barème ne correspond plus au carnet. Les notes sont conservées en lecture seule ; aucune réaffectation automatique ne sera effectuée.</StatusNotice>}
+    {book && <>
+      {message?.manual && <StatusNotice tone={message.tone}>{message.text}</StatusNotice>}
+      <div className="voice-notebook-grid">
+        <section className="voice-notebook-panel" aria-labelledby="voice-notebook-copies">
+          <h3 id="voice-notebook-copies">Copies du carnet</h3>
+          <p>Pour ce pilote, utilisez des noms fictifs. Vous pouvez saisir les points sans micro.</p>
+          <form className="voice-notebook-row" onSubmit={addCopy}>
+            <Field label="Nom de la copie" htmlFor="voice-copy-name">
+              <TextInput id="voice-copy-name" value={name} onChange={(event) => setName(event.target.value)} maxLength={100} disabled={locked} />
+            </Field>
+            <Button type="submit" variant="secondary" disabled={locked || !name.trim()}>Ajouter la copie</Button>
+          </form>
+          {book.copies.length ? <ul className="voice-notebook-copies">
+            {book.copies.map((copy) => <li key={copy.id}>
+              <Button variant="secondary" onClick={() => update((current) => selectNotebookCopy(current, copy.id), 'Copie ouverte.')}
+                disabled={locked} aria-pressed={copy.id === book.activeCopyId}>{copy.label}</Button>
+              <span>{Object.keys(copy.points).length} / {book.questions.length} questions</span>
+            </li>)}
+          </ul> : <p>Aucune copie pour l’instant.</p>}
+        </section>
+
+        <section className="voice-notebook-panel" aria-labelledby="voice-notebook-points">
+          <h3 id="voice-notebook-points">{active ? `Points · ${active.label}` : 'Points par question'}</h3>
+          {active ? <>
+            <p><strong>{number.format(notebookTotal(active))} / {number.format(totalMaximum)}</strong> points · Un champ vide est une question non notée.</p>
+            <div className="voice-notebook-input-grid">
+              {book.questions.map((question, index) => {
+                const value = point(active.points, question.id)?.toString().replace('.', ',') ?? '';
+                const inputId = `voice-point-${index}`;
+                return <Field key={`${active.id}/${index}/${value}`} label={`${index + 1}. ${question.label}`} htmlFor={inputId} hint={`Sur ${number.format(question.maxPoints)} points`}>
+                  <TextInput id={inputId} inputMode="decimal" defaultValue={value} maxLength={14} disabled={locked}
+                    onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); } }}
+                    onBlur={(event) => {
+                      if (event.currentTarget.value === value) return;
+                      if (!enterScore(active.id, question.id, event.currentTarget.value)) event.currentTarget.value = value;
+                    }} />
+                </Field>;
+              })}
+            </div>
+          </> : <p>Ajoutez ou sélectionnez une copie.</p>}
+        </section>
+      </div>
+
+      <section className="voice-notebook-panel" aria-labelledby="voice-notebook-dictation">
+        <h3 id="voice-notebook-dictation">Dictée des points</h3>
+        <p>Exemple : « Mia, deux points à la première. Je passe à Noah, un point à la deuxième. »</p>
+        <p>Le micro envoie l’audio uniquement au relais Whisper configuré. LM Studio reçoit le texte, les noms de copies et les intitulés du barème. Utilisez des serveurs locaux et des noms fictifs pour ce pilote.</p>
+        <details>
+          <summary>Connexion de dictée</summary>
+          <p>Le carnet n’enregistre ni l’audio, ni le texte dicté, ni les jetons de cette session.</p>
+          <div className="voice-notebook-input-grid">
+            <Field label="Adresse du relais Whisper" htmlFor="voice-relay" hint="Adresse HTTPS du Mac mini.">
+              <TextInput id="voice-relay" type="url" value={relay} onChange={(event) => setRelay(event.target.value)} disabled={locked} placeholder="https://mon-mac.example" />
+            </Field>
+            <Field label="Jeton du relais Whisper" htmlFor="voice-relay-token"><TextInput id="voice-relay-token" type="password" autoComplete="off" value={relayToken} onChange={(event) => setRelayToken(event.target.value)} disabled={locked} /></Field>
+            <Field label="Adresse LM Studio" htmlFor="voice-lm"><TextInput id="voice-lm" type="url" value={endpoint} onChange={(event) => setEndpoint(event.target.value)} disabled={locked} /></Field>
+            <Field label="Identifiant du modèle LM Studio" htmlFor="voice-model"><TextInput id="voice-model" value={model} onChange={(event) => setModel(event.target.value)} disabled={locked} /></Field>
+            <Field label="Jeton LM Studio (facultatif)" htmlFor="voice-model-token"><TextInput id="voice-model-token" type="password" autoComplete="off" value={modelToken} onChange={(event) => setModelToken(event.target.value)} disabled={locked} /></Field>
+          </div>
+        </details>
+
+        <div className="voice-notebook-row">
+          {stage === 'recording' ? <Button onClick={() => { if (pendingRef.current) void finishRecording(pendingRef.current); }}>Terminer la dictée</Button>
+            : <Button onClick={() => { void record(); }} disabled={locked || !book.copies.length || !hasModel || !relay.trim() || !relayToken.trim()}>Dicter</Button>}
+          {stage && <Button variant="secondary" onClick={cancel}>Arrêter</Button>}
+          {stage && <span role="status">{stageLabel[stage]}<span aria-hidden="true">{stage === 'recording' ? ` · ${elapsed} / ${voiceRecordingLimit} s` : ` · ${elapsed} s`}</span></span>}
+        </div>
+        {!book.copies.length && <p>Ajoutez au moins une copie pour commencer la dictée.</p>}
+        {(!hasModel || !relay.trim() || !relayToken.trim()) && <p>Renseignez le relais Whisper, son jeton et LM Studio pour activer le micro.</p>}
+        <Field label="Texte à interpréter" htmlFor="voice-transcript" hint="Vous pouvez corriger la transcription ou saisir votre consigne sans micro.">
+          <TextArea id="voice-transcript" value={transcript} rows={3} maxLength={2400} disabled={locked} onChange={(event) => setTranscript(event.target.value)} />
+        </Field>
+        <Button variant="secondary" onClick={() => { void interpretText(); }} disabled={locked || !book.copies.length || !hasModel || !transcript.trim()}>Interpréter le texte</Button>
+        {preview && <section className="voice-notebook-panel" aria-labelledby="voice-notebook-preview">
+          <h4 id="voice-notebook-preview">Vérifier la dictée</h4>
+          <ul>{preview.copies.flatMap((copy) => book.questions.flatMap((question) => {
+            const previousCopy = book.copies.find(({ id }) => id === copy.id);
+            const before = point(previousCopy?.points, question.id);
+            const after = point(copy.points, question.id);
+            const describe = (score: number | undefined) => score === undefined ? 'non notée' : number.format(score);
+            return before !== after ? [<li key={`${copy.id}/${question.id}`}>{copy.label} · {question.label} : {describe(before)} → <strong>{describe(after)}</strong></li>] : [];
+          }))}</ul>
+          <p>Copie ouverte après application : <strong>{preview.copies.find(({ id }) => id === preview.activeCopyId)?.label ?? 'aucune'}</strong></p>
+          <div className="voice-notebook-row">
+            <Button onClick={confirm}>Appliquer la dictée</Button>
+            <Button variant="secondary" onClick={() => { setPreview(null); setMessage(null); }}>Ne pas appliquer</Button>
+          </div>
+        </section>}
+        {undo && !preview && <Button variant="secondary" onClick={undoDictation} disabled={locked}>Annuler la dernière dictée</Button>}
+        {message && !message.manual && <StatusNotice tone={message.tone}>{message.text}</StatusNotice>}
+      </section>
+    </>}
+  </section>;
+}

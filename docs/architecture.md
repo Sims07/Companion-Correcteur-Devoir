@@ -169,3 +169,11 @@ La CI du dépôt exécute le typecheck, Vitest, les deux rapports de couverture,
 Les 30 imports non conformes relevés lors de l’audit du 2 décembre 2026 ont été corrigés. L’inventaire `tests/helpers/knownArchitectureDebt.ts` est vide. Toute nouvelle dépendance interdite détectée par le test fait échouer la CI.
 
 La résorption a extrait les contrats métier, séparé les calculs de zoom du recadrage navigateur et introduit des ports pour l’audit du barème, les transports IA, les opérations sur les images, les brouillons, les sauvegardes et les diagnostics. Le point de composition de l’application injecte les adaptateurs concrets.
+
+## Pilote Carnet vocal
+
+Le Carnet réutilise le devoir et un instantané de ses critères mais isole les points
+attribués par le professeur des propositions du moteur de correction. La composition
+injecte deux adaptateurs, stockage local et transport vocal. Whisper ne traite que
+l’extrait audio ; LM Studio ne reçoit que le texte et le contexte nécessaire à la
+saisie. L’aperçu n’écrit rien avant confirmation. Voir [ADR-0018](adr/0018-voice-notebook-pilot.md).

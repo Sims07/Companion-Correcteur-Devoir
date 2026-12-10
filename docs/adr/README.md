@@ -23,3 +23,4 @@ Les ADR documentent le pourquoi des décisions durables. La date de formalisatio
 | [ADR-0015](0015-saved-configuration-radar.md) | Batterie Radar fidèle à la configuration enregistrée | Accepté |
 | [ADR-0016](0016-visual-tool-conclusion.md) | Conclusion visuelle indépendante des recadrages | Accepté |
 | [ADR-0017](0017-teacher-expert-settings.md) | Affichage expert et réglages personnels de correction | Accepté |
+| [ADR-0018](0018-voice-notebook-pilot.md) | Carnet vocal et transcription locale | Proposé |

@@ -1,4 +1,6 @@
 import './instrumentation.ts';
+import { createVoiceNotebookStorage } from './correction/adapters/storage/voiceNotebook.ts';
+import { createVoiceNotebookTransport } from './correction/adapters/ai/voiceNotebook.ts';
 import { radarPromotionStorage } from './evaluation/adapters/storage/radarPromotions.ts';
 import { publicationCatalogue } from './evaluation/adapters/storage/publicationCatalogue.ts';
 import { RubricAuditProvider } from './correction/ui/RubricAuditContext.tsx';
@@ -70,6 +72,7 @@ import './shared/ui/aiToolsAtelier.css';
 import './evaluation/ui/modelEvaluationWorkspace.css';
 import './correction/ui/atelierBProcessing.css';
 
+const voiceNotebook = { ...createVoiceNotebookStorage(window.localStorage), ...createVoiceNotebookTransport() };
 const operationalStorage = operationalConfigurationStorage(window.localStorage);
 const laboratory = experimentalLabRepository(publishedExecutionProfileStorage(window.localStorage));
 const radarPromotions = radarPromotionStorage(window.localStorage,laboratory);
@@ -119,7 +122,7 @@ createRoot(document.getElementById('root')!).render(
     <RubricAuditProvider auditor={auditRubricWithOllama}>
     <ScientificDiagramDraftProvider repository={{ loadScientificDiagramDraft, saveScientificDiagramDraft, clearScientificDiagramDraft }}>
     <ExperimentTransportsProvider transports={{ sendChat: sendLmStudioDiagramTurn, sendZoom: sendLmStudioZoomDiagramTurn, probeLogprobs: probeVisualLogprobs, readArrowPixels }}>
-    <App experimentalLab={laboratory} publishedExecutionProfiles={publications} radarPromotions={radarPromotions} operationalStorage={operationalStorage} workspacePreferencesStorage={workspacePreferencesStorage} evaluationVision={evaluationVision} service={correctionWorkspaceService} archiveService={localCorrectionService} evaluationService={modelEvaluationService} diagramLabArchive={diagramLabArchive} storageDiagnosticsService={storageDiagnosticsService} backgroundCorrectionService={backgroundCorrectionService} diagramAnalysisService={scientificDiagramAnalysisService} releasePilotModels={unloadPilotOllamaModels} />
+    <App voiceNotebook={voiceNotebook} experimentalLab={laboratory} publishedExecutionProfiles={publications} radarPromotions={radarPromotions} operationalStorage={operationalStorage} workspacePreferencesStorage={workspacePreferencesStorage} evaluationVision={evaluationVision} service={correctionWorkspaceService} archiveService={localCorrectionService} evaluationService={modelEvaluationService} diagramLabArchive={diagramLabArchive} storageDiagnosticsService={storageDiagnosticsService} backgroundCorrectionService={backgroundCorrectionService} diagramAnalysisService={scientificDiagramAnalysisService} releasePilotModels={unloadPilotOllamaModels} />
     <LocalMemoryCompanion service={localCorrectionService} />
     </ExperimentTransportsProvider>
     </ScientificDiagramDraftProvider>

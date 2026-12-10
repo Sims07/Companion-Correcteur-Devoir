@@ -2,7 +2,7 @@ import type { AiWave } from '../../domain/aiCallScheduling.ts';
 import { subscribeGradingDiagnostics } from '../../ports/gradingDiagnostics.ts';
 import { clearGradingHistory, findGradingTarget, recordGradingCall, recordGradingTarget } from './gradingHistory.ts';
 import { isTokenCount } from '../../domain/responsesOutput.ts';
-import { getNetworkRequestMetadata } from '../../ports/networkRequestMetadata.ts';
+import { getNetworkRequestMetadata, isPrivateNetworkRequest } from '../../ports/networkRequestMetadata.ts';
 import { isOllamaInferenceRequest, readOllamaNativeTimings } from '../../domain/ollamaTimings.ts';
 import { OllamaThinkingStream } from '../../domain/ollamaThinkingStream.ts';
 import { isLmStudioChat, isOpenAiCompletionRequest, isOpenAiResponsesRequest, OpenAiCompletionStream } from '../../domain/openAiCompletionStream.ts';
@@ -208,6 +208,7 @@ export function installNetworkInspector(): () => void {
     publish(false);
   });
   const observedFetch: typeof window.fetch = async (input, init) => {
+    if (isPrivateNetworkRequest(init)) return originalFetch(input, init);
     const request = input instanceof Request ? input : null;
     const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
     // Build metadata belongs to the app shell, not the AI/network diagnostic history.

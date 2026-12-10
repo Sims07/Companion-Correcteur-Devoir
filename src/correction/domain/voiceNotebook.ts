@@ -1,0 +1,132 @@
+import { normalizeGradeScore, sumGradeScores } from '../../shared/domain/scorePrecision.ts';
+
+export interface NotebookQuestion { id: string; label: string; maxPoints: number }
+export interface NotebookCopy { id: string; label: string; points: Record<string, number> }
+export interface Notebook {
+  assignmentId: string;
+  questions: NotebookQuestion[];
+  copies: NotebookCopy[];
+  activeCopyId: string | null;
+  revision: number;
+}
+
+const object = (value: unknown): value is Record<string, unknown> =>
+  Boolean(value) && typeof value === 'object' && !Array.isArray(value);
+const boundedText = (value: unknown, maximum: number): value is string =>
+  typeof value === 'string' && value.trim().length > 0 && value.length <= maximum;
+const finiteNumber = (value: unknown): value is number =>
+  typeof value === 'number' && Number.isFinite(value);
+
+function validScore(points: unknown, question: NotebookQuestion): points is number {
+  return finiteNumber(points) && points >= 0 && points <= question.maxPoints
+    && Math.abs(normalizeGradeScore(points) - points) < 1e-8;
+}
+
+export function createNotebook(assignmentId: string, questions: NotebookQuestion[]): Notebook {
+  if (!boundedText(assignmentId, 240) || !questions.length || questions.length > 100 ||
+    new Set(questions.map(({ id }) => id)).size !== questions.length ||
+    questions.some(q => !boundedText(q.id, 240) || !boundedText(q.label, 320) ||
+      !finiteNumber(q.maxPoints) || q.maxPoints < 0 || q.maxPoints > 10000)) {
+    throw new Error('Ce barème ne peut pas être utilisé dans le Carnet pilote.');
+  }
+  return { assignmentId, questions: questions.map(q => ({ ...q })), copies: [], activeCopyId: null, revision: 0 };
+}
+
+export function addNotebookCopy(notebook: Notebook, id: string, label: string): Notebook {
+  const clean = label.trim();
+  if (!boundedText(clean, 120) || !boundedText(id, 240)) throw new Error('Indiquez un nom de copie.');
+  if (notebook.copies.length >= 100) throw new Error('Le Carnet pilote accepte 100 copies par devoir.');
+  if (notebook.copies.some(copy => copy.id === id || copy.label.localeCompare(clean, 'fr', { sensitivity: 'base' }) === 0)) {
+    throw new Error('Cette copie existe déjà. Ajoutez un nom distinct si deux élèves ont le même prénom.');
+  }
+  return { ...notebook, copies: [...notebook.copies, { id, label: clean, points: {} }], activeCopyId: id, revision: notebook.revision + 1 };
+}
+
+export function selectNotebookCopy(notebook: Notebook, id: string): Notebook {
+  if (!notebook.copies.some(copy => copy.id === id)) throw new Error('Cette copie ne figure pas dans le Carnet.');
+  return id === notebook.activeCopyId ? notebook : { ...notebook, activeCopyId: id, revision: notebook.revision + 1 };
+}
+
+export function notebookTotal(copy: NotebookCopy): number {
+  return sumGradeScores(Object.values(copy.points));
+}
+
+/** All commands are applied to a detached copy; one rejected command rejects the entire turn. */
+export function applyNotebookCommands(notebook: Notebook, input: unknown): Notebook {
+  if (!object(input) || typeof input.needsClarification !== 'boolean' || !Array.isArray(input.commands) ||
+    input.commands.length > 60) throw new Error('Le modèle n’a pas rendu des commandes lisibles.');
+  if (input.needsClarification || !input.commands.length) {
+    throw new Error('Aucun point modifié. Précisez le nom de la copie, la question ou les points.');
+  }
+  const copies = notebook.copies.map(copy => ({ ...copy, points: { ...copy.points } }));
+  const byCopy = new Map(copies.map(copy => [copy.id, copy]));
+  const questions = new Map(notebook.questions.map(question => [question.id, question]));
+  let activeCopyId = notebook.activeCopyId;
+
+  for (const command of input.commands) {
+    if (!object(command) || typeof command.copyId !== 'string') throw new Error('Commande de dictée invalide.');
+    const copy = byCopy.get(command.copyId);
+    if (!copy) throw new Error('Une copie proposée ne figure pas dans le Carnet.');
+    switch (command.type) {
+      case 'open':
+        activeCopyId = copy.id;
+        break;
+      case 'score':
+      case 'clear': {
+        if (copy.id !== activeCopyId) throw new Error('La copie doit être ouverte avant de modifier sa note.');
+        const question = typeof command.questionId === 'string' ? questions.get(command.questionId) : undefined;
+        if (!question) throw new Error('Une question proposée ne figure pas dans le barème.');
+        if (command.type === 'clear') {
+          delete copy.points[question.id];
+          break;
+        }
+        if (!validScore(command.points, question)) {
+          throw new Error(`Note invalide pour « ${question.label} » (max. ${question.maxPoints} points, deux décimales).`);
+        }
+        Object.defineProperty(copy.points, question.id, {
+          value: normalizeGradeScore(command.points), enumerable: true, writable: true, configurable: true,
+        });
+        break;
+      }
+      default:
+        throw new Error('Commande de dictée non reconnue.');
+    }
+  }
+  return { ...notebook, copies, activeCopyId, revision: notebook.revision + 1 };
+}
+
+/** No images, model corrections, full rubric text or existing grades are sent. */
+export function notebookPrompt(notebook: Notebook, text: string): string {
+  return JSON.stringify({
+    copieActive: notebook.activeCopyId,
+    copies: notebook.copies.map(({ id, label }) => ({ id, label })),
+    questions: notebook.questions.map((question, index) => ({ ...question, ordre: index + 1 })),
+    dictee: text,
+  });
+}
+
+export function parseStoredNotebook(raw: unknown, assignmentId: string): Notebook {
+  if (!object(raw) || raw.assignmentId !== assignmentId || !Array.isArray(raw.questions) ||
+    !raw.questions.every(q => object(q) && typeof q.id === 'string' && typeof q.label === 'string' && finiteNumber(q.maxPoints)) ||
+    !Array.isArray(raw.copies) || raw.copies.length > 100 ||
+    !finiteNumber(raw.revision) || !Number.isSafeInteger(raw.revision) || raw.revision < 0) {
+    throw new Error('Le Carnet enregistré ne peut pas être lu.');
+  }
+  const notebook = createNotebook(assignmentId, raw.questions.map(({ id, label, maxPoints }) => ({ id, label, maxPoints })));
+  const ids = new Set<string>();
+  const questions = new Map(notebook.questions.map(q => [q.id, q]));
+  const copies: NotebookCopy[] = raw.copies.map(copy => {
+    if (!object(copy) || !boundedText(copy.id, 240) || !boundedText(copy.label, 120) ||
+      !object(copy.points) || ids.has(copy.id)) throw new Error('Une copie enregistrée dans le Carnet est invalide.');
+    ids.add(copy.id);
+    const points = Object.entries(copy.points).map(([id, value]) => {
+      const question = questions.get(id);
+      if (!question || !validScore(value, question)) throw new Error('Une note enregistrée dans le Carnet est invalide.');
+      return [id, value] as const;
+    });
+    return { id: copy.id, label: copy.label, points: Object.fromEntries(points) };
+  });
+  const active = raw.activeCopyId;
+  if (active !== null && (typeof active !== 'string' || !ids.has(active))) throw new Error('La copie active du Carnet est introuvable.');
+  return { ...notebook, copies, activeCopyId: active, revision: raw.revision };
+}

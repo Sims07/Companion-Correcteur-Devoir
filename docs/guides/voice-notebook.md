@@ -1,0 +1,42 @@
+# Essayer le Carnet vocal de correction
+
+Le pilote est destiné aux **données fictives**. Le professeur lit la copie sur papier et
+décide des points. La dictée en facilite la saisie ; elle ne corrige jamais à sa place.
+
+1. Préparez un devoir et un barème dans le parcours habituel (l'import actuel de
+   barème reste disponible). Dans **Mes devoirs**, ouvrez **Carnet de correction · Pilote**
+   sur le devoir préparé.
+2. Ajoutez deux copies fictives, Mia et Noah, avec des libellés distincts. Sélectionnez Mia.
+3. Pour saisir au clavier, entrez des points ; un champ vide ne vaut pas zéro.
+4. Pour la voix, configurez le [relais Whisper sur votre Mac mini](../../tools/voice-relay/README.md).
+   Renseignez l'adresse HTTPS du relais et son jeton. Confirmez l'adresse et le modèle LM Studio.
+   Les jetons saisis dans le Carnet restent en mémoire, sans sauvegarde. Lorsque la connexion
+   principale existante utilise LM Studio, le Carnet la propose sans la modifier.
+5. Cliquez sur **Dicter**, autorisez le micro, annoncez les points, puis terminez la dictée.
+   Vérifiez la transcription et l'aperçu des notes avant d'appliquer. Si vous avez rectifié une
+   note ou changé de copie au milieu de l'extrait, vérifiez aussi la dernière copie sélectionnée.
+   Si le micro est indisponible, la transcription peut être saisie à la main.
+6. Fermez puis rouvrez le Carnet pour vérifier les notes enregistrées. Les sauvegardes Companion
+   incluent les points du Carnet. Supprimer le devoir retire ses données du Carnet sans supprimer
+   les corrections assistées déjà archivées.
+
+## Ce qui circule
+
+L'extrait audio est envoyé au relais Whisper configuré, pas à LM Studio. À son tour,
+LM Studio reçoit la transcription, les libellés et identifiants des copies et des
+questions ainsi que les limites du barème. N'utilisez que des serveurs locaux que
+vous contrôlez. Il n'y a pas de fournisseur de secours automatique. Une sauvegarde de
+Companion contient les notes et les libellés de leurs copies : ne la partagez pas sans les protéger.
+
+## Cas à vérifier sur le poste pilote
+
+- « Mia, question 1 : deux points ; question 2 : un point ».
+- « Finalement, deux et demi à la deuxième ; je passe à Noah, un point à la première ».
+- Une question qui n'existe pas, un score trop élevé et un changement de copie non identifié
+  doivent conduire à une précision, sans modifier les notes déjà saisies.
+- Chronométrez la durée entre la fin de la parole et l'aperçu. Vérifiez le vrai Mac mini
+  puis le navigateur utilisé, notamment Safari et les autorisations de réseau local.
+
+Le pilote saisit les points par critère du barème, sans sous-critères ni malus. S'il
+détecte un nouveau barème, il ne déplace ni ne recalcule les points automatiquement.
+Le remplissage du classeur Excel existant n'est pas activé dans cette première tranche.

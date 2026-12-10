@@ -31,3 +31,15 @@ export function copyNetworkRequestMetadata(source: RequestInit | undefined, targ
   } else if (metadata) requestMetadata.set(target, metadata);
   return target;
 }
+
+const privateRequests = new WeakSet<RequestInit>();
+
+/** Sensitive workflows can opt out without sending any special HTTP headers. */
+export function omitNetworkInspection<T extends RequestInit>(init: T): T {
+  privateRequests.add(init);
+  return init;
+}
+
+export function isPrivateNetworkRequest(init?: RequestInit): boolean {
+  return init !== undefined && privateRequests.has(init);
+}
