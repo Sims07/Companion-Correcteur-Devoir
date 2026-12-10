@@ -28,33 +28,54 @@ export function readExplicitNotebookRevision(notebook: Notebook, text: string): 
   return copy.id === notebook.activeCopyId ? [score] : [{ type: 'open', copyId: copy.id }, score];
 }
 
-
 /**
- * Reads only a complete list of explicit numeric scores for the selected copy.
- * A name, a copy change, a correction or any unmatched words go to the interpreter.
+ * Reads a complete list of numbered scores. A known, explicitly named copy
+ * may come first. An omitted unit is allowed only in a list with an explicit
+ * point unit somewhere; a tight comma must be followed by a distinct value.
  */
-export function readExplicitNotebookScores(notebook: Notebook, text: string): ScoreCommand[] | null {
-  const copyId = notebook.activeCopyId;
+export function readExplicitNotebookScores(notebook: Notebook, text: string): NotebookCommand[] | null {
+  let input = text.trim().replace(/\.$/, '');
+  const named = /^pour (?:la copie de )?([^,;]{1,120}),\s*/iu.exec(input);
+  let copyId = notebook.activeCopyId;
+  if (named) {
+    const matches = notebook.copies.filter(copy => copyName(copy.label) === copyName(named[1]));
+    if (matches.length !== 1) return null;
+    copyId = matches[0].id;
+    input = input.slice(named[0].length);
+  }
   if (!copyId || !notebook.copies.some(copy => copy.id === copyId)) return null;
 
-  const input = text.trim().replace(/\.$/, '');
-  const clause = /(\d{1,5}(?:[.,]\d{1,2})?)\s*points?\s+(?:pour|à)\s+la\s+question\s+([1-9]\d{0,2})/iy;
+  const clause = /(\d{1,5}(?:[.,]\d{1,2})?)(?:\s*(points?))?\s+(?:pour|à)\s+la\s+question\s+([1-9]\d{0,2})/iy;
   const separator = /\s*(?:[,;]|\s+et)\s*/iy;
   const commands: ScoreCommand[] = [];
   const seen = new Set<string>();
   let position = 0;
-  while (position < input.length && commands.length < 60) {
+  let explicitUnit = false;
+  let tightComma = false;
+  const maximumScores = copyId === notebook.activeCopyId ? 60 : 59;
+  while (position < input.length && commands.length < maximumScores) {
     clause.lastIndex = position;
     const match = clause.exec(input);
     if (!match) return null;
-    const question = notebook.questions[Number(match[2]) - 1];
+    const [, value, unit, rank] = match;
+    // In 'question 1,1,5 pour la question 2', the first comma is a
+    // separator and the second belongs to the decimal. Do not treat
+    // a bare 'question 1,5 pour...' as if the separation were explicit.
+    if (tightComma && !unit && !value.includes(',')) return null;
+    explicitUnit ||= Boolean(unit);
+    const question = notebook.questions[Number(rank) - 1];
     if (!question || seen.has(question.id)) return null;
     seen.add(question.id);
-    commands.push({ type: 'score', copyId, questionId: question.id, points: Number(match[1].replace(',', '.')) });
+    commands.push({ type: 'score', copyId, questionId: question.id, points: Number(value.replace(',', '.')) });
 
-    if (clause.lastIndex === input.length) return commands;
+    if (clause.lastIndex === input.length) {
+      if (!explicitUnit) return null;
+      return copyId === notebook.activeCopyId ? commands : [{ type: 'open', copyId }, ...commands];
+    }
     separator.lastIndex = clause.lastIndex;
-    if (!separator.exec(input) || separator.lastIndex === input.length) return null;
+    const delimiter = separator.exec(input);
+    if (!delimiter || separator.lastIndex === input.length) return null;
+    tightComma = delimiter[0] === ',';
     position = separator.lastIndex;
   }
   return null;
