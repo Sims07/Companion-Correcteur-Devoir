@@ -17,7 +17,7 @@ function localEndpoint(address: string, route: string): URL {
   if (!(url.protocol === 'https:' || loopback && url.protocol === 'http:') ||
     url.username || url.password || url.search || url.hash) throw new Error(hint);
   const path = url.pathname.replace(/\/+$/, '');
-  url.pathname = path.endsWith(route) ? path : path.replace(/\/(?:api\/v1\/chat|v1\/responses|v1)$/, '') + route;
+  url.pathname = path.endsWith(route) ? path : path.replace(/\/(?:api\/v1\/chat|v1\/(?:responses|chat\/completions|models)|v1)$/, '') + route;
   return url;
 }
 
@@ -34,11 +34,11 @@ function jsonObject(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
 }
 
-async function requestJson(fetcher: typeof fetch, url: URL, init: RequestInit, signal: AbortSignal, service: string): Promise<unknown> {
-  const timeout = AbortSignal.timeout(TIMEOUT_MS);
+async function requestJson(fetcher: typeof fetch, url: URL, init: RequestInit, signal: AbortSignal, service: string, timeoutMs = TIMEOUT_MS): Promise<unknown> {
+  const timeout = AbortSignal.timeout(timeoutMs);
   try {
     const res = await fetcher(url, omitNetworkInspection({
-      ...init, signal: AbortSignal.any([signal, timeout]), method: 'POST', credentials: 'omit',
+      ...init, signal: AbortSignal.any([signal, timeout]), method: init.method ?? 'POST', credentials: 'omit',
       cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer',
     }));
     if (!res.ok) {
@@ -65,7 +65,7 @@ async function requestJson(fetcher: typeof fetch, url: URL, init: RequestInit, s
     try { return JSON.parse(raw + decoder.decode()); } catch { throw new Error(`${service} n’a pas renvoyé de JSON lisible.`); }
   } catch (error) {
     signal.throwIfAborted();
-    if (timeout.aborted) throw new Error(`${service} n’a pas répondu dans les 60 secondes.`);
+    if (timeout.aborted) throw new Error(`${service} n’a pas répondu dans les ${timeoutMs / 1000} secondes.`);
     if (error instanceof TypeError) throw new Error(`${service} est inaccessible. Vérifiez le serveur local, HTTPS et les autorisations du navigateur.`);
     throw error;
   }
@@ -105,8 +105,17 @@ const instructions = [
   'Si la copie, la question ou le nombre est ambigu, inconnu, hors barème ou absent, retourne needsClarification=true et commands=[].',
 ].join('\n');
 
-export function createVoiceNotebookTransport(fetcher = currentFetch): Pick<VoiceNotebookPort, 'transcribe' | 'interpret'> {
+export function createVoiceNotebookTransport(fetcher = currentFetch): Pick<VoiceNotebookPort, 'transcribe' | 'interpret' | 'listModels'> {
   return {
+    async listModels(connection, signal) {
+      const headers = connection.token.trim() ? { Authorization: 'Bearer ' + connection.token.trim() } : undefined;
+      const result = jsonObject(await requestJson(fetcher, localEndpoint(connection.endpoint, '/v1/models'),
+        { method: 'GET', headers }, signal, 'LM Studio', 15_000));
+      if (!Array.isArray(result?.data)) throw new Error('LM Studio : catalogue de modèles illisible.');
+      const ids = result.data.map(entry => jsonObject(entry)?.id)
+        .filter((id): id is string => typeof id === 'string' && id.trim().length > 0 && id.length <= 512);
+      return [...new Set(ids)];
+    },
     async transcribe(audio, endpoint, token, signal) {
       if (!audio.size || audio.size > MAX_AUDIO_BYTES) throw new Error('Enregistrement vide ou trop long. Dictez un extrait plus court.');
       if (!token.trim()) throw new Error('Le jeton du relais Whisper est nécessaire.');

@@ -79,3 +79,29 @@ describe('local-only pilot', () => {
     await expect(port.interpret(notebook, 'Deux points', connection, signal())).rejects.toThrow(/trop longue/);
   });
 });
+
+describe('LM Studio catalogue for dictation', () => {
+  it.each(['', '/v1', '/v1/models', '/v1/responses', '/v1/chat/completions', '/api/v1/chat'])(
+    'discovers models through /v1/models without generation for endpoint suffix %s', async suffix => {
+      const fetcher = stub({ data: [{ id: 'test-a' }, null, { id: null }, { id: 'test-a' }, { id: 'test-b' }] });
+      const endpoint = 'https://mac-mini.example/local' + suffix;
+      await expect(createVoiceNotebookTransport(fetcher).listModels({ endpoint, token: 'catalogue-key' }, signal()))
+        .resolves.toEqual(['test-a', 'test-b']);
+      const [url, options] = fetcher.mock.calls[0];
+      expect(String(url)).toBe('https://mac-mini.example/local/v1/models');
+      expect(options).toMatchObject({ method: 'GET', headers: { Authorization: 'Bearer catalogue-key' }, redirect: 'error' });
+      expect(options?.body).toBeUndefined();
+      expect(isPrivateNetworkRequest(options)).toBe(true);
+    },
+  );
+
+  it('distinguishes an empty catalogue, a malformed reply, and an unsafe address', async () => {
+    const fetcher = stub({ data: [] });
+    const port = createVoiceNotebookTransport(fetcher);
+    await expect(port.listModels(connection, signal())).resolves.toEqual([]);
+    fetcher.mockResolvedValueOnce(Response.json({ models: [] }));
+    await expect(port.listModels(connection, signal())).rejects.toThrow(/catalogue.*illisible/);
+    await expect(port.listModels({ ...connection, endpoint: 'http://mac-mini.example' }, signal())).rejects.toThrow(/HTTPS/);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+});

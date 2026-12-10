@@ -9,18 +9,18 @@ import {
   type Notebook,
   type NotebookQuestion,
 } from '../domain/voiceNotebook.ts';
-import type { VoiceNotebookPort } from '../ports/voiceNotebook.ts';
+import type { VoiceDictationSettings, VoiceNotebookPort } from '../ports/voiceNotebook.ts';
 import { beginVoiceRecording, voiceRecordingLimit } from './voiceRecording.ts';
 import './voiceNotebook.css';
 
-type Connection = { endpoint: string; model: string; token: string };
 type Assignment = { id: string; title: string; questions: NotebookQuestion[] };
 type Props = {
   assignment: Assignment;
   visible: boolean;
   voice: VoiceNotebookPort;
   onReturn: () => void;
-  initialConnection?: Connection;
+  settings: VoiceDictationSettings;
+  onOpenSettings: () => void;
 };
 
 type Stage = 'permission' | 'recording' | 'preparing' | 'transcribing' | 'interpreting';
@@ -68,16 +68,13 @@ export function VoiceNotebook({ visible, ...props }: Props) {
   return visible ? <OpenNotebook key={props.assignment.id} {...props} /> : null;
 }
 
-function OpenNotebook({ assignment, voice, onReturn, initialConnection }: Omit<Props, 'visible'>) {
+function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }: Omit<Props, 'visible'>) {
   const [{ notebook: initial, saved, error: loadError }] = useState(() => read(voice, assignment));
   const [book, setBook] = useState(initial);
   const [persistedRevision, setPersistedRevision] = useState(() => saved ? initial?.revision ?? null : null);
   const [name, setName] = useState('');
-  const [relay, setRelay] = useState('');
-  const [relayToken, setRelayToken] = useState('');
-  const [endpoint, setEndpoint] = useState(initialConnection?.endpoint ?? '');
-  const [model, setModel] = useState(initialConnection?.model ?? '');
-  const [modelToken, setModelToken] = useState(initialConnection?.token ?? '');
+  const { relay, relayToken, connection } = settings;
+  const { endpoint, model } = connection;
   const [transcript, setTranscript] = useState('');
   const [preview, setPreview] = useState<Notebook | null>(null);
   const [undo, setUndo] = useState<Notebook | null>(null);
@@ -185,7 +182,7 @@ function OpenNotebook({ assignment, voice, onReturn, initialConnection }: Omit<P
     if (!isCurrent(pending) || !book) return;
     if (!source.trim()) throw new Error('Aucun texte reconnu. Réessayez ou saisissez le texte.');
     changeStage('interpreting');
-    const proposed = await voice.interpret(book, source, { endpoint, model, token: modelToken }, pending.controller.signal);
+    const proposed = await voice.interpret(book, source, connection, pending.controller.signal);
     if (!isCurrent(pending)) return;
     const next = applyNotebookCommands(book, proposed);
     if (next.activeCopyId === book.activeCopyId && next.copies.every((copy, index) =>
@@ -324,20 +321,6 @@ function OpenNotebook({ assignment, voice, onReturn, initialConnection }: Omit<P
         <h3 id="voice-notebook-dictation">Dictée des points</h3>
         <p>Exemple : « Mia, deux points à la première. Je passe à Noah, un point à la deuxième. »</p>
         <p>Le micro envoie l’audio uniquement au relais Whisper configuré. LM Studio reçoit le texte, les noms de copies et les intitulés du barème. Utilisez des serveurs locaux et des noms fictifs pour ce pilote.</p>
-        <details>
-          <summary>Connexion de dictée</summary>
-          <p>Le carnet n’enregistre ni l’audio, ni le texte dicté, ni les jetons de cette session.</p>
-          <div className="voice-notebook-input-grid">
-            <Field label="Adresse du relais Whisper" htmlFor="voice-relay" hint="Adresse HTTPS du Mac mini.">
-              <TextInput id="voice-relay" type="url" value={relay} onChange={(event) => setRelay(event.target.value)} disabled={locked} placeholder="https://mon-mac.example" />
-            </Field>
-            <Field label="Jeton du relais Whisper" htmlFor="voice-relay-token"><TextInput id="voice-relay-token" type="password" autoComplete="off" value={relayToken} onChange={(event) => setRelayToken(event.target.value)} disabled={locked} /></Field>
-            <Field label="Adresse LM Studio" htmlFor="voice-lm"><TextInput id="voice-lm" type="url" value={endpoint} onChange={(event) => setEndpoint(event.target.value)} disabled={locked} /></Field>
-            <Field label="Identifiant du modèle LM Studio" htmlFor="voice-model"><TextInput id="voice-model" value={model} onChange={(event) => setModel(event.target.value)} disabled={locked} /></Field>
-            <Field label="Jeton LM Studio (facultatif)" htmlFor="voice-model-token"><TextInput id="voice-model-token" type="password" autoComplete="off" value={modelToken} onChange={(event) => setModelToken(event.target.value)} disabled={locked} /></Field>
-          </div>
-        </details>
-
         <div className="voice-notebook-row">
           {stage === 'recording' ? <Button onClick={() => { if (pendingRef.current) void finishRecording(pendingRef.current); }}>Terminer la dictée</Button>
             : <Button onClick={() => { void record(); }} disabled={locked || !book.copies.length || !hasModel || !relay.trim() || !relayToken.trim()}>Dicter</Button>}
@@ -345,7 +328,10 @@ function OpenNotebook({ assignment, voice, onReturn, initialConnection }: Omit<P
           {stage && <span role="status">{stageLabel[stage]}<span aria-hidden="true">{stage === 'recording' ? ` · ${elapsed} / ${voiceRecordingLimit} s` : ` · ${elapsed} s`}</span></span>}
         </div>
         {!book.copies.length && <p>Ajoutez au moins une copie pour commencer la dictée.</p>}
-        {(!hasModel || !relay.trim() || !relayToken.trim()) && <p>Renseignez le relais Whisper, son jeton et LM Studio pour activer le micro.</p>}
+        {(!hasModel || !relay.trim() || !relayToken.trim()) && <div className="voice-notebook-row">
+          <p>Renseignez le relais Whisper, son jeton et le modèle LM Studio pour activer le micro.</p>
+          <Button variant="secondary" onClick={onOpenSettings}>Configurer la dictée dans Réglages IA</Button>
+        </div>}
         <Field label="Texte à interpréter" htmlFor="voice-transcript" hint="Vous pouvez corriger la transcription ou saisir votre consigne sans micro.">
           <TextArea id="voice-transcript" value={transcript} rows={3} maxLength={2400} disabled={locked} onChange={(event) => setTranscript(event.target.value)} />
         </Field>
