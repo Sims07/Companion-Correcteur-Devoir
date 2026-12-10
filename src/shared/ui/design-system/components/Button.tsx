@@ -1,8 +1,9 @@
-import type { ComponentPropsWithRef } from 'react';
+import type { ButtonHTMLAttributes, Ref } from 'react';
 
 export type ButtonVariant = 'primary' | 'secondary' | 'danger' | 'outline' | 'quiet' | 'row';
-export interface ButtonProps extends ComponentPropsWithRef<'button'> {
+export interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   variant?: ButtonVariant;
+  ref?: Ref<HTMLButtonElement>;
 }
 
 /** Shared button variants. Use semantic variants rather than feature-specific colors. */
