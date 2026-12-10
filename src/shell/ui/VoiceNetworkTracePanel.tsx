@@ -12,7 +12,7 @@ export function VoiceNetworkTracePanel() {
     : trace?.stage === 'decoded' ? 'JSON décodé. La vérification des notes se fait ensuite dans le Carnet.'
     : trace?.stage === 'failed' ? 'L’appel ou le décodage a échoué. Consultez la réponse si elle est disponible.'
     : 'Aucune capture active.';
-  return <details className="network-technical-diagnostics" open={state.kind !== 'off' ? true : undefined}>
+  return <details className="network-voice-trace" open={state.kind !== 'off' ? true : undefined}>
     <summary>Dictée · échange LM Studio</summary>
     <p>La prochaine interprétation passera par LM Studio, même si le Carnet peut traiter le texte seul.
       Utilisez des données fictives : l’échange peut contenir des noms et des notes. Aucune sauvegarde ni export de cette trace.</p>
