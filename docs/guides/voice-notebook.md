@@ -32,8 +32,10 @@ décide des points. La dictée en facilite la saisie ; elle ne corrige jamais à
 
 ## Suivre les résultats du devoir
 
-Ouvrez **Résultats du devoir** depuis le Carnet pour voir les notes par copie, la
-moyenne et l’écart-type des copies entièrement notées. Une question sans note ne
+Sur l’écran de dictée, **Copies du devoir** affiche la note de chaque copie terminée
+et l’avancement des copies en cours. Cliquez sur une ligne pour ouvrir la copie.
+La **Moyenne du devoir** et sa courbe s’actualisent à l’enregistrement des points.
+Ouvrez **Résultats détaillés** pour consulter également l’écart-type. Une question sans note ne
 compte jamais comme zéro. La courbe conserve les 200 derniers relevés où le nombre
 de copies terminées ou la moyenne a changé, après enregistrement des notes. Pour un
 carnet existant, le premier relevé reflète l’état actuel sans inventer d’historique.
