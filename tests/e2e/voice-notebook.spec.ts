@@ -53,6 +53,34 @@ async function mockMicrophone(page: Page) {
   });
 }
 
+test('numeric dictation needs no copy name when a copy is selected', async ({ page }) => {
+  let modelCalls = 0;
+  await page.route(requestOrigin + '/v1/chat/completions', async route => {
+    modelCalls += 1;
+    await route.abort();
+  });
+  await page.goto('/');
+  await openNotebook(page);
+  await addCopy(page, 'Copie A');
+  await addCopy(page, 'Copie B');
+  await configureVoice(page);
+  await page.getByLabel('Texte à interpréter').fill('2 points pour la question 1 et 1 point pour la question 2.');
+  await page.getByRole('button', { name: 'Interpréter le texte' }).click();
+  await expect(page.getByRole('heading', { name: 'Vérifier la dictée' })).toBeVisible();
+  await expect(page.getByLabel(firstPoint)).toHaveValue('');
+  await page.getByRole('button', { name: 'Appliquer la dictée' }).click();
+  await expect(page.getByLabel(firstPoint)).toHaveValue('2');
+  await expect(page.getByLabel(secondPoint)).toHaveValue('1');
+  await page.getByLabel('Texte à interpréter').fill('Pour la copie de Copie B, finalement je vais mettre un point pour la question 1.');
+  await page.getByRole('button', { name: 'Interpréter le texte' }).click();
+  await expect(page.getByRole('heading', { name: 'Vérifier la dictée' })).toBeVisible();
+  await expect(page.getByLabel(firstPoint)).toHaveValue('2');
+  await page.getByRole('button', { name: 'Appliquer la dictée' }).click();
+  await expect(page.getByLabel(firstPoint)).toHaveValue('1');
+  await expect(page.getByLabel(secondPoint)).toHaveValue('1');
+  expect(modelCalls).toBe(0);
+});
+
 test('the notebook keeps manual zero, confirms multi-copy dictation and supports undo', async ({ page, browserName }) => {
   await mockMicrophone(page);
   await page.route(requestOrigin + '/**', async (route) => {

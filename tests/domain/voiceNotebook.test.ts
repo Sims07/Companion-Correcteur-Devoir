@@ -34,8 +34,8 @@ describe('teacher notes are atomic and independent from AI correction', () => {
 
   it('rejects unclear or empty turns, duplicates, malformed snapshots and changed assignment IDs', () => {
     const notebook = setup();
-    expect(() => applyNotebookCommands(notebook, { commands: [score('mia', 'q1', 2)], needsClarification: true })).toThrow(/Précisez/);
-    expect(() => apply([])).toThrow(/Précisez/);
+    expect(() => applyNotebookCommands(notebook, { commands: [score('mia', 'q1', 2)], needsClarification: true })).toThrow(/Aucun point modifié/);
+    expect(() => apply([])).toThrow(/Aucun point modifié/);
     expect(() => applyNotebookCommands(notebook, [])).toThrow(/lisibles/);
     expect(() => addNotebookCopy(notebook, 'other', ' MÍA ')).toThrow(/existe déjà/);
     expect(() => addNotebookCopy(notebook, 'other', ' ')).toThrow(/nom/);
