@@ -2,6 +2,7 @@ import { readExplicitNotebookRevision, readExplicitNotebookScores } from '../../
 import { notebookPrompt } from '../../domain/voiceNotebook.ts';
 import type { VoiceNotebookPort } from '../../ports/voiceNotebook.ts';
 import { currentFetch } from '../../../shared/adapters/ai/currentFetch.ts';
+import { beginVoiceInterpretationTrace, voiceInterpretationTraceArmed } from '../../../shared/ports/voiceInterpretationTrace.ts';
 import { omitNetworkInspection } from '../../../shared/ports/networkRequestMetadata.ts';
 
 const TIMEOUT_MS = 60_000;
@@ -34,35 +35,45 @@ function jsonObject(value: unknown): Record<string, unknown> | null {
   return value !== null && typeof value === 'object' && !Array.isArray(value) ? value as Record<string, unknown> : null;
 }
 
-async function requestJson(fetcher: typeof fetch, url: URL, init: RequestInit, signal: AbortSignal, service: string): Promise<unknown> {
+async function readBoundedBody(res: Response, service: string): Promise<string> {
+  const reader = res.body?.getReader();
+  if (!reader) throw new Error(`${service} a renvoyé une réponse vide.`);
+  const decoder = new TextDecoder();
+  let raw = '', size = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      size += value.byteLength;
+      if (size > MAX_RESPONSE_BYTES) {
+        void reader.cancel().catch(() => undefined);
+        throw new Error(`${service} a renvoyé une réponse trop longue.`);
+      }
+      raw += decoder.decode(value, { stream: true });
+    }
+  } finally { reader.releaseLock(); }
+  raw += decoder.decode();
+  return raw;
+}
+
+async function requestJson(fetcher: typeof fetch, url: URL, init: RequestInit, signal: AbortSignal, service: string, observe?: (status: number, body?: string) => void): Promise<unknown> {
   const timeout = AbortSignal.timeout(TIMEOUT_MS);
   try {
     const res = await fetcher(url, omitNetworkInspection({
       ...init, signal: AbortSignal.any([signal, timeout]), method: 'POST', credentials: 'omit',
       cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer',
     }));
+    observe?.(res.status);
     if (!res.ok) {
-      void res.body?.cancel().catch(() => undefined);
+      if (observe && res.body) {
+        try { observe(res.status, await readBoundedBody(res, service)); } catch { /* The HTTP status still explains this failure. */ }
+      } else void res.body?.cancel().catch(() => undefined);
       if (res.status === 401 || res.status === 403) throw new Error(`${service} : accès refusé. Vérifiez le jeton et l’origine autorisée.`);
       throw new Error(`${service} a refusé la demande (HTTP ${res.status}).`);
     }
-    const reader = res.body?.getReader();
-    if (!reader) throw new Error(`${service} a renvoyé une réponse vide.`);
-    const decoder = new TextDecoder();
-    let raw = '', size = 0;
-    try {
-      for (;;) {
-        const { done, value } = await reader.read();
-        if (done) break;
-        size += value.byteLength;
-        if (size > MAX_RESPONSE_BYTES) {
-          void reader.cancel().catch(() => undefined);
-          throw new Error(`${service} a renvoyé une réponse trop longue.`);
-        }
-        raw += decoder.decode(value, { stream: true });
-      }
-    } finally { reader.releaseLock(); }
-    try { return JSON.parse(raw + decoder.decode()); } catch { throw new Error(`${service} n’a pas renvoyé de JSON lisible.`); }
+    const raw = await readBoundedBody(res, service);
+    observe?.(res.status, raw);
+    try { return JSON.parse(raw); } catch { throw new Error(`${service} n’a pas renvoyé de JSON lisible.`); }
   } catch (error) {
     signal.throwIfAborted();
     if (timeout.aborted) throw new Error(`${service} n’a pas répondu dans les 60 secondes.`);
@@ -123,7 +134,8 @@ export function createVoiceNotebookTransport(fetcher = currentFetch): Pick<Voice
     async interpret(notebook, text, connection, signal) {
       if (!text.trim() || text.length > MAX_TEXT_CHARS) throw new Error('La dictée est vide ou trop longue.');
       signal.throwIfAborted();
-      const scores = readExplicitNotebookScores(notebook, text) ?? readExplicitNotebookRevision(notebook, text);
+      const scores = voiceInterpretationTraceArmed() ? null
+        : readExplicitNotebookScores(notebook, text) ?? readExplicitNotebookRevision(notebook, text);
       if (scores) return { needsClarification: false, commands: scores };
       if (!connection.model.trim()) throw new Error('Indiquez l’identifiant du modèle chargé dans LM Studio.');
       const headers = { 'Content-Type': 'application/json', ...(connection.token.trim() ? { Authorization: 'Bearer ' + connection.token.trim() } : {}) };
@@ -132,14 +144,23 @@ export function createVoiceNotebookTransport(fetcher = currentFetch): Pick<Voice
         messages: [{ role: 'system', content: instructions }, { role: 'user', content: notebookPrompt(notebook, text.trim()) }],
         response_format: { type: 'json_schema', json_schema: { name: 'voice_notebook_commands', strict: true, schema } },
       });
-      const result = jsonObject(await requestJson(fetcher, localEndpoint(connection.endpoint, '/v1/chat/completions'),
-        { body, headers }, signal, 'LM Studio'));
-      const choice = Array.isArray(result?.choices) ? jsonObject(result.choices[0]) : null;
-      const message = jsonObject(choice?.message);
-      if (choice?.finish_reason !== 'stop' || typeof message?.content !== 'string') {
-        throw new Error('LM Studio n’a pas terminé la proposition de saisie.');
+      const endpoint = localEndpoint(connection.endpoint, '/v1/chat/completions');
+      const trace = beginVoiceInterpretationTrace(body, connection.token);
+      try {
+        const result = jsonObject(await requestJson(fetcher, endpoint, { body, headers }, signal, 'LM Studio', trace?.response));
+        const choice = Array.isArray(result?.choices) ? jsonObject(result.choices[0]) : null;
+        const message = jsonObject(choice?.message);
+        if (choice?.finish_reason !== 'stop' || typeof message?.content !== 'string') {
+          throw new Error('LM Studio n’a pas terminé la proposition de saisie.');
+        }
+        let proposal: unknown;
+        try { proposal = JSON.parse(message.content); } catch { throw new Error('LM Studio n’a pas renvoyé les commandes attendues.'); }
+        trace?.finish(true);
+        return proposal;
+      } catch (error) {
+        trace?.finish(false);
+        throw error;
       }
-      try { return JSON.parse(message.content); } catch { throw new Error('LM Studio n’a pas renvoyé les commandes attendues.'); }
     },
   };
 }
