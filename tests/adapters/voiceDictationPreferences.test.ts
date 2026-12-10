@@ -34,6 +34,13 @@ describe('device-local dictation preferences', () => {
     expect(JSON.stringify([...values])).not.toContain('test-secret');
   });
 
+  it('preserves long model identifiers supported by the LM Studio catalogue', () => {
+    const { preferences } = fixture();
+    const model = 'local-model-'.padEnd(512, 'x');
+    expect(preferences.save({ ...config, connection: { ...config.connection, model } })).toBe(true);
+    expect(preferences.load()?.connection.model).toBe(model);
+  });
+
   it('restores an opted-in token only at the address it was saved for', () => {
     const { preferences, values } = fixture();
     preferences.save(config);

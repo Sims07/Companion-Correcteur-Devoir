@@ -44,7 +44,7 @@ export function createVoiceDictationPreferences(storage: LocalStorage): VoiceDic
           relay,
           relayToken,
           relayTokenRemembered: Boolean(relayToken),
-          connection: { endpoint: lmEndpoint, model: lmEndpoint ? bounded(saved.model, 300) : '', token: '' },
+          connection: { endpoint: lmEndpoint, model: lmEndpoint ? bounded(saved.model, 512) : '', token: '' },
         };
       } catch { return null; }
     },
@@ -54,7 +54,7 @@ export function createVoiceDictationPreferences(storage: LocalStorage): VoiceDic
         storage.setItem(PREFERENCES, JSON.stringify({
           relay: endpoint(settings.relay),
           lmEndpoint,
-          model: lmEndpoint ? bounded(settings.connection.model, 300) : '',
+          model: lmEndpoint ? bounded(settings.connection.model, 512) : '',
         }));
         return true;
       } catch { return false; }
