@@ -1,4 +1,5 @@
 import { normalizeGradeScore, sumGradeScores } from '../../shared/domain/scorePrecision.ts';
+import { parseNotebookProgress, type NotebookAverageObservation } from './voiceNotebookResults.ts';
 
 export interface NotebookQuestion { id: string; label: string; maxPoints: number }
 export interface NotebookCopy { id: string; label: string; points: Record<string, number> }
@@ -8,6 +9,7 @@ export interface Notebook {
   copies: NotebookCopy[];
   activeCopyId: string | null;
   revision: number;
+  averageHistory?: NotebookAverageObservation[];
 }
 
 const object = (value: unknown): value is Record<string, unknown> =>
@@ -128,5 +130,6 @@ export function parseStoredNotebook(raw: unknown, assignmentId: string): Noteboo
   });
   const active = raw.activeCopyId;
   if (active !== null && (typeof active !== 'string' || !ids.has(active))) throw new Error('La copie active du Carnet est introuvable.');
-  return { ...notebook, copies, activeCopyId: active, revision: raw.revision };
+  const averageHistory = parseNotebookProgress(raw.averageHistory, raw.revision, sumGradeScores(notebook.questions.map(q => q.maxPoints)));
+  return { ...notebook, copies, activeCopyId: active, revision: raw.revision, ...(averageHistory ? { averageHistory } : {}) };
 }

@@ -1,0 +1,79 @@
+.voice-results {
+  display: grid;
+  gap: var(--ds-space-4);
+  min-inline-size: 0;
+}
+
+.voice-results header p,
+.voice-results-caption {
+  color: var(--ds-color-text-muted);
+}
+
+.voice-results-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: var(--ds-space-3);
+  margin: 0;
+}
+
+.voice-results-kpis > div {
+  padding: var(--ds-space-4);
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-lg);
+  background: var(--ds-color-surface-subtle);
+}
+
+.voice-results-kpis dt {
+  color: var(--ds-color-text-muted);
+}
+
+.voice-results-kpis dd {
+  margin: 0;
+  font: normal 1.65rem/1.35 var(--ds-font-editorial);
+}
+
+.voice-results-chart {
+  inline-size: 100%;
+  max-inline-size: 45rem;
+  color: var(--ds-color-brand-700);
+}
+
+.voice-results-chart-guides {
+  fill: none;
+  stroke: var(--ds-color-border-strong);
+}
+
+.voice-results-chart line {
+  stroke: currentColor;
+  stroke-width: 2;
+}
+
+.voice-results-chart text {
+  fill: var(--ds-color-text-muted);
+  font-size: .9rem;
+}
+
+.voice-results-chart circle {
+  fill: currentColor;
+}
+
+.voice-results summary {
+  cursor: pointer;
+}
+
+.voice-results-table {
+  inline-size: 100%;
+  border-collapse: collapse;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+
+.voice-results-table :is(th, td) {
+  padding: var(--ds-space-2);
+  text-align: start;
+  border-block-end: 1px solid var(--ds-color-border);
+}
+
+.voice-results-table td:last-child {
+  font-variant-numeric: tabular-nums;
+}

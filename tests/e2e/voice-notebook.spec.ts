@@ -386,3 +386,36 @@ test('the mobile voice desk puts dictation and the review before manual grading'
   await page.getByRole('button', { name: 'Retour aux devoirs' }).click();
   await expect(page.getByRole('button', { name: /Règles de correction/ })).toBeVisible();
 });
+
+test('assignment results show saved grades and the average observed as the teacher works', async ({ page }) => {
+  await page.goto('/');
+  await openNotebook(page);
+  await addCopy(page, 'Alix');
+  await page.getByLabel(firstPoint).fill('0');
+  await page.getByLabel(firstPoint).press('Enter');
+  await page.getByRole('button', { name: 'Résultats du devoir' }).click();
+  await expect(page.getByRole('row', { name: /Alix/ })).toContainText('En cours');
+  await expect(page.getByText('La moyenne apparaîtra')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Retour au carnet' }).click();
+  const score = async (label: RegExp, value: string) => {
+    await page.getByLabel(label).fill(value);
+    await page.getByLabel(label).press('Enter');
+  };
+  await score(secondPoint, '0');
+  await score(/3\. /, '0');
+  await addCopy(page, 'Camille');
+  await score(firstPoint, '8');
+  await score(secondPoint, '7');
+  await score(/3\. /, '5');
+  await page.reload();
+  await openNotebook(page);
+  await page.getByRole('button', { name: 'Résultats du devoir' }).click();
+
+  await expect(page.getByRole('row', { name: /Alix/ })).toContainText('0 / 20');
+  await expect(page.getByRole('row', { name: /Camille/ })).toContainText('20 / 20');
+  await expect(page.getByText('De 0 / 20 à 10 / 20, sur 2 relevés.')).toBeVisible();
+  await expect(page.getByText('10 pt', { exact: true })).toBeVisible();
+  await page.getByText('Voir les relevés').click();
+  await expect(page.getByText('10 / 20 (2 copies)', { exact: true })).toBeVisible();
+});
