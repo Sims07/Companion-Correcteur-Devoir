@@ -1,5 +1,6 @@
 import { VoiceNotebook } from '../../correction/ui/VoiceNotebook.tsx';
-import type { VoiceNotebookPort } from '../../correction/ports/voiceNotebook.ts';
+import { VoiceDictationSettingsPanel } from '../../correction/ui/VoiceDictationSettings.tsx';
+import type { VoiceDictationSettings, VoiceNotebookPort } from '../../correction/ports/voiceNotebook.ts';
 import type { RadarPromotions } from '../../evaluation/ports/radarPromotions.ts';
 import { ExperimentalCorrectionPanel } from '../../evaluation/ui/components/ExperimentalCorrectionPanel.tsx';
 import { EXPERT_CONFIGURATION_KEY } from '../../evaluation/ports/expertConfiguration.ts';
@@ -514,6 +515,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   const isScientificDiagramAssignment = assignmentKind === 'scientific-diagram';
   const [showAssignmentsHome, setShowAssignmentsHome] = useState(
     () => parseBrowserPage(window.location.hash)?.kind !== 'teacher');
+  const [voiceDictationOverride, setVoiceDictationSettings] = useState<VoiceDictationSettings | null>(null);
   const [voiceNotebookAssignmentId, setVoiceNotebookAssignmentId] = useState<string | null>(null);
   const [assignmentRemovalError, setAssignmentRemovalError] = useState('');
   const [pendingRemoval, setPendingRemoval] = useState<{ kind: 'assignment'; profile: AssignmentProfile } | { kind: 'copy'; job: BackgroundCorrectionJob } | null>(null);
@@ -5199,6 +5201,12 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   // Auto batteries are sequenced by ScientificDiagramProtocolPanel. Keep its
   // instance alive through navigation, including the gap between batteries.
   const keepingScientificCampaign = radarAutoBusy || Boolean(radarAutoRequest);
+  const voiceDictationSettings = voiceDictationOverride ?? {
+    relay: '', relayToken: '',
+    connection: operationalConfiguration.primary.provider === 'lmstudio'
+      ? { endpoint: teacherConnection.endpoint, model: teacherGenerationModel, token: teacherConnection.apiKey }
+      : { endpoint: '', model: '', token: '' },
+  };
   const voiceNotebookProfile = assignmentProfiles.find(profile => profile.id === voiceNotebookAssignmentId);
   const voiceNotebookVisible = !showAiSettings && interfaceMode === 'teacher' && showAssignmentsHome && Boolean(voiceNotebookProfile);
   const showingWorkspaceContent = !showAiSettings && interfaceMode !== 'debug' && !(interfaceMode === 'teacher' && showAssignmentsHome);
@@ -5518,9 +5526,8 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
         }}
         voice={voiceNotebook}
         visible={voiceNotebookVisible}
-        initialConnection={operationalConfiguration.primary.provider === 'lmstudio'
-          ? { endpoint: teacherConnection.endpoint, model: teacherGenerationModel, token: teacherConnection.apiKey }
-          : undefined}
+        settings={voiceDictationSettings}
+        onOpenSettings={() => setShowAiSettings(true)}
         onReturn={() => setVoiceNotebookAssignmentId(null)}
       />}
       {!showAiSettings && interfaceMode === 'teacher' && showAssignmentsHome && !voiceNotebookVisible && <AssignmentsHome
@@ -5540,20 +5547,22 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
 
 
 
-      {showAiSettings && <section id="teacher-ai-settings-panel" className="global-ai-settings" aria-labelledby="teacher-model-title">
+      <div hidden={!showAiSettings}><section id="teacher-ai-settings-panel" className="global-ai-settings" aria-labelledby="teacher-model-title">
         <header>
           {!showAssignmentsHome && <Button variant="secondary" onClick={() => setShowAiSettings(false)}><span aria-hidden="true">←</span> Retour à mon travail</Button>}
           <h2 id="teacher-model-title">Réglages de l’intelligence artificielle</h2>
           <p>Configurez les modèles d’intelligence artificielle utilisés pour corriger vos devoirs. Ces réglages s’appliquent à l’ensemble de vos devoirs.</p>
         </header>
-        <TeacherAiSettings methods={methodCards} catalogueIssue={catalogueIssue} configuration={operationalConfiguration} feedback={teacherConnectionFeedback}
+        {showAiSettings && <TeacherAiSettings methods={methodCards} catalogueIssue={catalogueIssue} configuration={operationalConfiguration} feedback={teacherConnectionFeedback}
           disabled={adoptingTeacherProfile} adopting={adoptingTeacherProfile} issue={teacherSettingsMessage || teacherConfigurationIssue}
           onChange={updateOperationalConfiguration}
           onTest={(id, connection) => { void testTeacherConnection(id, connection); }} onCancel={cancelTeacherConnection}
           onAdopt={publishedExecutionProfiles ? (revision, category) => { void adoptTeacherProfile(revision, category); } : undefined}
-          onStandard={switchToStandard} onRollback={restorePrevious} />
+          onStandard={switchToStandard} onRollback={restorePrevious} />}
+        {voiceNotebook && <VoiceDictationSettingsPanel voice={voiceNotebook} settings={voiceDictationSettings}
+          onChange={setVoiceDictationSettings} />}
         <div className="global-ai-settings-footer"><span>Les modifications sont enregistrées automatiquement sur cet appareil.</span><Button onClick={() => setShowAiSettings(false)}>Terminé</Button></div>
-      </section>}
+      </section></div>
 
       <div hidden={!showingWorkspaceContent} className={interfaceMode === 'teacher' ? 'teacher-content-column' + (compactReview ? ' compact-review' : '') : 'diagnostic-content-column'}>
       {showingWorkspaceContent && <>

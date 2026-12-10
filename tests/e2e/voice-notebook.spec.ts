@@ -17,11 +17,20 @@ async function addCopy(page: Page, name: string) {
 }
 
 async function configureVoice(page: Page) {
-  await page.getByText('Connexion de dictée', { exact: true }).click();
+  await page.route(requestOrigin + '/v1/models', async (route) => {
+    expect(route.request().method()).toBe('GET');
+    expect(route.request().postData()).toBeNull();
+    await route.fulfill({ json: { data: [{ id: 'test-llm' }] } });
+  });
+  await page.getByRole('button', { name: 'Réglages IA', exact: true }).click();
   await page.getByLabel('Adresse du relais Whisper').fill(requestOrigin);
   await page.getByLabel('Jeton du relais Whisper').fill('faux-jeton-test');
-  await page.getByLabel('Adresse LM Studio').fill(requestOrigin);
-  await page.getByLabel('Identifiant du modèle LM Studio').fill('test-llm');
+  await page.getByLabel('Adresse LM Studio pour la dictée', { exact: true }).fill(requestOrigin + '/v1/responses');
+  await page.getByRole('button', { name: 'Tester la connexion à LM Studio' }).click();
+  await expect(page.getByLabel('Modèle LM Studio pour la dictée')).toHaveValue('test-llm');
+  await page.getByRole('button', { name: 'Terminé', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Carnet de correction' })).toBeVisible();
+  await expect(page.getByLabel('Adresse du relais Whisper')).not.toBeVisible();
 }
 
 async function mockMicrophone(page: Page) {
@@ -67,6 +76,7 @@ test('the notebook keeps manual zero, confirms multi-copy dictation and supports
     }
     const body = route.request().postDataJSON();
     expect(body.response_format.type).toBe('json_schema');
+    expect(body.model).toBe('test-llm');
     const context = JSON.parse(body.messages[1].content);
     expect(context.dictee).toBe(transcript);
     const mia = context.copies.find((copy: { label: string }) => copy.label === 'Mia').id;
@@ -131,7 +141,7 @@ test('returning to assignments stops the microphone and transcribing an error ke
   await expect(page.locator('html')).toHaveAttribute('data-voice-track', 'released');
   expect(uploads).toBe(0);
   await openNotebook(page);
-  await configureVoice(page);
+  // One connection setup serves every notebook during the session.
   await page.getByRole('button', { name: 'Dicter', exact: true }).click();
   await page.getByRole('button', { name: 'Terminer la dictée' }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'Whisper a refusé la demande (HTTP 503)' })).toBeVisible();
@@ -176,10 +186,51 @@ test('leaving during interpretation ignores late results and an ambiguous order 
   await openNotebook(page);
   await expect(page.getByLabel(firstPoint)).toHaveValue('');
   await expect(page.getByRole('button', { name: 'Appliquer la dictée' })).toHaveCount(0);
-  await configureVoice(page);
   await page.getByLabel('Texte à interpréter').fill('Deux points à la question, enfin peut-être.');
   await send.click();
   await expect(page.getByRole('alert').filter({ hasText: 'Aucun point modifié' })).toBeVisible();
   await expect(page.getByLabel(firstPoint)).toHaveValue('');
   await expect(page.getByRole('button', { name: 'Appliquer la dictée' })).toHaveCount(0);
+});
+
+
+test('LM Studio catalogue during navigation can be cancelled, retried and selected', async ({ page }) => {
+  let reply: () => void = () => undefined;
+  const delayed = new Promise<void>(resolve => { reply = resolve; });
+  let calls = 0;
+  await page.route(requestOrigin + '/v1/models', async route => {
+    const call = ++calls;
+    if (call === 1) {
+      await delayed;
+      await route.fulfill({ json: { data: [{ id: 'stale-model' }] } }).catch(() => undefined);
+    } else if (call === 2) await route.fulfill({ status: 401 });
+    else await route.fulfill({ json: { data: [{ id: 'alpha' }, { id: 'beta' }] } });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Réglages IA', exact: true }).click();
+  const testConnection = page.getByRole('button', { name: 'Tester la connexion à LM Studio' });
+  await page.getByLabel('Adresse LM Studio pour la dictée', { exact: true }).fill(requestOrigin);
+  await testConnection.click();
+  await expect(testConnection).toBeDisabled();
+  await expect.poll(() => calls).toBe(1);
+  try {
+    await page.getByRole('button', { name: 'Terminé', exact: true }).click();
+    await page.getByRole('button', { name: 'Réglages IA', exact: true }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Lecture du catalogue LM Studio' })).toBeVisible();
+    await page.getByRole('button', { name: 'Arrêter le test LM Studio' }).click();
+  } finally { reply(); }
+  await testConnection.click();
+  await expect(page.getByRole('alert').filter({ hasText: 'accès refusé' })).toBeVisible();
+  await testConnection.click();
+  const selection = page.getByLabel('Modèle LM Studio pour la dictée');
+  await expect(selection).toBeEnabled();
+  await expect(selection).toHaveValue('');
+  await expect(selection.locator('option')).toHaveText(['Choisir un modèle', 'alpha', 'beta']);
+  await selection.selectOption('beta');
+  await page.getByRole('button', { name: 'Terminé', exact: true }).click();
+  await page.getByRole('button', { name: 'Réglages IA', exact: true }).click();
+  await expect(selection).toHaveValue('beta');
+  await page.getByLabel('Adresse LM Studio pour la dictée', { exact: true }).fill('https://autre-mac.example');
+  await expect(selection).toHaveValue('');
+  await expect(selection).toBeDisabled();
 });

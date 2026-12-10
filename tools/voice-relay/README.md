@@ -66,7 +66,7 @@ et ne pas désactiver la vérification TLS du navigateur. Valider le fichier
 (`caddy validate --config /chemin/vers/Caddyfile`) avant de recharger Caddy. Ce guide
 ne modifie ni ne redémarre automatiquement la configuration existante.
 
-Dans le pilote, renseigner l’URL complète, par exemple
+Dans **Réglages IA → Connexion de dictée**, renseigner l’URL complète, par exemple
 `https://mac-mini.local:8443/v1/audio/transcriptions`, et le jeton du relais. Conserver
 la connexion et le modèle texte LM Studio existants. Le certificat doit être en
 confiance et le navigateur peut demander une permission d’accès au réseau local,

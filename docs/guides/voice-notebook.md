@@ -9,9 +9,13 @@ décide des points. La dictée en facilite la saisie ; elle ne corrige jamais à
 2. Ajoutez deux copies fictives, Mia et Noah, avec des libellés distincts. Sélectionnez Mia.
 3. Pour saisir au clavier, entrez des points ; un champ vide ne vaut pas zéro.
 4. Pour la voix, configurez le [relais Whisper sur votre Mac mini](../../tools/voice-relay/README.md).
-   Renseignez l'adresse HTTPS du relais et son jeton. Confirmez l'adresse et le modèle LM Studio.
-   Les jetons saisis dans le Carnet restent en mémoire, sans sauvegarde. Lorsque la connexion
-   principale existante utilise LM Studio, le Carnet la propose sans la modifier.
+   Dans **Réglages IA → Connexion de dictée**, renseignez l’adresse HTTPS du relais et son jeton.
+   Vérifiez l’adresse LM Studio, puis cliquez sur **Tester la connexion à LM Studio**. Le test lit
+   son catalogue sans envoyer de dictée ni lancer de génération. Le modèle déjà compatible avec
+   ce catalogue reste sélectionné ; un modèle unique est choisi automatiquement. Si plusieurs
+   modèles sont proposés sans sélection valide, choisissez-en un dans la liste.
+   La configuration principale LM Studio sert de point de départ sans être modifiée.
+   Les valeurs propres à la dictée restent en mémoire jusqu’au rechargement de l’application.
 5. Cliquez sur **Dicter**, autorisez le micro, annoncez les points, puis terminez la dictée.
    Vérifiez la transcription et l'aperçu des notes avant d'appliquer. Si vous avez rectifié une
    note ou changé de copie au milieu de l'extrait, vérifiez aussi la dernière copie sélectionnée.
