@@ -21,10 +21,12 @@ décide des points. La dictée en facilite la saisie ; elle ne corrige jamais à
    **Oublier le jeton Whisper** pour l’effacer. Ce stockage local n’est pas un coffre-fort.
    Les préférences et le jeton mémorisé ne sont ni synchronisés ni inclus dans les sauvegardes.
    Le jeton LM Studio reste en mémoire ; un changement d’adresse retire le jeton correspondant.
-5. Cliquez sur **Dicter**, autorisez le micro, annoncez les points, puis terminez la dictée.
-   Vérifiez la transcription et l'aperçu des notes avant d'appliquer. Si vous avez rectifié une
-   note ou changé de copie au milieu de l'extrait, vérifiez aussi la dernière copie sélectionnée.
-   Si le micro est indisponible, la transcription peut être saisie à la main.
+5. En haut du carnet, vérifiez la **copie active**, cliquez sur **Dicter** puis sur
+   **Terminer la dictée**. L’encadré **Vérifier la dictée** présente les points avant et après
+   par copie et par question. Cliquez sur **Appliquer la dictée** pour les enregistrer.
+   Pour corriger le texte, choisissez **Ne pas appliquer**, puis **Relire ou corriger la transcription**.
+   Sans micro, ouvrez **Saisir une consigne au clavier**. Pour le détail des échanges, ouvrez
+   **Confidentialité et informations techniques**.
 6. Fermez puis rouvrez le Carnet pour vérifier les notes enregistrées. Les sauvegardes Companion
    incluent les points du Carnet. Supprimer le devoir retire ses données du Carnet sans supprimer
    les corrections assistées déjà archivées.

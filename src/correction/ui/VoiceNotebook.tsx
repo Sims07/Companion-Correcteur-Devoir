@@ -34,7 +34,7 @@ const stageLabel: Record<Stage, string> = {
   recording: 'Micro ouvert',
   preparing: 'Préparation de l’extrait',
   transcribing: 'Transcription par Whisper',
-  interpreting: 'Interprétation des points par LM Studio',
+  interpreting: 'Préparation des points proposés',
 };
 
 function fault(error: unknown) {
@@ -77,11 +77,13 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
   const { relay, relayToken, connection } = settings;
   const { endpoint, model } = connection;
   const [transcript, setTranscript] = useState('');
+  const [showTranscript, setShowTranscript] = useState(false);
   const [preview, setPreview] = useState<Notebook | null>(null);
   const [undo, setUndo] = useState<Notebook | null>(null);
   const [message, setMessage] = useState<Message | null>(null);
   const [stage, setStage] = useState<Stage | null>(null);
   const [elapsed, setElapsed] = useState(0);
+  const previewHeading = useRef<HTMLHeadingElement>(null);
   const pendingRef = useRef<Pending | null>(null);
   const previewTrace = useRef<VoiceTurnTrace | undefined>(undefined);
   const undoTrace = useRef<VoiceTurnTrace | undefined>(undefined);
@@ -90,6 +92,7 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
   const validRubric = !!book && sameQuestions(assignment.questions, book.questions) && book.questions.length > 0;
   const locked = !validRubric || stage !== null || preview !== null;
   const hasModel = !!endpoint.trim() && !!model.trim();
+  const micConfigured = hasModel && !!relay.trim() && !!relayToken.trim();
   const totalMaximum = book?.questions.reduce((sum, question) => sum + question.maxPoints, 0) ?? 0;
 
   useEffect(() => () => {
@@ -99,6 +102,10 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
     pendingRef.current = null;
     if (previousStep.current) clearTimeout(previousStep.current);
   }, []);
+
+  useEffect(() => {
+    if (preview) previewHeading.current?.focus();
+  }, [preview]);
 
   useEffect(() => {
     if (!stage) return;
@@ -224,6 +231,7 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
       const text = await voice.transcribe(audio, relay, relayToken, pending.controller.signal, pending.trace);
       if (!isCurrent(pending)) return;
       setTranscript(text);
+      setShowTranscript(true);
       await interpret(pending, text);
     } catch (error) {
       end(pending, { tone: 'error', text: fault(error) }, 'failed');
@@ -268,6 +276,7 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
       previewTrace.current = undefined;
       setPreview(null);
       setTranscript('');
+      setShowTranscript(false);
     } catch (error) {
       previewTrace.current?.outcome('save-failed', fault(error));
       setMessage({ tone: 'error', text: fault(error) });
@@ -299,6 +308,74 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
     {book && !validRubric && <StatusNotice tone="warning">Le barème ne correspond plus au carnet. Les notes sont conservées en lecture seule ; aucune réaffectation automatique ne sera effectuée.</StatusNotice>}
     {book && <>
       {message?.manual && <StatusNotice tone={message.tone}>{message.text}</StatusNotice>}
+      <section className="voice-notebook-desk" aria-labelledby="voice-notebook-dictation">
+        <header className="voice-notebook-desk-heading">
+          <span className="voice-notebook-microphone" aria-hidden="true">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round">
+              <rect x="9" y="2.5" width="6" height="12" rx="3" />
+              <path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3M9 22h6" />
+            </svg>
+          </span>
+          <div>
+            <h3 id="voice-notebook-dictation">Dictée des points</h3>
+            <p>{active ? <>Copie active : <strong>{active.label}</strong></> : 'Ajoutez une copie pour commencer.'}</p>
+          </div>
+          <span className="voice-notebook-steps">{preview ? '2 / 2 · Vérifier' : '1 / 2 · Dicter'}</span>
+        </header>
+
+        {preview ? <section className="voice-notebook-preview" aria-labelledby="voice-notebook-preview">
+          <h4 id="voice-notebook-preview" tabIndex={-1} ref={previewHeading}>Vérifier la dictée</h4>
+          <p>Les points ne seront enregistrés qu’après votre validation.</p>
+          <ul className="voice-notebook-changes">{preview.copies.flatMap((copy) => book.questions.flatMap((question, index) => {
+            const previousCopy = book.copies.find(({ id }) => id === copy.id);
+            const before = point(previousCopy?.points, question.id);
+            const after = point(copy.points, question.id);
+            const describe = (score: number | undefined) => score === undefined ? 'non notée' : number.format(score);
+            return before !== after ? [<li key={`${copy.id}/${question.id}`}>
+              <span><strong>{copy.label}</strong><small>{index + 1}. {question.label}</small></span>
+              <span className="voice-notebook-values"><span className="voice-notebook-before">Avant : {describe(before)}</span><strong>Après : {describe(after)}{after !== undefined ? ` / ${number.format(question.maxPoints)}` : ''}</strong></span>
+            </li>] : [];
+          }))}</ul>
+          {preview.activeCopyId !== book.activeCopyId && <p>Copie ouverte après application : <strong>{preview.copies.find(({ id }) => id === preview.activeCopyId)?.label ?? 'aucune'}</strong></p>}
+          <div className="ds-action-group">
+            <Button onClick={confirm}>Appliquer la dictée</Button>
+            <Button variant="secondary" onClick={() => {
+              previewTrace.current?.outcome('rejected');
+              previewTrace.current = undefined;
+              setPreview(null);
+              setMessage(null);
+            }}>Ne pas appliquer</Button>
+          </div>
+        </section> : <>
+          <div className="voice-notebook-capture" data-busy={stage !== null}>
+            {stage ? <p className="voice-notebook-live" role="status">
+              {stageLabel[stage]}<span aria-hidden="true">{stage === 'recording' ? ` · ${elapsed} / ${voiceRecordingLimit} s` : ` · ${elapsed} s`}</span>
+            </p> : <p className="voice-notebook-example">« Deux points à la question 1, un point et demi à la question 2. »</p>}
+            <div className="ds-action-group">
+              {stage === 'recording' ? <Button onClick={() => { if (pendingRef.current) void finishRecording(pendingRef.current); }}>Terminer la dictée</Button>
+                : !stage && <Button onClick={() => { void record(); }} disabled={locked || !book.copies.length || !micConfigured}>Dicter</Button>}
+              {stage && <Button variant="secondary" onClick={cancel}>Arrêter</Button>}
+              {!stage && !micConfigured && <Button variant="secondary" onClick={onOpenSettings}>Configurer la dictée dans Réglages IA</Button>}
+            </div>
+          </div>
+
+          {message && !message.manual && <StatusNotice tone={message.tone}>{message.text}</StatusNotice>}
+          <details className="voice-notebook-disclosure" open={showTranscript}
+            onToggle={event => setShowTranscript(event.currentTarget.open)}>
+            <summary>{transcript ? 'Relire ou corriger la transcription' : 'Saisir une consigne au clavier'}</summary>
+            <Field label="Texte à interpréter" htmlFor="voice-transcript" hint="Vous pouvez modifier le texte avant de relancer l’interprétation.">
+              <TextArea id="voice-transcript" value={transcript} rows={3} maxLength={2400} disabled={locked} onChange={(event) => setTranscript(event.target.value)} />
+            </Field>
+            <Button variant="secondary" onClick={() => { void interpretText(); }} disabled={locked || !book.copies.length || !hasModel || !transcript.trim()}>Interpréter le texte</Button>
+          </details>
+          {undo && <div className="ds-action-group"><Button variant="secondary" onClick={undoDictation} disabled={locked}>Annuler la dernière dictée</Button></div>}
+        </>}
+        {preview && message?.tone === 'error' && <StatusNotice tone="error">{message.text}</StatusNotice>}
+        <details className="voice-notebook-disclosure voice-notebook-privacy">
+          <summary>Confidentialité et informations techniques</summary>
+          <p>Le micro envoie l’audio uniquement au relais Whisper configuré. Companion traite certaines consignes localement. Sinon, LM Studio reçoit le texte, les noms de copies et les intitulés du barème. Utilisez des serveurs locaux et des noms fictifs pour ce pilote.</p>
+        </details>
+      </section>
       <div className="voice-notebook-grid">
         <section className="voice-notebook-panel" aria-labelledby="voice-notebook-copies">
           <h3 id="voice-notebook-copies">Copies du carnet</h3>
@@ -340,48 +417,7 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
         </section>
       </div>
 
-      <section className="voice-notebook-panel" aria-labelledby="voice-notebook-dictation">
-        <h3 id="voice-notebook-dictation">Dictée des points</h3>
-        <p>Exemple : « Mia, deux points à la première. Je passe à Noah, un point à la deuxième. »</p>
-        <p>Le micro envoie l’audio uniquement au relais Whisper configuré. Companion traite certaines consignes localement. Sinon, LM Studio reçoit le texte, les noms de copies et les intitulés du barème. Utilisez des serveurs locaux et des noms fictifs pour ce pilote.</p>
-        <div className="voice-notebook-row">
-          {stage === 'recording' ? <Button onClick={() => { if (pendingRef.current) void finishRecording(pendingRef.current); }}>Terminer la dictée</Button>
-            : <Button onClick={() => { void record(); }} disabled={locked || !book.copies.length || !hasModel || !relay.trim() || !relayToken.trim()}>Dicter</Button>}
-          {stage && <Button variant="secondary" onClick={cancel}>Arrêter</Button>}
-          {stage && <span role="status">{stageLabel[stage]}<span aria-hidden="true">{stage === 'recording' ? ` · ${elapsed} / ${voiceRecordingLimit} s` : ` · ${elapsed} s`}</span></span>}
-        </div>
-        {!book.copies.length && <p>Ajoutez au moins une copie pour commencer la dictée.</p>}
-        {(!hasModel || !relay.trim() || !relayToken.trim()) && <div className="voice-notebook-row">
-          <p>Renseignez le relais Whisper, son jeton et le modèle LM Studio pour activer le micro.</p>
-          <Button variant="secondary" onClick={onOpenSettings}>Configurer la dictée dans Réglages IA</Button>
-        </div>}
-        <Field label="Texte à interpréter" htmlFor="voice-transcript" hint="Vous pouvez corriger la transcription ou saisir votre consigne sans micro.">
-          <TextArea id="voice-transcript" value={transcript} rows={3} maxLength={2400} disabled={locked} onChange={(event) => setTranscript(event.target.value)} />
-        </Field>
-        <Button variant="secondary" onClick={() => { void interpretText(); }} disabled={locked || !book.copies.length || !hasModel || !transcript.trim()}>Interpréter le texte</Button>
-        {preview && <section className="voice-notebook-panel" aria-labelledby="voice-notebook-preview">
-          <h4 id="voice-notebook-preview">Vérifier la dictée</h4>
-          <ul>{preview.copies.flatMap((copy) => book.questions.flatMap((question) => {
-            const previousCopy = book.copies.find(({ id }) => id === copy.id);
-            const before = point(previousCopy?.points, question.id);
-            const after = point(copy.points, question.id);
-            const describe = (score: number | undefined) => score === undefined ? 'non notée' : number.format(score);
-            return before !== after ? [<li key={`${copy.id}/${question.id}`}>{copy.label} · {question.label} : {describe(before)} → <strong>{describe(after)}</strong></li>] : [];
-          }))}</ul>
-          <p>Copie ouverte après application : <strong>{preview.copies.find(({ id }) => id === preview.activeCopyId)?.label ?? 'aucune'}</strong></p>
-          <div className="voice-notebook-row">
-            <Button onClick={confirm}>Appliquer la dictée</Button>
-            <Button variant="secondary" onClick={() => {
-              previewTrace.current?.outcome('rejected');
-              previewTrace.current = undefined;
-              setPreview(null);
-              setMessage(null);
-            }}>Ne pas appliquer</Button>
-          </div>
-        </section>}
-        {undo && !preview && <Button variant="secondary" onClick={undoDictation} disabled={locked}>Annuler la dernière dictée</Button>}
-        {message && !message.manual && <StatusNotice tone={message.tone}>{message.text}</StatusNotice>}
-      </section>
+
     </>}
   </section>;
 }

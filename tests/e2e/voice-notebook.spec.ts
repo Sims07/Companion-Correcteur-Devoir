@@ -16,6 +16,12 @@ async function addCopy(page: Page, name: string) {
   await expect(page.getByRole('heading', { name: 'Points · ' + name })).toBeVisible();
 }
 
+async function enterDictation(page: Page, text: string) {
+  const field = page.getByLabel('Texte à interpréter');
+  if (!(await field.isVisible())) await page.getByText('Saisir une consigne au clavier', { exact: true }).click();
+  await field.fill(text);
+}
+
 async function configureVoice(page: Page) {
   await page.route(requestOrigin + '/v1/models', async (route) => {
     expect(route.request().method()).toBe('GET');
@@ -78,7 +84,7 @@ test('one temporary LM Studio capture is visible only in the network inspector',
   await openNotebook(page);
   await addCopy(page, 'Copie fictive');
   await configureVoice(page);
-  await page.getByLabel('Texte à interpréter').fill(diagnosticText);
+  await enterDictation(page, diagnosticText);
   await page.getByRole('button', { name: 'Interpréter le texte' }).click();
   await expect(page.getByRole('alert').filter({ hasText: 'Aucun point modifié' })).toBeVisible();
   await navigation.getByRole('button', { name: 'Suivi & diagnostic' }).click();
@@ -130,14 +136,14 @@ test('numeric dictation needs no copy name when a copy is selected', async ({ pa
   await addCopy(page, 'Copie A');
   await addCopy(page, 'Copie B');
   await configureVoice(page);
-  await page.getByLabel('Texte à interpréter').fill('2 points pour la question 1 et 1 point pour la question 2.');
+  await enterDictation(page, '2 points pour la question 1 et 1 point pour la question 2.');
   await page.getByRole('button', { name: 'Interpréter le texte' }).click();
   await expect(page.getByRole('heading', { name: 'Vérifier la dictée' })).toBeVisible();
   await expect(page.getByLabel(firstPoint)).toHaveValue('');
   await page.getByRole('button', { name: 'Appliquer la dictée' }).click();
   await expect(page.getByLabel(firstPoint)).toHaveValue('2');
   await expect(page.getByLabel(secondPoint)).toHaveValue('1');
-  await page.getByLabel('Texte à interpréter').fill('Pour la copie de Copie B, finalement je vais mettre un point pour la question 1.');
+  await enterDictation(page, 'Pour la copie de Copie B, finalement je vais mettre un point pour la question 1.');
   await page.getByRole('button', { name: 'Interpréter le texte' }).click();
   await expect(page.getByRole('heading', { name: 'Vérifier la dictée' })).toBeVisible();
   await expect(page.getByLabel(firstPoint)).toHaveValue('2');
@@ -257,10 +263,10 @@ test('leaving during interpretation ignores late results and an ambiguous order 
   await openNotebook(page);
   await addCopy(page, 'Mia');
   await configureVoice(page);
-  await page.getByLabel('Texte à interpréter').fill('Mia, deux points à la première.');
+  await enterDictation(page, 'Mia, deux points à la première.');
   const send = page.getByRole('button', { name: 'Interpréter le texte' });
   await send.click();
-  await expect(page.getByRole('status').filter({ hasText: 'Interprétation des points par LM Studio' })).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: 'Préparation des points proposés' })).toBeVisible();
   await expect(send).toBeDisabled();
   await expect.poll(() => calls).toBe(1);
   try {
@@ -271,7 +277,7 @@ test('leaving during interpretation ignores late results and an ambiguous order 
   await openNotebook(page);
   await expect(page.getByLabel(firstPoint)).toHaveValue('');
   await expect(page.getByRole('button', { name: 'Appliquer la dictée' })).toHaveCount(0);
-  await page.getByLabel('Texte à interpréter').fill('Deux points à la question, enfin peut-être.');
+  await enterDictation(page, 'Deux points à la question, enfin peut-être.');
   await send.click();
   await expect(page.getByRole('alert').filter({ hasText: 'Aucun point modifié' })).toBeVisible();
   await expect(page.getByLabel(firstPoint)).toHaveValue('');
@@ -344,4 +350,36 @@ test('dictation addresses and model survive reload, and the Whisper token requir
   await expect(address).toHaveValue(requestOrigin);
   await expect(token).toHaveValue('');
   await expect(model).toHaveValue('test-llm');
+});
+
+test('the mobile voice desk puts dictation and the review before manual grading', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await mockMicrophone(page);
+  await page.route(requestOrigin + '/v1/audio/transcriptions',
+    route => route.fulfill({ json: { text: '1,75 point pour la question 1' } }));
+  await page.goto('/');
+  await openNotebook(page);
+  await addCopy(page, 'Camille');
+  await configureVoice(page);
+  const desk = page.getByRole('region', { name: 'Dictée des points' });
+  await expect(desk.getByText('Copie active :')).toContainText('Camille');
+  await expect(page.getByLabel('Texte à interpréter')).toBeHidden();
+  await expect(desk.getByText('Le micro envoie', { exact: false })).toBeHidden();
+  const voice = await desk.boundingBox();
+  const copies = await page.getByRole('region', { name: 'Copies du carnet' }).boundingBox();
+  expect(voice && copies && voice.y < copies.y).toBe(true);
+  await expect.poll(() => desk.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+
+  await desk.getByRole('button', { name: 'Dicter', exact: true }).click();
+  await expect(desk.getByRole('status')).toContainText('Micro ouvert');
+  await desk.getByRole('button', { name: 'Terminer la dictée' }).click();
+  await expect(desk.getByRole('heading', { name: 'Vérifier la dictée' })).toBeFocused();
+  await expect(desk.getByRole('listitem')).toContainText('Après : 1,75');
+  await expect(page.getByLabel(firstPoint)).toHaveValue('');
+  await desk.getByRole('button', { name: 'Ne pas appliquer' }).click();
+  await expect(desk.getByLabel('Texte à interpréter')).toHaveValue('1,75 point pour la question 1');
+  await expect(page.getByLabel(firstPoint)).toHaveValue('');
+  await desk.getByRole('button', { name: 'Interpréter le texte' }).click();
+  await desk.getByRole('button', { name: 'Appliquer la dictée' }).click();
+  await expect(page.getByLabel(firstPoint)).toHaveValue('1,75');
 });
