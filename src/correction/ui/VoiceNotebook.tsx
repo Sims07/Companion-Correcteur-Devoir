@@ -10,6 +10,7 @@ import {
   type NotebookQuestion,
 } from '../domain/voiceNotebook.ts';
 import type { VoiceDictationSettings, VoiceNotebookPort } from '../ports/voiceNotebook.ts';
+import { beginVoiceInterpretationTrace, type VoiceTraceOutcome, type VoiceTurnTrace } from '../../shared/ports/voiceInterpretationTrace.ts';
 import { beginVoiceRecording, voiceRecordingLimit } from './voiceRecording.ts';
 import './voiceNotebook.css';
 
@@ -25,7 +26,7 @@ type Props = {
 
 type Stage = 'permission' | 'recording' | 'preparing' | 'transcribing' | 'interpreting';
 type Message = { tone: 'success' | 'error' | 'info'; text: string; manual?: boolean };
-type Pending = { controller: AbortController; recording?: Awaited<ReturnType<typeof beginVoiceRecording>> };
+type Pending = { controller: AbortController; trace: VoiceTurnTrace | undefined; recording?: Awaited<ReturnType<typeof beginVoiceRecording>> };
 
 const number = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 4 });
 const stageLabel: Record<Stage, string> = {
@@ -82,6 +83,8 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
   const [stage, setStage] = useState<Stage | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const pendingRef = useRef<Pending | null>(null);
+  const previewTrace = useRef<VoiceTurnTrace | undefined>(undefined);
+  const undoTrace = useRef<VoiceTurnTrace | undefined>(undefined);
   const previousStep = useRef<ReturnType<typeof setTimeout> | null>(null);
   const active = book?.copies.find(({ id }) => id === book.activeCopyId);
   const validRubric = !!book && sameQuestions(assignment.questions, book.questions) && book.questions.length > 0;
@@ -90,7 +93,9 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
   const totalMaximum = book?.questions.reduce((sum, question) => sum + question.maxPoints, 0) ?? 0;
 
   useEffect(() => () => {
+    pendingRef.current?.trace?.outcome('abandoned');
     pendingRef.current?.controller.abort();
+    previewTrace.current?.outcome('abandoned');
     pendingRef.current = null;
     if (previousStep.current) clearTimeout(previousStep.current);
   }, []);
@@ -121,6 +126,7 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
       if (next !== book) {
         store(next, success, true);
         setUndo(null);
+        undoTrace.current = undefined;
       }
       return true;
     } catch (error) {
@@ -146,9 +152,12 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
     }), clean ? 'Points enregistrés dans le carnet.' : 'Note effacée du carnet.');
   }
 
-  function begin(next: Stage) {
+  function begin(next: 'permission' | 'interpreting') {
     if (pendingRef.current || locked || !validRubric || !book?.copies.length) return null;
-    const pending = { controller: new AbortController() };
+    const pending: Pending = {
+      controller: new AbortController(),
+      trace: beginVoiceInterpretationTrace(next === 'permission' ? 'microphone' : 'manual', [relayToken, connection.token]),
+    };
     pendingRef.current = pending;
     setMessage(null);
     changeStage(next);
@@ -159,9 +168,10 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
     return pendingRef.current === pending && !pending.controller.signal.aborted;
   }
 
-  function end(pending: Pending, outcome?: Message) {
+  function end(pending: Pending, outcome?: Message, result?: VoiceTraceOutcome) {
     if (!isCurrent(pending)) return;
     pendingRef.current = null;
+    if (result) pending.trace?.outcome(result, outcome?.tone === 'error' ? outcome.text : undefined);
     pending.controller.abort();
     if (previousStep.current) clearTimeout(previousStep.current);
     changeStage(null);
@@ -169,12 +179,12 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
   }
 
   function cancel() {
-    if (pendingRef.current) end(pendingRef.current, { tone: 'info', text: 'Dictée interrompue. Aucune note modifiée.' });
+    if (pendingRef.current) end(pendingRef.current, { tone: 'info', text: 'Dictée interrompue. Aucune note modifiée.' }, 'cancelled');
   }
 
   function startNetworkTimer(pending: Pending) {
     previousStep.current = setTimeout(() => {
-      end(pending, { tone: 'error', text: 'Le serveur n’a pas répondu à temps. Vérifiez la connexion puis réessayez.' });
+      end(pending, { tone: 'error', text: 'Le serveur n’a pas répondu à temps. Vérifiez la connexion puis réessayez.' }, 'failed');
     }, 75_000);
   }
 
@@ -182,16 +192,23 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
     if (!isCurrent(pending) || !book) return;
     if (!source.trim()) throw new Error('Aucun texte reconnu. Réessayez ou saisissez le texte.');
     changeStage('interpreting');
-    const proposed = await voice.interpret(book, source, connection, pending.controller.signal);
+    const proposed = await voice.interpret(book, source, connection, pending.controller.signal, pending.trace);
     if (!isCurrent(pending)) return;
-    const next = applyNotebookCommands(book, proposed);
-    if (next.activeCopyId === book.activeCopyId && next.copies.every((copy, index) =>
-      book.questions.every(({ id }) => point(copy.points, id) === point(book.copies[index]?.points, id)))) {
-      end(pending, { tone: 'info', text: 'Aucun changement de notes proposé.' });
+    let next: Notebook;
+    try {
+      next = applyNotebookCommands(book, proposed);
+    } catch (error) {
+      end(pending, { tone: 'error', text: fault(error) }, 'validation-failed');
       return;
     }
+    if (next.activeCopyId === book.activeCopyId && next.copies.every((copy, index) =>
+      book.questions.every(({ id }) => point(copy.points, id) === point(book.copies[index]?.points, id)))) {
+      end(pending, { tone: 'info', text: 'Aucun changement de notes proposé.' }, 'no-change');
+      return;
+    }
+    previewTrace.current = pending.trace;
     setPreview(next);
-    end(pending, { tone: 'info', text: 'Vérifiez les changements proposés avant de les appliquer.' });
+    end(pending, { tone: 'info', text: 'Vérifiez les changements proposés avant de les appliquer.' }, 'proposal');
   }
 
   async function finishRecording(pending: Pending) {
@@ -204,12 +221,12 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
       const audio = await recording.finish();
       if (!isCurrent(pending)) return;
       changeStage('transcribing');
-      const text = await voice.transcribe(audio, relay, relayToken, pending.controller.signal);
+      const text = await voice.transcribe(audio, relay, relayToken, pending.controller.signal, pending.trace);
       if (!isCurrent(pending)) return;
       setTranscript(text);
       await interpret(pending, text);
     } catch (error) {
-      end(pending, { tone: 'error', text: fault(error) });
+      end(pending, { tone: 'error', text: fault(error) }, 'failed');
     }
   }
 
@@ -220,13 +237,13 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
       const recording = await beginVoiceRecording(
         pending.controller.signal,
         () => { void finishRecording(pending); },
-        () => end(pending, { tone: 'error', text: 'Le micro a interrompu l’enregistrement. Réessayez.' }),
+        () => end(pending, { tone: 'error', text: 'Le micro a interrompu l’enregistrement. Réessayez.' }, 'failed'),
       );
       if (!isCurrent(pending)) return;
       Object.assign(pending, { recording });
       changeStage('recording');
     } catch (error) {
-      end(pending, { tone: 'error', text: fault(error) });
+      end(pending, { tone: 'error', text: fault(error) }, 'failed');
     }
   }
 
@@ -237,7 +254,7 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
     try {
       await interpret(pending, transcript);
     } catch (error) {
-      end(pending, { tone: 'error', text: fault(error) });
+      end(pending, { tone: 'error', text: fault(error) }, 'failed');
     }
   }
 
@@ -246,9 +263,13 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
     try {
       store(preview, 'Dictée appliquée et enregistrée dans le carnet.');
       setUndo(book);
+      previewTrace.current?.outcome('applied');
+      undoTrace.current = previewTrace.current;
+      previewTrace.current = undefined;
       setPreview(null);
       setTranscript('');
     } catch (error) {
+      previewTrace.current?.outcome('save-failed', fault(error));
       setMessage({ tone: 'error', text: fault(error) });
     }
   }
@@ -257,6 +278,8 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
     if (!book || !undo || locked) return;
     try {
       store({ ...undo, revision: book.revision + 1 }, 'Dernière dictée annulée.');
+      undoTrace.current?.outcome('undone');
+      undoTrace.current = undefined;
       setUndo(null);
     } catch (error) {
       setMessage({ tone: 'error', text: fault(error) });
@@ -320,7 +343,7 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
       <section className="voice-notebook-panel" aria-labelledby="voice-notebook-dictation">
         <h3 id="voice-notebook-dictation">Dictée des points</h3>
         <p>Exemple : « Mia, deux points à la première. Je passe à Noah, un point à la deuxième. »</p>
-        <p>Le micro envoie l’audio uniquement au relais Whisper configuré. LM Studio reçoit le texte, les noms de copies et les intitulés du barème. Utilisez des serveurs locaux et des noms fictifs pour ce pilote.</p>
+        <p>Le micro envoie l’audio uniquement au relais Whisper configuré. Companion traite certaines consignes localement. Sinon, LM Studio reçoit le texte, les noms de copies et les intitulés du barème. Utilisez des serveurs locaux et des noms fictifs pour ce pilote.</p>
         <div className="voice-notebook-row">
           {stage === 'recording' ? <Button onClick={() => { if (pendingRef.current) void finishRecording(pendingRef.current); }}>Terminer la dictée</Button>
             : <Button onClick={() => { void record(); }} disabled={locked || !book.copies.length || !hasModel || !relay.trim() || !relayToken.trim()}>Dicter</Button>}
@@ -348,7 +371,12 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
           <p>Copie ouverte après application : <strong>{preview.copies.find(({ id }) => id === preview.activeCopyId)?.label ?? 'aucune'}</strong></p>
           <div className="voice-notebook-row">
             <Button onClick={confirm}>Appliquer la dictée</Button>
-            <Button variant="secondary" onClick={() => { setPreview(null); setMessage(null); }}>Ne pas appliquer</Button>
+            <Button variant="secondary" onClick={() => {
+              previewTrace.current?.outcome('rejected');
+              previewTrace.current = undefined;
+              setPreview(null);
+              setMessage(null);
+            }}>Ne pas appliquer</Button>
           </div>
         </section>}
         {undo && !preview && <Button variant="secondary" onClick={undoDictation} disabled={locked}>Annuler la dernière dictée</Button>}

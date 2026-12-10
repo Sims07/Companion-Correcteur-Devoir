@@ -1,7 +1,32 @@
-type TraceStage = 'pending' | 'received' | 'decoded' | 'failed';
-type Trace = { payload: string; response: string | null; status: number | null; stage: TraceStage };
-type State = { kind: 'off' | 'armed' } | { kind: 'trace'; trace: Trace };
+export type VoiceTraceOutcome =
+  | 'pending' | 'validation-failed' | 'failed' | 'no-change' | 'proposal'
+  | 'applied' | 'rejected' | 'abandoned' | 'cancelled' | 'save-failed' | 'undone';
+type Mode = 'normal' | 'force-lm';
+type Source = 'microphone' | 'manual';
+type Exchange = { payload: string; response: string | null; status: number | null; stage: 'pending' | 'received' | 'decoded' | 'failed' };
+type Trace = {
+  source: Source;
+  mode: Mode;
+  audio: { type: string; bytes: number; language: 'fr'; httpStatus: number | null } | null;
+  transcript: string | null;
+  input: string | null;
+  localRule: 'scores' | 'revision' | 'rejected' | null;
+  exchange: Exchange | null;
+  outcome: VoiceTraceOutcome;
+  detail: string | null;
+};
+type State = { kind: 'off' } | { kind: 'armed'; mode: Mode } | { kind: 'trace'; trace: Trace };
 type Observer = { response: (status: number, body?: string) => void; finish: (ok: boolean) => void };
+export type VoiceTurnTrace = {
+  forceLm: boolean;
+  audio: (type: string, bytes: number) => void;
+  whisperStatus: (status: number) => void;
+  transcript: (text: string) => void;
+  input: (text: string) => void;
+  localRule: (rule: NonNullable<Trace['localRule']>) => void;
+  lmRequest: (payload: string) => Observer;
+  outcome: (outcome: VoiceTraceOutcome, detail?: string) => void;
+};
 
 let state: State = { kind: 'off' };
 let active: symbol | null = null;
@@ -20,32 +45,56 @@ export function clearVoiceInterpretationTrace(): void {
   active = null;
   publish({ kind: 'off' });
 }
-export function armVoiceInterpretationTrace(): void {
+export function armVoiceInterpretationTrace(mode: Mode): void {
   active = null;
-  publish({ kind: 'armed' });
+  publish({ kind: 'armed', mode });
 }
-export const voiceInterpretationTraceArmed = () => state.kind === 'armed';
 
-/**
- * One explicitly requested capture, held only in this page's memory. Its values
- * never reach the regular network archive/export. No URLs, headers or audio.
- */
-export function beginVoiceInterpretationTrace(payload: string, token: string): Observer | undefined {
-  if (!voiceInterpretationTraceArmed()) return;
+/** One opted-in turn, isolated from the network history and never persisted. */
+export function beginVoiceInterpretationTrace(source: Source, secrets: readonly string[]): VoiceTurnTrace | undefined {
+  if (state.kind !== 'armed') return;
+  const { mode } = state;
   const id = Symbol();
   active = id;
+  const variants = [...new Set(secrets.map(secret => secret.trim()).filter(Boolean)
+    .flatMap(secret => {
+      const escaped = JSON.stringify(secret).slice(1, -1);
+      const forms = [secret, escaped, JSON.stringify(escaped).slice(1, -1)];
+      try { forms.push(encodeURIComponent(secret)); } catch { /* The raw token is still redacted. */ }
+      return forms;
+    }))]
+    .sort((a, b) => b.length - a.length);
   const clean = (body: string) => {
-    const sensitive = token.trim();
-    const escaped = JSON.stringify(sensitive).slice(1, -1);
-    const safe = sensitive ? body.replaceAll(sensitive, '[masqué]').replaceAll(escaped, '[masqué]') : body;
+    let safe = body.replace(/https?:\/\/[^\s"'<>\\]+/giu, '[adresse masquée]');
+    for (const variant of variants) safe = safe.replaceAll(variant, '[masqué]');
     return safe.length > 100_000 ? safe.slice(0, 100_000) + '\n[Trace tronquée]' : safe;
   };
-  publish({ kind: 'trace', trace: { payload: clean(payload), response: null, status: null, stage: 'pending' } });
+  publish({ kind: 'trace', trace: { source, mode, audio: null, transcript: null, input: null,
+    localRule: null, exchange: null, outcome: 'pending', detail: null } });
   const update = (patch: Partial<Trace>) => {
     if (active === id && state.kind === 'trace') publish({ kind: 'trace', trace: { ...state.trace, ...patch } });
   };
+  const updateExchange = (patch: Partial<Exchange>) => {
+    if (active === id && state.kind === 'trace' && state.trace.exchange) {
+      update({ exchange: { ...state.trace.exchange, ...patch } });
+    }
+  };
   return {
-    response: (status, body) => update({ status, ...(body !== undefined ? { response: clean(body), stage: 'received' } : {}) }),
-    finish: ok => update({ stage: ok ? 'decoded' : 'failed' }),
+    forceLm: mode === 'force-lm',
+    audio: (type, bytes) => update({ audio: { type: clean(type), bytes, language: 'fr', httpStatus: null } }),
+    whisperStatus: status => {
+      if (active === id && state.kind === 'trace' && state.trace.audio) update({ audio: { ...state.trace.audio, httpStatus: status } });
+    },
+    transcript: value => update({ transcript: clean(value) }),
+    input: value => update({ input: clean(value) }),
+    localRule: localRule => update({ localRule }),
+    lmRequest(payload) {
+      update({ exchange: { payload: clean(payload), response: null, status: null, stage: 'pending' } });
+      return {
+        response: (status, body) => updateExchange({ status, ...(body !== undefined ? { response: clean(body), stage: 'received' } : {}) }),
+        finish: ok => updateExchange({ stage: ok ? 'decoded' : 'failed' }),
+      };
+    },
+    outcome: (outcome, detail) => update({ outcome, detail: detail === undefined ? null : clean(detail) }),
   };
 }
