@@ -49,3 +49,16 @@ Companion contient les notes et les libellés de leurs copies : ne la partagez p
 Le pilote saisit les points par critère du barème, sans sous-critères ni malus. S'il
 détecte un nouveau barème, il ne déplace ni ne recalcule les points automatiquement.
 Le remplissage du classeur Excel existant n'est pas activé dans cette première tranche.
+
+## Diagnostiquer une interprétation
+
+Dans **Suivi & diagnostic → Inspecteur réseau**, ouvrez **Dictée · échange LM Studio**
+et cliquez sur **Capturer la prochaine interprétation**. Revenez au Carnet, puis
+cliquez sur **Interpréter le texte** : cette fois, même si les points sont simples,
+le texte passera par LM Studio pour permettre de comparer le payload et la réponse brute.
+Revenez dans l’inspecteur pour consulter le statut HTTP et le JSON reçu.
+
+Testez avec des copies fictives. La capture unique peut contenir des noms et des notes.
+Elle ne capture ni audio, ni en-têtes HTTP ni jeton de connexion, ne rejoint pas
+l’historique et n’est incluse dans aucun export. Pour l’effacer, utilisez **Effacer
+la trace de dictée** ou rechargez l’application.
