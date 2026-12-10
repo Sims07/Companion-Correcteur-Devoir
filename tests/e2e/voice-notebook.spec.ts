@@ -53,12 +53,15 @@ async function mockMicrophone(page: Page) {
   });
 }
 
-test('the notebook keeps manual zero, confirms multi-copy dictation and supports undo', async ({ page }) => {
+test('the notebook keeps manual zero, confirms multi-copy dictation and supports undo', async ({ page, browserName }) => {
   await mockMicrophone(page);
   await page.route(requestOrigin + '/**', async (route) => {
     if (route.request().url().endsWith('/v1/audio/transcriptions')) {
       expect(route.request().headers().authorization).toBe('Bearer faux-jeton-test');
-      expect(route.request().postData()).toContain('audio-factice');
+      // WebKit's interception reports the multipart metadata but omits file bytes.
+      expect(route.request().postData()).toContain('name="file"; filename="dictation.webm"');
+      expect(route.request().postData()).toContain('name="language"');
+      if (browserName === 'chromium') expect(route.request().postData()).toContain('audio-factice');
       await route.fulfill({ json: { text: transcript } });
       return;
     }
