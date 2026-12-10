@@ -252,6 +252,49 @@ input[type="checkbox"][role="switch"]:disabled {
 .ds-button--secondary:hover:not(:disabled) { background: var(--ds-color-action-secondary-hover); }
 .ds-button--danger { background: var(--ds-color-danger-surface); color: var(--ds-color-danger); border-color: var(--ds-color-danger); }
 
+.ds-button--outline {
+  background: transparent;
+  color: var(--ds-color-brand-700);
+  border: 1px solid var(--ds-color-border-strong);
+  box-shadow: none;
+}
+
+.ds-button--outline:hover:not(:disabled) {
+  background: var(--ds-color-brand-100);
+}
+
+/* Low-emphasis navigation and full-row selection retain the shared focus/disabled states. */
+.ds-button--quiet,
+.ds-button--row {
+  background: transparent;
+  color: var(--ds-color-text);
+  box-shadow: none;
+}
+
+.ds-button--quiet:hover:not(:disabled),
+.ds-button--row:hover:not(:disabled) {
+  background: var(--ds-color-surface-subtle);
+}
+
+.ds-button--row {
+  justify-content: flex-start;
+  font-size: inherit;
+  text-align: start;
+  border-inline-start-width: 3px;
+}
+
+.ds-button--row[aria-pressed="true"] {
+  background: var(--ds-color-brand-100);
+  border-inline-start-color: var(--ds-color-brand-700);
+}
+
+.ds-button--quiet:focus-visible,
+.ds-button--row:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+  box-shadow: var(--ds-focus-ring);
+}
+
 /* Actions are separate touch targets, not joined button segments.
    Use on action containers rather than margins on individual buttons. */
 .ds-action-group {

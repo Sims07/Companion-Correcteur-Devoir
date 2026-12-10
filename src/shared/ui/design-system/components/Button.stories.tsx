@@ -8,7 +8,7 @@ const meta = {
   argTypes: {
     variant: {
       control: 'inline-radio',
-      options: ['primary', 'secondary', 'danger'],
+      options: ['primary', 'secondary', 'danger', 'outline', 'quiet', 'row'],
     },
   },
   args: {
@@ -59,3 +59,7 @@ export const GroupesDActions: Story = {
     </div>
   </section>,
 };
+
+export const Outline: Story = { args: { variant: 'outline', children: 'Ajouter une copie' } };
+export const Quiet: Story = { args: { variant: 'quiet', children: '← Retour aux devoirs' } };
+export const SelectableRow: Story = { args: { variant: 'row', 'aria-pressed': true, children: 'Copie active' } };

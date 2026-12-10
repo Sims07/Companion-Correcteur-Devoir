@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import type { Meta, StoryObj } from '@storybook/react';
-import { addNotebookCopy, createNotebook } from '../domain/voiceNotebook.ts';
+import { addNotebookCopy, applyNotebookCommands, createNotebook, selectNotebookCopy } from '../domain/voiceNotebook.ts';
+import { withNotebookProgress } from '../domain/voiceNotebookResults.ts';
 import type { VoiceNotebookPort } from '../ports/voiceNotebook.ts';
 import { VoiceNotebook } from './VoiceNotebook.tsx';
 
@@ -16,7 +17,23 @@ const devoir = {
 
 function CarnetFictif() {
   const [voice] = useState<VoiceNotebookPort>(() => {
-    let saved = addNotebookCopy(addNotebookCopy(createNotebook(devoir.id, devoir.questions), 'a', 'Alix'), 'b', 'Camille');
+    let saved = createNotebook(devoir.id, devoir.questions);
+    for (const [id, label, points] of [
+      ['a', 'Alix Bernard', [2, 3.5, 3]],
+      ['b', 'Mia Garcia', [2, 2, 3]],
+      ['c', 'Camille Laurent', [1, 2, 3]],
+      ['d', 'Noah Martin', [2, 4, 2.5]],
+      ['e', 'Lou Petit', [1, 2]],
+    ] as const) {
+      saved = addNotebookCopy(saved, id, label);
+      saved = withNotebookProgress(saved, applyNotebookCommands(saved, {
+        needsClarification: false,
+        commands: points.map((point, index) => ({
+          type: 'score', copyId: id, questionId: devoir.questions[index].id, points: point,
+        })),
+      }));
+    }
+    saved = selectNotebookCopy(saved, 'c');
     return {
       load: () => saved,
       save: next => { saved = next; },

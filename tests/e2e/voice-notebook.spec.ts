@@ -6,11 +6,15 @@ const firstPoint = /1\. Connaissances scientifiques/;
 const secondPoint = /2\. Raisonnement/;
 
 async function openNotebook(page: Page) {
-  await page.getByRole('button', { name: /Carnet de correction/ }).click();
-  await expect(page.getByRole('heading', { name: 'Carnet de correction' })).toBeVisible();
+  const entry = page.getByRole('button', { name: /Carnet de correction/ });
+  const title = await entry.locator('xpath=ancestor::article[1]').locator('.assignment-overview-title h3').innerText();
+  await entry.click();
+  await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
 }
 
 async function addCopy(page: Page, name: string) {
+  await page.getByRole('button', { name: 'Ajouter une copie' }).click();
+  await expect(page.getByLabel('Nom de la copie')).toBeFocused();
   await page.getByLabel('Nom de la copie').fill(name);
   await page.getByRole('button', { name: 'Ajouter la copie' }).click();
   await expect(page.getByRole('heading', { name: 'Points · ' + name })).toBeVisible();
@@ -35,7 +39,7 @@ async function configureVoice(page: Page) {
   await page.getByRole('button', { name: 'Détecter les modèles LM Studio' }).click();
   await expect(page.getByLabel('Modèle LM Studio pour la dictée')).toHaveValue('test-llm');
   await page.getByRole('button', { name: 'Terminé', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Carnet de correction' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Copies du devoir' })).toBeVisible();
   await expect(page.getByLabel('Adresse du relais Whisper')).not.toBeVisible();
 }
 
@@ -194,7 +198,7 @@ test('the notebook keeps manual zero, confirms multi-copy dictation and supports
   await configureVoice(page);
   await page.getByRole('button', { name: 'Dicter', exact: true }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Micro ouvert' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Ajouter la copie' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Ajouter une copie' })).toBeDisabled();
   await page.getByRole('button', { name: 'Terminer la dictée' }).click();
   await expect(page.getByRole('heading', { name: 'Vérifier la dictée' })).toBeVisible();
   await expect(page.getByLabel(secondPoint)).toHaveValue('');
@@ -361,14 +365,23 @@ test('the mobile voice desk puts dictation and the review before manual grading'
   await openNotebook(page);
   await addCopy(page, 'Camille');
   await configureVoice(page);
+  for (const field of [secondPoint, /3\. /]) {
+    await page.getByLabel(field).fill('1');
+    await page.getByLabel(field).press('Enter');
+  }
+  const averageRegion = page.getByRole('region', { name: 'Moyenne du devoir' });
+  await expect(averageRegion).toContainText('0 copies entièrement notées sur 1');
   const desk = page.getByRole('region', { name: 'Dictée des points' });
   await expect(page.getByRole('button', { name: /Règles de correction/ })).toBeHidden();
   await expect(desk.getByText('Copie active :')).toContainText('Camille');
   await expect(page.getByLabel('Texte à interpréter')).toBeHidden();
   await expect(desk.getByText('Confidentialité et informations techniques', { exact: true })).toHaveCount(0);
   const voice = await desk.boundingBox();
-  const copies = await page.getByRole('region', { name: 'Copies du carnet' }).boundingBox();
-  expect(voice && copies && voice.y < copies.y).toBe(true);
+  const copiesRegion = page.getByRole('region', { name: 'Copies du devoir' });
+  const copies = await copiesRegion.boundingBox();
+  const average = await page.getByRole('region', { name: 'Moyenne du devoir' }).boundingBox();
+  expect(voice && average && copies && voice.y < average.y && average.y < copies.y).toBe(true);
+  await expect.poll(() => copiesRegion.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
   await expect.poll(() => desk.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
 
   await desk.getByRole('button', { name: 'Dicter', exact: true }).click();
@@ -377,12 +390,15 @@ test('the mobile voice desk puts dictation and the review before manual grading'
   await expect(desk.getByRole('heading', { name: 'Vérifier la dictée' })).toBeFocused();
   await expect(desk.getByRole('listitem')).toContainText('Après : 1,75');
   await expect(page.getByLabel(firstPoint)).toHaveValue('');
+  await expect(averageRegion).toContainText('0 copies entièrement notées sur 1');
   await desk.getByRole('button', { name: 'Ne pas appliquer' }).click();
   await expect(desk.getByLabel('Texte à interpréter')).toHaveValue('1,75 point pour la question 1');
   await expect(page.getByLabel(firstPoint)).toHaveValue('');
   await desk.getByRole('button', { name: 'Interpréter le texte' }).click();
   await desk.getByRole('button', { name: 'Appliquer la dictée' }).click();
   await expect(page.getByLabel(firstPoint)).toHaveValue('1,75');
+  await expect(averageRegion).toContainText('3,75 / 20');
+  await expect(copiesRegion.getByRole('button', { name: 'Camille' })).toContainText('3,75 / 20');
   await page.getByRole('button', { name: 'Retour aux devoirs' }).click();
   await expect(page.getByRole('button', { name: /Règles de correction/ })).toBeVisible();
 });
@@ -390,10 +406,17 @@ test('the mobile voice desk puts dictation and the review before manual grading'
 test('assignment results show saved grades and the average observed as the teacher works', async ({ page }) => {
   await page.goto('/');
   await openNotebook(page);
-  await addCopy(page, 'Alix');
+  const copies = page.getByRole('region', { name: 'Copies du devoir' });
+  const average = page.getByRole('region', { name: 'Moyenne du devoir' });
+  await addCopy(page, 'Alix Bernard');
+  const alix = copies.getByRole('button', { name: 'Alix Bernard', exact: true });
+  await expect(alix).toHaveAttribute('aria-pressed', 'true');
+  await expect(alix).toContainText('À corriger');
   await page.getByLabel(firstPoint).fill('0');
   await page.getByLabel(firstPoint).press('Enter');
-  await page.getByRole('button', { name: 'Résultats du devoir' }).click();
+  await expect(alix).toContainText('1 / 3 questions notées');
+  await expect(average).toContainText('0 copies entièrement notées sur 1');
+  await page.getByRole('button', { name: 'Résultats détaillés' }).click();
   await expect(page.getByRole('row', { name: /Alix/ })).toContainText('En cours');
   await expect(page.getByText('La moyenne apparaîtra')).toBeVisible();
 
@@ -404,13 +427,23 @@ test('assignment results show saved grades and the average observed as the teach
   };
   await score(secondPoint, '0');
   await score(/3\. /, '0');
-  await addCopy(page, 'Camille');
+  await expect(alix).toContainText('0 / 20');
+  await expect(alix).not.toContainText('questions');
+  await expect(average).toContainText('0,00 / 20');
+  await addCopy(page, 'Camille Laurent');
   await score(firstPoint, '8');
   await score(secondPoint, '7');
   await score(/3\. /, '5');
+  await expect(copies.getByRole('button', { name: 'Camille Laurent' })).toContainText('20 / 20');
+  await expect(average).toContainText('10,00 / 20');
+  await expect(average.getByRole('img')).toHaveAccessibleName(/De 0,00 \/ 20.*à 10,00 \/ 20/u);
+  await alix.focus();
+  await page.keyboard.press('Enter');
+  await expect(alix).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('heading', { name: 'Points · Alix Bernard' })).toBeVisible();
   await page.reload();
   await openNotebook(page);
-  await page.getByRole('button', { name: 'Résultats du devoir' }).click();
+  await page.getByRole('button', { name: 'Résultats détaillés' }).click();
 
   await expect(page.getByRole('row', { name: /Alix/ })).toContainText('0 / 20');
   await expect(page.getByRole('row', { name: /Camille/ })).toContainText('20 / 20');

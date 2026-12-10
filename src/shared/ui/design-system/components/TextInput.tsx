@@ -1,6 +1,6 @@
-import type { InputHTMLAttributes } from 'react';
+import type { InputHTMLAttributes, Ref } from 'react';
 
-export type TextInputProps = InputHTMLAttributes<HTMLInputElement>;
+export type TextInputProps = InputHTMLAttributes<HTMLInputElement> & { ref?: Ref<HTMLInputElement> };
 
 /** Text input with the shared design-system control contract. */
 export function TextInput({ className, ...props }: TextInputProps) {

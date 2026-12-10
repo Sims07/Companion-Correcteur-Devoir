@@ -9,7 +9,8 @@ import {
   type Notebook,
   type NotebookQuestion,
 } from '../domain/voiceNotebook.ts';
-import { withNotebookProgress } from '../domain/voiceNotebookResults.ts';
+import { readNotebookResults, withNotebookProgress } from '../domain/voiceNotebookResults.ts';
+import { VoiceNotebookOverview } from './VoiceNotebookOverview.tsx';
 import { VoiceNotebookResults } from './VoiceNotebookResults.tsx';
 import type { VoiceDictationSettings, VoiceNotebookPort } from '../ports/voiceNotebook.ts';
 import { beginVoiceInterpretationTrace, type VoiceTraceOutcome, type VoiceTurnTrace } from '../../shared/ports/voiceInterpretationTrace.ts';
@@ -77,6 +78,9 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
   const [showResults, setShowResults] = useState(false);
   const [persistedRevision, setPersistedRevision] = useState(() => saved ? initial?.revision ?? null : null);
   const [name, setName] = useState('');
+  const [addingCopy, setAddingCopy] = useState(false);
+  const addCopyTrigger = useRef<HTMLButtonElement>(null);
+  const copyNameInput = useRef<HTMLInputElement>(null);
   const { relay, relayToken, connection } = settings;
   const { endpoint, model } = connection;
   const [transcript, setTranscript] = useState('');
@@ -96,7 +100,11 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
   const locked = !validRubric || stage !== null || preview !== null;
   const hasModel = !!endpoint.trim() && !!model.trim();
   const micConfigured = hasModel && !!relay.trim() && !!relayToken.trim();
-  const totalMaximum = book?.questions.reduce((sum, question) => sum + question.maxPoints, 0) ?? 0;
+  const results = book ? readNotebookResults(book) : null;
+
+  useEffect(() => {
+    if (addingCopy) copyNameInput.current?.focus();
+  }, [addingCopy]);
 
   useEffect(() => () => {
     pendingRef.current?.trace?.outcome('abandoned');
@@ -130,12 +138,13 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
     if (success) setMessage({ tone: 'success', text: success, manual });
   }
 
-  function update(mutation: (current: Notebook) => Notebook, success: string) {
+  function update(mutation: (current: Notebook) => Notebook, success?: string) {
     if (!book || locked || pendingRef.current) return false;
     try {
       const next = mutation(book);
       if (next !== book) {
         store(next, success, true);
+        if (!success) setMessage(null);
         setUndo(null);
         undoTrace.current = undefined;
       }
@@ -148,7 +157,13 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
 
   function addCopy(event: FormEvent) {
     event.preventDefault();
-    if (update((current) => addNotebookCopy(current, crypto.randomUUID(), name), 'Copie ajoutée au carnet.')) setName('');
+    if (update((current) => addNotebookCopy(current, crypto.randomUUID(), name))) closeCopyForm();
+  }
+
+  function closeCopyForm() {
+    setName('');
+    setAddingCopy(false);
+    addCopyTrigger.current?.focus();
   }
 
   function enterScore(copyId: string, questionId: string, rawValue: string) {
@@ -305,16 +320,15 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
   </div>;
 
   return <section className="voice-notebook" aria-labelledby="voice-notebook-title">
-    <div className="voice-notebook-row">
-      <Button variant="secondary" onClick={onReturn}>← Retour aux devoirs</Button>
-      {book && <Button variant="secondary" disabled={stage !== null || preview !== null}
-        onClick={() => setShowResults(true)}>Résultats du devoir</Button>}
-      <span className="eyebrow">ACCÈS PILOTE</span>
+    <div className="voice-notebook-navigation">
+      <Button variant="quiet" onClick={onReturn}>← Retour aux devoirs</Button>
+      {book && <Button variant="quiet" disabled={stage !== null || preview !== null}
+        onClick={() => setShowResults(true)}>Résultats détaillés <span aria-hidden="true">→</span></Button>}
     </div>
-    <div>
-      <h2 id="voice-notebook-title">Carnet de correction</h2>
-      <p>{assignment.title} · Notes indépendantes du parcours de correction automatique.</p>
-    </div>
+    <header className="voice-notebook-title">
+      <p>Carnet de correction</p>
+      <h2 id="voice-notebook-title">{assignment.title.trim() || 'Devoir sans titre'}</h2>
+    </header>
     {loadError && <StatusNotice tone="error">{loadError}</StatusNotice>}
     {book && !validRubric && <StatusNotice tone="warning">Le barème ne correspond plus au carnet. Les notes sont conservées en lecture seule ; aucune réaffectation automatique ne sera effectuée.</StatusNotice>}
     {book && <>
@@ -383,45 +397,80 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
         </>}
         {preview && message?.tone === 'error' && <StatusNotice tone="error">{message.text}</StatusNotice>}
       </section>
-      <div className="voice-notebook-grid">
-        <section className="voice-notebook-panel" aria-labelledby="voice-notebook-copies">
-          <h3 id="voice-notebook-copies">Copies du carnet</h3>
-          <form className="voice-notebook-row" onSubmit={addCopy}>
+      {results && <div className="voice-notebook-grid">
+        <section className="voice-notebook-panel voice-notebook-roster" aria-labelledby="voice-notebook-copies">
+          <div className="voice-notebook-section-heading">
+            <h3 id="voice-notebook-copies">Copies du devoir</h3>
+            <Button ref={addCopyTrigger} variant="outline" disabled={locked}
+              aria-expanded={addingCopy} onClick={() => addingCopy ? closeCopyForm() : setAddingCopy(true)}>
+              <span aria-hidden="true">+</span> Ajouter une copie
+            </Button>
+          </div>
+          {addingCopy && <form className="voice-notebook-row" onSubmit={addCopy} onKeyDown={event => {
+            if (event.key === 'Escape' && !locked) closeCopyForm();
+          }}>
             <Field label="Nom de la copie" htmlFor="voice-copy-name">
-              <TextInput id="voice-copy-name" value={name} onChange={(event) => setName(event.target.value)} maxLength={100} disabled={locked} />
+              <TextInput ref={copyNameInput} id="voice-copy-name" value={name} onChange={(event) => setName(event.target.value)} maxLength={100} disabled={locked} />
             </Field>
             <Button type="submit" variant="secondary" disabled={locked || !name.trim()}>Ajouter la copie</Button>
-          </form>
-          {book.copies.length ? <ul className="voice-notebook-copies">
-            {book.copies.map((copy) => <li key={copy.id}>
-              <Button variant="secondary" onClick={() => update((current) => selectNotebookCopy(current, copy.id), 'Copie ouverte.')}
-                disabled={locked} aria-pressed={copy.id === book.activeCopyId}>{copy.label}</Button>
-              <span>{Object.keys(copy.points).length} / {book.questions.length} questions</span>
-            </li>)}
-          </ul> : <p>Aucune copie pour l’instant.</p>}
+          </form>}
+          {results.rows.length ? <>
+            <div className="voice-notebook-list-head" aria-hidden="true"><span>Élève</span><span>Note</span></div>
+            <ul className="voice-notebook-copies">
+              {results.rows.map((row) => {
+                const selected = row.id === book.activeCopyId;
+                const nameId = `voice-copy-label-${row.id}`;
+                const noteId = `voice-copy-note-${row.id}`;
+                return <li key={row.id}>
+                  <Button variant="row" onClick={() => update(current => selectNotebookCopy(current, row.id))}
+                    disabled={locked} aria-pressed={selected} aria-labelledby={nameId} aria-describedby={noteId}>
+                    <span className="voice-notebook-copy-label">
+                      <span id={nameId}>{row.label}</span>
+                      {selected && <small aria-hidden="true">Copie active</small>}
+                    </span>
+                    <span id={noteId} className="voice-notebook-copy-note">
+                      {row.total !== null ? `${number.format(row.total)} / ${number.format(results.max)}` : <>
+                        {row.answered ? 'En cours' : 'À corriger'}
+                        {!!row.answered && <small>{row.answered} / {book.questions.length} questions notées</small>}
+                      </>}
+                    </span>
+                    <svg aria-hidden="true" viewBox="0 0 16 16" width="12" height="12" fill="none" stroke="currentColor">
+                      <path d="m6 3 5 5-5 5" />
+                    </svg>
+                  </Button>
+                </li>;
+              })}
+            </ul>
+          </> : <p>Aucune copie pour l’instant.</p>}
         </section>
 
-        <section className="voice-notebook-panel" aria-labelledby="voice-notebook-points">
-          <h3 id="voice-notebook-points">{active ? `Points · ${active.label}` : 'Points par question'}</h3>
-          {active ? <>
-            <p><strong>{number.format(notebookTotal(active))} / {number.format(totalMaximum)}</strong> points · Un champ vide est une question non notée.</p>
-            <div className="voice-notebook-input-grid">
-              {book.questions.map((question, index) => {
-                const value = point(active.points, question.id)?.toString().replace('.', ',') ?? '';
-                const inputId = `voice-point-${index}`;
-                return <Field key={`${active.id}/${index}/${value}`} label={`${index + 1}. ${question.label}`} htmlFor={inputId} hint={`Sur ${number.format(question.maxPoints)} points`}>
-                  <TextInput id={inputId} inputMode="decimal" defaultValue={value} maxLength={14} disabled={locked}
-                    onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); } }}
-                    onBlur={(event) => {
-                      if (event.currentTarget.value === value) return;
-                      if (!enterScore(active.id, question.id, event.currentTarget.value)) event.currentTarget.value = value;
-                    }} />
-                </Field>;
-              })}
+        <div className="voice-notebook-panel voice-notebook-grading">
+          <VoiceNotebookOverview notebook={book} results={results} />
+          <section className="voice-notebook-points" aria-labelledby="voice-notebook-points">
+            <div className="voice-notebook-section-heading">
+              <h3 id="voice-notebook-points">{active ? `Points · ${active.label}` : 'Points par question'}</h3>
+              {active && <strong>{number.format(notebookTotal(active))} / {number.format(results.max)}</strong>}
             </div>
-          </> : <p>Ajoutez ou sélectionnez une copie.</p>}
-        </section>
-      </div>
+            {active ? <>
+              <p>Un champ vide indique une question non notée.</p>
+              <div className="voice-notebook-input-grid">
+                {book.questions.map((question, index) => {
+                  const value = point(active.points, question.id)?.toString().replace('.', ',') ?? '';
+                  const inputId = `voice-point-${index}`;
+                  return <Field key={`${active.id}/${index}/${value}`} label={`${index + 1}. ${question.label}`} htmlFor={inputId} hint={`Sur ${number.format(question.maxPoints)} points`}>
+                    <TextInput id={inputId} inputMode="decimal" defaultValue={value} maxLength={14} disabled={locked}
+                      onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); } }}
+                      onBlur={(event) => {
+                        if (event.currentTarget.value === value) return;
+                        if (!enterScore(active.id, question.id, event.currentTarget.value)) event.currentTarget.value = value;
+                      }} />
+                  </Field>;
+                })}
+              </div>
+            </> : <p>Ajoutez ou sélectionnez une copie.</p>}
+          </section>
+        </div>
+      </div>}
 
 
     </>}
