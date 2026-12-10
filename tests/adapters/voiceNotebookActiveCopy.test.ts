@@ -24,6 +24,31 @@ describe('dictation on the selected copy', () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
+  it.each(['Mila', 'Milah'])('replaces the requested score on %s and preserves both copies before confirmation', async name => {
+    const start = { ...notebook, copies: [
+      { id: 'mila', label: 'Mila', points: { 'rubric-a': 3, 'rubric-b': 1 } },
+      notebook.copies[1],
+    ] };
+    const fetcher = vi.fn<typeof fetch>();
+    const result = await createVoiceNotebookTransport(fetcher).interpret(start,
+      `Pour la copie de ${name}, finalement je vais mettre deux points pour la question 1.`, connection, signal);
+    const proposal = applyNotebookCommands(start, result);
+    expect(proposal.activeCopyId).toBe('mila');
+    expect(proposal.copies[0].points).toEqual({ 'rubric-a': 2, 'rubric-b': 1 });
+    expect(proposal.copies[1].points).toEqual({});
+    expect(start.copies[0].points['rubric-a']).toBe(3);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
+  it('asks the teacher to choose instead of guessing between matching spoken names', async () => {
+    const start = addNotebookCopy(addNotebookCopy(notebook, 'mila', 'Mila'), 'milah', 'Milah');
+    const fetcher = vi.fn<typeof fetch>();
+    await expect(createVoiceNotebookTransport(fetcher).interpret(start,
+      'Pour la copie de Milah, finalement je vais mettre deux points pour la question 1.',
+      connection, signal)).rejects.toThrow(/Plusieurs noms de copies se ressemblent/);
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
   it('keeps rubric validation for local proposals', async () => {
     const fetcher = vi.fn<typeof fetch>();
     const result = await createVoiceNotebookTransport(fetcher).interpret(notebook,

@@ -71,6 +71,13 @@ test('numeric dictation needs no copy name when a copy is selected', async ({ pa
   await page.getByRole('button', { name: 'Appliquer la dictée' }).click();
   await expect(page.getByLabel(firstPoint)).toHaveValue('2');
   await expect(page.getByLabel(secondPoint)).toHaveValue('1');
+  await page.getByLabel('Texte à interpréter').fill('Pour la copie de Copie B, finalement je vais mettre un point pour la question 1.');
+  await page.getByRole('button', { name: 'Interpréter le texte' }).click();
+  await expect(page.getByRole('heading', { name: 'Vérifier la dictée' })).toBeVisible();
+  await expect(page.getByLabel(firstPoint)).toHaveValue('2');
+  await page.getByRole('button', { name: 'Appliquer la dictée' }).click();
+  await expect(page.getByLabel(firstPoint)).toHaveValue('1');
+  await expect(page.getByLabel(secondPoint)).toHaveValue('1');
   expect(modelCalls).toBe(0);
 });
 

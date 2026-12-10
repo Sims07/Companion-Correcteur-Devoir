@@ -33,6 +33,8 @@ Companion contient les notes et les libellés de leurs copies : ne la partagez p
 ## Cas à vérifier sur le poste pilote
 
 - Avec une copie sélectionnée : « 2 points pour la question 1 et 1 point pour la question 2 ».
+- « Pour la copie de Lina, finalement je vais mettre deux points pour la question 1 » :
+  remplacez uniquement la première note et vérifiez le nom dans l’aperçu.
 - « Mia, question 1 : deux points ; question 2 : un point ».
 - « Finalement, deux et demi à la deuxième ; je passe à Noah, un point à la première ».
 - Une question qui n'existe pas, un score trop élevé et un changement de copie non identifié
