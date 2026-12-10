@@ -72,7 +72,9 @@ export function beginVoiceInterpretationTrace(source: Source, secrets: readonly 
   publish({ kind: 'trace', trace: { source, mode, audio: null, transcript: null, input: null,
     localRule: null, exchange: null, outcome: 'pending', detail: null } });
   const update = (patch: Partial<Trace>) => {
-    if (active === id && state.kind === 'trace') publish({ kind: 'trace', trace: { ...state.trace, ...patch } });
+    if (active === id && state.kind === 'trace' && (patch.outcome !== undefined || state.trace.outcome === 'pending')) {
+      publish({ kind: 'trace', trace: { ...state.trace, ...patch } });
+    }
   };
   const updateExchange = (patch: Partial<Exchange>) => {
     if (active === id && state.kind === 'trace' && state.trace.exchange) {

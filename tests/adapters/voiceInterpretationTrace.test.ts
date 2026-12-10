@@ -25,7 +25,7 @@ it('does not capture by default and captures exactly one explicitly requested in
 
   await expect(adapter.interpret(book, text, connection, signal, capture())).resolves.toMatchObject({ needsClarification: true });
   const entry = readVoiceInterpretationTrace();
-  expect(entry).toMatchObject({ kind: 'trace', trace: { exchange: { status: 200, stage: 'decoded', response: body.replace(connection.token, '[masqué]') } } });
+  expect(entry).toMatchObject({ kind: 'trace', trace: { source: 'manual', audio: null, exchange: { status: 200, stage: 'decoded', response: body.replace(connection.token, '[masqué]') } } });
   if (entry.kind !== 'trace') throw new Error('Trace absente');
   const sent = fetcher.mock.calls[0][1];
   expect(entry.trace.exchange?.payload).toBe(sent?.body);
@@ -84,4 +84,17 @@ it('does not apply force mode retroactively after an operation has been captured
   await createVoiceNotebookTransport(fetcher).interpret(book, text, connection, signal, turn);
   expect(fetcher).not.toHaveBeenCalled();
   expect(readVoiceInterpretationTrace()).toEqual({ kind: 'armed', mode: 'force-lm' });
+});
+
+it('does not append a late response to a cancelled turn', async () => {
+  const turn = capture('force-lm');
+  let finish: (value: Response) => void = () => undefined;
+  const adapter = createVoiceNotebookTransport(async () => new Promise(resolve => { finish = resolve; }));
+  const pending = adapter.interpret(book, text, connection, signal, turn);
+  turn?.outcome('cancelled');
+  finish(new Response('réponse tardive invalide'));
+  await expect(pending).rejects.toThrow();
+  expect(readVoiceInterpretationTrace()).toMatchObject({ kind: 'trace', trace: {
+    outcome: 'cancelled', exchange: { status: null, response: null },
+  } });
 });

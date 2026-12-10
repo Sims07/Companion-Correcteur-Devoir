@@ -55,7 +55,7 @@ async function readBoundedBody(res: Response, service: string): Promise<string> 
   return raw;
 }
 
-async function requestJson(fetcher: typeof fetch, url: URL, init: RequestInit, signal: AbortSignal, service: string, timeoutMs = TIMEOUT_MS, observe?: (status: number, body?: string) => void): Promise<unknown> {
+async function requestJson(fetcher: typeof fetch, url: URL, init: RequestInit, signal: AbortSignal, service: string, timeoutMs = TIMEOUT_MS, observe?: (status: number, body?: string) => void, retainErrorBody = false): Promise<unknown> {
   const timeout = AbortSignal.timeout(timeoutMs);
   try {
     const res = await fetcher(url, omitNetworkInspection({
@@ -64,7 +64,7 @@ async function requestJson(fetcher: typeof fetch, url: URL, init: RequestInit, s
     }));
     observe?.(res.status);
     if (!res.ok) {
-      if (observe && res.body) {
+      if (retainErrorBody && observe && res.body) {
         try { observe(res.status, await readBoundedBody(res, service)); } catch { /* The HTTP status still explains this failure. */ }
       } else void res.body?.cancel().catch(() => undefined);
       if (res.status === 401 || res.status === 403) throw new Error(`${service} : accès refusé. Vérifiez le jeton et l’origine autorisée.`);
@@ -174,7 +174,7 @@ export function createVoiceNotebookTransport(fetcher = currentFetch): Pick<Voice
       const endpoint = localEndpoint(connection.endpoint, '/v1/chat/completions');
       const exchange = trace?.lmRequest(body);
       try {
-        const result = jsonObject(await requestJson(fetcher, endpoint, { body, headers }, signal, 'LM Studio', TIMEOUT_MS, exchange?.response));
+        const result = jsonObject(await requestJson(fetcher, endpoint, { body, headers }, signal, 'LM Studio', TIMEOUT_MS, exchange?.response, exchange !== undefined));
         const choice = Array.isArray(result?.choices) ? jsonObject(result.choices[0]) : null;
         const message = jsonObject(choice?.message);
         if (choice?.finish_reason !== 'stop' || typeof message?.content !== 'string') {
