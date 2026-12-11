@@ -2,7 +2,7 @@
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { fillVoiceWorkbook, filterVoiceWorkbookWrites, openVoiceWorkbook, workbookColumn } from '../../src/correction/adapters/workbook/voiceNotebookXlsx.ts';
-import { mergeWorkbookSuggestions, planWorkbookWrites, workbookHeaders, workbookTargets } from '../../src/correction/domain/voiceNotebookWorkbook.ts';
+import { automaticWorkbookPlan, workbookCandidates, mergeWorkbookSuggestions, planWorkbookWrites, workbookHeaders, workbookTargets } from '../../src/correction/domain/voiceNotebookWorkbook.ts';
 import type { Notebook } from '../../src/correction/domain/voiceNotebook.ts';
 
 const ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
@@ -88,6 +88,26 @@ describe('remplissage local du .xlsx existant', () => {
     expect(() => mergeWorkbookSuggestions(header, targets, { 'q:a': 3 }, [{ target: 1, column: 4 }])).toThrow();
     header.columns.set(5, 'Note /20');
     expect(() => mergeWorkbookSuggestions(header, targets, {}, [{ target: 0, column: 5 }])).toThrow();
+  });
+
+  it('initializes an empty sheet and keeps unknown destinations and wrong scores out of the model plan', () => {
+    const path = 'xl/worksheets/not-rank.xml';
+    const book = openVoiceWorkbook(fixture({ [path]: `<worksheet xmlns="${ns}"><dimension ref="A1"/><sheetData/></worksheet>` }));
+    const candidates = workbookCandidates(book.sheets, notebook);
+    expect(candidates[0]).toMatchObject({ initialize: true, blankRoster: true });
+    const suggestions = [{ target: 0, column: 4 }, { target: 1, column: 2 }, { target: 2, column: 3 }];
+    const plan = automaticWorkbookPlan(book.sheets, candidates, notebook, { candidate: 0, suggestions });
+    expect(plan.created).toBe(3);
+    const bytes = fillVoiceWorkbook(book, 0, plan.writes);
+    const filled = openVoiceWorkbook(bytes);
+    expect([...filled.sheets[0].rows.get(1)!.values()]).toEqual(['Élève', 'Question 1', 'Question 2', 'Note finale sur 10']);
+    expect([...filled.sheets[0].rows.get(2)!.values()]).toEqual(['Alix Eprouvette', '0', '3.75', '3.75']);
+    expect(filled.sheets[0].rows.get(3)?.has(4)).toBe(false);
+    expect(strFromU8(unzipSync(bytes)[path])).toContain('ref="A1:D4"');
+    expect(() => automaticWorkbookPlan(book.sheets, candidates, notebook, { candidate: -1, suggestions })).toThrow(/n’a pas trouvé/);
+    expect(() => automaticWorkbookPlan(book.sheets, candidates, notebook, {
+      candidate: 0, suggestions: [{ target: 1, column: 3, points: 999 }],
+    })).toThrow(/contraire/);
   });
 
   it('rejects protected sheets, invalid files, traversal paths, macros and XML declarations', () => {

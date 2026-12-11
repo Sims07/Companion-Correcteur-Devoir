@@ -113,7 +113,7 @@ Companion contient les notes et les libellés de leurs copies : ne la partagez p
 
 Le pilote saisit les points par critère du barème, sans sous-critères ni malus. S'il
 détecte un nouveau barème, il ne déplace ni ne recalcule les points automatiquement.
-Le remplissage du classeur Excel existant n'est pas activé dans cette première tranche.
+Le remplissage du classeur Excel est disponible depuis les résultats détaillés.
 
 ## Diagnostiquer une dictée
 
@@ -140,25 +140,27 @@ des notes et du texte dicté. Elle ne contient ni enregistrement audio ni en-tê
 HTTP, ne rejoint pas l’historique et n’est incluse dans aucun export. Pour l’effacer,
 utilisez **Effacer la trace de dictée** ou rechargez l’application.
 
-## Remplir un classeur de notes existant
+## Remplir automatiquement un classeur de notes
 
-Dans **Résultats détaillés → Remplir mon classeur Excel**, chargez votre modèle
-`.xlsx` (5 Mo maximum). Companion recherche une feuille visible avec un en-tête
-**Élève**, **Copie**, **Nom complet** ou **Nom** et éventuellement **Prénom**,
-dans les 40 premières lignes. Les libellés de copie sont rapprochés localement
-et doivent correspondre de façon unique. Les homonymes et les noms manquants
-sont signalés et ne reçoivent pas de note.
+Dans **Résultats détaillés → Remplir mon classeur Excel**, chargez votre fichier
+`.xlsx` (5 Mo maximum). LM Studio, configuré dans **Réglages IA → Dictée**,
+identifie le tableau et les colonnes correspondant au barème dès l'import.
+Le professeur n'a pas à choisir les colonnes ou à confirmer les correspondances.
+Seuls les en-têtes, le barème et des compteurs de rapprochement sont envoyés
+au serveur configuré ; les lignes d'élèves et leurs notes restent dans le navigateur.
 
-Companion propose les colonnes reconnues (par exemple **Q1**, **2**, l’intitulé
-exact de la question ou **Note finale**). Vérifiez la feuille et les colonnes
-avant de prévisualiser. Si un modèle est configuré pour la dictée, **Suggérer des
-colonnes avec LM Studio** est facultatif : seuls les en-têtes utiles et le barème
-sont envoyés ; aucune ligne d’élève ni aucune note ne l’est. Vérifiez et retenez
-les propositions avant de lancer la prévisualisation.
+- Modèle avec en-têtes mais sans liste d'élèves : Companion ajoute les copies
+  notées et remplit les colonnes reconnues.
+- Feuille entièrement vide : Companion fournit les en-têtes correspondant au
+  barème et crée les lignes des copies notées.
+- Classeur avec des élèves : Companion remplit les lignes qui correspondent
+  de manière unique à un libellé de copie. Les homonymes et les copies sans
+  ligne identifiable sont signalés et ne reçoivent pas de note.
 
-Téléchargez ensuite **une copie `-rempli.xlsx`**. Seules les cellules vides
-identifiées sont remplies : les formules, notes déjà présentes, autres feuilles
-et le fichier source restent intacts. Zéro est exporté ; une question non notée
-reste vide ; une copie incomplète ne reçoit pas de total. Les points sont ceux
-du barème en vigueur, sans conversion implicite. Une feuille masquée ou
-protégée n’est jamais sélectionnée.
+Téléchargez ensuite **une copie `-rempli.xlsx`**. Les formules, valeurs existantes,
+autres feuilles et le fichier source restent intacts. Zéro est exporté ; une
+question non notée reste vide ; une copie incomplète ne reçoit pas de total.
+Il n'y a pas de conversion implicite du barème. Les feuilles protégées et
+masquées sont exclues. Pour un tableau déjà renseigné, une colonne d'identité
+reconnue (par exemple **Élève**, **Copie**, **Nom complet**, **Nom** et **Prénom**
+ou **Identifiant**) reste nécessaire dans les 40 premières lignes.
