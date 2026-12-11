@@ -56,8 +56,8 @@ const meta = {
   title: 'Parcours enseignant/Carnet de correction',
   component: CarnetFictif,
   parameters: {
-    docs: { description: { component: 'Carnet réel, données fictives et échanges simulés. Pour voir la validation, ouvrez la saisie clavier, saisissez une consigne et interprétez-la.' } },
+    docs: { description: { component: 'Carnet réel, données fictives et échanges simulés. Les notes peuvent être saisies directement dans leurs champs.' } },
   },
 } satisfies Meta<typeof CarnetFictif>;
 export default meta;
-export const DicteeEtValidation: StoryObj<typeof meta> = {};
+export const DicteeEtSaisieDirecte: StoryObj<typeof meta> = {};

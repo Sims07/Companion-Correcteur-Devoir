@@ -21,11 +21,14 @@ décide des points. La dictée en facilite la saisie ; elle ne corrige jamais à
    **Oublier le jeton Whisper** pour l’effacer. Ce stockage local n’est pas un coffre-fort.
    Les préférences et le jeton mémorisé ne sont ni synchronisés ni inclus dans les sauvegardes.
    Le jeton LM Studio reste en mémoire ; un changement d’adresse retire le jeton correspondant.
-5. En haut du carnet, vérifiez la **copie active**, cliquez sur **Dicter** puis sur
-   **Terminer la dictée**. L’encadré **Vérifier la dictée** présente les points avant et après
-   par copie et par question. Cliquez sur **Appliquer la dictée** pour les enregistrer.
-   Pour corriger le texte, choisissez **Ne pas appliquer**, puis **Relire ou corriger la transcription**.
-   Sans micro, ouvrez **Saisir une consigne au clavier**.
+5. Cliquez sur le micro, annoncez les points, puis cliquez sur le carré pour terminer.
+   L’onde indique le niveau sonore pendant l’enregistrement.
+   Les notes reconnues et validées par le barème sont enregistrées directement.
+   Une coche signale les notes saisies par dictée ; un point d’exclamation indique les champs
+   à compléter. En cas d’ambiguïté, aucune note du lot n’est modifiée et aucun
+   dialogue ne s’ouvre. Saisissez ou corrigez les points directement sur la copie.
+   **Annuler la dernière dictée** rétablit les notes précédentes tant qu’aucune
+   nouvelle saisie ne les a modifiées. Sans micro, saisissez directement les points dans leurs cases.
 6. Fermez puis rouvrez le Carnet pour vérifier les notes enregistrées. Les sauvegardes Companion
    incluent les points du Carnet. Supprimer le devoir retire ses données du Carnet sans supprimer
    les corrections assistées déjà archivées.
@@ -44,8 +47,7 @@ carnet existant, le premier relevé reflète l’état actuel sans inventer d’
 
 L'extrait audio est envoyé au relais Whisper configuré, pas à LM Studio. Une liste
 de points chiffrés et de numéros de questions peut être interprétée directement
-sur la copie sélectionnée, sans redire son nom ni appeler LM Studio. L'aperçu reste
-à confirmer. Pour les autres formulations, LM Studio reçoit la transcription, les
+sur la copie sélectionnée, sans redire son nom ni appeler LM Studio. Pour les autres formulations, LM Studio reçoit la transcription, les
 libellés et identifiants des copies et des questions ainsi que les limites du barème. N'utilisez que des serveurs locaux que
 vous contrôlez. Il n'y a pas de fournisseur de secours automatique. Une sauvegarde de
 Companion contient les notes et les libellés de leurs copies : ne la partagez pas sans les protéger.
@@ -54,12 +56,12 @@ Companion contient les notes et les libellés de leurs copies : ne la partagez p
 
 - Avec une copie sélectionnée : « 2 points pour la question 1 et 1 point pour la question 2 ».
 - « Pour la copie de Lina, finalement je vais mettre deux points pour la question 1 » :
-  remplacez uniquement la première note et vérifiez le nom dans l’aperçu.
+  remplacez uniquement la première note et vérifiez la note dans la copie de Lina.
 - « Mia, question 1 : deux points ; question 2 : un point ».
 - « Finalement, deux et demi à la deuxième ; je passe à Noah, un point à la première ».
 - Une question qui n'existe pas, un score trop élevé et un changement de copie non identifié
-  doivent conduire à une précision, sans modifier les notes déjà saisies.
-- Chronométrez la durée entre la fin de la parole et l'aperçu. Vérifiez le vrai Mac mini
+  doivent laisser les notes déjà saisies intactes et signaler les champs encore vides.
+- Chronométrez la durée entre la fin de la parole et l’enregistrement. Vérifiez le vrai Mac mini
   puis le navigateur utilisé, notamment Safari et les autorisations de réseau local.
 
 Le pilote saisit les points par critère du barème, sans sous-critères ni malus. S'il
@@ -70,21 +72,20 @@ Le remplissage du classeur Excel existant n'est pas activé dans cette première
 
 Dans **Suivi & diagnostic → Inspecteur réseau → Dictée · échange LM Studio**,
 choisissez **Capturer le prochain parcours normal** et revenez au Carnet. La capture
-ne change pas le fonctionnement de la dictée : démarrez le micro ou interprétez
-le texte saisi ou corrigé. Au retour dans l’inspecteur, les étapes montrent :
+ne change pas le fonctionnement de la dictée : démarrez et terminez la dictée comme d’habitude. Au retour dans l’inspecteur, les étapes montrent :
 
 1. Le format, la taille et la langue transmis à Whisper, le statut HTTP et le
-   texte de la transcription. Sans micro, aucun appel Whisper n’est effectué.
+   texte de la transcription.
 2. Le texte effectivement interprété. L’inspecteur indique si Companion a reconnu
    localement la consigne ou si LM Studio a reçu le texte et le contexte
    (copie active, liste des copies, questions et maximums du barème). Dans ce
    dernier cas, il montre le payload, le statut HTTP et la réponse brute, après
    masquage des jetons connus et des adresses.
-3. Le résultat du contrôle local et l’issue de l’aperçu : appliqué, non appliqué
-   ou quitté sans enregistrer. L’enregistrement exige toujours une confirmation.
+3. Le résultat du contrôle local et l’issue de la saisie : notes enregistrées,
+   inchangées, refusées, ou opération interrompue sans écriture.
 
 **Capturer la prochaine interprétation** est un test distinct qui force le passage
-par LM Studio même si Companion reconnaît habituellement la phrase seul.
+par LM Studio sans enregistrer de notes, même si Companion reconnaît habituellement la phrase seul.
 
 Testez avec des copies fictives. La capture unique peut contenir des noms,
 des notes et du texte dicté. Elle ne contient ni enregistrement audio ni en-têtes

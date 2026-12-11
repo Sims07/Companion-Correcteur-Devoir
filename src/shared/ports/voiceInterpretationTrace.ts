@@ -1,6 +1,6 @@
 export type VoiceTraceOutcome =
   | 'pending' | 'validation-failed' | 'failed' | 'no-change' | 'proposal'
-  | 'applied' | 'rejected' | 'abandoned' | 'cancelled' | 'save-failed' | 'undone';
+  | 'applied' | 'copy-opened' | 'diagnostic-only' | 'rejected' | 'abandoned' | 'cancelled' | 'save-failed' | 'undone';
 type Mode = 'normal' | 'force-lm';
 type Source = 'microphone' | 'manual';
 type Exchange = { payload: string; response: string | null; status: number | null; stage: 'pending' | 'received' | 'decoded' | 'failed' };

@@ -7,7 +7,7 @@
 
 .voice-notebook {
   inline-size: min(100% - 2 * var(--ds-space-3), 72rem);
-  margin: var(--ds-space-6) auto;
+  margin: var(--ds-space-4) auto;
 }
 
 .voice-notebook h2,
@@ -57,20 +57,41 @@
   justify-content: space-between;
 }
 
-.voice-notebook-title p,
 .voice-notebook-muted,
 .voice-notebook-points > p {
   color: var(--ds-color-text-muted);
 }
 
-.voice-notebook-title {
-  display: grid;
-  gap: var(--ds-space-1);
-  overflow-wrap: anywhere;
+.voice-notebook-breadcrumb {
+  min-inline-size: 0;
 }
 
-.voice-notebook-title h2 {
-  font-size: clamp(1.7rem, 3vw, 2.4rem);
+.voice-notebook-breadcrumb ol,
+.voice-notebook-breadcrumb li {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-2);
+  min-inline-size: 0;
+}
+
+.voice-notebook-breadcrumb ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.voice-notebook-breadcrumb li:first-child {
+  flex-shrink: 0;
+}
+
+.voice-notebook-breadcrumb li > span {
+  color: var(--ds-color-text-muted);
+}
+
+.voice-notebook-breadcrumb h2 {
+  font-size: 1rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
 }
 
 .voice-notebook-roster,
@@ -230,125 +251,155 @@
 }
 
 .voice-notebook-desk-heading {
-  display: grid;
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: var(--ds-space-3);
+}
+
+.voice-notebook-desk-title {
+  flex: 1 1 13rem;
+  min-inline-size: 0;
+}
+
+.voice-notebook-title-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: var(--ds-space-1) var(--ds-space-3);
 }
 
 .voice-notebook-desk-heading h3 {
   font: normal 1.6rem/1.15 var(--ds-font-editorial);
 }
 
-.voice-notebook-desk-heading p,
-.voice-notebook-example,
-.voice-notebook-before {
+.voice-notebook-desk-heading p {
   color: var(--ds-color-text-muted);
 }
 
-.voice-notebook-microphone {
-  display: grid;
+.voice-notebook-dictation-feedback {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--ds-space-1);
+  color: var(--ds-color-text-muted);
+  font-size: .875rem;
+}
+
+.voice-notebook-dictation-feedback[data-tone='success'] {
+  color: var(--ds-color-success);
+}
+
+.ds-button.voice-notebook-microphone {
+  flex: 0 0 auto;
+  display: inline-grid;
   place-items: center;
-  inline-size: calc(2 * var(--ds-space-6));
-  aspect-ratio: 1;
-  background: var(--ds-color-brand-100);
-  color: var(--ds-color-brand-700);
+  inline-size: 48px;
+  min-block-size: 48px;
+  padding: 0;
   border-radius: 50%;
 }
 
 .voice-notebook-microphone svg {
-  inline-size: var(--ds-space-6);
-  block-size: var(--ds-space-6);
+  inline-size: var(--ds-space-5);
+  block-size: var(--ds-space-5);
 }
 
-.voice-notebook-steps {
-  color: var(--ds-color-brand-700);
-  font-size: .875rem;
-  font-weight: 700;
+.voice-notebook-desk-heading[data-busy='true'] .voice-notebook-desk-title {
+  flex-basis: 0;
 }
 
-.voice-notebook-capture {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+.voice-notebook-title-line[data-busy='true'] {
   align-items: center;
-  gap: var(--ds-space-3);
-  padding: var(--ds-space-4);
-  background: var(--ds-color-surface-subtle);
-  border-radius: var(--ds-radius-lg);
-}
-
-.voice-notebook-capture[data-busy='true'] {
-  background: var(--ds-color-progress-surface);
-  color: var(--ds-color-progress);
+  flex-wrap: nowrap;
 }
 
 .voice-notebook-live {
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-}
-
-.voice-notebook-preview {
-  display: grid;
-  gap: var(--ds-space-3);
-}
-
-.voice-notebook-changes {
-  display: grid;
-  gap: 0;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  border-block: 1px solid var(--ds-color-border);
-}
-
-.voice-notebook-changes li {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, auto);
+  position: relative;
+  display: inline-flex;
+  flex: 0 1 auto;
+  min-inline-size: 0;
   align-items: center;
-  gap: var(--ds-space-3);
-  padding: var(--ds-space-3) 0;
-}
-
-.voice-notebook-changes li + li,
-.voice-notebook-disclosure {
-  border-block-start: 1px solid var(--ds-color-border);
-}
-
-.voice-notebook-values {
-  display: flex;
-  flex-wrap: wrap;
-  gap: var(--ds-space-1) var(--ds-space-3);
+  gap: var(--ds-space-1);
+  color: var(--ds-color-progress);
+  font-size: .875rem;
   font-variant-numeric: tabular-nums;
 }
 
-.voice-notebook-changes small {
-  display: block;
-  color: var(--ds-color-text-muted);
+.voice-notebook-live[data-recording='true'] {
+  flex: 1 1 0;
 }
 
-.voice-notebook-disclosure summary {
-  display: list-item;
-  align-content: center;
+.voice-notebook-live-announcement {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.voice-notebook-timer {
+  white-space: nowrap;
+}
+
+.ds-button.voice-notebook-cancel {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  inline-size: 44px;
   min-block-size: 44px;
-  cursor: pointer;
+  padding: 0;
 }
 
-@media (max-width: 720px) {
-  .voice-notebook-capture {
-    grid-template-columns: minmax(0, 1fr);
-  }
+.voice-notebook-cancel svg {
+  inline-size: 1rem;
+  block-size: 1rem;
 }
 
-@media (max-width: 420px) {
+@media (max-width: 600px) {
   .voice-notebook-desk-heading {
-    grid-template-columns: auto minmax(0, 1fr);
+    gap: var(--ds-space-1);
   }
 
-  .voice-notebook-steps {
-    grid-column: 2;
+  .voice-notebook-title-line {
+    gap: var(--ds-space-1);
   }
 
-  .voice-notebook-values {
-    flex-direction: column;
+  .voice-notebook-title-line h3 {
+    font-size: 1.15rem;
   }
+}
+
+@media (max-width: 360px) {
+  .voice-notebook-title-line[data-busy='true'] h3 {
+    flex-shrink: 1;
+  }
+}
+.voice-notebook-score {
+  min-inline-size: 0;
+}
+
+.voice-notebook-score-mark {
+  display: inline-flex;
+  vertical-align: text-bottom;
+  margin-inline-start: var(--ds-space-1);
+  color: var(--ds-color-success);
+}
+
+.voice-notebook-score-mark svg {
+  inline-size: 1rem;
+  block-size: 1rem;
+}
+
+.voice-notebook-score[data-voice-score='missing'] .voice-notebook-score-mark {
+  color: var(--ds-color-warning);
+}
+
+.voice-notebook-waveform {
+  display: block;
+  flex: 1 1 0;
+  inline-size: 100%;
+  min-inline-size: 1.5rem;
+  block-size: 1.25rem;
+  overflow: hidden;
 }

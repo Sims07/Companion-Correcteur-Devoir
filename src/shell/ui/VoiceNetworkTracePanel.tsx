@@ -9,7 +9,9 @@ const outcomes: Record<VoiceTraceOutcome, string> = {
   failed: 'Parcours interrompu par une erreur. Aucune note modifiée.',
   'no-change': 'La proposition ne modifie aucune note.',
   proposal: 'Aperçu prêt. Aucune note enregistrée à ce stade.',
-  applied: 'Aperçu confirmé : notes enregistrées dans le Carnet.',
+  applied: 'Commandes validées : notes enregistrées dans le Carnet.',
+  'copy-opened': 'Copie ouverte sans changement de note.',
+  'diagnostic-only': 'Test LM Studio uniquement : aucune note modifiée.',
   rejected: 'Aperçu refusé : aucune note modifiée.',
   abandoned: 'Carnet quitté sans appliquer la proposition.',
   cancelled: 'Opération annulée : aucune note modifiée.',
@@ -25,7 +27,7 @@ export function VoiceNetworkTracePanel() {
   const status = state.kind === 'armed'
     ? state.mode === 'normal'
       ? 'Capture prête. Retournez au Carnet pour dicter ou interpréter un texte.'
-      : 'Capture prête. La prochaine interprétation sera forcée via LM Studio.'
+      : 'Capture prête. La prochaine interprétation sera forcée via LM Studio, sans enregistrer de notes.'
     : trace ? outcomes[trace.outcome] : 'Aucune capture active.';
 
   return <details className="network-voice-trace" open={state.kind !== 'off' ? true : undefined}>
