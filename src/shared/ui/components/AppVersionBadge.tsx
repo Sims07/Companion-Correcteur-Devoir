@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { appReleaseUrl, compareAppVersions, type AppBuildVersion, type AppVersionStatus } from '../../domain/appBuildVersion.ts';
 import { appReleaseApiUrl, readAppReleaseNotes } from '../../domain/appReleaseNotes.ts';
 import './AppVersionBadge.css';
+import { annotateNetworkRequest } from '../../ports/networkRequestMetadata.ts';
 
 const installedBuild: AppBuildVersion = {
   version: import.meta.env.VITE_APP_VERSION || '0.0.0',
@@ -41,10 +42,13 @@ export function AppVersionBadge({ releaseTag = installedReleaseTag }: { releaseT
   useEffect(() => {
     const abortController = new AbortController();
     // Static metadata only: no student copy or grading content leaves the device.
-    void fetch(`${import.meta.env.BASE_URL}version.json`, {
-      cache: 'no-store',
-      signal: abortController.signal,
-    }).then(async (response) => {
+    void Promise.resolve().then(async () => {
+      // An immediate React effect teardown has not started an HTTP request.
+      if (abortController.signal.aborted) return null;
+      const response = await fetch(`${import.meta.env.BASE_URL}version.json`, annotateNetworkRequest({
+        cache: 'no-store',
+        signal: abortController.signal,
+      }, 'Application · Vérifier la version publiée'));
       if (!response.ok) throw new Error('Version manifest unavailable');
       return await response.json() as unknown;
     }).then((published) => {
@@ -68,7 +72,7 @@ export function AppVersionBadge({ releaseTag = installedReleaseTag }: { releaseT
     setNotesState('loading');
     // The release is created after the site is deployed: read its notes only
     // when someone opens this panel. The request contains no application data.
-    void fetch(releaseApiUrl, { signal: controller.signal }).then(async (response) => {
+    void fetch(releaseApiUrl, annotateNetworkRequest({ signal: controller.signal }, 'Application · Consulter les notes de version')).then(async (response) => {
       if (!response.ok) throw new Error('Release notes unavailable');
       return await response.json() as unknown;
     }).then((payload) => {

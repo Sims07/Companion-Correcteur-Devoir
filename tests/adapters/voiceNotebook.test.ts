@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { addNotebookCopy, createNotebook } from '../../src/correction/domain/voiceNotebook.ts';
 import { createVoiceNotebookStorage } from '../../src/correction/adapters/storage/voiceNotebook.ts';
 import { createVoiceNotebookTransport } from '../../src/correction/adapters/ai/voiceNotebook.ts';
-import { isPrivateNetworkRequest } from '../../src/shared/ports/networkRequestMetadata.ts';
+import { getSessionNetworkRequest } from '../../src/shared/ports/networkRequestMetadata.ts';
 
 const notebook = addNotebookCopy(createNotebook('fictif', [{ id: 'q1', label: 'Question 1', maxPoints: 4 }]), 'm1', 'Mia');
 const audio = new Blob(['fixture'], { type: 'audio/webm;codecs=opus' });
@@ -34,13 +34,13 @@ describe('local-only pilot', () => {
     expect(storage.load('fictif')).toBeNull();
   });
 
-  it('uploads the clip with French grading context and blocks general diagnostics', async () => {
+  it('uploads the clip with French grading context and tags the request for session-only diagnostics', async () => {
     const fetcher = stub({ text: 'Mia, Q1 deux.' });
     await expect(createVoiceNotebookTransport(fetcher).transcribe(audio, 'https://mac-mini.example', 'relay-test', signal())).resolves.toBe('Mia, Q1 deux.');
     const [url, options] = fetcher.mock.calls[0];
     expect(String(url)).toBe('https://mac-mini.example/v1/audio/transcriptions');
     expect(options).toMatchObject({ method: 'POST', headers: { Authorization: 'Bearer relay-test' }, cache: 'no-store', credentials: 'omit', redirect: 'error' });
-    expect(isPrivateNetworkRequest(options)).toBe(true);
+    expect(getSessionNetworkRequest(options)?.intent).toContain('Dictée');
     const body = options?.body as FormData;
     expect((body.get('file') as File).name).toBe('dictation.webm');
     expect(body.get('language')).toBe('fr');
@@ -68,7 +68,7 @@ describe('local-only pilot', () => {
     await expect(createVoiceNotebookTransport(fetcher).interpret(notebook, 'Deux points', connection, signal())).resolves.toEqual(expected);
     const [url, options] = fetcher.mock.calls[0];
     expect(String(url)).toBe('https://mac-mini.example/v1/chat/completions');
-    expect(isPrivateNetworkRequest(options)).toBe(true);
+    expect(getSessionNetworkRequest(options)?.intent).toContain('Dictée');
     const body = JSON.parse(String(options?.body));
     expect(body).toMatchObject({ model: 'modele-test', stream: false, reasoning_effort: 'none', response_format: { type: 'json_schema' } });
     expect(body.messages[0].content).toContain('retour au professeur en français');
@@ -145,7 +145,7 @@ describe('LM Studio catalogue for dictation', () => {
       expect(String(url)).toBe('https://mac-mini.example/local/v1/models');
       expect(options).toMatchObject({ method: 'GET', headers: { Authorization: 'Bearer catalogue-key' }, redirect: 'error' });
       expect(options?.body).toBeUndefined();
-      expect(isPrivateNetworkRequest(options)).toBe(true);
+      expect(getSessionNetworkRequest(options)?.intent).toContain('Dictée');
     },
   );
 

@@ -32,14 +32,30 @@ export function copyNetworkRequestMetadata(source: RequestInit | undefined, targ
   return target;
 }
 
-const privateRequests = new WeakSet<RequestInit>();
+interface SessionRequestResult {
+  body?: string;
+  error?: string;
+}
+interface SessionRequest {
+  intent: string;
+  multipartPreview?: string;
+  complete?: (result: SessionRequestResult) => void;
+}
+const sessionRequests = new WeakMap<RequestInit, SessionRequest>();
 
-/** Sensitive workflows can opt out without sending any special HTTP headers. */
-export function omitNetworkInspection<T extends RequestInit>(init: T): T {
-  privateRequests.add(init);
+/** Session-only HTTP details: the transport reports the text it already reads, without cloning streams. */
+export function annotateSessionNetworkRequest<T extends RequestInit>(init: T, intent: string, multipartPreview?: string): T {
+  sessionRequests.set(init, { intent, multipartPreview });
   return init;
 }
 
-export function isPrivateNetworkRequest(init?: RequestInit): boolean {
-  return init !== undefined && privateRequests.has(init);
+export function getSessionNetworkRequest(init?: RequestInit): SessionRequest | undefined {
+  return init ? sessionRequests.get(init) : undefined;
+}
+
+export function completeSessionNetworkRequest(init: RequestInit, result: SessionRequestResult): void {
+  const request = sessionRequests.get(init);
+  const complete = request?.complete;
+  if (request) delete request.complete;
+  complete?.(result);
 }

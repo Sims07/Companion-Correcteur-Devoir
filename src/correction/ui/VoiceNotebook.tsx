@@ -20,7 +20,6 @@ import { readNotebookResults, withNotebookProgress } from '../domain/voiceNotebo
 import { VoiceNotebookOverview } from './VoiceNotebookOverview.tsx';
 import { VoiceNotebookResults } from './VoiceNotebookResults.tsx';
 import type { VoiceDictationSettings, VoiceNotebookPort } from '../ports/voiceNotebook.ts';
-import { beginVoiceInterpretationTrace, type VoiceTraceOutcome, type VoiceTurnTrace } from '../../shared/ports/voiceInterpretationTrace.ts';
 import { VoiceWaveform } from './VoiceWaveform.tsx';
 import { beginVoiceRecording } from './voiceRecording.ts';
 import './voiceNotebook.css';
@@ -37,7 +36,7 @@ type Props = {
 
 type Stage = 'permission' | 'recording' | 'preparing' | 'transcribing' | 'interpreting';
 type Message = { tone: 'success' | 'error' | 'info' | 'warning'; text: string; manual?: boolean };
-type Pending = { controller: AbortController; trace: VoiceTurnTrace | undefined; recording?: Awaited<ReturnType<typeof beginVoiceRecording>> };
+type Pending = { controller: AbortController; recording?: Awaited<ReturnType<typeof beginVoiceRecording>> };
 
 const number = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 4 });
 const stageLabel: Record<Stage, string> = {
@@ -95,7 +94,6 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
   const [stage, setStage] = useState<Stage | null>(null);
   const [elapsed, setElapsed] = useState(0);
   const pendingRef = useRef<Pending | null>(null);
-  const undoTrace = useRef<VoiceTurnTrace | undefined>(undefined);
   const previousStep = useRef<ReturnType<typeof setTimeout> | null>(null);
   const active = book?.copies.find(({ id }) => id === book.activeCopyId);
   const validRubric = !!book && matchesNotebookSource(book, assignment.questions) && book.questions.length > 0;
@@ -107,7 +105,6 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
   const removingNotes = removing ? Object.keys(removing.points).length : 0;
 
   useEffect(() => () => {
-    pendingRef.current?.trace?.outcome('abandoned');
     pendingRef.current?.controller.abort();
     pendingRef.current = null;
     if (previousStep.current) clearTimeout(previousStep.current);
@@ -142,7 +139,6 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
         if (!success) setMessage(null);
         if (!keepUndo) {
           setUndo(null);
-          undoTrace.current = undefined;
         }
       }
       return true;
@@ -193,7 +189,6 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
     if (pendingRef.current || locked || !validRubric || !book?.copies.length) return null;
     const pending: Pending = {
       controller: new AbortController(),
-      trace: beginVoiceInterpretationTrace('microphone', [relayToken, connection.token]),
     };
     pendingRef.current = pending;
     setMessage(null);
@@ -211,12 +206,10 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
     if (ids.length) setCheckedCopies(previous => new Set([...previous, ...ids]));
   }
 
-  function end(pending: Pending, outcome?: Message, result?: VoiceTraceOutcome, detail?: string) {
+  function end(pending: Pending, outcome?: Message, markActiveCopy = false) {
     if (!isCurrent(pending)) return;
     pendingRef.current = null;
-    if (result) pending.trace?.outcome(result, detail ?? (outcome?.tone === 'error' ? outcome.text : undefined));
-    if (!pending.trace?.forceLm && book?.activeCopyId &&
-        (result === 'failed' || result === 'validation-failed' || result === 'save-failed')) markChecked([book.activeCopyId]);
+    if (markActiveCopy && book?.activeCopyId) markChecked([book.activeCopyId]);
     pending.controller.abort();
     if (previousStep.current) clearTimeout(previousStep.current);
     changeStage(null);
@@ -224,12 +217,12 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
   }
 
   function cancel() {
-    if (pendingRef.current) end(pendingRef.current, { tone: 'info', text: 'Dictée interrompue. Aucune note modifiée.' }, 'cancelled');
+    if (pendingRef.current) end(pendingRef.current, { tone: 'info', text: 'Dictée interrompue. Aucune note modifiée.' });
   }
 
   function startNetworkTimer(pending: Pending) {
     previousStep.current = setTimeout(() => {
-      end(pending, { tone: 'error', text: 'Le serveur n’a pas répondu à temps. Vérifiez la connexion puis réessayez.' }, 'failed');
+      end(pending, { tone: 'error', text: 'Le serveur n’a pas répondu à temps. Vérifiez la connexion puis réessayez.' }, true);
     }, 75_000);
   }
 
@@ -237,51 +230,43 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
     if (!isCurrent(pending) || !book) return;
     if (!source.trim()) throw new Error('Aucun texte reconnu. Réessayez.');
     changeStage('interpreting');
-    const proposed = await voice.interpret(book, source, connection, pending.controller.signal, pending.trace);
+    const proposed = await voice.interpret(book, source, connection, pending.controller.signal);
     if (!isCurrent(pending)) return;
     let turn: ReturnType<typeof resolveNotebookDictation>;
     try {
       turn = resolveNotebookDictation(book, proposed);
     } catch (error) {
       const text = error instanceof NotebookDictationError ? error.message : 'Aucun point modifié. La vérification des notes a échoué. Réessayez.';
-      end(pending, { tone: 'error', text }, 'validation-failed', fault(error));
+      end(pending, { tone: 'error', text }, true);
       return;
     }
     const { next, written, affected, rejected } = turn;
     const rejectedText = rejected.slice(0, 3).map(point =>
       affected.length > 1 ? `${point.copyLabel} : ${point.description}` : point.description).join(' ')
       + (rejected.length > 3 ? ` Autres notes non appliquées : ${rejected.length - 3}.` : '');
-    if (pending.trace?.forceLm) {
-      end(pending, { tone: rejected.length ? 'warning' : 'info',
-        text: `Test terminé. Aucune note modifiée.${rejectedText ? ` ${rejectedText}` : ''}` }, 'diagnostic-only',
-      rejectedText || undefined);
-      return;
-    }
     if (rejected.length) {
       setRejectedPoints(rejected);
       if (!written.length) {
-        end(pending, { tone: 'error', text: `${rejectedText} Aucune note modifiée.` }, 'no-change', rejectedText);
+        end(pending, { tone: 'error', text: `${rejectedText} Aucune note modifiée.` });
         return;
       }
     } else markChecked(affected);
     if (!written.length && next.activeCopyId === book.activeCopyId) {
-      end(pending, { tone: 'info', text: 'Notes inchangées : les mêmes points sont déjà enregistrés.' }, 'no-change');
+      end(pending, { tone: 'info', text: 'Notes inchangées : les mêmes points sont déjà enregistrés.' });
       return;
     }
     try {
       store(next);
       setUndo(book);
-      undoTrace.current = pending.trace;
       setWrittenPoints(written);
       const saved = written.length === 1 ? '1 note enregistrée.' : `${written.length} notes enregistrées.`;
       if (rejected.length) {
-        end(pending, { tone: 'warning', text: `${saved} ${rejectedText}` }, 'partially-applied', rejectedText);
+        end(pending, { tone: 'warning', text: `${saved} ${rejectedText}` });
       } else {
-        end(pending, { tone: 'success', text: written.length ? saved : 'Copie ouverte, aucune nouvelle note enregistrée.' },
-          written.length ? 'applied' : 'copy-opened');
+        end(pending, { tone: 'success', text: written.length ? saved : 'Copie ouverte, aucune nouvelle note enregistrée.' });
       }
-    } catch (error) {
-      end(pending, { tone: 'error', text: 'Les notes n’ont pas pu être enregistrées.' }, 'save-failed', fault(error));
+    } catch {
+      end(pending, { tone: 'error', text: 'Les notes n’ont pas pu être enregistrées.' }, true);
     }
   }
 
@@ -295,15 +280,15 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
       const audio = await recording.finish();
       if (!isCurrent(pending)) return;
       changeStage('transcribing');
-      const text = await voice.transcribe(audio, relay, relayToken, pending.controller.signal, pending.trace);
+      const text = await voice.transcribe(audio, relay, relayToken, pending.controller.signal);
       if (!isCurrent(pending)) return;
       await interpret(pending, text);
     } catch (error) {
       if (isCurrent(pending) && active && error instanceof NotebookScoreAboveMaximumError) {
         setRejectedPoints([{ copyId: active.id, copyLabel: active.label, questionId: error.question.id,
           maxPoints: error.question.maxPoints, description: error.description }]);
-        end(pending, { tone: 'error', text: error.message }, 'no-change', error.description);
-      } else end(pending, { tone: 'error', text: fault(error) }, 'failed');
+        end(pending, { tone: 'error', text: error.message });
+      } else end(pending, { tone: 'error', text: fault(error) }, true);
     }
   }
 
@@ -314,13 +299,13 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
       const recording = await beginVoiceRecording(
         pending.controller.signal,
         () => { void finishRecording(pending); },
-        () => end(pending, { tone: 'error', text: 'Le micro a interrompu l’enregistrement. Réessayez.' }, 'failed'),
+        () => end(pending, { tone: 'error', text: 'Le micro a interrompu l’enregistrement. Réessayez.' }, true),
       );
       if (!isCurrent(pending)) return;
       Object.assign(pending, { recording });
       changeStage('recording');
     } catch (error) {
-      end(pending, { tone: 'error', text: fault(error) }, 'failed');
+      end(pending, { tone: 'error', text: fault(error) }, true);
     }
   }
 
@@ -328,8 +313,6 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
     if (!book || !undo || locked) return;
     try {
       store({ ...undo, revision: book.revision + 1 }, 'Dernière dictée annulée.');
-      undoTrace.current?.outcome('undone');
-      undoTrace.current = undefined;
       setUndo(null);
       setWrittenPoints([]);
       setRejectedPoints([]);
@@ -347,7 +330,6 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
       if (next === book) return;
       store(next);
       setUndo(null);
-      undoTrace.current = undefined;
       setMessage(null);
       setWrittenPoints([]);
       setCheckedCopies(new Set());

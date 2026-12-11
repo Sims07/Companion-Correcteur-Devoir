@@ -9,6 +9,7 @@ export interface ErrorExportRequest {
   startedAt: string;
   durationMs: number | null;
   state: string;
+  sessionOnly?: true;
   status: number | null;
   requestBody: string;
   responseBody: string;
@@ -102,6 +103,7 @@ function exportTarget(item: GradingTargetDiagnostic) {
 
 /** Metadata only by default. Explicit opt-in adds retained final answer previews of unresolved errors only, never raw HTTP payloads. */
 export function buildNetworkErrorExport(records: readonly ErrorExportRequest[], generatedAt: string, storageWarning: boolean, includeDetailedMessages = false, gradingHistory: readonly GradingTargetDiagnostic[] = [], includeModelAnswers = false) {
+  const durable = records.filter(record => !record.sessionOnly);
   const modelAliases = new Map<string, number>();
   const exportRequest = (record: ErrorExportRequest) => {
     const request = jsonObject(record.requestBody);
@@ -147,10 +149,10 @@ export function buildNetworkErrorExport(records: readonly ErrorExportRequest[], 
     version: 2,
     generatedAt,
     historyMayBeIncomplete: storageWarning || records.length >= 100 || gradingHistory.length >= 250,
-    retainedRequests: records.length,
+    retainedRequests: durable.length,
     detailedMessagesIncluded: includeDetailedMessages,
     modelAnswersIncluded: includeModelAnswers,
-    errors: records.filter(isExportableNetworkError).map(record => {
+    errors: durable.filter(isExportableNetworkError).map(record => {
       const answer = typeof record.messageBody === 'string' ? record.messageBody : null;
       const preview = answer?.slice(0, 20_000) ?? null;
       return { ...exportRequest(record), ...(includeModelAnswers ? {
@@ -160,7 +162,7 @@ export function buildNetworkErrorExport(records: readonly ErrorExportRequest[], 
           /… (?:contenu|message) tronqué dans l’inspecteur/.test(answer)),
       } : {}) };
     }),
-    recovered: records.filter(isRecoveredNetworkAnomaly).map(exportRequest),
+    recovered: durable.filter(isRecoveredNetworkAnomaly).map(exportRequest),
     zoomWarnings: gradingHistory.flatMap(target => target.calls
       .filter(call => call.rejectedZooms && call.validation === 'valid')
       .map(call => ({ ...exportTarget(target), call: exportCall(call) }))),

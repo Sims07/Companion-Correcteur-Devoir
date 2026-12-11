@@ -1,10 +1,10 @@
 import { notebookClarificationCodes } from '../../domain/voiceNotebookFeedback.ts';
 import { readExplicitNotebookRevision, readExplicitNotebookScores, rejectExplicitNotebookOverflow } from '../../domain/voiceNotebookDictation.ts';
-import { notebookPrompt, NotebookScoreAboveMaximumError } from '../../domain/voiceNotebook.ts';
+import { notebookPrompt } from '../../domain/voiceNotebook.ts';
 import type { WorkbookSuggestionInput } from '../../ports/voiceNotebookWorkbook.ts';
 import type { VoiceNotebookConnection, VoiceNotebookPort } from '../../ports/voiceNotebook.ts';
 import { currentFetch } from '../../../shared/adapters/ai/currentFetch.ts';
-import { omitNetworkInspection } from '../../../shared/ports/networkRequestMetadata.ts';
+import { annotateSessionNetworkRequest, completeSessionNetworkRequest } from '../../../shared/ports/networkRequestMetadata.ts';
 
 const TIMEOUT_MS = 60_000;
 const MAX_AUDIO_BYTES = 4 * 1024 * 1024;
@@ -58,29 +58,40 @@ async function readBoundedBody(res: Response, service: string): Promise<string> 
   return raw;
 }
 
-async function requestJson(fetcher: typeof fetch, url: URL, init: RequestInit, signal: AbortSignal, service: string, timeoutMs = TIMEOUT_MS, observe?: (status: number, body?: string) => void, retainErrorBody = false): Promise<unknown> {
+async function requestJson(fetcher: typeof fetch, url: URL, init: RequestInit, signal: AbortSignal, service: string,
+  intent: string, timeoutMs = TIMEOUT_MS, observe?: (status: number, body?: string) => void, multipartPreview?: string): Promise<unknown> {
   const timeout = AbortSignal.timeout(timeoutMs);
+  const request = annotateSessionNetworkRequest({
+    ...init, signal: AbortSignal.any([signal, timeout]), method: init.method ?? 'POST', credentials: 'omit',
+    cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer',
+  }, intent, multipartPreview);
+  let raw: string | undefined, failure: string | undefined;
   try {
-    const res = await fetcher(url, omitNetworkInspection({
-      ...init, signal: AbortSignal.any([signal, timeout]), method: init.method ?? 'POST', credentials: 'omit',
-      cache: 'no-store', redirect: 'error', referrerPolicy: 'no-referrer',
-    }));
+    const res = await fetcher(url, request);
     observe?.(res.status);
     if (!res.ok) {
-      if (retainErrorBody && observe && res.body) {
-        try { observe(res.status, await readBoundedBody(res, service)); } catch { /* The HTTP status still explains this failure. */ }
-      } else void res.body?.cancel().catch(() => undefined);
+      if (res.body) {
+        try {
+          raw = await readBoundedBody(res, service);
+          observe?.(res.status, raw);
+        } catch { /* The HTTP status still explains the failure. */ }
+      }
       if (res.status === 401 || res.status === 403) throw new Error(`${service} : accès refusé. Vérifiez le jeton et l’origine autorisée.`);
       throw new Error(`${service} a refusé la demande (HTTP ${res.status}).`);
     }
-    const raw = await readBoundedBody(res, service);
+    raw = await readBoundedBody(res, service);
     observe?.(res.status, raw);
     try { return JSON.parse(raw); } catch { throw new Error(`${service} n’a pas renvoyé de JSON lisible.`); }
   } catch (error) {
+    failure = signal.aborted ? 'Requête interrompue.' : timeout.aborted
+      ? `${service} n’a pas répondu dans les ${timeoutMs / 1000} secondes.`
+      : error instanceof TypeError ? `${service} est inaccessible. Vérifiez le serveur local, HTTPS et les autorisations du navigateur.`
+      : error instanceof Error ? error.message : 'Échec de la requête.';
     signal.throwIfAborted();
-    if (timeout.aborted) throw new Error(`${service} n’a pas répondu dans les ${timeoutMs / 1000} secondes.`);
-    if (error instanceof TypeError) throw new Error(`${service} est inaccessible. Vérifiez le serveur local, HTTPS et les autorisations du navigateur.`);
+    if (timeout.aborted || error instanceof TypeError) throw new Error(failure);
     throw error;
+  } finally {
+    completeSessionNetworkRequest(request, { body: raw, error: failure });
   }
 }
 
@@ -133,13 +144,13 @@ export function createVoiceNotebookTransport(fetcher = currentFetch): Pick<Voice
     async listModels(connection, signal) {
       const headers = connection.token.trim() ? { Authorization: 'Bearer ' + connection.token.trim() } : undefined;
       const result = jsonObject(await requestJson(fetcher, localEndpoint(connection.endpoint, '/v1/models'),
-        { method: 'GET', headers }, signal, 'LM Studio', 15_000));
+        { method: 'GET', headers }, signal, 'LM Studio', 'Dictée · Lister les modèles LM Studio', 15_000));
       if (!Array.isArray(result?.data)) throw new Error('LM Studio : catalogue de modèles illisible.');
       const ids = result.data.map(entry => jsonObject(entry)?.id)
         .filter((id): id is string => typeof id === 'string' && id.trim().length > 0 && id.length <= 512);
       return [...new Set(ids)];
     },
-    async transcribe(audio, endpoint, token, signal, trace) {
+    async transcribe(audio, endpoint, token, signal) {
       if (!audio.size || audio.size > MAX_AUDIO_BYTES) throw new Error('Enregistrement vide ou trop long. Dictez un extrait plus court.');
       if (!token.trim()) throw new Error('Le jeton du relais Whisper est nécessaire.');
       const fileName = audioFilename(audio);
@@ -152,52 +163,38 @@ export function createVoiceNotebookTransport(fetcher = currentFetch): Pick<Voice
       };
       const url = localEndpoint(endpoint, '/v1/audio/transcriptions');
       signal.throwIfAborted();
-      trace?.audio(audio.type, audio.size);
-      trace?.whisperPrompt?.(WHISPER_GRADING_PROMPT);
       const headers = { Authorization: 'Bearer ' + token.trim() };
+      const preview = (withPrompt: boolean) => JSON.stringify({
+        language: 'fr', ...(withPrompt ? { prompt: WHISPER_GRADING_PROMPT } : {}),
+        file: { type: audio.type, size: audio.size, content: '[audio masqué]' },
+      });
       let oldRelay = false;
-      const response = await requestJson(fetcher, url, { body: form(true), headers }, signal, 'Whisper', TIMEOUT_MS,
-        (status, raw) => {
-          trace?.whisperStatus(status);
+      const response = await requestJson(fetcher, url, { body: form(true), headers }, signal, 'Whisper',
+        'Dictée · Transcrire avec Whisper', TIMEOUT_MS, (status, raw) => {
           if (status !== 400 || raw === undefined) return;
           try { oldRelay = jsonObject(JSON.parse(raw))?.error === 'Formulaire audio invalide.'; }
           catch { /* Do not retry unknown or provider errors. */ }
-        }, true).catch(error => {
+        }, preview(true)).catch(error => {
         if (!oldRelay) throw error;
         // The previous relay rejects unknown fields before audio decoding: only one Whisper inference.
         signal.throwIfAborted();
-        trace?.whisperPrompt?.(null);
-        return requestJson(fetcher, url, { body: form(false), headers }, signal, 'Whisper', TIMEOUT_MS, trace?.whisperStatus);
+        return requestJson(fetcher, url, { body: form(false), headers }, signal, 'Whisper',
+          'Dictée · Transcrire sans contexte (ancien relais)', TIMEOUT_MS, undefined, preview(false));
       });
       const result = jsonObject(response);
-      if (typeof result?.text === 'string') trace?.transcript(result.text);
       if (typeof result?.text !== 'string' || !result.text.trim() || result.text.length > MAX_TEXT_CHARS) {
         throw new Error('Whisper n’a pas reconnu de dictée exploitable.');
       }
       return result.text.trim();
     },
-    async interpret(notebook, text, connection, signal, trace) {
+    async interpret(notebook, text, connection, signal) {
       if (!text.trim() || text.length > MAX_TEXT_CHARS) throw new Error('La dictée est vide ou trop longue.');
       signal.throwIfAborted();
-      trace?.input(text.trim());
-      if (!trace?.forceLm) {
-        try {
-          const scores = readExplicitNotebookScores(notebook, text);
-          if (scores) {
-            trace?.localRule('scores');
-            return { needsClarification: false, commands: scores };
-          }
-          const revision = readExplicitNotebookRevision(notebook, text);
-          if (revision) {
-            trace?.localRule('revision');
-            return { needsClarification: false, commands: revision };
-          }
-          rejectExplicitNotebookOverflow(notebook, text);
-        } catch (error) {
-          trace?.localRule(error instanceof NotebookScoreAboveMaximumError ? 'over-limit' : 'rejected');
-          throw error;
-        }
-      }
+      const scores = readExplicitNotebookScores(notebook, text);
+      if (scores) return { needsClarification: false, commands: scores };
+      const revision = readExplicitNotebookRevision(notebook, text);
+      if (revision) return { needsClarification: false, commands: revision };
+      rejectExplicitNotebookOverflow(notebook, text);
       if (!connection.model.trim()) throw new Error('Indiquez l’identifiant du modèle chargé dans LM Studio.');
       const headers = { 'Content-Type': 'application/json', ...(connection.token.trim() ? { Authorization: 'Bearer ' + connection.token.trim() } : {}) };
       const completion = {
@@ -210,17 +207,14 @@ export function createVoiceNotebookTransport(fetcher = currentFetch): Pick<Voice
       const request = async (control: { reasoning_effort: 'none' } | { chat_template_kwargs: { enable_thinking: false } }) => {
         signal.throwIfAborted();
         const body = JSON.stringify({ ...completion, ...control });
-        const exchange = trace?.lmRequest(body);
         let rejected = false;
         const parameter = 'reasoning_effort' in control ? 'reasoning_effort' : 'chat_template_kwargs';
         try {
-          const result = await requestJson(fetcher, endpoint, { body, headers }, signal, 'LM Studio', TIMEOUT_MS, (status, raw) => {
-            rejected ||= rejectsThinkingControl(status, raw, parameter);
-            exchange?.response(status, raw);
-          }, true);
-          return { result, exchange };
+          return { result: await requestJson(fetcher, endpoint, { body, headers }, signal, 'LM Studio',
+            'Dictée · Interpréter les notes avec LM Studio', TIMEOUT_MS, (status, raw) => {
+              rejected ||= rejectsThinkingControl(status, raw, parameter);
+            }) };
         } catch (error) {
-          exchange?.finish(false);
           signal.throwIfAborted();
           if (!rejected) throw error;
           return null;
@@ -231,26 +225,18 @@ export function createVoiceNotebookTransport(fetcher = currentFetch): Pick<Voice
         throw new Error('LM Studio ne permet pas de désactiver le raisonnement pour ce modèle. Vérifiez la version de LM Studio ou choisissez un modèle de dictée compatible.');
       }
       const result = jsonObject(response.result);
-      const { exchange } = response;
-      try {
-        const choice = Array.isArray(result?.choices) ? jsonObject(result.choices[0]) : null;
-        const message = jsonObject(choice?.message);
-        if (choice?.finish_reason !== 'stop' || typeof message?.content !== 'string') {
-          throw new Error('LM Studio n’a pas terminé la reconnaissance des notes.');
-        }
-        let proposal: unknown;
-        try { proposal = JSON.parse(message.content); } catch { throw new Error('LM Studio n’a pas renvoyé les commandes attendues.'); }
-        exchange?.finish(true);
-        return proposal;
-      } catch (error) {
-        exchange?.finish(false);
-        throw error;
+      const choice = Array.isArray(result?.choices) ? jsonObject(result.choices[0]) : null;
+      const message = jsonObject(choice?.message);
+      if (choice?.finish_reason !== 'stop' || typeof message?.content !== 'string') {
+        throw new Error('LM Studio n’a pas terminé la reconnaissance des notes.');
       }
+      try { return JSON.parse(message.content); }
+      catch { throw new Error('LM Studio n’a pas renvoyé les commandes attendues.'); }
     },
   };
 }
 
-/** Explicitly opted in from the Excel preview. The input excludes names, rows and grades. */
+/** The Excel plan input excludes names, rows and grades. */
 export async function suggestVoiceWorkbookColumns(
   connection: VoiceNotebookConnection,
   input: WorkbookSuggestionInput,
@@ -275,7 +261,7 @@ export async function suggestVoiceWorkbookColumns(
     ],
     response_format: { type: 'json_schema', json_schema: { name: 'workbook_columns', strict: true, schema } },
   });
-  const result = jsonObject(await requestJson(fetcher, url, { body, headers }, signal, 'LM Studio', 25_000));
+  const result = jsonObject(await requestJson(fetcher, url, { body, headers }, signal, 'LM Studio', 'Excel · Repérer le tableau de notes avec LM Studio', 25_000));
   const choice = Array.isArray(result?.choices) ? jsonObject(result.choices[0]) : null;
   const message = jsonObject(choice?.message);
   if (choice?.finish_reason !== 'stop' || typeof message?.content !== 'string') throw new Error('Le modèle n’a pas terminé ses suggestions.');

@@ -263,6 +263,7 @@ test('keeps the Responses message and raw stream readable when grading fails on 
   });
   await page.goto('/');
   await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: 'Suivi & diagnostic' }).click();
+  await page.getByRole('listitem').filter({ hasText: 'Évaluer les attendus du schéma' }).click();
   const details = page.getByRole('region', { name: 'Détail de la requête' });
   const disclosure = details.locator('details');
   const message = details.getByLabel('Message reçu du modèle', { exact: true });

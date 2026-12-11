@@ -25,3 +25,4 @@ Les ADR documentent le pourquoi des décisions durables. La date de formalisatio
 | [ADR-0017](0017-teacher-expert-settings.md) | Affichage expert et réglages personnels de correction | Accepté |
 | [ADR-0018](0018-voice-notebook-pilot.md) | Carnet vocal et transcription locale | Proposé |
 | [ADR-0019](0019-voice-notebook-workbook-plan.md) | Remplissage du classeur professeur piloté par un plan IA | Accepté |
+| [ADR-0020](0020-unified-network-inspector.md) | Fil HTTP unique pour le Carnet, Excel et les autres outils | Accepté |

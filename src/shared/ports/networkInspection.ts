@@ -26,6 +26,8 @@ export type NetworkRequestRecord = {
   gradingLink?: { targetId: string; callId: string };
   grading?: { target: GradingTargetDiagnostic; call?: GradingCallDiagnostic };
   normalizedBody?: string;
+  /** This entry is available in this tab only and excluded from exports. */
+  sessionOnly?: true;
   state: NetworkRequestState;
   status: number | null;
   statusText: string;
