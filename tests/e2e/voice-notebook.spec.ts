@@ -118,8 +118,6 @@ test('normal dictation trace shows Whisper, the local shortcut and the applied r
   await mockMicrophone(page);
   await page.route(requestOrigin + '/v1/audio/transcriptions', route => route.fulfill({ json: { text: spoken } }));
   let modelCalls = 0;
-  let releaseFirst!: () => void;
-  const firstModelRequest = new Promise<void>(resolve => { releaseFirst = resolve; });
   await page.route(requestOrigin + '/v1/chat/completions', route => { modelCalls += 1; return route.abort(); });
   await page.goto('/');
   const navigation = page.getByRole('navigation', { name: 'Navigation principale' });
@@ -167,8 +165,6 @@ test('numeric dictation needs no copy name when a copy is selected', async ({ pa
   let spoken = '2 points pour la question 1 et 1 point pour la question 2.';
   await page.route(requestOrigin + '/v1/audio/transcriptions', route => route.fulfill({ json: { text: spoken } }));
   let modelCalls = 0;
-  let releaseFirst!: () => void;
-  const firstModelRequest = new Promise<void>(resolve => { releaseFirst = resolve; });
   await page.route(requestOrigin + '/v1/chat/completions', async route => {
     modelCalls += 1;
     await route.abort();
