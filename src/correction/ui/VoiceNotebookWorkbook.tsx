@@ -1,5 +1,5 @@
 import { useEffect, useId, useRef, useState } from 'react';
-import { Button, Field, StatusNotice, TextInput } from '../../shared/ui/design-system/index.ts';
+import { Button, Checkbox, Field, StatusNotice, TextInput } from '../../shared/ui/design-system/index.ts';
 import type { VoiceNotebookConnection } from '../ports/voiceNotebook.ts';
 import type { Notebook } from '../domain/voiceNotebook.ts';
 import { automaticWorkbookPlan, planWorkbookWrites, workbookCandidates, workbookTargets } from '../domain/voiceNotebookWorkbook.ts';
@@ -14,6 +14,7 @@ export function VoiceNotebookWorkbook({ notebook, connection, port }: { notebook
   const task = useRef<AbortController | null>(null);
   useEffect(() => () => task.current?.abort(), []);
   const [expanded, setExpanded] = useState(false);
+  const [updateExisting, setUpdateExisting] = useState(false);
   const [busy, setBusy] = useState('');
   const [elapsed, setElapsed] = useState(0);
   const [issue, setIssue] = useState('');
@@ -83,18 +84,36 @@ export function VoiceNotebookWorkbook({ notebook, connection, port }: { notebook
       setBusy('Vérification et création de la copie Excel…');
       await new Promise(resolve => setTimeout(resolve, 0));
       job.signal.throwIfAborted();
-      const plan = automaticWorkbookPlan(book.sheets, candidates, notebook, result);
-      const { safe, skipped } = book.check(plan.sheet, plan.writes);
-      if (plan.created && skipped) throw new Error('Des cellules protégées, fusionnées ou déjà renseignées bloquent l’ajout des élèves. Rien n’a été écrit.');
+      const plan = automaticWorkbookPlan(book.sheets, candidates, notebook, result, updateExisting);
+      const checked = book.check(plan.sheet, plan.writes);
+      const safeWrites = new Set(checked.safe);
+      const addedRows = new Set(plan.addedRows);
+      const blockedRows = new Set(plan.writes.filter(write => addedRows.has(write.row) && !safeWrites.has(write)).map(write => write.row));
+      const safe = checked.safe.filter(write => !blockedRows.has(write.row));
       const notes = safe.filter(write => 'points' in write);
-      if (!notes.length) throw new Error('Aucune note ne peut être placée : les élèves ne correspondent pas ou les cellules sont déjà remplies.');
+      const added = plan.created - blockedRows.size;
+      if (!notes.length) {
+        if (checked.unchanged && !plan.unmatched.length && !blockedRows.size) {
+          setStatus(checked.skipped
+            ? 'Aucune modification : les notes comparées sont déjà à jour. Les cellules non modifiables ont été conservées.'
+            : 'Aucune modification : les notes reconnues sont déjà à jour.');
+          return;
+        }
+        throw new Error(plan.unmatched.length && !checked.skipped && !checked.unchanged
+          ? 'Aucune note n’a pu être rattachée à une ligne unique. Vérifiez les noms ou identifiants des élèves.'
+          : 'Aucune note à écrire dans les colonnes reconnues. Les cellules existantes non modifiables ont été conservées.');
+      }
       const bytes = book.fill(plan.sheet, safe);
       const copies = new Set(notes.map(note => note.row)).size;
-      setReady({ bytes, filename: workbook.file.replace(/\.xlsx$/i, '') + '-rempli.xlsx', revision: notebook.revision,
-        summary: `${notes.length} note(s) renseignée(s) pour ${copies} copie(s)${plan.created ? ` dont ${plan.created} ligne(s) élève ajoutée(s)` : ''}.`,
+      const summary = updateExisting
+        ? `${notes.length - checked.updated} note(s) ajoutée(s), ${checked.updated} note(s) mise(s) à jour${added ? ` et ${added} ligne(s) élève ajoutée(s)` : ''}.`
+        : `${notes.length} note(s) renseignée(s) pour ${copies} copie(s)${added ? ` dont ${added} ligne(s) élève ajoutée(s)` : ''}.`;
+      setReady({ bytes, filename: workbook.file.replace(/\.xlsx$/i, '') + (updateExisting ? '-mis-a-jour.xlsx' : '-rempli.xlsx'),
+        revision: notebook.revision, summary,
         details: [
           ...(plan.recoveredFromAbstention ? ['LM Studio n’a pas proposé de tableau ; les en-têtes du modèle correspondent au barème.'] : []),
-          ...(skipped ? [`${skipped} cellule(s) laissée(s) intacte(s) : valeur, formule ou zone fusionnée.`] : []),
+          ...(checked.skipped ? [`${checked.skipped} cellule(s) laissée(s) intacte(s) : valeur, formule ou zone fusionnée.`] : []),
+          ...(blockedRows.size ? [`${blockedRows.size} ligne(s) élève non ajoutée(s) : cellules non modifiables.`] : []),
           ...(plan.unmatched.length ? [`${plan.unmatched.length} copie(s) sans ligne unique dans le classeur.`] : []),
           ...(plan.mapped < notebook.questions.length ? ['Certaines questions n’ont pas de colonne reconnue.'] : []),
         ],
@@ -124,6 +143,10 @@ export function VoiceNotebookWorkbook({ notebook, connection, port }: { notebook
     <h3 id={title}>Classeur de notes</h3>
     {!expanded ? <Button variant="outline" onClick={() => setExpanded(true)}>Remplir mon classeur Excel</Button> : <>
       <p>Choisissez votre fichier .xlsx. LM Studio repère les colonnes du barème et Companion prépare une copie sans toucher à l’original.</p>
+      <Checkbox checked={updateExisting} disabled={Boolean(busy)} onChange={event => {
+        setUpdateExisting(event.currentTarget.checked); setReady(undefined); setIssue('');
+        setStatus(source ? 'Relancez le remplissage pour appliquer ce mode au classeur chargé.' : '');
+      }}>Mettre à jour les notes déjà présentes dans la copie</Checkbox>
       <Field label="Classeur Excel" htmlFor={title + '-file'}>
         <TextInput id={title + '-file'} type="file" accept=".xlsx" disabled={Boolean(busy)} onChange={event => {
           const file = event.currentTarget.files?.[0];
@@ -145,7 +168,7 @@ export function VoiceNotebookWorkbook({ notebook, connection, port }: { notebook
       <div className="ds-action-group">
         {source && !busy && (issue || status || stale) && <Button variant="secondary" onClick={() => { void run(); }}>Relancer le remplissage</Button>}
         <Button variant="quiet" disabled={Boolean(busy)} onClick={() => {
-          setExpanded(false); setSource(undefined); setReady(undefined); setIssue(''); setStatus('');
+          setExpanded(false); setSource(undefined); setReady(undefined); setIssue(''); setStatus(''); setUpdateExisting(false);
         }}>Fermer le remplissage Excel</Button>
       </div>
     </>}

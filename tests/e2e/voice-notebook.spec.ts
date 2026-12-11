@@ -825,4 +825,26 @@ test('automatically fills both a roster and a blank Excel template without sendi
   expect(filledBlank).toContain('<c r="B4"><v>0</v></c>');
   expect(filledBlank).toContain('<c r="C4"><v>1.5</v></c>');
   expect(modelCalls).toBe(4);
+
+  const refresh = Buffer.from(zipSync({ ...output, [worksheet]: strToU8(
+    result.replace('<c r="B7"><v>0</v></c>', '<c r="B7"><v>3</v></c>').replace('<c r="C7"><v>1.5</v></c>', ''),
+  ) }));
+  await region.getByRole('checkbox', { name: /Mettre à jour les notes déjà présentes/ }).check();
+  await file.setInputFiles({ name: 'deja-rempli.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: refresh });
+  await expect(region.getByRole('status')).toContainText('1 note(s) ajoutée(s), 1 note(s) mise(s) à jour');
+  const updatedDownload = page.waitForEvent('download');
+  await region.getByRole('button', { name: 'Télécharger la copie remplie' }).click();
+  const updated = await updatedDownload;
+  expect(updated.suggestedFilename()).toBe('deja-rempli-mis-a-jour.xlsx');
+  const updatedXml = strFromU8(unzipSync(await readFile((await updated.path())!))[worksheet]);
+  expect(updatedXml).toContain('<c r="B7"><v>0</v></c>');
+  expect(updatedXml).toContain('<c r="C7"><v>1.5</v></c>');
+  expect(updatedXml).toContain('<f>SUM(B7:C7)</f>');
+  expect(strFromU8(unzipSync(refresh)[worksheet])).toContain('<c r="B7"><v>3</v></c>');
+  expect(modelCalls).toBe(5);
+  await file.setInputFiles({ name: updated.suggestedFilename(), mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: await readFile((await updated.path())!) });
+  await expect(region.getByRole('status')).toContainText('Aucune modification');
+  await expect(region.getByRole('button', { name: 'Télécharger la copie remplie' })).toHaveCount(0);
+  expect(modelCalls).toBe(6);
 });

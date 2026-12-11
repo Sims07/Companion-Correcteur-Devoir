@@ -26,7 +26,10 @@ techniques, des en-têtes, le barème et des compteurs, pas le fichier ni les
 notes. Companion valide le plan, affecte uniquement les notes existantes
 aux lignes identifiées et utilise le même adaptateur XLSX pour écrire une copie.
 Un modèle sans élèves reçoit de nouvelles lignes. Une feuille entièrement
-vide reçoit également les en-têtes du barème.
+vide reçoit également les en-têtes du barème. Le mode explicite de mise à jour
+permet de remplacer uniquement les notes numériques différentes et d'ajouter
+les élèves absents d'une liste simple à une colonne de nom. Le modèle ne décide
+jamais d'un remplacement ou d'une identité.
 
 ## Conséquences positives
 
@@ -37,9 +40,10 @@ n'a pas le droit de produire ou de modifier une note.
 
 Une réponse inutilisable, des en-têtes contradictoires ou un modèle
 injoignable donnent une erreur récupérable. Dans un classeur déjà renseigné,
-un nom absent ou non unique n'est pas deviné. Un tableau sans en-tête
-identifiable n'est pas réécrit. Les cellules existantes, les formules,
-les plages fusionnées et le fichier original sont préservés.
+un nom non unique n'est pas deviné. Les identifiants, noms scindés, tableaux
+structurés ou filtrés ne sont pas étendus. Un tableau sans en-tête identifiable
+n'est pas réécrit. Les cellules non ciblées, les formules, les plages fusionnées
+et le fichier original sont préservés.
 
 ## Garde-fous et tests
 

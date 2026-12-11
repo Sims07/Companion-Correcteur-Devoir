@@ -1,10 +1,10 @@
 import type { Notebook } from './voiceNotebook.ts';
 import { readNotebookResults } from './voiceNotebookResults.ts';
 
-export type WorkbookTable = { rows: Map<number, Map<number, string>>; lastContentRow?: number };
+export type WorkbookTable = { rows: Map<number, Map<number, string>>; lastContentRow?: number; canAppendRows?: boolean };
 export type WorkbookHeader = { row: number; columns: Map<number, string>; names: number[] };
 export type WorkbookTarget = { key: string; label: string; suggested: number | null; max: number };
-export type WorkbookWrite = { row: number; column: number; points: number } | { row: number; column: number; text: string };
+export type WorkbookWrite = { row: number; column: number; points: number; replace?: boolean } | { row: number; column: number; text: string };
 export const finalGradeKey = 'final';
 
 const clean = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim().replace(/\s+/gu, ' ');
@@ -69,7 +69,8 @@ export function planWorkbookWrites(table: WorkbookTable, header: WorkbookHeader,
       byName.get(key)?.add(row);
     }
   }
-  const rowMatches = notebook.copies.map(copy => unique([...byName.get(nameKey(copy.label)) ?? []]));
+  const workbookMatches = notebook.copies.map(copy => [...byName.get(nameKey(copy.label)) ?? []]);
+  const rowMatches = workbookMatches.map(unique);
   const matchCounts = new Map<number, number>();
   for (const row of rowMatches) if (row !== null) matchCounts.set(row, (matchCounts.get(row) ?? 0) + 1);
   const results = readNotebookResults(notebook);
@@ -89,7 +90,13 @@ export function planWorkbookWrites(table: WorkbookTable, header: WorkbookHeader,
       if (typeof value === 'number' && Number.isFinite(value)) writes.push({ row, column, points: value });
     }
   });
-  return { writes, matched, unmatched };
+  const labels = new Map<string, number>();
+  for (const copy of notebook.copies) {
+    const key = nameKey(copy.label);
+    labels.set(key, (labels.get(key) ?? 0) + 1);
+  }
+  const absent = notebook.copies.filter((copy, i) => workbookMatches[i].length === 0 && labels.get(nameKey(copy.label)) === 1);
+  return { writes, matched, unmatched, absent };
 }
 
 /** AI suggestions never see or address rows. Local mappings win; conflicts fail closed. */
@@ -135,16 +142,18 @@ export function workbookCandidates(sheets: readonly WorkbookTable[], notebook: N
 
 /** The model chooses the destination and correspondence, never the grades or arbitrary cells. */
 export function automaticWorkbookPlan(
-  sheets: readonly WorkbookTable[], candidates: readonly WorkbookCandidate[], notebook: Notebook, raw: unknown,
+  sheets: readonly WorkbookTable[], candidates: readonly WorkbookCandidate[], notebook: Notebook, raw: unknown, updateExisting = false,
 ) {
   if (!raw || typeof raw !== 'object' || !('candidate' in raw) || !('suggestions' in raw) ||
     !Number.isInteger(raw.candidate)) throw new Error('LM Studio n’a pas proposé de destination exploitable.');
-  // A single, header-only template with all questions explicitly identified is
-  // not ambiguous just because it has no student rows yet. Keep the model call,
-  // but recover only from a clean abstention, never from a conflicting plan.
+  // Recover only from a clean abstention on a single explicitly labelled table.
+  // A populated table must also have a matching pupil, and only in update mode.
   const abstained = raw.candidate === -1 && Array.isArray(raw.suggestions) && raw.suggestions.length === 0;
-  const selection = abstained && candidates.length === 1 && candidates[0].blankRoster && !candidates[0].initialize
-    ? candidates[0] : candidates[raw.candidate as number];
+  const only = candidates.length === 1 ? candidates[0] : undefined;
+  const anchored = only && updateExisting &&
+    planWorkbookWrites(sheets[only.sheet], only.header, notebook, {}).matched.length > 0;
+  const selection = abstained && only && !only.initialize && (only.blankRoster || anchored)
+    ? only : candidates[raw.candidate as number];
   if (!selection) throw new Error('LM Studio n’a pas trouvé de tableau de notes dans ce classeur.');
   const { sheet, header, initialize, blankRoster } = selection;
   const targets = workbookTargets(header, notebook);
@@ -161,19 +170,33 @@ export function automaticWorkbookPlan(
   if (targets.some(({ key, suggested }) => suggested !== null && mapping[key] !== suggested)) {
     throw new Error('LM Studio a proposé une correspondance contraire aux en-têtes explicites.');
   }
-  if (!blankRoster) {
-    const result = planWorkbookWrites(sheets[sheet], header, notebook, mapping);
-    return { ...result, sheet, recoveredFromAbstention: false, created: 0, mapped: Object.keys(mapping).filter(key => key !== finalGradeKey).length };
-  }
-  const copies = notebook.copies.filter(copy => Object.values(copy.points).some(Number.isFinite));
+  const mapped = Object.keys(mapping).filter(key => key !== finalGradeKey).length;
+  const table = sheets[sheet];
+  const result = blankRoster ? null : planWorkbookWrites(table, header, notebook, mapping);
+  const existing: WorkbookWrite[] = result?.writes.map(write =>
+    updateExisting && 'points' in write ? { ...write, replace: true } : write) ?? [];
+  const identityLabel = clean(header.columns.get(header.names[0]) ?? '');
+  // Never guess a split name or invent an identifier, and do not append
+  // outside a structured/filtered Excel table or underneath another table.
+  const append = updateExisting && header.names.length === 1 &&
+    !/^(identifiant|id eleve|matricule)/.test(identityLabel) && table.canAppendRows !== false &&
+    workbookHeaders(table).length === 1;
+  const copies = (blankRoster ? notebook.copies : append ? result?.absent ?? [] : [])
+    .filter(copy => Object.values(copy.points).some(Number.isFinite));
   const syntheticRows = new Map<number, Map<number, string>>();
-  copies.forEach((copy, i) => syntheticRows.set(header.row + i + 1, new Map([[header.names[0], copy.label]])));
-  // Duplicate pupil labels can be kept as separate entries only if they were already distinguishable.
-  const result = planWorkbookWrites({ rows: syntheticRows }, header, notebook, mapping);
-  const writtenRows = new Set(result.writes.map(write => write.row));
-  const roster: WorkbookWrite[] = result.matched.filter(({ row }) => writtenRows.has(row))
+  const last = blankRoster ? header.row : [...table.rows.keys()].reduce((max, row) => Math.max(max, row), table.lastContentRow ?? header.row);
+  copies.forEach((copy, i) => syntheticRows.set(last + i + 1, new Map([[header.names[0], copy.label]])));
+  // Reuse the matching policy here so ambiguous copies cannot create new rows.
+  const inserted = planWorkbookWrites({ rows: syntheticRows }, header, { ...notebook, copies }, mapping);
+  const writtenRows = new Set(inserted.writes.map(write => write.row));
+  const roster: WorkbookWrite[] = inserted.matched.filter(({ row }) => writtenRows.has(row))
     .map(({ row, label }) => ({ row, column: header.names[0], text: label }));
   const headers: WorkbookWrite[] = initialize && roster.length ? [...header.columns]
     .map(([column, text]) => ({ row: header.row, column, text })) : [];
-  return { ...result, writes: [...headers, ...roster, ...result.writes], sheet, recoveredFromAbstention: abstained, created: roster.length, mapped: Object.keys(mapping).filter(key => key !== finalGradeKey).length };
+  const recorded = new Set(inserted.matched.filter(({ row }) => writtenRows.has(row)).map(({ label }) => label));
+  return {
+    writes: [...headers, ...existing, ...roster, ...inserted.writes],
+    sheet, recoveredFromAbstention: abstained, created: roster.length, addedRows: [...writtenRows], mapped,
+    unmatched: (result?.unmatched ?? inserted.unmatched).filter(label => !recorded.has(label)),
+  };
 }

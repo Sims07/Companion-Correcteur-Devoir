@@ -61,8 +61,67 @@ describe('remplissage local du .xlsx existant', () => {
     }
     expect(strFromU8(unzipSync(source)[sheet.path])).toBe(parts['xl/worksheets/not-rank.xml']);
     expect(openVoiceWorkbook(fillVoiceWorkbook(book, 0, safe)).sheets[0].rows.get(4)?.get(4)).toBe('3.75');
-    expect(filterVoiceWorkbookWrites(sheet, [{ column: 5, row: 5, points: 1 }])).toEqual({ safe: [], skipped: 1 });
+    expect(filterVoiceWorkbookWrites(sheet, [{ column: 5, row: 5, points: 1 }])).toMatchObject({ safe: [], skipped: 1 });
     expect(() => fillVoiceWorkbook(book, 0, plan.writes)).toThrow();
+  });
+
+  it('updates only changed numeric notes, fills gaps, adds a missing pupil, and keeps formulas and the input', () => {
+    const path = 'xl/worksheets/not-rank.xml';
+    const book = openVoiceWorkbook(fixture({ [path]: `<worksheet xmlns="${ns}"><sheetData>
+      <row r="1"><c r="A1" t="inlineStr"><is><t>Élève</t></is></c><c r="B1" t="inlineStr"><is><t>Q1</t></is></c>
+      <c r="C1" t="inlineStr"><is><t>Q2</t></is></c><c r="D1" t="inlineStr"><is><t>Note finale</t></is></c></row>
+      <row r="2"><c r="A2" t="inlineStr"><is><t>Alix Eprouvette</t></is></c>
+      <c r="B2" s="1"><v>2</v></c><c r="D2"><f>SUM(B2:C2)</f><v>2</v></c></row>
+      <row r="3"><c r="A3" t="inlineStr"><is><t>Témoin Camille</t></is></c><c r="B3"><v>1.0</v></c>
+      <c r="C3"><v>5</v></c></row>
+      <row r="5"><c r="A5" t="inlineStr"><is><t>Pied de page</t></is></c></row>
+      </sheetData></worksheet>` }));
+    const response = { candidate: 0, suggestions: [{ target: 0, column: 4 }, { target: 1, column: 2 }, { target: 2, column: 3 }] };
+    const plan = (update = false, raw = response) =>
+      automaticWorkbookPlan(book.sheets, workbookCandidates(book.sheets, notebook), notebook, raw, update);
+    expect(plan().created).toBe(0);
+    expect(filterVoiceWorkbookWrites(book.sheets[0], plan().writes)).toMatchObject({ updated: 0, unchanged: 1, skipped: 2 });
+    const refresh = plan(true, { candidate: -1, suggestions: [] });
+    expect(refresh).toMatchObject({ created: 1, addedRows: [6], unmatched: [], recoveredFromAbstention: true });
+    const outcome = filterVoiceWorkbookWrites(book.sheets[0], refresh.writes);
+    expect(outcome).toMatchObject({ updated: 1, unchanged: 1, skipped: 1 });
+    const output = fillVoiceWorkbook(book, 0, outcome.safe);
+    const xml = strFromU8(unzipSync(output)[path]);
+    expect(xml).toContain('<c r="B2" s="1"><v>0</v></c>');
+    expect(xml).toContain('<c r="C2"><v>3.75</v></c>');
+    expect(xml).toContain('<f>SUM(B2:C2)</f><v>2</v>');
+    expect(xml).toContain('<c r="B3"><v>1.0</v></c>');
+    expect(xml).toContain('<c r="C3"><v>5</v></c>');
+    expect(xml).toContain('<t xml:space="preserve">Sans ligne</t>');
+    expect(xml).toContain('<c r="B6"><v>2</v></c>');
+    expect(strFromU8(unzipSync(output)['xl/workbook.xml'])).toContain('fullCalcOnLoad="1"');
+    expect(book.sheets[0].rows.get(2)?.get(2)).toBe('2');
+    const again = openVoiceWorkbook(output);
+    const second = automaticWorkbookPlan(again.sheets, workbookCandidates(again.sheets, notebook), notebook, response, true);
+    expect(second.created).toBe(0);
+    expect(filterVoiceWorkbookWrites(again.sheets[0], second.writes)).toEqual({ safe: [], updated: 0, unchanged: 4, skipped: 1 });
+  });
+
+  it('does not append uncertain identities, split names, or pupils outside structured tables', () => {
+    const header = new Map<number, string>([[1, 'Élève'], [2, 'Q1']]);
+    const old = new Map<number, string>([[1, 'Alix Eprouvette']]);
+    const duplicates = { ...notebook, copies: [...notebook.copies, { ...notebook.copies[2], id: 'f' }] };
+    const model = { candidate: 0, suggestions: [{ target: 1, column: 2 }] };
+    const sheet = { rows: new Map([[1, header], [2, old], [4, old]]), canAppendRows: true };
+    const result = automaticWorkbookPlan([sheet], workbookCandidates([sheet], duplicates), duplicates, model, true);
+    expect(result.unmatched).toContain('Alix Eprouvette');
+    expect(result.unmatched).toContain('Sans ligne');
+    expect(result.writes).toEqual([{ row: 5, column: 1, text: 'Témoin Camille' }, { row: 5, column: 2, points: 1 }]);
+    for (const blocked of [
+      { ...sheet, canAppendRows: false },
+      { ...sheet, rows: new Map([[1, new Map([[1, 'Identifiant'], [2, 'Q1']])], [2, old]]) },
+    ]) {
+      expect(automaticWorkbookPlan([blocked], workbookCandidates([blocked], notebook), notebook, model, true).created).toBe(0);
+    }
+    const split = openVoiceWorkbook(fixture());
+    expect(automaticWorkbookPlan(split.sheets, workbookCandidates(split.sheets, notebook), notebook, {
+      candidate: 0, suggestions: [{ target: 0, column: 5 }, { target: 1, column: 3 }, { target: 2, column: 4 }],
+    }, true).created).toBe(0);
   });
 
   it('does not guess homonyms, incompatible scales or column collisions', () => {
