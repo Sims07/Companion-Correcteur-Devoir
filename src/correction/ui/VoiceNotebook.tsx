@@ -328,21 +328,7 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
     {book && <>
       {message?.manual && <StatusNotice tone={message.tone}>{message.text}</StatusNotice>}
       <section className="voice-notebook-desk" aria-labelledby="voice-notebook-dictation">
-        <header className="voice-notebook-desk-heading" data-busy={stage !== null}>
-          <Button variant={stage === 'recording' ? 'primary' : 'outline'} className="voice-notebook-microphone"
-            aria-label={stage === 'recording' ? 'Terminer la dictée' : 'Dicter'}
-            title={stage === 'recording' ? 'Terminer la dictée' : 'Dicter'}
-            disabled={stage !== 'recording' && (locked || !book.copies.length || !micConfigured)}
-            onClick={() => {
-              if (stage === 'recording' && pendingRef.current) void finishRecording(pendingRef.current);
-              else void record();
-            }}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" aria-hidden="true">
-              {stage === 'recording'
-                ? <rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" stroke="none" />
-                : <><rect x="9" y="2.5" width="6" height="12" rx="3" /><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3M9 22h6" /></>}
-            </svg>
-          </Button>
+        <header className="voice-notebook-desk-heading">
           <div className="voice-notebook-desk-title">
             <div className="voice-notebook-title-line" data-busy={stage !== null}>
               <h3 id="voice-notebook-dictation">Dictée des points</h3>
@@ -362,7 +348,22 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
               <path d="m4 4 8 8m0-8-8 8" />
             </svg>
-          </Button> : (!micConfigured || undo) && <div className="ds-action-group">
+          </Button> : null}
+          <Button variant={stage === 'recording' ? 'primary' : 'outline'} className="voice-notebook-microphone"
+            aria-label={stage === 'recording' ? 'Terminer la dictée' : 'Dicter'}
+            title={stage === 'recording' ? 'Terminer la dictée' : 'Dicter'}
+            disabled={stage !== 'recording' && (locked || !book.copies.length || !micConfigured)}
+            onClick={() => {
+              if (stage === 'recording' && pendingRef.current) void finishRecording(pendingRef.current);
+              else void record();
+            }}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" aria-hidden="true">
+              {stage === 'recording'
+                ? <rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" stroke="none" />
+                : <><rect x="9" y="2.5" width="6" height="12" rx="3" /><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3M9 22h6" /></>}
+            </svg>
+          </Button>
+          {!stage && (!micConfigured || undo) && <div className="ds-action-group voice-notebook-desk-secondary">
             {!micConfigured && <Button variant="secondary" onClick={onOpenSettings}>Configurer la dictée dans Réglages IA</Button>}
             {undo && <Button variant="secondary" onClick={undoDictation} disabled={locked}>Annuler la dernière dictée</Button>}
           </div>}
