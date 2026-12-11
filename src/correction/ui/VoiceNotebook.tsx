@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
-import { Button, Field, StatusNotice, TextInput } from '../../shared/ui/design-system/index.ts';
+import { Button, Dialog, Field, StatusNotice, TextInput } from '../../shared/ui/design-system/index.ts';
 import {
   addNotebookCopy,
   applyNotebookCommands,
@@ -8,6 +8,7 @@ import {
   matchesNotebookSource,
   reweightNotebook,
   NotebookScoreAboveMaximumError,
+  removeNotebookCopy,
   selectNotebookCopy,
   type Notebook,
   type NotebookQuestion,
@@ -78,8 +79,8 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
   const [showResults, setShowResults] = useState(false);
   const [persistedRevision, setPersistedRevision] = useState(() => saved ? initial?.revision ?? null : null);
   const [name, setName] = useState('');
-  const [addingCopy, setAddingCopy] = useState(false);
-  const addCopyTrigger = useRef<HTMLButtonElement>(null);
+  const [copyToRemove, setCopyToRemove] = useState<string | null>(null);
+  const [addedCopy, setAddedCopy] = useState('');
   const copyNameInput = useRef<HTMLInputElement>(null);
   const { relay, relayToken, connection } = settings;
   const { endpoint, model } = connection;
@@ -98,10 +99,8 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
   const hasModel = !!endpoint.trim() && !!model.trim();
   const micConfigured = hasModel && !!relay.trim() && !!relayToken.trim();
   const results = book ? readNotebookResults(book) : null;
-
-  useEffect(() => {
-    if (addingCopy) copyNameInput.current?.focus();
-  }, [addingCopy]);
+  const removing = book?.copies.find(({ id }) => id === copyToRemove);
+  const removingNotes = removing ? Object.keys(removing.points).length : 0;
 
   useEffect(() => () => {
     pendingRef.current?.trace?.outcome('abandoned');
@@ -151,13 +150,22 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
 
   function addCopy(event: FormEvent) {
     event.preventDefault();
-    if (update((current) => addNotebookCopy(current, crypto.randomUUID(), name))) closeCopyForm();
+    if (!name.trim()) return;
+    if (update(current => addNotebookCopy(current, crypto.randomUUID(), name))) {
+      setAddedCopy(`Copie de ${name.trim()} ajoutée.`);
+      setName('');
+      copyNameInput.current?.focus();
+    }
   }
 
-  function closeCopyForm() {
-    setName('');
-    setAddingCopy(false);
-    addCopyTrigger.current?.focus();
+  function removeCopy() {
+    if (!removing) return;
+    setCopyToRemove(null);
+    if (!update(current => removeNotebookCopy(current, removing.id), 'Copie supprimée du carnet.')) return;
+    setWrittenPoints(points => points.filter(point => point.copyId !== removing.id));
+    setCheckedCopies(previous => new Set([...previous].filter(id => id !== removing.id)));
+    setAddedCopy('');
+    requestAnimationFrame(() => copyNameInput.current?.focus());
   }
 
   function enterScore(copyId: string, questionId: string, rawValue: string) {
@@ -330,6 +338,16 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
       {book && <Button variant="quiet" disabled={stage !== null}
         onClick={() => setShowResults(true)}>Résultats détaillés <span aria-hidden="true">→</span></Button>}
     </div>
+    {removing && <Dialog title="Supprimer cette copie ?" subtitle={removing.label}
+      onClose={() => setCopyToRemove(null)}
+      actions={<>
+        <Button variant="secondary" autoFocus onClick={() => setCopyToRemove(null)}>Annuler</Button>
+        <Button variant="danger" disabled={locked} onClick={removeCopy}>Supprimer définitivement</Button>
+      </>}>
+      <p>{removingNotes > 0
+        ? `La copie et ${removingNotes === 1 ? 'sa note saisie' : `ses ${removingNotes} notes saisies`} seront retirées du carnet. Les autres copies ne seront pas modifiées.`
+        : 'Cette copie ne contient aucune note. Elle sera retirée du carnet.'}</p>
+    </Dialog>}
     {loadError && <StatusNotice tone="error">{loadError}</StatusNotice>}
     {book && !validRubric && <StatusNotice tone="warning">Le barème ne correspond plus au carnet. Les notes sont conservées en lecture seule ; aucune réaffectation automatique ne sera effectuée.</StatusNotice>}
     {book && <>
@@ -380,21 +398,19 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
       </section>
       {results && <div className="voice-notebook-grid">
         <section className="voice-notebook-panel voice-notebook-roster" aria-labelledby="voice-notebook-copies">
-          <div className="voice-notebook-section-heading">
-            <h3 id="voice-notebook-copies">Copies du devoir</h3>
-            <Button ref={addCopyTrigger} variant="outline" disabled={locked}
-              aria-expanded={addingCopy} onClick={() => addingCopy ? closeCopyForm() : setAddingCopy(true)}>
-              <span aria-hidden="true">+</span> Ajouter une copie
-            </Button>
-          </div>
-          {addingCopy && <form className="voice-notebook-row" onSubmit={addCopy} onKeyDown={event => {
-            if (event.key === 'Escape' && !locked) closeCopyForm();
-          }}>
+          <h3 id="voice-notebook-copies">Copies du devoir</h3>
+          <form className="voice-notebook-add-copy" onSubmit={addCopy}>
             <Field label="Nom de la copie" htmlFor="voice-copy-name">
-              <TextInput ref={copyNameInput} id="voice-copy-name" value={name} onChange={(event) => setName(event.target.value)} maxLength={100} disabled={locked} />
+              <TextInput ref={copyNameInput} id="voice-copy-name" value={name} onChange={(event) => {
+                setName(event.target.value);
+                setAddedCopy('');
+              }} maxLength={100} disabled={locked} enterKeyHint="done" />
             </Field>
-            <Button type="submit" variant="secondary" disabled={locked || !name.trim()}>Ajouter la copie</Button>
-          </form>}
+            <Button type="submit" variant="outline" aria-label="Ajouter une copie" disabled={locked || !name.trim()}>
+              <span aria-hidden="true">+</span> Ajouter
+            </Button>
+          </form>
+          <span className="visually-hidden" role="status">{addedCopy}</span>
           {results.rows.length ? <>
             <div className="voice-notebook-list-head" aria-hidden="true"><span>Élève</span><span>Note</span></div>
             <ul className="voice-notebook-copies">
@@ -430,7 +446,16 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
           <section className="voice-notebook-points" aria-labelledby="voice-notebook-points">
             <div className="voice-notebook-section-heading">
               <h3 id="voice-notebook-points">{active ? `Points · ${active.label}` : 'Points par question'}</h3>
-              {active && <strong>{number.format(notebookTotal(active))} / {number.format(results.max)}</strong>}
+              {active && <div className="voice-notebook-copy-actions">
+                <strong>{number.format(notebookTotal(active))} / {number.format(results.max)}</strong>
+                <Button variant="quiet" title="Supprimer la copie" aria-label="Supprimer la copie" disabled={locked}
+                  onClick={() => setCopyToRemove(active.id)}>
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+                    strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="M4 7h16M9 7V4h6v3m3 0-1 13H7L6 7m4 4v5m4-5v5" />
+                  </svg>
+                </Button>
+              </div>}
             </div>
             {active ? <>
               <p>Un champ vide indique une question non notée.</p>

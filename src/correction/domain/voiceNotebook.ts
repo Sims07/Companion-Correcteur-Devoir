@@ -61,6 +61,16 @@ export function addNotebookCopy(notebook: Notebook, id: string, label: string): 
   return { ...notebook, copies: [...notebook.copies, { id, label: clean, points: {} }], activeCopyId: id, revision: notebook.revision + 1 };
 }
 
+export function removeNotebookCopy(notebook: Notebook, id: string): Notebook {
+  const index = notebook.copies.findIndex(copy => copy.id === id);
+  if (index < 0) throw new Error('Cette copie ne figure pas dans le Carnet.');
+  const copies = notebook.copies.filter(copy => copy.id !== id);
+  const activeCopyId = id === notebook.activeCopyId
+    ? (copies[index] ?? copies[index - 1])?.id ?? null
+    : notebook.activeCopyId;
+  return { ...notebook, copies, activeCopyId, revision: notebook.revision + 1 };
+}
+
 export function selectNotebookCopy(notebook: Notebook, id: string): Notebook {
   if (!notebook.copies.some(copy => copy.id === id)) throw new Error('Cette copie ne figure pas dans le Carnet.');
   return id === notebook.activeCopyId ? notebook : { ...notebook, activeCopyId: id, revision: notebook.revision + 1 };

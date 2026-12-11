@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addNotebookCopy, applyNotebookCommands, createNotebook, notebookPrompt, notebookTotal,
-  parseStoredNotebook, selectNotebookCopy } from '../../src/correction/domain/voiceNotebook.ts';
+  parseStoredNotebook, removeNotebookCopy, selectNotebookCopy } from '../../src/correction/domain/voiceNotebook.ts';
 
 const questions = [{ id: 'q1', label: 'Question 1', maxPoints: 3 }, { id: 'q2', label: 'Question 2', maxPoints: 4 }];
 const setup = () => selectNotebookCopy(addNotebookCopy(addNotebookCopy(createNotebook('test', questions), 'mia', 'Mia'), 'noah', 'Noah'), 'mia');
@@ -57,6 +57,23 @@ describe('teacher notes are atomic and independent from AI correction', () => {
     expect(() => parseStoredNotebook(notebook, 'other')).toThrow();
     expect(() => parseStoredNotebook({ ...notebook, activeCopyId: 'absent' }, 'test')).toThrow();
     expect(() => parseStoredNotebook({ ...notebook, copies: [{ id: 'mia', label: 'Mia', points: { q1: 8 } }] }, 'test')).toThrow();
+  });
+
+  it('removes just the requested copy and safely reselects or clears the active copy', () => {
+    const before = apply([score('mia', 'q1', 1)]);
+    const inactiveRemoved = removeNotebookCopy(before, 'noah');
+    expect(inactiveRemoved.activeCopyId).toBe('mia');
+    expect(inactiveRemoved.copies[0].points).toEqual({ q1: 1 });
+    const removed = removeNotebookCopy(before, 'mia');
+    expect(removed.copies.map(copy => copy.id)).toEqual(['noah']);
+    expect(removed.activeCopyId).toBe('noah');
+    expect(removed.revision).toBe(before.revision + 1);
+    expect(before.copies).toHaveLength(2);
+    expect(() => removeNotebookCopy(removed, 'mia')).toThrow(/ne figure pas/);
+    const empty = removeNotebookCopy(removed, 'noah');
+    expect(empty.copies).toEqual([]);
+    expect(empty.activeCopyId).toBeNull();
+    expect(parseStoredNotebook(empty, 'test')).toEqual(empty);
   });
 
   it('sends only the rubric labels, allowed copies and voice text to interpretation', () => {

@@ -42,6 +42,20 @@
   flex: 1 1 12rem;
 }
 
+.voice-notebook-add-copy {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: var(--ds-space-2);
+}
+
+.voice-notebook-copy-actions {
+  display: flex;
+  align-items: center;
+  gap: var(--ds-space-1);
+  white-space: nowrap;
+}
+
 .voice-notebook-input-grid {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 15rem), 1fr));

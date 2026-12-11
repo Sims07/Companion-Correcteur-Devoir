@@ -13,10 +13,11 @@ async function openNotebook(page: Page) {
 }
 
 async function addCopy(page: Page, name: string) {
-  await page.getByRole('button', { name: 'Ajouter une copie' }).click();
-  await expect(page.getByLabel('Nom de la copie')).toBeFocused();
-  await page.getByLabel('Nom de la copie').fill(name);
-  await page.getByRole('button', { name: 'Ajouter la copie' }).click();
+  const nameInput = page.getByLabel('Nom de la copie');
+  await nameInput.fill(name);
+  await nameInput.press('Enter');
+  await expect(nameInput).toBeFocused();
+  await expect(nameInput).toHaveValue('');
   await expect(page.getByRole('heading', { name: 'Points · ' + name })).toBeVisible();
 }
 
@@ -574,4 +575,43 @@ test('a forced LM Studio diagnostic cannot save even valid points', async ({ pag
   await speak(page);
   await expect(page.getByRole('status').filter({ hasText: 'Test terminé. Aucune note modifiée.' })).toBeVisible();
   await expect(page.getByLabel(firstPoint)).toHaveValue('');
+});
+
+test('copies can be added directly and removed only after confirming the identified copy', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await openNotebook(page);
+  await addCopy(page, 'Copie A');
+  const nameInput = page.getByLabel('Nom de la copie');
+  await nameInput.fill('Copie B');
+  await page.getByRole('button', { name: 'Ajouter une copie' }).click();
+  await expect(nameInput).toBeFocused();
+  await expect(page.getByRole('heading', { name: 'Points · Copie B' })).toBeVisible();
+  for (const [label, value] of [[firstPoint, '0'], [secondPoint, '2'], [/3\. /, '1']] as const) {
+    await page.getByLabel(label).fill(value);
+    await page.getByLabel(label).press('Enter');
+  }
+  await expect(page.getByRole('region', { name: 'Moyenne du devoir' })).toContainText('1 copie entièrement notée sur 2');
+  await page.getByRole('button', { name: 'Supprimer la copie' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Supprimer cette copie ?' });
+  await expect(dialog).toContainText('Copie B');
+  await expect(dialog).toContainText('ses 3 notes saisies');
+  await dialog.getByRole('button', { name: 'Annuler', exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByLabel(secondPoint)).toHaveValue('2');
+  await page.getByRole('button', { name: 'Supprimer la copie' }).click();
+  await dialog.getByRole('button', { name: 'Supprimer définitivement' }).click();
+  await expect(page.getByRole('heading', { name: 'Points · Copie A' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Copie B', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Moyenne du devoir' })).toContainText('0 copies entièrement notées sur 1');
+  await page.reload();
+  await openNotebook(page);
+  await expect(page.getByRole('heading', { name: 'Points · Copie A' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Copie B', exact: true })).toHaveCount(0);
+  await expect(page.getByLabel(secondPoint)).toHaveValue('');
+  await page.getByRole('button', { name: 'Supprimer la copie' }).click();
+  await expect(dialog).toContainText('ne contient aucune note');
+  await dialog.getByRole('button', { name: 'Supprimer définitivement' }).click();
+  await expect(page.getByText('Aucune copie pour l’instant.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Dicter', exact: true })).toBeDisabled();
 });
