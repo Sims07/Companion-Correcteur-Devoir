@@ -31,6 +31,11 @@ décide des points. La dictée en facilite la saisie ; elle ne corrige jamais à
    directement sur la copie.
    **Annuler la dernière dictée** rétablit les notes précédentes tant qu’aucune
    nouvelle saisie ne les a modifiées. Sans micro, saisissez directement les points dans leurs cases.
+   Si aucune note ne peut être enregistrée, le carnet affiche le motif en français
+   quand il est identifié (copie, question ou points manquants ou ambigus, par
+   exemple). Le modèle renvoie un code et Companion l’explique sans afficher
+   le raisonnement du modèle. En l’absence de motif précis, le carnet le signale
+   sans inventer d’explication.
 6. Fermez puis rouvrez le Carnet pour vérifier les notes enregistrées. Les sauvegardes Companion
    incluent les points du Carnet. Supprimer le devoir retire ses données du Carnet sans supprimer
    les corrections assistées déjà archivées.

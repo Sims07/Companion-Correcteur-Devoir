@@ -1,4 +1,5 @@
 import { normalizeGradeScore, sumGradeScores } from '../../shared/domain/scorePrecision.ts';
+import { NotebookDictationError, notebookClarificationError } from './voiceNotebookFeedback.ts';
 import { parseNotebookProgress, type NotebookAverageObservation } from './voiceNotebookResults.ts';
 
 export interface NotebookQuestion { id: string; label: string; maxPoints: number }
@@ -21,7 +22,7 @@ const finiteNumber = (value: unknown): value is number =>
 
 const displayPoints = (points: number) => `${String(points).replace('.', ',')} ${points > 1 ? 'points' : 'point'}`;
 
-export class NotebookScoreAboveMaximumError extends Error {
+export class NotebookScoreAboveMaximumError extends NotebookDictationError {
   constructor(points: number, question: NotebookQuestion) {
     super(`« ${question.label} » : ${displayPoints(points)} hors barème (maximum : ${displayPoints(question.maxPoints)}). Aucune note modifiée.`);
     this.name = 'NotebookScoreAboveMaximumError';
@@ -65,9 +66,9 @@ export function notebookTotal(copy: NotebookCopy): number {
 /** All commands are applied to a detached copy; one rejected command rejects the entire turn. */
 export function applyNotebookCommands(notebook: Notebook, input: unknown): Notebook {
   if (!object(input) || typeof input.needsClarification !== 'boolean' || !Array.isArray(input.commands) ||
-    input.commands.length > 60) throw new Error('Le modèle n’a pas rendu des commandes lisibles.');
-  if (input.needsClarification || !input.commands.length) {
-    throw new Error('Aucun point modifié. Le modèle n’a pas proposé de saisie exploitable. Précisez la question et les points, puis réessayez.');
+    input.commands.length > 60) throw new NotebookDictationError('Le modèle n’a pas rendu des commandes lisibles.');
+  if (input.needsClarification || !input.commands.length || input.clarificationReason != null) {
+    throw notebookClarificationError(input.clarificationReason);
   }
   const copies = notebook.copies.map(copy => ({ ...copy, points: { ...copy.points } }));
   const byCopy = new Map(copies.map(copy => [copy.id, copy]));
@@ -75,18 +76,18 @@ export function applyNotebookCommands(notebook: Notebook, input: unknown): Noteb
   let activeCopyId = notebook.activeCopyId;
 
   for (const command of input.commands) {
-    if (!object(command) || typeof command.copyId !== 'string') throw new Error('Commande de dictée invalide.');
+    if (!object(command) || typeof command.copyId !== 'string') throw new NotebookDictationError('Commande de dictée invalide.');
     const copy = byCopy.get(command.copyId);
-    if (!copy) throw new Error('Une copie proposée ne figure pas dans le Carnet.');
+    if (!copy) throw new NotebookDictationError('Une copie proposée ne figure pas dans le Carnet.');
     switch (command.type) {
       case 'open':
         activeCopyId = copy.id;
         break;
       case 'score':
       case 'clear': {
-        if (copy.id !== activeCopyId) throw new Error('La copie doit être ouverte avant de modifier sa note.');
+        if (copy.id !== activeCopyId) throw new NotebookDictationError('La copie doit être ouverte avant de modifier sa note.');
         const question = typeof command.questionId === 'string' ? questions.get(command.questionId) : undefined;
-        if (!question) throw new Error('Une question proposée ne figure pas dans le barème.');
+        if (!question) throw new NotebookDictationError('Une question proposée ne figure pas dans le barème.');
         if (command.type === 'clear') {
           delete copy.points[question.id];
           break;
@@ -95,7 +96,7 @@ export function applyNotebookCommands(notebook: Notebook, input: unknown): Noteb
           throw new NotebookScoreAboveMaximumError(command.points, question);
         }
         if (!validScore(command.points, question)) {
-          throw new Error(`Note invalide pour « ${question.label} » (max. ${question.maxPoints} points, deux décimales).`);
+          throw new NotebookDictationError(`Note invalide pour « ${question.label} » (max. ${question.maxPoints} points, deux décimales).`);
         }
         Object.defineProperty(copy.points, question.id, {
           value: normalizeGradeScore(command.points), enumerable: true, writable: true, configurable: true,
@@ -103,7 +104,7 @@ export function applyNotebookCommands(notebook: Notebook, input: unknown): Noteb
         break;
       }
       default:
-        throw new Error('Commande de dictée non reconnue.');
+        throw new NotebookDictationError('Commande de dictée non reconnue.');
     }
   }
   return { ...notebook, copies, activeCopyId, revision: notebook.revision + 1 };

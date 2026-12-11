@@ -315,6 +315,7 @@ test('leaving during interpretation ignores late results and an ambiguous order 
     // Chromium may reject fulfillment once the application aborts the request.
     const response = route.fulfill({ json: { choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({
       needsClarification: second,
+      clarificationReason: second ? 'question_missing' : null,
       commands: [{ type: 'score', copyId, questionId: 'knowledge', points: 2 }],
     }) } }] } });
     if (second) await response;
@@ -340,6 +341,7 @@ test('leaving during interpretation ignores late results and an ambiguous order 
   spoken = 'Deux points à la question, enfin peut-être.';
   await speak(page);
   await expect(page.getByRole('alert').filter({ hasText: 'Aucun point modifié' })).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('La question n’a pas été identifiée. Dictez son numéro ou son intitulé.');
   await expect(page.getByLabel(firstPoint)).toHaveValue('');
   await expect(page.getByRole('button', { name: 'Appliquer la dictée' })).toHaveCount(0);
   await expect(page.getByLabel(firstPoint)).toHaveAccessibleDescription(/À compléter/);

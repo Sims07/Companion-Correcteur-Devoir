@@ -59,6 +59,31 @@ describe('teacher notes are atomic and independent from AI correction', () => {
     expect(() => parseStoredNotebook({ ...notebook, copies: [{ id: 'mia', label: 'Mia', points: { q1: 8 } }] }, 'test')).toThrow();
   });
 
+  it.each([
+    ['copy_missing', 'La copie n’a pas été identifiée'],
+    ['copy_ambiguous', 'Plusieurs copies correspondent'],
+    ['question_missing', 'La question n’a pas été identifiée'],
+    ['question_ambiguous', 'Plusieurs questions correspondent'],
+    ['points_missing', 'Aucun nombre de points n’a été identifié'],
+    ['points_ambiguous', 'Le nombre de points est ambigu'],
+    ['no_grade_command', 'Aucune consigne de notation n’a été reconnue'],
+    ['other', 'La dictée n’a pas pu être interprétée'],
+    ['<script>generated content</script>', 'La dictée n’a pas pu être interprétée'],
+    [undefined, 'La dictée n’a pas pu être interprétée'],
+  ])('returns a known French reason %s without applying any command', (clarificationReason, message) => {
+    const notebook = setup();
+    expect(() => applyNotebookCommands(notebook, { needsClarification: true, clarificationReason,
+      commands: [score('mia', 'q1', 2)] })).toThrow(message);
+    expect(notebook.copies.map(copy => copy.points)).toEqual([{}, {}]);
+  });
+
+  it('does not save contradictory responses claiming both success and a clarification', () => {
+    const notebook = setup();
+    expect(() => applyNotebookCommands(notebook, { needsClarification: false, clarificationReason: 'points_ambiguous',
+      commands: [score('mia', 'q1', 2)] })).toThrow(/nombre de points est ambigu/);
+    expect(notebook.copies[0].points).toEqual({});
+  });
+
   it('sends only the rubric labels, allowed copies and voice text to interpretation', () => {
     const prompt = JSON.parse(notebookPrompt(apply([score('mia', 'q1', 2)]), 'question une, deux points'));
     expect(prompt).toEqual({

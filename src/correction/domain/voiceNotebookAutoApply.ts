@@ -1,5 +1,7 @@
 import { applyNotebookCommands, type Notebook } from './voiceNotebook.ts';
 
+import { NotebookDictationError } from './voiceNotebookFeedback.ts';
+
 export type DictatedPoint = { copyId: string; questionId: string; points: number };
 
 /** A provider may set points, not erase them or bypass the existing atomic validation. */
@@ -10,7 +12,7 @@ export function resolveNotebookDictation(before: Notebook, input: unknown): {
 } {
   const commands = (input as { commands?: unknown } | null)?.commands;
   if (Array.isArray(commands) && commands.some(command => command?.type === 'clear')) {
-    throw new Error('Une dictée ne peut pas effacer de note.');
+    throw new NotebookDictationError('Une dictée ne peut pas effacer de note.');
   }
   const next = applyNotebookCommands(before, input);
   const old = new Map(before.copies.map(copy => [copy.id, copy.points]));

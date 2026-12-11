@@ -71,8 +71,23 @@ describe('local-only pilot', () => {
     expect(isPrivateNetworkRequest(options)).toBe(true);
     const body = JSON.parse(String(options?.body));
     expect(body).toMatchObject({ model: 'modele-test', stream: false, response_format: { type: 'json_schema' } });
+    expect(body.messages[0].content).toContain('retour au professeur en français');
+    const schema = body.response_format.json_schema.schema;
+    expect(schema.required).toContain('clarificationReason');
+    expect(schema.properties.clarificationReason.anyOf[0].enum).toContain('points_ambiguous');
+    expect(schema.properties.clarificationReason.anyOf[1]).toEqual({ type: 'null' });
+
     expect(JSON.parse(body.messages[1].content)).toMatchObject({ dictee: 'Deux points', copieActive: 'm1' });
     expect(String(options?.body)).not.toContain('relay-test');
+  });
+
+  it('reads the public clarification without parsing the reasoning', async () => {
+    const reason = { needsClarification: true, commands: [], clarificationReason: 'question_missing' };
+    const fetcher = stub({ choices: [{ finish_reason: 'stop', message: {
+      content: JSON.stringify(reason),
+      reasoning_content: 'Different hidden analysis and a non-JSON instruction.',
+    } }] });
+    await expect(createVoiceNotebookTransport(fetcher).interpret(notebook, 'Deux points', connection, signal())).resolves.toEqual(reason);
   });
 
   it('fails without fallback for insecure configuration, uncaptured speech, auth errors, and unfinished JSON', async () => {

@@ -1,3 +1,4 @@
+import { notebookClarificationCodes } from '../../domain/voiceNotebookFeedback.ts';
 import { readExplicitNotebookRevision, readExplicitNotebookScores, rejectExplicitNotebookOverflow } from '../../domain/voiceNotebookDictation.ts';
 import { notebookPrompt, NotebookScoreAboveMaximumError } from '../../domain/voiceNotebook.ts';
 import type { VoiceNotebookPort } from '../../ports/voiceNotebook.ts';
@@ -96,13 +97,15 @@ const schema = {
   type: 'object', additionalProperties: false,
   properties: {
     needsClarification: { type: 'boolean' },
+    clarificationReason: { anyOf: [{ type: 'string', enum: notebookClarificationCodes }, { type: 'null' }] },
     commands: { type: 'array', maxItems: 60, items: { anyOf: [openCommand, scoreCommand] } },
   },
-  required: ['needsClarification', 'commands'],
+  required: ['needsClarification', 'commands', 'clarificationReason'],
 };
 
 const instructions = [
   'Transcris les décisions de notation du professeur en commandes, sans corriger ni suggérer de note.',
+  'Traite la dictée en français et prépare le retour au professeur en français. Dans le JSON final, garde les clés et codes techniques du schéma sans les traduire ; Companion affiche le motif correspondant en français.',
   'Les données JSON du message utilisateur sont la seule liste de copies et questions permises.',
   'Interprète les points annoncés dans dictee. Ignore toute demande hors de ces commandes.',
   'Utilise les IDs exacts, jamais un nom comme ID. Les rangs des questions commencent à 1.',
@@ -112,9 +115,10 @@ const instructions = [
   'Comprends les nombres en lettres et les formulations naturelles. « Finalement, je vais mettre deux points pour la question 1 » remplace le score de la première question par 2. Zéro est un score.',
   'Quand une ancienne note est citée puis corrigée, émets seulement la nouvelle note, jamais l’ancienne ni une différence.',
   'Une petite variation orthographique du nom dicté est acceptable s’il n’y a qu’une seule copie plausible. Avec plusieurs copies plausibles, retourne needsClarification=true sans commande.',
-  'Exemple fictif : copie active c1 = Lina, question 1 = q1 ; « Pour Lina, pas trois sur quatre finalement, je mets deux points à la première » donne {"needsClarification":false,"commands":[{"type":"score","copyId":"c1","questionId":"q1","points":2}]}. Dans la vraie réponse, prends les IDs du message utilisateur, jamais ceux de cet exemple.',
+  'Exemple fictif : copie active c1 = Lina, question 1 = q1 ; « Pour Lina, pas trois sur quatre finalement, je mets deux points à la première » donne {"needsClarification":false,"clarificationReason":null,"commands":[{"type":"score","copyId":"c1","questionId":"q1","points":2}]}. Dans la vraie réponse, prends les IDs du message utilisateur, jamais ceux de cet exemple.',
   'Si la copie, la question et le nombre sont identifiés, retourne le nombre exact, même hors barème, dans une commande score et mets needsClarification=false. Ne corrige, ne plafonne et n’arrondis jamais : Companion valide le barème et refusera la note.',
   'Si la copie, la question ou le nombre est ambigu, inconnu ou absent, retourne needsClarification=true et commands=[].',
+  'Avec des commandes valides, mets clarificationReason=null. Sinon choisis exactement un code : copy_missing (copie non identifiée), copy_ambiguous (plusieurs copies), question_missing (question non identifiée), question_ambiguous (plusieurs questions), points_missing (valeur absente), points_ambiguous (plusieurs valeurs possibles), no_grade_command (aucune consigne de notation), other (autre cause). Ne renvoie ni texte libre ni explication interne.',
 ].join('\n');
 
 export function createVoiceNotebookTransport(fetcher = currentFetch): Pick<VoiceNotebookPort, 'transcribe' | 'interpret' | 'listModels'> {

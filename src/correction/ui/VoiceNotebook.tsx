@@ -10,6 +10,7 @@ import {
   type Notebook,
   type NotebookQuestion,
 } from '../domain/voiceNotebook.ts';
+import { NotebookDictationError } from '../domain/voiceNotebookFeedback.ts';
 import { resolveNotebookDictation, type DictatedPoint } from '../domain/voiceNotebookAutoApply.ts';
 import { readNotebookResults, withNotebookProgress } from '../domain/voiceNotebookResults.ts';
 import { VoiceNotebookOverview } from './VoiceNotebookOverview.tsx';
@@ -230,7 +231,7 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
     try {
       turn = resolveNotebookDictation(book, proposed);
     } catch (error) {
-      const text = error instanceof NotebookScoreAboveMaximumError ? error.message : 'Aucun point modifié.';
+      const text = error instanceof NotebookDictationError ? error.message : 'Aucun point modifié. La vérification des notes a échoué. Réessayez.';
       end(pending, { tone: 'error', text }, 'validation-failed', fault(error));
       return;
     }
@@ -241,7 +242,7 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
     }
     markChecked(affected);
     if (!written.length && next.activeCopyId === book.activeCopyId) {
-      end(pending, { tone: 'info', text: 'Notes inchangées.' }, 'no-change');
+      end(pending, { tone: 'info', text: 'Notes inchangées : les mêmes points sont déjà enregistrés.' }, 'no-change');
       return;
     }
     try {
@@ -249,7 +250,7 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
       setUndo(book);
       undoTrace.current = pending.trace;
       setWrittenPoints(written);
-      end(pending, { tone: 'success', text: written.length === 0 ? 'Copie ouverte.' :
+      end(pending, { tone: 'success', text: written.length === 0 ? 'Copie ouverte, aucune nouvelle note enregistrée.' :
         written.length === 1 ? '1 note enregistrée.' : `${written.length} notes enregistrées.` }, written.length ? 'applied' : 'copy-opened');
     } catch (error) {
       end(pending, { tone: 'error', text: 'Les notes n’ont pas pu être enregistrées.' }, 'save-failed', fault(error));
