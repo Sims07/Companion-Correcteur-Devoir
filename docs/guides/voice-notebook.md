@@ -117,28 +117,23 @@ Le remplissage du classeur Excel est disponible depuis les résultats détaillé
 
 ## Diagnostiquer une dictée
 
-Dans **Suivi & diagnostic → Inspecteur réseau → Dictée · échange LM Studio**,
-choisissez **Capturer le prochain parcours normal** et revenez au Carnet. La capture
-ne change pas le fonctionnement de la dictée : démarrez et terminez la dictée comme d’habitude. Au retour dans l’inspecteur, les étapes montrent :
+Dans **Suivi & diagnostic → Inspecteur réseau**, les appels Whisper, LM Studio
+et Excel se trouvent dans le même fil que la correction et les autres requêtes
+de l’application. Cherchez **Transcrire avec Whisper**, **Interpréter les notes**
+ou **Repérer le tableau de notes** pour retrouver l’opération.
 
-1. Le format, la taille, la langue et le contexte transmis à Whisper, le statut
-   HTTP et le texte de la transcription. La capture indique si un ancien relais
-   a refusé le champ de contexte et demandé une transcription sans ce champ.
-2. Le texte effectivement interprété. L’inspecteur indique si Companion a reconnu
-   localement la consigne ou si LM Studio a reçu le texte et le contexte
-   (copie active, liste des copies, questions et maximums du barème). Dans ce
-   dernier cas, il montre le payload, le statut HTTP et la réponse brute, après
-   masquage des jetons connus et des adresses.
-3. Le résultat du contrôle local et l’issue de la saisie : notes enregistrées,
-   inchangées, refusées, ou opération interrompue sans écriture.
+- **Payload** : texte, contexte et paramètres envoyés au modèle. Pour Whisper,
+  seules la langue, le contexte de notation, la taille et le format du fichier
+  sont affichés, jamais l’audio. Une relance par un ancien relais apparaît à part.
+- **Response** : réponse du serveur ou aperçu de l’erreur. **Message** affiche
+  le texte de la réponse LM Studio sans l’enveloppe HTTP. Un statut HTTP 200 ne
+  garantit pas que Companion a accepté les notes ou le plan Excel.
+- Si Companion traite la dictée localement, aucune ligne LM Studio n’apparaît.
+  Le Carnet affiche le résultat de la validation et de l’enregistrement.
 
-**Capturer la prochaine interprétation** est un test distinct qui force le passage
-par LM Studio sans enregistrer de notes, même si Companion reconnaît habituellement la phrase seul.
-
-Testez avec des copies fictives. La capture unique peut contenir des noms,
-des notes et du texte dicté. Elle ne contient ni enregistrement audio ni en-têtes
-HTTP, ne rejoint pas l’historique et n’est incluse dans aucun export. Pour l’effacer,
-utilisez **Effacer la trace de dictée** ou rechargez l’application.
+Ces échanges peuvent montrer des noms, notes et transcriptions. Ils restent
+dans l’onglet courant et ne sont ni sauvegardés ni exportés. Les jetons et
+les fichiers sont masqués. Effacez le fil avec **Effacer l’historique**.
 
 ## Remplir automatiquement un classeur de notes
 

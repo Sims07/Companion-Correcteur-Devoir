@@ -146,9 +146,9 @@ async function mockMicrophone(page: Page) {
   });
 }
 
-test('one temporary LM Studio capture is visible only in the network inspector', async ({ page }) => {
+test('Whisper, LM Studio and version checks share the network inspector without persisting dictation', async ({ page }) => {
   await mockMicrophone(page);
-  const spoken = '2 points pour la question 1';
+  const spoken = 'Deux points à la question, enfin peut-être.';
   await page.route(requestOrigin + '/v1/audio/transcriptions', route => route.fulfill({ json: { text: spoken } }));
   await page.route(requestOrigin + '/v1/chat/completions', async route => {
     const body = route.request().postDataJSON();
@@ -157,24 +157,41 @@ test('one temporary LM Studio capture is visible only in the network inspector',
   });
   await page.goto('/');
   const navigation = page.getByRole('navigation', { name: 'Navigation principale' });
-  await navigation.getByRole('button', { name: 'Suivi & diagnostic' }).click();
-  await page.getByText('Dictée · échange LM Studio', { exact: true }).click();
-  await page.getByRole('button', { name: 'Capturer la prochaine interprétation' }).click();
-  await navigation.getByRole('button', { name: 'Mes devoirs' }).click();
   await openNotebook(page);
   await addCopy(page, 'Copie fictive');
   await configureVoice(page);
   await speak(page);
   await expect(page.getByRole('alert').filter({ hasText: 'Aucun point modifié' })).toBeVisible();
   await navigation.getByRole('button', { name: 'Suivi & diagnostic' }).click();
-  await expect(page.getByLabel('Payload envoyé à LM Studio')).toContainText(spoken);
-  await expect(page.getByLabel('Réponse brute de LM Studio')).toContainText('needsClarification');
-  await expect(page.getByRole('list', { name: 'Requêtes HTTP' })).not.toContainText('/test-voice/v1/chat/completions');
+  const lines = page.getByRole('list', { name: 'Requêtes HTTP' });
+  const lm = lines.getByRole('listitem').filter({ hasText: 'Interpréter les notes avec LM Studio' });
+  const whisper = lines.getByRole('listitem').filter({ hasText: 'Transcrire avec Whisper' });
+  await expect(lines).toContainText('Vérifier la version publiée');
+  await expect(lines).toContainText('Lister les modèles LM Studio');
+  await expect(lm).toContainText('200');
+  await expect(whisper).toContainText('200');
+  await lm.click();
+  await page.getByRole('button', { name: 'Payload', exact: true }).click();
+  const payload = page.getByLabel('Request payload');
+  await expect(payload).toContainText(spoken);
+  await page.getByRole('button', { name: 'Message', exact: true }).click();
+  await expect(page.getByLabel('Message reçu du modèle')).toContainText('needsClarification');
+  await whisper.click();
+  await page.getByRole('button', { name: 'Payload', exact: true }).click();
+  await expect(payload).toContainText('1 point, 2 points, 0,25 point');
+  await expect(payload).toContainText('[audio masqué]');
+  await expect(payload).not.toContainText('audio-factice');
+  await page.getByRole('button', { name: 'Response', exact: true }).click();
+  await expect(page.getByLabel('Response body')).toContainText(spoken);
+  await page.getByRole('button', { name: 'Headers', exact: true }).click();
+  await expect(page.getByLabel('Request headers')).not.toContainText('faux-jeton-test');
+  expect(await page.evaluate(() => localStorage.getItem('companion-correcteur:network-inspector:v1'))).not.toContain(spoken);
   await page.reload();
-  await expect(page.getByLabel('Réponse brute de LM Studio')).toHaveCount(0);
+  await navigation.getByRole('button', { name: 'Suivi & diagnostic' }).click();
+  await expect(lines).not.toContainText('/test-voice/');
 });
 
-test('normal dictation trace shows Whisper, the local shortcut and the applied result', async ({ page }) => {
+test('a local dictation appears as Whisper only and applies the notes', async ({ page }) => {
   const spoken = '2 points pour la question 1';
   await mockMicrophone(page);
   await page.route(requestOrigin + '/v1/audio/transcriptions', route => route.fulfill({ json: { text: spoken } }));
@@ -182,10 +199,6 @@ test('normal dictation trace shows Whisper, the local shortcut and the applied r
   await page.route(requestOrigin + '/v1/chat/completions', route => { modelCalls += 1; return route.abort(); });
   await page.goto('/');
   const navigation = page.getByRole('navigation', { name: 'Navigation principale' });
-  await navigation.getByRole('button', { name: 'Suivi & diagnostic' }).click();
-  await page.getByText('Dictée · échange LM Studio', { exact: true }).click();
-  await page.getByRole('button', { name: 'Capturer le prochain parcours normal' }).click();
-  await navigation.getByRole('button', { name: 'Mes devoirs' }).click();
   await openNotebook(page);
   await addCopy(page, 'Copie fictive');
   await configureVoice(page);
@@ -206,15 +219,12 @@ test('normal dictation trace shows Whisper, the local shortcut and the applied r
   await expect(page.getByLabel('Texte à interpréter')).toHaveCount(0);
 
   await navigation.getByRole('button', { name: 'Suivi & diagnostic' }).click();
-  await expect(page.getByText(/POST \/v1\/audio\/transcriptions.*HTTP 200/u)).toBeVisible();
-  await expect(page.getByLabel('Contexte envoyé à Whisper')).toContainText('1 point, 2 points, 0,25 point');
-  await expect(page.getByLabel('Texte retourné par Whisper')).toHaveText(spoken);
-  await expect(page.getByLabel('Texte utilisé pour l’interprétation')).toHaveText(spoken);
-  await expect(page.getByText(/LM Studio non appelé\. Companion a reconnu des notes explicites/u)).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Contrôle local des notes' })).toContainText('notes enregistrées dans le Carnet');
+  const lines = page.getByRole('list', { name: 'Requêtes HTTP' });
+  await expect(lines).toContainText('/test-voice/v1/audio/transcriptions');
+  await expect(lines).not.toContainText('/test-voice/v1/chat/completions');
   expect(modelCalls).toBe(0);
-  await page.getByRole('button', { name: 'Effacer la trace de dictée' }).click();
-  await expect(page.getByLabel('Texte retourné par Whisper')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Effacer l’historique' }).click();
+  await expect(lines).not.toContainText('/test-voice/');
   await page.reload();
   await navigation.getByRole('button', { name: 'Mes devoirs' }).click();
   await openNotebook(page);
@@ -671,31 +681,6 @@ test('changing a question maximum in Results scales saved notes and persists wit
   await expect(page.getByLabel(firstPoint)).toHaveAccessibleDescription(/Sur 16 points/);
   await expect(page.getByLabel(secondPoint)).toHaveValue('3');
   await expect(page.getByLabel(firstPoint)).toBeEnabled();
-});
-
-test('a forced LM Studio diagnostic cannot save even valid points', async ({ page }) => {
-  await mockMicrophone(page);
-  const spoken = '2 points pour la question 1';
-  await page.route(requestOrigin + '/v1/audio/transcriptions', route => route.fulfill({ json: { text: spoken } }));
-  await page.route(requestOrigin + '/v1/chat/completions', async route => {
-    const { copieActive } = JSON.parse(route.request().postDataJSON().messages[1].content);
-    await route.fulfill({ json: { choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({
-      needsClarification: false,
-      commands: [{ type: 'score', copyId: copieActive, questionId: 'knowledge', points: 2 }],
-    }) } }] } });
-  });
-  await page.goto('/');
-  const navigation = page.getByRole('navigation', { name: 'Navigation principale' });
-  await navigation.getByRole('button', { name: 'Suivi & diagnostic' }).click();
-  await page.getByText('Dictée · échange LM Studio', { exact: true }).click();
-  await page.getByRole('button', { name: 'Capturer la prochaine interprétation' }).click();
-  await navigation.getByRole('button', { name: 'Mes devoirs' }).click();
-  await openNotebook(page);
-  await addCopy(page, 'Mia');
-  await configureVoice(page);
-  await speak(page);
-  await expect(page.getByRole('status').filter({ hasText: 'Test terminé. Aucune note modifiée.' })).toBeVisible();
-  await expect(page.getByLabel(firstPoint)).toHaveValue('');
 });
 
 test('copies can be added directly and removed only after confirming the identified copy', async ({ page }) => {

@@ -64,5 +64,8 @@ test('failed AI execution leads to its trace and separately to filtered network 
   await page.getByRole('navigation', { name: 'Détails du suivi' }).getByRole('button', { name: 'Suivi des corrections' }).click();
   await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: 'Suivi & diagnostic' }).click();
   await expect(filters.getByRole('button', { name: 'Toutes' })).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('.network-request-row')).toHaveCount(2);
+  // The unfiltered view also includes live app requests such as the version check.
+  const rows = page.locator('.network-request-row');
+  await expect(rows.filter({ hasText: 'Notation du barème' })).toContainText('422');
+  await expect(rows.filter({ hasText: 'Vérifier les modèles' })).toContainText('200');
 });

@@ -1,8 +1,6 @@
 import { gradingFailureLabels, gradingStopLabels } from '../../shared/domain/gradingDiagnostics.ts';
 import { useEffect, useMemo, useState } from 'react';
 import type { NetworkRequestRecord } from '../../shared/ports/networkInspection.ts';
-import { VoiceNetworkTracePanel } from './VoiceNetworkTracePanel.tsx';
-import { clearVoiceInterpretationTrace } from '../../shared/ports/voiceInterpretationTrace.ts';
 import { useNetworkOperations } from './BrowserOperationsContext.tsx';
 import '../../shared/ui/networkInspector.css';
 import { isOllamaInferenceRequest } from '../../shared/domain/ollamaTimings.ts';
@@ -132,6 +130,7 @@ export function NetworkInspector({ initialFilter = 'all', hasRunningCorrections 
   const selected = filtered.find((record) => record.id === selectedId) ?? filtered[0] ?? null;
   const pending = records.filter((record) => record.state === 'pending').length;
   const errors = records.filter(isExportableNetworkError).length;
+  const exportableErrors = records.filter(record => !record.sessionOnly && isExportableNetworkError(record)).length;
   const recovered = records.filter(isRecoveredNetworkAnomaly).length;
   const gradingHistory = loadGradingHistory();
   const hasGradingDiagnostics = loadAiWaveHistory().length > 0 || gradingHistory.some(target => target.result === 'failed' || hasGradingAnomaly(target));
@@ -167,7 +166,7 @@ export function NetworkInspector({ initialFilter = 'all', hasRunningCorrections 
   const selectedMessage = ollamaSelected && selected
     ? selected.messageBody ?? extractOllamaMessage(selected.responseBody)
     : completionSelected && selected ? selected.messageBody ?? legacyCompletion?.message ?? '' : '';
-  const defaultTab = ollamaSelected || completionSelected ? 'message' : 'headers';
+  const defaultTab = ollamaSelected || completionSelected ? 'message' : selected?.sessionOnly ? 'response' : 'headers';
   const tab = requestedTab === 'normalized' && !selected?.normalizedBody ? defaultTab : requestedTab ?? defaultTab;
   const thinkingRequested = selected ? requestedThinking(selected.requestBody) : null;
   const responsesSelected = Boolean(selected && isOpenAiResponsesRequest(selected.url));
@@ -187,11 +186,10 @@ export function NetworkInspector({ initialFilter = 'all', hasRunningCorrections 
 
   return <section className="network-inspector" aria-label="Inspecteur réseau">
     <header className="network-inspector-heading">
-      <div><p className="eyebrow">OUTILS DE DÉVELOPPEMENT</p><h1>Inspecteur réseau</h1><p>Suivez les requêtes HTTP de l’application en direct et consultez leur historique local.</p></div>
-      <div className="network-inspector-actions">{hasRunningCorrections && onStopCorrections && <button type="button" className="context-stop-button" disabled={isStoppingCorrections} onClick={onStopCorrections} aria-label="Arrêter la correction en cours">{isStoppingCorrections ? 'Arrêt en cours…' : 'Arrêter la correction'}</button>}<span className="network-local-indicator">● Historique local</span><button type="button" className="secondary-button" disabled={!errors && !recovered && !hasGradingDiagnostics} onClick={exportErrors}>{recovered || !errors ? 'Exporter les diagnostics' : 'Exporter les erreurs (' + errors + ')'}</button><button type="button" className="secondary-button" onClick={() => { clearNetworkHistory(); clearVoiceInterpretationTrace(); setRecords([]); setSelectedId(null); setStorageStatus(getNetworkInspectorStatus()); }}>Effacer l’historique</button></div>
+      <div><p className="eyebrow">OUTILS DE DÉVELOPPEMENT</p><h1>Inspecteur réseau</h1><p>Un seul fil pour les requêtes HTTP de la correction, de la dictée, d’Excel et des autres outils.</p></div>
+      <div className="network-inspector-actions">{hasRunningCorrections && onStopCorrections && <button type="button" className="context-stop-button" disabled={isStoppingCorrections} onClick={onStopCorrections} aria-label="Arrêter la correction en cours">{isStoppingCorrections ? 'Arrêt en cours…' : 'Arrêter la correction'}</button>}<span className="network-local-indicator">● Historique local</span><button type="button" className="secondary-button" disabled={!exportableErrors && !recovered && !hasGradingDiagnostics} onClick={exportErrors}>{recovered || !exportableErrors ? 'Exporter les diagnostics' : 'Exporter les erreurs (' + exportableErrors + ')'}</button><button type="button" className="secondary-button" onClick={() => { clearNetworkHistory(); setRecords([]); setSelectedId(null); setStorageStatus(getNetworkInspectorStatus()); }}>Effacer l’historique</button></div>
     </header>
     <div className="network-inspector-summary"><span><b>{records.length}</b> requêtes</span><span className={pending > 0 ? 'network-pending-badge' : ''}><b>{pending}</b> requête(s) en cours</span><span><b>{errors}</b> erreurs</span><span><b>{recovered}</b> requête(s) récupérée(s)</span><span><b>{(storageStatus.storageBytes / 1024).toFixed(1)} Ko</b> occupés dans le stockage local</span></div>
-    <VoiceNetworkTracePanel />
     <div className="network-export-options">
       <label><input type="checkbox" checked={includeDetailedMessages} onChange={event => setIncludeDetailedMessages(event.target.checked)} /> Inclure les messages d’erreur serveur non reconnus</label>
       <label><input type="checkbox" checked={includeModelAnswers} onChange={event => setIncludeModelAnswers(event.target.checked)} /> Inclure les réponses du modèle en erreur (données potentiellement sensibles)</label>
@@ -212,7 +210,7 @@ export function NetworkInspector({ initialFilter = 'all', hasRunningCorrections 
       <section className="network-request-details" aria-label="Détail de la requête">
         {selected ? <>
           <div className="network-selected-heading"><div><span className="network-method">{selected.method}</span><strong>{selected.url}</strong></div><span>HTTP {selected.status ?? '—'} · {formatTime(selected.startedAt)} · {formatDuration(visibleDuration(selected))} · {modelDurationLabel(selected)}</span></div>
-          <section className="network-intent-detail" aria-label="Intention de la requête"><h3>Intention</h3><p>{selected.intent || 'Intention non renseignée'}</p>{selected.context && <small>{selected.context}</small>}{waitingForServer(selected) && <p className="network-waiting-hint" role="status">En attente du serveur (modèle en cours de chargement ?)</p>}
+          <section className="network-intent-detail" aria-label="Intention de la requête"><h3>Intention</h3><p>{selected.intent || 'Intention non renseignée'}</p>{selected.context && <small>{selected.context}</small>}{selected.sessionOnly && <small> · Cette session uniquement · non exporté</small>}{waitingForServer(selected) && <p className="network-waiting-hint" role="status">En attente du serveur (modèle en cours de chargement ?)</p>}
             {(completionSelected || ollamaSelected || selected.smartZoom || target || selectedTokenRate) && <details key={selected.id} className="network-technical-diagnostics">
               <summary>Détails techniques{target && <> · <strong>{gradingLabels[target.result]}</strong></>}</summary>
                {completionSelected && thinkingRequested && <p className="network-stream-hint">Raisonnement demandé : <strong>{thinkingRequested.enabled ? 'activé' : 'désactivé'}</strong> ({thinkingRequested.detail}). Ce paramètre peut être ignoré par le serveur ou le modèle.</p>}
@@ -294,6 +292,6 @@ export function NetworkInspector({ initialFilter = 'all', hasRunningCorrections 
         </> : <p className="network-empty">Sélectionnez une requête pour examiner ses détails.</p>}
       </section>
     </div>
-    <p className="network-inspector-footnote">Les réponses réseau sont limitées dans l’inspecteur. En cours de génération, Thinking affiche les derniers caractères reçus (20 000 au maximum), avec le total exact depuis le début ; Message conserve un aperçu du début de la réponse. Seuls 4 000 caractères par corps sont persistés localement. Les clés, tokens et données binaires sont masqués. L’historique est limité aux 100 dernières requêtes.</p>
+    <p className="network-inspector-footnote">Les réponses réseau sont limitées dans l’inspecteur. En cours de génération, Thinking affiche les derniers caractères reçus (20 000 au maximum), avec le total exact depuis le début ; Message conserve un aperçu du début de la réponse. Seuls 4 000 caractères par corps sont persistés localement. Les clés, tokens et données binaires sont masqués. L’historique est limité aux 100 dernières requêtes. Les traces de dictée et d’Excel restent dans cet onglet : elles disparaissent au rechargement. Un traitement local ne produit pas de ligne HTTP.</p>
   </section>;
 }

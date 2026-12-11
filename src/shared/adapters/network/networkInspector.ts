@@ -2,7 +2,7 @@ import type { AiWave } from '../../domain/aiCallScheduling.ts';
 import { subscribeGradingDiagnostics } from '../../ports/gradingDiagnostics.ts';
 import { clearGradingHistory, findGradingTarget, recordGradingCall, recordGradingTarget } from './gradingHistory.ts';
 import { isTokenCount } from '../../domain/responsesOutput.ts';
-import { getNetworkRequestMetadata, isPrivateNetworkRequest } from '../../ports/networkRequestMetadata.ts';
+import { getNetworkRequestMetadata, getSessionNetworkRequest } from '../../ports/networkRequestMetadata.ts';
 import { isOllamaInferenceRequest, readOllamaNativeTimings } from '../../domain/ollamaTimings.ts';
 import { OllamaThinkingStream } from '../../domain/ollamaThinkingStream.ts';
 import { isLmStudioChat, isOpenAiCompletionRequest, isOpenAiResponsesRequest, OpenAiCompletionStream } from '../../domain/openAiCompletionStream.ts';
@@ -16,7 +16,7 @@ const MAX_RECORDS = 100;
 const MAX_BODY_LENGTH = 20_000;
 const PERSISTED_BODY_LENGTH = 4_000;
 const MAX_STORAGE_BYTES = 1_500_000;
-const SENSITIVE_KEY = /authorization|api[-_]?key|token|secret|password|base64|image|content[-_]?encoding|cookie/i;
+const SENSITIVE_KEY = /authorization|api[-_]?key|token|secret|password|base64|image|content[-_]?encoding|cookie|credentials/i;
 
 let liveRecords: NetworkRequestRecord[] = [];
 let storageWarning: string | null = null;
@@ -49,6 +49,9 @@ function sanitizeValue(value: unknown, key = ''): unknown {
 export function sanitizeUrl(value: string): string {
   try {
     const url = new URL(value, window.location?.origin ?? 'http://localhost');
+    url.username = '';
+    url.password = '';
+    url.hash = '';
     for (const key of [...url.searchParams.keys()]) if (SENSITIVE_KEY.test(key)) url.searchParams.set(key, '[masqué]');
     return url.toString();
   } catch { return value; }
@@ -94,7 +97,7 @@ function initialize(): void {
 }
 
 function persistedRecords(records: NetworkRequestRecord[]): NetworkRequestRecord[] {
-  return records.slice(0, MAX_RECORDS).map(({ normalizedBody: _preview, ...record }) => ({
+  return records.filter(record => !record.sessionOnly).slice(0, MAX_RECORDS).map(({ normalizedBody: _preview, ...record }) => ({
     ...record,
     requestBody: truncate(record.requestBody, PERSISTED_BODY_LENGTH),
     responseBody: truncate(record.responseBody, PERSISTED_BODY_LENGTH),
@@ -115,7 +118,8 @@ function storageBytes(): number {
 }
 
 function persist(records: NetworkRequestRecord[]): void {
-  const serialized = JSON.stringify(persistedRecords(records));
+  const durable = persistedRecords(records);
+  const serialized = JSON.stringify(durable);
   try {
     if (serialized.length * 2 > MAX_STORAGE_BYTES) throw new Error('storage-capacity');
     window.localStorage.setItem(STORAGE_KEY, serialized);
@@ -124,9 +128,9 @@ function persist(records: NetworkRequestRecord[]): void {
   } catch {
     const existing = (() => { try { return window.localStorage.getItem(STORAGE_KEY) ?? ''; } catch { return ''; } })();
     const otherStorageBytes = Math.max(0, storageBytes() - ((STORAGE_KEY.length + existing.length) * 2));
-    let retained = Math.floor(records.length / 2);
+    let retained = Math.floor(durable.length / 2);
     while (retained > 0) {
-      const smaller = JSON.stringify(persistedRecords(records).slice(0, retained));
+      const smaller = JSON.stringify(durable.slice(0, retained));
       if (otherStorageBytes + (STORAGE_KEY.length + smaller.length) * 2 <= MAX_STORAGE_BYTES) {
         try {
           window.localStorage.setItem(STORAGE_KEY, smaller);
@@ -174,17 +178,6 @@ export function clearNetworkHistory(): void {
   publish(false);
 }
 
-/** Static build metadata is fetched to check updates, not to run an AI request. */
-export function isAppVersionManifestRequest(url: string, origin: string, basePath: string): boolean {
-  try {
-    const requested = new URL(url, origin);
-    const manifest = new URL(`${basePath}version.json`, origin);
-    return requested.origin === manifest.origin && requested.pathname === manifest.pathname;
-  } catch {
-    return false;
-  }
-}
-
 /** Installs a browser-wide fetch observer. Full response bodies remain in memory for this session. */
 export function installNetworkInspector(): () => void {
   initialize();
@@ -208,18 +201,24 @@ export function installNetworkInspector(): () => void {
     publish(false);
   });
   const observedFetch: typeof window.fetch = async (input, init) => {
-    if (isPrivateNetworkRequest(init)) return originalFetch(input, init);
     const request = input instanceof Request ? input : null;
     const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
-    // Build metadata belongs to the app shell, not the AI/network diagnostic history.
-    if (isAppVersionManifestRequest(url, window.location.origin, import.meta.env.BASE_URL)) {
-      return originalFetch(input, init);
-    }
     const method = (init?.method ?? request?.method ?? 'GET').toUpperCase();
     const headers = new Headers(init?.headers ?? request?.headers);
     const id = crypto.randomUUID();
     const startedAt = new Date().toISOString();
     const metadata = getNetworkRequestMetadata(init);
+    const session = getSessionNetworkRequest(init);
+    const credential = headers.get('authorization')?.replace(/^\S+\s+/u, '');
+    const redactSessionText = (value: string) => {
+      if (!session) return value;
+      const escaped = credential ? JSON.stringify(credential).slice(1, -1) : '';
+      const secrets = [...new Set([credential, escaped].filter((item): item is string => Boolean(item)))];
+      return secrets.reduce((text, secret) => text.replaceAll(secret, '[masqué]'), value)
+        .replace(/data:[^,\s"]*;base64,[A-Za-z0-9+/=]+/gi, '[données binaires masquées]');
+    };
+    const requestBody = session?.multipartPreview ?? sanitizeRequestBody(init?.body);
+
     const call = metadata?.gradingCall;
     if (call) {
       // Multiple zoom HTTP requests may belong to one grading call. Only its last
@@ -228,18 +227,19 @@ export function installNetworkInspector(): () => void {
       recordGradingCall({ ...call });
     }
     const record: NetworkRequestRecord = {
-      id, method, url: sanitizeUrl(url), intent: metadata?.intent ?? 'Intention non renseignée', context: metadata?.context ?? '', startedAt, durationMs: null, state: 'pending', status: null, statusText: '',
+      id, method, url: sanitizeUrl(url), intent: session?.intent ?? metadata?.intent ?? 'Intention non renseignée', context: metadata?.context ?? '', startedAt, durationMs: null, state: 'pending', status: null, statusText: '',
       ...(call ? { gradingLink: { targetId: call.target.targetId, callId: call.id } } : {}),
       ...(metadata?.smartZoom ? { smartZoom: metadata.smartZoom } : {}),
-      requestHeaders: sanitizeHeaders(headers), responseHeaders: {},
-      requestBody: sanitizeRequestBody(init?.body), responseBody: '', error: null,
+      ...(session ? { sessionOnly: true as const } : {}),
+      requestHeaders: Object.fromEntries(Object.entries(sanitizeHeaders(headers)).map(([key, value]) => [key, redactSessionText(value)])), responseHeaders: {},
+      requestBody: session ? truncate(redactSessionText(requestBody)) : requestBody, responseBody: '', error: null,
     };
     liveRecords = [record, ...liveRecords].slice(0, MAX_RECORDS);
-    publish();
+    publish(!session);
 
     const update = (patch: Partial<NetworkRequestRecord>, persistNow = false) => {
       liveRecords = liveRecords.map((item) => item.id === id ? { ...item, ...patch } : item);
-      publish(persistNow);
+      publish(persistNow && !session);
     };
 
     const responses = isOpenAiResponsesRequest(url);
@@ -253,7 +253,32 @@ export function installNetworkInspector(): () => void {
     const started = performance.now();
     try {
       const response = await originalFetch(input, init);
-      update({ status: response.status, statusText: response.statusText, generationBudget, responseHeaders: sanitizeHeaders(response.headers), state: response.ok ? 'pending' : 'error' });
+      const responseHeaders = Object.fromEntries(Object.entries(sanitizeHeaders(response.headers)).map(([key, value]) => [key, redactSessionText(value)]));
+      update({ status: response.status, statusText: redactSessionText(response.statusText), generationBudget, responseHeaders, state: response.ok || session ? 'pending' : 'error' });
+      if (session) {
+        session.complete = ({ body = '', error }) => {
+          let safeBody = redactSessionText(body);
+          try { safeBody = JSON.stringify(sanitizeValue(JSON.parse(safeBody))); } catch { /* Non-JSON errors are still useful. */ }
+          const completion = isOpenAiCompletionRequest(url) ? new OpenAiCompletionStream(false) : null;
+          completion?.append(safeBody);
+          completion?.finish();
+          update({
+            responseBody: truncate(safeBody),
+            ...(completion ? {
+              messageBody: completion.message, messageCharacters: completion.messageCharacters,
+              thinkingBody: completion.thinking, thinkingCharacters: completion.thinkingCharacters,
+              ...(completion.finishReason ? { finishReason: completion.finishReason } : {}),
+            } : {}),
+            durationMs: Math.round(performance.now() - started), state: response.ok && !error ? 'success' : 'error',
+            error: error ? redactSessionText(error) : null,
+          });
+        };
+        return response;
+      }
+      if (/^(?:image|audio|video|font)\/|^application\/(?:octet-stream|zip|pdf)(?:;|$)/i.test(response.headers.get('content-type') ?? '')) {
+        update({ responseBody: '[réponse binaire masquée]', durationMs: Math.round(performance.now() - started), state: response.ok ? 'success' : 'error' }, true);
+        return response;
+      }
       const clone = response.clone();
       if (clone.body) {
         void (async () => {
@@ -333,7 +358,7 @@ export function installNetworkInspector(): () => void {
       const error = reason instanceof Error && reason.message
         ? reason.message
         : cause instanceof Error ? cause.message : 'Échec réseau.';
-      update({ state: 'error', durationMs: Math.round(performance.now() - started), error }, true);
+      update({ state: 'error', durationMs: Math.round(performance.now() - started), error: redactSessionText(error) }, true);
       throw cause;
     }
   };
