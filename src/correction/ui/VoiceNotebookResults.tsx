@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useId, useRef } from 'react';
 import type { VoiceNotebookWorkbookPort } from '../ports/voiceNotebookWorkbook.ts';
 import type { VoiceNotebookConnection } from '../ports/voiceNotebook.ts';
 import type { Notebook } from '../domain/voiceNotebook.ts';
@@ -11,15 +11,17 @@ import './voiceNotebookResults.css';
 const number = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
 const boundary = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 4 });
 
-export function VoiceNotebookResults({ notebook, title, workbook, connection, onReweight }: {
+export function VoiceNotebookResults({ notebook, title, workbook, connection, onReweight, visible = true }: {
   notebook: Notebook;
+  visible?: boolean;
   title: string;
   workbook?: VoiceNotebookWorkbookPort;
   connection?: VoiceNotebookConnection;
   onReweight?: (maximums: ReadonlyMap<string, number>) => void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
-  useEffect(() => { heading.current?.focus(); }, []);
+  const headingId = useId();
+  useEffect(() => { if (visible) heading.current?.focus(); }, [visible]);
   const result = readNotebookResults(notebook);
   const bands = readNotebookDistribution(result);
   const boxPlot = readNotebookBoxPlot(result);
@@ -29,10 +31,10 @@ export function VoiceNotebookResults({ notebook, title, workbook, connection, on
   const formatObservation = (entry: (typeof progress)[number]) =>
     `${number.format(entry.total / entry.completed)} / ${number.format(entry.max ?? result.max)} (${entry.completed} ${entry.completed === 1 ? 'copie' : 'copies'})`;
 
-  return <section className="voice-results" aria-labelledby="voice-notebook-title">
+  return <section className="voice-results" aria-labelledby={headingId}>
     <header className="voice-results-heading">
       <div>
-        <h2 id="voice-notebook-title" ref={heading} tabIndex={-1}>Résultats du devoir</h2>
+        <h2 id={headingId} ref={heading} tabIndex={-1}>Résultats du devoir</h2>
         <p>{title}</p>
       </div>
       {onReweight && <VoiceNotebookScaleEditor questions={notebook.questions} onApply={onReweight} />}

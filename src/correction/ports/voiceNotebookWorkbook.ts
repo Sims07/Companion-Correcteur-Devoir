@@ -8,7 +8,8 @@ export interface VoiceWorkbook {
 }
 
 export type WorkbookSuggestionInput = {
-  columns: { column: number; label: string }[];
+  candidates: { candidate: number; headerRow: number; mode: 'model-vierge' | 'en-tetes-seuls' | 'eleves-presents';
+    columns: { column: number; label: string }[]; matches: number }[];
   targets: { target: number; label: string }[];
 };
 

@@ -80,7 +80,7 @@ const voiceNotebookWorkbook: import('./correction/ports/voiceNotebookWorkbook.ts
     signal.throwIfAborted();
     const book = openVoiceWorkbook(bytes);
     return {
-      sheets: book.sheets.map(({ name, rows }) => ({ name, rows })),
+      sheets: book.sheets.map(({ name, rows, lastContentRow }) => ({ name, rows, lastContentRow })),
       check: (sheet, writes) => filterVoiceWorkbookWrites(book.sheets[sheet], writes),
       fill: (sheet, writes) => fillVoiceWorkbook(book, sheet, writes),
     };

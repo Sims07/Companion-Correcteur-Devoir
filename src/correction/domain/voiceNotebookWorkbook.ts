@@ -1,10 +1,10 @@
 import type { Notebook } from './voiceNotebook.ts';
 import { readNotebookResults } from './voiceNotebookResults.ts';
 
-export type WorkbookTable = { rows: Map<number, Map<number, string>> };
+export type WorkbookTable = { rows: Map<number, Map<number, string>>; lastContentRow?: number };
 export type WorkbookHeader = { row: number; columns: Map<number, string>; names: number[] };
 export type WorkbookTarget = { key: string; label: string; suggested: number | null; max: number };
-export type WorkbookWrite = { row: number; column: number; points: number };
+export type WorkbookWrite = { row: number; column: number; points: number } | { row: number; column: number; text: string };
 export const finalGradeKey = 'final';
 
 const clean = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim().replace(/\s+/gu, ' ');
@@ -16,7 +16,7 @@ const nameKey = (value: string) => clean(value).replace(/[’']/gu, "'");
 
 export function workbookHeaders({ rows }: WorkbookTable): WorkbookHeader[] {
   return [...rows].filter(([row]) => row <= 40).flatMap(([row, columns]) => {
-    const full = [...columns].filter(([, label]) => /^(eleve|etudiant|nom complet|nom et prenom|nom prenom|prenom nom|nom de la copie|copie)$/.test(clean(label)));
+    const full = [...columns].filter(([, label]) => /^(eleve|etudiant|identifiant|identifiant eleve|id eleve|matricule|nom complet|nom et prenom|nom prenom|prenom nom|nom de la copie|copie)$/.test(clean(label)));
     const last = [...columns].filter(([, label]) => /^(nom|nom de famille)$/.test(clean(label)));
     const first = [...columns].filter(([, label]) => clean(label) === 'prenom');
     const names = full.length === 1 ? [full[0][0]] : full.length === 0 && last.length === 1 && first.length <= 1
@@ -70,6 +70,8 @@ export function planWorkbookWrites(table: WorkbookTable, header: WorkbookHeader,
     }
   }
   const rowMatches = notebook.copies.map(copy => unique([...byName.get(nameKey(copy.label)) ?? []]));
+  const matchCounts = new Map<number, number>();
+  for (const row of rowMatches) if (row !== null) matchCounts.set(row, (matchCounts.get(row) ?? 0) + 1);
   const results = readNotebookResults(notebook);
   const picked = new Map(results.rows.map(row => [row.id, row.total]));
   const writes: WorkbookWrite[] = [];
@@ -77,7 +79,7 @@ export function planWorkbookWrites(table: WorkbookTable, header: WorkbookHeader,
   const matched: { label: string; row: number }[] = [];
   notebook.copies.forEach((copy, i) => {
     const row = rowMatches[i];
-    if (row === null || rowMatches.filter(match => match === row).length !== 1) {
+    if (row === null || matchCounts.get(row) !== 1) {
       unmatched.push(copy.label);
       return;
     }
@@ -111,4 +113,55 @@ export function mergeWorkbookSuggestions(
     added.set(key, column);
   }
   return { ...current, ...Object.fromEntries(added) };
+}
+
+export type WorkbookCandidate = { sheet: number; header: WorkbookHeader; initialize: boolean; blankRoster: boolean };
+
+export function workbookCandidates(sheets: readonly WorkbookTable[], notebook: Notebook): WorkbookCandidate[] {
+  return sheets.flatMap<WorkbookCandidate>((sheet, index) => {
+    const last = sheet.lastContentRow ?? [...sheet.rows.keys()].reduce((max, row) => Math.max(max, row), 0);
+    const headers = workbookHeaders(sheet);
+    if (last === 0 && !headers.length) {
+      const columns = new Map<number, string>([[1, 'Élève']]);
+      notebook.questions.forEach((_, i) => columns.set(i + 2, `Question ${i + 1}`));
+      columns.set(notebook.questions.length + 2, `Note finale sur ${readNotebookResults(notebook).max}`);
+      return [{ sheet: index, header: { row: 1, names: [1], columns }, initialize: true, blankRoster: true }];
+    }
+    return headers.map(header => ({
+      sheet: index, header, initialize: false, blankRoster: headers.length === 1 && last === header.row && header.names.length === 1,
+    }));
+  });
+}
+
+/** The model chooses the destination and correspondence, never the grades or arbitrary cells. */
+export function automaticWorkbookPlan(
+  sheets: readonly WorkbookTable[], candidates: readonly WorkbookCandidate[], notebook: Notebook, raw: unknown,
+) {
+  if (!raw || typeof raw !== 'object' || !('candidate' in raw) || !('suggestions' in raw) ||
+    !Number.isInteger(raw.candidate)) throw new Error('LM Studio n’a pas proposé de destination exploitable.');
+  const selection = candidates[raw.candidate as number];
+  if (!selection) throw new Error('LM Studio n’a pas trouvé de tableau de notes dans ce classeur.');
+  const { sheet, header, initialize, blankRoster } = selection;
+  const targets = workbookTargets(header, notebook);
+  const available = new Map([...header.columns].filter(([column]) => !header.names.includes(column)).slice(0, 100));
+  const mapping = mergeWorkbookSuggestions({ ...header, columns: available }, targets, {}, raw.suggestions);
+  if (!Object.keys(mapping).length) throw new Error('LM Studio n’a pas reconnu de colonne correspondant au barème.');
+  if (targets.some(({ key, suggested }) => suggested !== null && mapping[key] !== suggested)) {
+    throw new Error('LM Studio a proposé une correspondance contraire aux en-têtes explicites.');
+  }
+  if (!blankRoster) {
+    const result = planWorkbookWrites(sheets[sheet], header, notebook, mapping);
+    return { ...result, sheet, created: 0, mapped: Object.keys(mapping).filter(key => key !== finalGradeKey).length };
+  }
+  const copies = notebook.copies.filter(copy => Object.values(copy.points).some(Number.isFinite));
+  const syntheticRows = new Map<number, Map<number, string>>();
+  copies.forEach((copy, i) => syntheticRows.set(header.row + i + 1, new Map([[header.names[0], copy.label]])));
+  // Duplicate pupil labels can be kept as separate entries only if they were already distinguishable.
+  const result = planWorkbookWrites({ rows: syntheticRows }, header, notebook, mapping);
+  const writtenRows = new Set(result.writes.map(write => write.row));
+  const roster: WorkbookWrite[] = result.matched.filter(({ row }) => writtenRows.has(row))
+    .map(({ row, label }) => ({ row, column: header.names[0], text: label }));
+  const headers: WorkbookWrite[] = initialize && roster.length ? [...header.columns]
+    .map(([column, text]) => ({ row: header.row, column, text })) : [];
+  return { ...result, writes: [...headers, ...roster, ...result.writes], sheet, created: roster.length, mapped: Object.keys(mapping).filter(key => key !== finalGradeKey).length };
 }

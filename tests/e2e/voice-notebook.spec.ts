@@ -676,7 +676,7 @@ test('copies can be added directly and removed only after confirming the identif
   await expect(page.getByRole('button', { name: 'Dicter', exact: true })).toBeDisabled();
 });
 
-test('fills a copy of the teacher workbook and asks the configured model only about column headers', async ({ page }) => {
+test('automatically fills both a roster and a blank Excel template without sending grades', async ({ page }) => {
   const ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
   const rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
   const pkg = 'http://schemas.openxmlformats.org/package/2006/relationships';
@@ -708,12 +708,13 @@ test('fills a copy of the teacher workbook and asks the configured model only ab
     expect(prompt).not.toContain('Éprouvette');
     expect(prompt).not.toContain('SUM(');
     const input = JSON.parse(prompt);
-    expect(input.columns.map((column: { label: string }) => column.label)).toEqual(['Argumentation']);
+    expect(input.candidates[0].columns.map((column: { label: string }) => column.label)).toEqual(['1', 'Argumentation', 'Note finale']);
     expect(input.targets.map((target: { target: number }) => target.target)).toContain(2);
     const first = modelCalls === 1;
     if (first) await firstModelRequest;
+    if (modelCalls === 2) { await route.fulfill({ status: 503, body: 'unavailable' }); return; }
     const fulfillment = route.fulfill({ json: { choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({
-      suggestions: [{ target: 2, column: 3 }],
+      candidate: 0, suggestions: [{ target: 0, column: 4 }, { target: 1, column: 2 }, { target: 2, column: 3 }],
     }) } }] } });
     if (first) await fulfillment.catch(() => undefined);
     else await fulfillment;
@@ -734,24 +735,23 @@ test('fills a copy of the teacher workbook and asks the configured model only ab
   await file.setInputFiles({ name: 'illisible.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from('pas un classeur') });
   await expect(region.getByRole('alert')).toContainText('Classeur illisible');
   await file.setInputFiles({ name: 'modele.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: fixture });
-  await expect(region.getByText('1 copie(s) retrouvée(s)', { exact: false })).toBeVisible();
-  expect(modelCalls).toBe(0);
-  await region.getByText('Vérifier ou modifier les colonnes', { exact: true }).click();
-  const suggest = region.getByRole('button', { name: 'Suggérer des colonnes avec LM Studio' });
-  await suggest.click();
   await expect.poll(() => modelCalls).toBe(1);
-  await expect(suggest).toBeDisabled();
+  await expect(file).toBeDisabled();
+  await page.getByRole('button', { name: 'Retour au carnet', exact: false }).click();
+  await expect(region).toBeHidden();
+  await page.getByRole('button', { name: 'Résultats détaillés' }).click();
+  await expect(region.getByRole('status')).toContainText('Analyse du classeur par LM Studio');
   await region.getByRole('button', { name: 'Arrêter', exact: true }).click();
   releaseFirst();
   await expect(region.getByRole('status')).toContainText('Opération annulée');
-  await expect(region.getByRole('button', { name: 'Retenir les colonnes proposées' })).toHaveCount(0);
-  await suggest.click();
-  await expect(region.getByLabel('Q2 · Raisonnement')).toHaveValue('');
-  await region.getByRole('button', { name: 'Retenir les colonnes proposées' }).click();
-  await expect(region.getByLabel('Q2 · Raisonnement')).toHaveValue('3');
-  expect(modelCalls).toBe(2);
-  await region.getByRole('button', { name: 'Prévisualiser le remplissage' }).click();
-  await expect(region.getByRole('status')).toContainText('2 cellules à remplir.');
+  await expect(region.getByRole('button', { name: 'Télécharger la copie remplie' })).toHaveCount(0);
+  const retry = region.getByRole('button', { name: 'Relancer le remplissage' });
+  await retry.click();
+  await expect(region.getByRole('alert')).toContainText('LM Studio');
+  await expect(region.getByRole('button', { name: 'Télécharger la copie remplie' })).toHaveCount(0);
+  await retry.click();
+  await expect(region.getByRole('status')).toContainText('2 note(s) renseignée(s) pour 1 copie(s).');
+  expect(modelCalls).toBe(3);
   const downloaded = page.waitForEvent('download');
   await region.getByRole('button', { name: 'Télécharger la copie remplie' }).click();
   const download = await downloaded;
@@ -763,4 +763,16 @@ test('fills a copy of the teacher workbook and asks the configured model only ab
   expect(result).toContain('<f>SUM(B7:C7)</f>');
   expect(strFromU8(output['xl/workbook.xml'])).toBe(workbookXml['xl/workbook.xml']);
   expect(strFromU8(unzipSync(fixture)[worksheet])).toBe(workbookXml[worksheet]);
+
+  const empty = { ...workbookXml, [worksheet]: workbookXml[worksheet].replace(/<row r="7">[\s\S]*?<\/row>/, '') };
+  await file.setInputFiles({ name: 'vierge.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: Buffer.from(zipSync(Object.fromEntries(Object.entries(empty).map(([name, xml]) => [name, strToU8(xml)])))) });
+  await expect(region.getByRole('status')).toContainText('1 ligne(s) élève ajoutée(s)');
+  const blankDownload = page.waitForEvent('download');
+  await region.getByRole('button', { name: 'Télécharger la copie remplie' }).click();
+  const filledBlank = strFromU8(unzipSync(await readFile((await (await blankDownload).path())!))[worksheet]);
+  expect(filledBlank).toContain('Élève fictif Eprouvette');
+  expect(filledBlank).toContain('<c r="B4"><v>0</v></c>');
+  expect(filledBlank).toContain('<c r="C4"><v>1.5</v></c>');
+  expect(modelCalls).toBe(4);
 });
