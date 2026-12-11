@@ -47,17 +47,14 @@ export function VoiceNotebookScaleEditor({ questions, onApply }: {
     }
   }
 
-  return <section className="voice-notebook-panel" aria-labelledby={ids + '-title'}>
-    <div className="voice-notebook-section-heading">
-      <h3 id={ids + '-title'}>Barème du devoir</h3>
-      <Button ref={opener} variant="outline" aria-expanded={values !== null} aria-controls={values ? ids + '-form' : undefined}
-        onClick={() => {
-          setMessage(null);
-          if (values) close();
-          else setValues(questions.map(q => String(q.maxPoints).replace('.', ',')));
-        }}>Ajuster le barème</Button>
-    </div>
-    {values ? <form id={ids + '-form'} className="voice-results-scale-editor" onSubmit={apply}>
+  return <>
+    <Button ref={opener} className="voice-results-scale-toggle" variant="quiet" aria-expanded={values !== null}
+      aria-controls={values ? ids + '-form' : undefined} onClick={() => {
+        setMessage(null);
+        if (values) close();
+        else setValues(questions.map(q => String(q.maxPoints).replace('.', ',')));
+      }}>Ajuster le barème</Button>
+    {values && <form id={ids + '-form'} className="voice-notebook-panel voice-results-scale-editor" onSubmit={apply}>
       <p>Les points saisis seront recalculés au prorata sur toutes les copies de ce devoir. Les cases vides resteront vides.</p>
       <div className="voice-notebook-input-grid">
         {questions.map((question, i) => <Field key={question.id}
@@ -74,7 +71,7 @@ export function VoiceNotebookScaleEditor({ questions, onApply }: {
         <Button type="submit" variant="primary" disabled={!change.length}>Appliquer et recalculer</Button>
         <Button variant="secondary" onClick={() => { setMessage(null); close(); }}>Annuler</Button>
       </div>
-    </form> : <p>Total : {number.format(originalTotal)} points.</p>}
-    {message && <StatusNotice tone={message.tone}>{message.text}</StatusNotice>}
-  </section>;
+    </form>}
+    {message && <div className="voice-results-scale-message"><StatusNotice tone={message.tone}>{message.text}</StatusNotice></div>}
+  </>;
 }

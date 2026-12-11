@@ -53,8 +53,11 @@ décide des points. La dictée en facilite la saisie ; elle ne corrige jamais à
 Sur l’écran de dictée, **Copies du devoir** affiche la note de chaque copie terminée
 et l’avancement des copies en cours. Cliquez sur une ligne pour ouvrir la copie.
 La **Moyenne du devoir** et sa courbe s’actualisent à l’enregistrement des points.
-Ouvrez **Résultats détaillés** pour consulter également l’écart-type. Une question sans note ne
-compte jamais comme zéro. La courbe conserve les 200 derniers relevés où le nombre
+Ouvrez **Résultats détaillés** pour voir l’écart-type et la répartition des copies
+terminées en quatre tranches égales du barème. Par exemple, pour une note sur
+20 : 0 à moins de 5, 5 à moins de 10, 10 à moins de 15 et 15 à 20.
+Une question sans note ne compte jamais comme zéro. La courbe dans le carnet
+conserve les 200 derniers relevés où le nombre
 de copies terminées ou la moyenne a changé, après enregistrement des notes. Pour un
 carnet existant, le premier relevé reflète l’état actuel sans inventer d’historique.
 
@@ -63,8 +66,8 @@ question, puis cliquez sur **Appliquer et recalculer**. Par exemple, passer de
 4 à 8 transforme 2/4 en 4/8 sur chaque copie concernée. Les points sont
 arrondis au centième sans dérive au fil des ajustements. Un zéro reste zéro et
 une case non notée reste vide. La moyenne et les totaux se mettent à jour.
-La courbe repart avec le nouveau barème ; les anciens relevés restent
-consultables. Ce réglage ne transforme ni le barème source ni les notes
+La courbe du carnet repart avec le nouveau barème ; les anciens relevés restent
+consultables dans **Historique des moyennes**. Ce réglage ne transforme ni le barème source ni les notes
 des corrections assistées.
 
 ## Ce qui circule

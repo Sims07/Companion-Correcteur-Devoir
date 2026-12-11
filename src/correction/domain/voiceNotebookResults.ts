@@ -27,6 +27,24 @@ export function readNotebookResults(notebook: Notebook) {
   return { max, rows, completed: scores.length, total, average, deviation };
 }
 
+/** Equal intervals of the rubric, not quartiles of the class. Upper bounds are exclusive except for the maximum. */
+export function readNotebookDistribution({ max, rows }: Pick<ReturnType<typeof readNotebookResults>, 'max' | 'rows'>) {
+  const maxHundredths = Math.round(max * 100);
+  if (maxHundredths <= 0) return [];
+  const bands = Array.from({ length: 4 }, (_, index) => ({
+    from: index * maxHundredths / 400,
+    to: (index + 1) * maxHundredths / 400,
+    includesUpperBound: index === 3,
+    count: 0,
+  }));
+  for (const { total } of rows) {
+    if (total === null) continue;
+    const index = Math.min(3, Math.floor(Math.round(total * 100) * 4 / maxHundredths));
+    bands[index].count += 1;
+  }
+  return bands;
+}
+
 function observe(notebook: Notebook): NotebookAverageObservation {
   const { completed, total, max } = readNotebookResults(notebook);
   const { scaleRevision } = notebook;

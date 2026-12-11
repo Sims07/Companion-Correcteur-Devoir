@@ -33,32 +33,52 @@
   font: normal 1.65rem/1.35 var(--ds-font-editorial);
 }
 
-.voice-results-chart {
-  inline-size: 100%;
-  max-inline-size: 45rem;
-  color: var(--ds-color-brand-700);
+.voice-results-heading {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  gap: var(--ds-space-3);
 }
 
-.voice-results-chart-guides {
-  fill: none;
-  stroke: var(--ds-color-border-strong);
+.voice-results-distribution {
+  display: grid;
+  list-style: none;
+  gap: var(--ds-space-2);
+  margin: 0;
+  padding: 0;
 }
 
-.voice-results-chart line {
-  stroke: currentColor;
-  stroke-width: 2;
+.voice-results-distribution li {
+  display: grid;
+  grid-template-columns: minmax(0, 12rem) minmax(2rem, 1fr) 5.5rem;
+  align-items: center;
+  gap: var(--ds-space-3);
+  font-variant-numeric: tabular-nums;
 }
 
-.voice-results-chart text {
-  fill: var(--ds-color-text-muted);
-  font-size: .9rem;
+.voice-results-distribution li > strong {
+  justify-self: end;
 }
 
-.voice-results-chart circle {
-  fill: currentColor;
+.voice-results-distribution-track {
+  display: block;
+  background: var(--ds-color-surface-subtle);
+  border-radius: var(--ds-radius-sm);
+  overflow: hidden;
 }
 
-.voice-results summary {
+.voice-results-distribution-track > span {
+  display: block;
+  block-size: var(--ds-space-3);
+  background: var(--ds-color-brand-700);
+  border-radius: var(--ds-radius-sm);
+}
+
+.voice-results-history {
+  color: var(--ds-color-text-muted);
+}
+
+.voice-results-history summary {
   cursor: pointer;
 }
 
@@ -84,6 +104,20 @@
 }
 
 @media (max-width: 640px) {
+  .voice-results-heading {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--ds-space-1);
+  }
+
+  .voice-results-scale-toggle {
+    justify-self: start;
+  }
+
+  .voice-results-distribution li {
+    grid-template-columns: minmax(0, 2fr) minmax(1.5rem, 1fr) 5.5rem;
+    gap: var(--ds-space-2);
+  }
+
   .voice-results-kpis {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }
@@ -97,7 +131,7 @@
   }
 }
 
-.voice-results-scale-editor {
-  display: grid;
-  gap: var(--ds-space-3);
+.voice-results-scale-editor,
+.voice-results-scale-message {
+  grid-column: 1 / -1;
 }

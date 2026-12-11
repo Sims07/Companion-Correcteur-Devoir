@@ -517,7 +517,7 @@ test('assignment results show saved grades and the average observed as the teach
   await expect(average).toContainText('0 copies entièrement notées sur 1');
   await page.getByRole('button', { name: 'Résultats détaillés' }).click();
   await expect(page.getByRole('row', { name: /Alix/ })).toContainText('En cours');
-  await expect(page.getByText('La moyenne apparaîtra')).toBeVisible();
+  await expect(page.getByText('La répartition apparaîtra',{ exact: false })).toBeVisible();
 
   await page.getByRole('button', { name: 'Retour au carnet' }).click();
   const score = async (label: RegExp, value: string) => {
@@ -546,9 +546,16 @@ test('assignment results show saved grades and the average observed as the teach
 
   await expect(page.getByRole('row', { name: /Alix/ })).toContainText('0 / 20');
   await expect(page.getByRole('row', { name: /Camille/ })).toContainText('20 / 20');
-  await expect(page.getByText('De 0 / 20 à 10 / 20, sur 2 relevés.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Évolution de la moyenne' })).toHaveCount(0);
+  const distribution = page.getByRole('region', { name: 'Répartition des notes' });
+  await expect(distribution.getByRole('listitem')).toHaveText([
+    /0 à moins de 5.*1 copie/, /5 à moins de 10.*0 copies/, /10 à moins de 15.*0 copies/, /15 à 20.*1 copie/,
+  ]);
   await expect(page.getByText('10 pt', { exact: true })).toBeVisible();
-  await page.getByText('Voir les relevés').click();
+  await expect(page.getByRole('button', { name: 'Ajuster le barème' })).toHaveAttribute('aria-expanded', 'false');
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect.poll(() => distribution.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
+  await page.getByText('Historique des moyennes', { exact: true }).click();
   await expect(page.getByText('10 / 20 (2 copies)', { exact: true })).toBeVisible();
 });
 
@@ -573,6 +580,7 @@ test('changing a question maximum in Results scales saved notes and persists wit
   await expect(page.getByRole('status')).toContainText('Les points déjà saisis ont été recalculés');
   await expect(page.getByRole('row', { name: /Mia/ })).toContainText('13 / 28');
   await expect(page.getByRole('row', { name: /Noah/ })).toContainText('En cours');
+  await page.getByText('Historique des moyennes', { exact: true }).click();
   await page.getByText('Voir les relevés des anciens barèmes').click();
   await expect(page.getByText('9 / 20 (1 copie)', { exact: true })).toBeVisible();
 
