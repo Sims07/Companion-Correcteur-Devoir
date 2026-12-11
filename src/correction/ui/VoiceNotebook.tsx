@@ -79,6 +79,7 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
   const [{ notebook: initial, saved, error: loadError }] = useState(() => read(voice, assignment));
   const [book, setBook] = useState(initial);
   const [showResults, setShowResults] = useState(false);
+  const [resultsOpened, setResultsOpened] = useState(false);
   const [persistedRevision, setPersistedRevision] = useState(() => saved ? initial?.revision ?? null : null);
   const [name, setName] = useState('');
   const [copyToRemove, setCopyToRemove] = useState<string | null>(null);
@@ -337,9 +338,10 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
     }
   }
 
-  if (book && showResults) return <div className="voice-notebook">
+  return <>
+  {book && resultsOpened && <div className={showResults ? 'voice-notebook' : undefined} hidden={!showResults}>
     <div className="ds-action-group"><Button variant="secondary" onClick={() => setShowResults(false)}>← Retour au carnet</Button></div>
-    <VoiceNotebookResults notebook={book} title={assignment.title} workbook={voice.workbook} connection={hasModel ? connection : undefined} onReweight={!locked ? maximums => {
+    <VoiceNotebookResults visible={showResults} notebook={book} title={assignment.title} workbook={voice.workbook} connection={hasModel ? connection : undefined} onReweight={!locked ? maximums => {
       if (pendingRef.current) throw new Error('Terminez la dictée avant de modifier le barème.');
       const next = reweightNotebook(book, maximums);
       if (next === book) return;
@@ -350,9 +352,9 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
       setWrittenPoints([]);
       setCheckedCopies(new Set());
     } : undefined} />
-  </div>;
+  </div>}
 
-  return <section className="voice-notebook" aria-labelledby="voice-notebook-title">
+  {!showResults && <section className="voice-notebook" aria-labelledby="voice-notebook-title">
     <div className="voice-notebook-navigation">
       <nav className="voice-notebook-breadcrumb" aria-label="Fil d’Ariane">
         <ol>
@@ -364,7 +366,7 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
         </ol>
       </nav>
       {book && <Button variant="quiet" disabled={stage !== null}
-        onClick={() => setShowResults(true)}>Résultats détaillés <span aria-hidden="true">→</span></Button>}
+        onClick={() => { setResultsOpened(true); setShowResults(true); }}>Résultats détaillés <span aria-hidden="true">→</span></Button>}
     </div>
     {removing && <Dialog title="Supprimer cette copie ?" subtitle={removing.label}
       onClose={() => setCopyToRemove(null)}
@@ -524,5 +526,6 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
 
 
     </>}
-  </section>;
+  </section>}
+  </>;
 }

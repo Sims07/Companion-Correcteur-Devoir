@@ -82,6 +82,7 @@ export function openVoiceWorkbook(input: Uint8Array) {
     if (!grid) continue;
     const rows = new Map<number, Map<number, string>>();
     const cells = new Map<number, Map<number, Element>>();
+    let lastContentRow = 0;
     for (const node of children(grid, 'row')) {
       const row = Number(node.getAttribute('r'));
       if (!Number.isInteger(row) || row < 1 || row > 1_048_576 || cells.has(row)) throw invalid();
@@ -91,6 +92,7 @@ export function openVoiceWorkbook(input: Uint8Array) {
         const pos = address(cell.getAttribute('r'));
         if (pos.row !== row || indexed.has(pos.column)) throw invalid();
         indexed.set(pos.column, cell);
+        if (cell.children.length || cell.hasAttribute('cm') || cell.hasAttribute('vm')) lastContentRow = Math.max(lastContentRow, row);
         if (children(cell, 'f').length) continue;
         const type = cell.getAttribute('t');
         const v = children(cell, 'v')[0]?.textContent;
@@ -102,7 +104,7 @@ export function openVoiceWorkbook(input: Uint8Array) {
       cells.set(row, indexed);
       if (values.size) rows.set(row, values);
     }
-    sheets.push({ name: s.getAttribute('name') ?? 'Feuille', path, document, grid, cells, rows });
+    sheets.push({ name: s.getAttribute('name') ?? 'Feuille', path, document, grid, cells, rows, lastContentRow });
   }
   if (!sheets.length) throw new Error('Aucune feuille visible et non protégée dans ce classeur.');
   return { sheets, files };
@@ -127,7 +129,8 @@ export function filterVoiceWorkbookWrites(sheet: Sheet, writes: readonly Workboo
   for (const write of writes) {
     const row = sheet.cells.get(write.row);
     const cell = row?.get(write.column);
-    if (!row || blocked(write.row, write.column) ||
+    if (!Number.isInteger(write.row) || write.row < 1 || write.row > 1_048_576 ||
+      !Number.isInteger(write.column) || write.column < 1 || write.column > 16_384 || blocked(write.row, write.column) ||
       (cell && (cell.children.length > 0 || cell.hasAttribute('cm') || cell.hasAttribute('vm') ||
         ![null, 'n'].includes(cell.getAttribute('t'))))) continue;
     safe.push(write);
@@ -143,8 +146,14 @@ export function fillVoiceWorkbook(book: ReturnType<typeof openVoiceWorkbook>, sh
   const grid = children(document.documentElement, 'sheetData')[0];
   const rows = new Map(children(grid, 'row').map(row => [Number(row.getAttribute('r')), row]));
   for (const write of writes) {
-    const row = rows.get(write.row);
-    if (!row || !Number.isFinite(write.points)) throw invalid();
+    let row = rows.get(write.row);
+    if (!row) {
+      row = document.createElementNS(main, 'row');
+      row.setAttribute('r', String(write.row));
+      const next = children(grid, 'row').find(item => Number(item.getAttribute('r')) > write.row);
+      grid.insertBefore(row, next ?? null);
+      rows.set(write.row, row);
+    }
     const ref = workbookColumn(write.column) + write.row;
     let cell = children(row, 'c').find(item => item.getAttribute('r') === ref);
     if (!cell) {
@@ -153,9 +162,36 @@ export function fillVoiceWorkbook(book: ReturnType<typeof openVoiceWorkbook>, sh
       const next = Array.from(row.children).find(item => item.localName !== 'c' || address(item.getAttribute('r')).column > write.column);
       row.insertBefore(cell, next ?? null);
     }
-    const value = document.createElementNS(main, 'v');
-    value.textContent = String(write.points);
-    cell.appendChild(value);
+    if ('text' in write) {
+      cell.setAttribute('t', 'inlineStr');
+      const inline = document.createElementNS(main, 'is');
+      const text = document.createElementNS(main, 't');
+      text.setAttributeNS('http://www.w3.org/XML/1998/namespace', 'xml:space', 'preserve');
+      text.textContent = write.text;
+      inline.appendChild(text);
+      cell.appendChild(inline);
+    } else {
+      if (!Number.isFinite(write.points)) throw invalid();
+      const value = document.createElementNS(main, 'v');
+      value.textContent = String(write.points);
+      cell.appendChild(value);
+    }
+  }
+  const dimension = children(document.documentElement, 'dimension')[0];
+  if (dimension) {
+    const bounds = (dimension.getAttribute('ref') ?? '').split(':').map(address).reduce((area, pos) => ({
+      firstColumn: Math.min(area.firstColumn, pos.column), lastColumn: Math.max(area.lastColumn, pos.column),
+      firstRow: Math.min(area.firstRow, pos.row), lastRow: Math.max(area.lastRow, pos.row),
+    }), { firstColumn: Infinity, firstRow: Infinity, lastColumn: 0, lastRow: 0 });
+    for (const write of writes) {
+      bounds.firstColumn = Math.min(bounds.firstColumn, write.column);
+      bounds.lastColumn = Math.max(bounds.lastColumn, write.column);
+      bounds.firstRow = Math.min(bounds.firstRow, write.row);
+      bounds.lastRow = Math.max(bounds.lastRow, write.row);
+    }
+    const start = workbookColumn(bounds.firstColumn) + bounds.firstRow;
+    const end = workbookColumn(bounds.lastColumn) + bounds.lastRow;
+    dimension.setAttribute('ref', start === end ? start : start + ':' + end);
   }
   const xml = new XMLSerializer().serializeToString(document);
   return zipSync({ ...book.files, [sheet.path]: new TextEncoder().encode(xml) }, { level: 3 });
