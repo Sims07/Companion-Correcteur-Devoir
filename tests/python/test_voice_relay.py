@@ -1,6 +1,8 @@
 """Contract coverage for the voice relay without real recordings or services."""
 
 import contextlib
+from email import policy
+from email.parser import BytesParser
 import http.client
 import importlib.util
 import io
@@ -79,7 +81,12 @@ class VoiceRelayTest(unittest.TestCase):
         )
 
     def test_reject_ambiguous_multipart_unknown_type_and_non_french(self):
-        for form in (multipart(FILE + b"x", FILE + b"y"), multipart(FILE + b"x", LANGUAGE + b"en"), b"broken"):
+        for form in (
+            multipart(FILE + b"x", FILE + b"y"),
+            multipart(FILE + b"x", LANGUAGE + b"en"),
+            multipart(FILE + b"x", b'Content-Disposition: form-data; name="prompt"\r\n\r\nAutre contexte'),
+            b"broken",
+        ):
             with self.subTest(form=form):
                 self.assert_rejection(400, lambda: relay.read_audio(TYPE, form))
         self.assert_rejection(415, lambda: relay.read_audio(TYPE, multipart(FILE.replace(b"audio/webm", b"text/html") + b"<p>")))
@@ -98,7 +105,7 @@ class VoiceRelayTest(unittest.TestCase):
             process.side_effect = subprocess.TimeoutExpired("ffmpeg", 8)
             self.assert_rejection(504, lambda: relay.normalize("matroska", b"slow"))
 
-    def test_fixed_whisper_route_and_language_and_no_personal_filename(self):
+    def test_fixed_whisper_route_language_and_grading_context(self):
         with patch.object(relay.http.client, "HTTPConnection") as factory:
             connection = factory.return_value
             response = connection.getresponse.return_value
@@ -106,11 +113,18 @@ class VoiceRelayTest(unittest.TestCase):
             response.read.return_value = b'{"text":"  Question deux : trois points.  ","ignored":17}'
             self.assertEqual(relay.transcribe(8081, b"wave-sample"), "Question deux : trois points.")
             factory.assert_called_once_with("127.0.0.1", 8081, timeout=35)
-            method, route, payload, _headers = connection.request.call_args.args
+            method, route, payload, headers = connection.request.call_args.args
             self.assertEqual((method, route), ("POST", "/inference"))
             self.assertIn(b'name="language"\r\n\r\nfr\r\n', payload)
             self.assertIn(b'filename="clip.wav"', payload)
             self.assertIn(b"wave-sample", payload)
+            mime = BytesParser(policy=policy.default).parsebytes(
+                f"Content-Type: {headers['Content-Type']}\r\n\r\n".encode() + payload
+            )
+            fields = {p.get_param("name", header="content-disposition"): p for p in mime.iter_parts()}
+            self.assertEqual(set(fields), {"file", "language", "response_format", "prompt"})
+            self.assertEqual(fields["prompt"].get_content(), relay.DICTATION_PROMPT)
+            self.assertIn("plusieurs points", fields["prompt"].get_content())
             response.read.return_value = b'<error private="never returned">'
             self.assert_rejection(502, lambda: relay.transcribe(8081, b"wave-sample"))
             response.status = 500

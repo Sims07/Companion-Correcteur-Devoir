@@ -24,6 +24,11 @@ MAX_REPLY = 32 * 1024
 SAMPLE_RATE = 16000
 MAX_SECONDS = 30
 MAX_PCM = MAX_SECONDS * SAMPLE_RATE * 2
+# Whisper uses this as prior text, not an instruction. No copy names or example grades.
+DICTATION_PROMPT = (
+    "Je corrige une copie. Pour chaque question, je note les points dans le barème : "
+    "un point, plusieurs points ou une fraction de point."
+)
 DEMUXERS = {
     "audio/webm": "matroska",
     "video/webm": "matroska",
@@ -145,6 +150,7 @@ def transcribe(whisper_port, wav):
         + (
             "\r\n" + part + '"language"\r\n\r\nfr\r\n'
             + part + '"response_format"\r\n\r\njson\r\n'
+            + part + f'"prompt"\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{DICTATION_PROMPT}\r\n'
             + f"--{boundary}--\r\n"
         ).encode()
     )
