@@ -96,3 +96,8 @@
     font-size: 1.25rem;
   }
 }
+
+.voice-results-scale-editor {
+  display: grid;
+  gap: var(--ds-space-3);
+}

@@ -2,7 +2,13 @@ import { normalizeGradeScore, sumGradeScores } from '../../shared/domain/scorePr
 import { parseNotebookProgress, type NotebookAverageObservation } from './voiceNotebookResults.ts';
 
 export interface NotebookQuestion { id: string; label: string; maxPoints: number }
-export interface NotebookCopy { id: string; label: string; points: Record<string, number> }
+type ScoreAnchor = { points: number; maxPoints: number };
+export interface NotebookCopy {
+  id: string;
+  label: string;
+  points: Record<string, number>;
+  scoreAnchors?: Record<string, ScoreAnchor>;
+}
 export interface Notebook {
   assignmentId: string;
   questions: NotebookQuestion[];
@@ -10,6 +16,8 @@ export interface Notebook {
   activeCopyId: string | null;
   revision: number;
   averageHistory?: NotebookAverageObservation[];
+  sourceQuestions?: NotebookQuestion[];
+  scaleRevision?: number;
 }
 
 const object = (value: unknown): value is Record<string, unknown> =>
@@ -69,7 +77,9 @@ export function applyNotebookCommands(notebook: Notebook, input: unknown): Noteb
   if (input.needsClarification || !input.commands.length) {
     throw new Error('Aucun point modifié. Le modèle n’a pas proposé de saisie exploitable. Précisez la question et les points, puis réessayez.');
   }
-  const copies = notebook.copies.map(copy => ({ ...copy, points: { ...copy.points } }));
+  const copies = notebook.copies.map(copy => ({
+    ...copy, points: { ...copy.points }, ...(copy.scoreAnchors && { scoreAnchors: { ...copy.scoreAnchors } }),
+  }));
   const byCopy = new Map(copies.map(copy => [copy.id, copy]));
   const questions = new Map(notebook.questions.map(question => [question.id, question]));
   let activeCopyId = notebook.activeCopyId;
@@ -89,6 +99,7 @@ export function applyNotebookCommands(notebook: Notebook, input: unknown): Noteb
         if (!question) throw new Error('Une question proposée ne figure pas dans le barème.');
         if (command.type === 'clear') {
           delete copy.points[question.id];
+          if (copy.scoreAnchors) delete copy.scoreAnchors[question.id];
           break;
         }
         if (finiteNumber(command.points) && command.points > question.maxPoints) {
@@ -97,6 +108,7 @@ export function applyNotebookCommands(notebook: Notebook, input: unknown): Noteb
         if (!validScore(command.points, question)) {
           throw new Error(`Note invalide pour « ${question.label} » (max. ${question.maxPoints} points, deux décimales).`);
         }
+        if (copy.scoreAnchors && copy.points[question.id] !== command.points) delete copy.scoreAnchors[question.id];
         Object.defineProperty(copy.points, question.id, {
           value: normalizeGradeScore(command.points), enumerable: true, writable: true, configurable: true,
         });
@@ -107,6 +119,52 @@ export function applyNotebookCommands(notebook: Notebook, input: unknown): Noteb
     }
   }
   return { ...notebook, copies, activeCopyId, revision: notebook.revision + 1 };
+}
+
+/** Local changes must not mask later edits to the assignment’s original rubric. */
+export function matchesNotebookSource(notebook: Notebook, questions: readonly NotebookQuestion[]): boolean {
+  const source = notebook.sourceQuestions ?? notebook.questions;
+  return questions.length === source.length && questions.every((question, index) =>
+    question.id === source[index]?.id && question.label === source[index]?.label &&
+    question.maxPoints === source[index]?.maxPoints);
+}
+
+function rescale(anchor: ScoreAnchor, newMax: number): number {
+  return Math.min(newMax, normalizeGradeScore(anchor.points * newMax / anchor.maxPoints));
+}
+
+/** Applies customization to this notebook only, as one revision, using the last awarded ratio. */
+export function reweightNotebook(notebook: Notebook, maximums: ReadonlyMap<string, number>): Notebook {
+  const known = new Set(notebook.questions.map(question => question.id));
+  for (const [id, value] of maximums) {
+    if (!known.has(id) || !finiteNumber(value) || value <= 0 || value > 10000 || normalizeGradeScore(value) !== value) {
+      throw new Error('Indiquez un maximum positif par question, avec deux décimales au plus.');
+    }
+  }
+  const changed = notebook.questions.filter(question => maximums.has(question.id) && maximums.get(question.id) !== question.maxPoints);
+  if (!changed.length) return notebook;
+  const revision = notebook.revision + 1;
+  return {
+    ...notebook,
+    sourceQuestions: notebook.sourceQuestions ?? notebook.questions.map(question => ({ ...question })),
+    revision,
+    scaleRevision: revision,
+    questions: notebook.questions.map(question =>
+      maximums.has(question.id) ? { ...question, maxPoints: maximums.get(question.id)! } : question),
+    copies: notebook.copies.map(copy => {
+      const points = { ...copy.points };
+      const scoreAnchors = { ...copy.scoreAnchors };
+      for (const { id, maxPoints } of changed) {
+        if (!Object.hasOwn(points, id)) continue;
+        const newMax = maximums.get(id)!;
+        const anchor = Object.hasOwn(scoreAnchors, id) ? scoreAnchors[id] :
+          maxPoints > 0 ? { points: points[id], maxPoints } : { points: 0, maxPoints: newMax };
+        Object.defineProperty(scoreAnchors, id, { value: anchor, enumerable: true, configurable: true, writable: true });
+        points[id] = rescale(anchor, newMax);
+      }
+      return { ...copy, points, ...(Object.keys(scoreAnchors).length ? { scoreAnchors } : {}) };
+    }),
+  };
 }
 
 /** No images, model corrections, full rubric text or existing grades are sent. */
@@ -127,6 +185,25 @@ export function parseStoredNotebook(raw: unknown, assignmentId: string): Noteboo
     throw new Error('Le Carnet enregistré ne peut pas être lu.');
   }
   const notebook = createNotebook(assignmentId, raw.questions.map(({ id, label, maxPoints }) => ({ id, label, maxPoints })));
+  const scaleRevision = raw.scaleRevision;
+  if (scaleRevision !== undefined &&
+      (!finiteNumber(scaleRevision) || !Number.isSafeInteger(scaleRevision) || scaleRevision < 1 || scaleRevision > raw.revision)) {
+    throw new Error('La version du barème du Carnet est invalide.');
+  }
+  let sourceQuestions: NotebookQuestion[] | undefined;
+  if (raw.sourceQuestions !== undefined) {
+    if (!Array.isArray(raw.sourceQuestions) || !raw.sourceQuestions.every(q =>
+      object(q) && typeof q.id === 'string' && typeof q.label === 'string' && finiteNumber(q.maxPoints))) {
+      throw new Error('Le barème initial du Carnet est illisible.');
+    }
+    sourceQuestions = createNotebook(assignmentId, raw.sourceQuestions.map(({ id, label, maxPoints }) => ({ id, label, maxPoints }))).questions;
+    if (sourceQuestions.length !== notebook.questions.length || sourceQuestions.some((q, i) =>
+      q.id !== notebook.questions[i]?.id || q.label !== notebook.questions[i]?.label) || scaleRevision === undefined) {
+      throw new Error('Le barème initial ne correspond plus au Carnet.');
+    }
+  } else if (scaleRevision !== undefined) {
+    throw new Error('Le barème initial manque dans le Carnet.');
+  }
   const ids = new Set<string>();
   const questions = new Map(notebook.questions.map(q => [q.id, q]));
   const copies: NotebookCopy[] = raw.copies.map(copy => {
@@ -138,10 +215,28 @@ export function parseStoredNotebook(raw: unknown, assignmentId: string): Noteboo
       if (!question || !validScore(value, question)) throw new Error('Une note enregistrée dans le Carnet est invalide.');
       return [id, value] as const;
     });
-    return { id: copy.id, label: copy.label, points: Object.fromEntries(points) };
+    const scores = Object.fromEntries(points);
+    let scoreAnchors: NotebookCopy['scoreAnchors'];
+    if (copy.scoreAnchors !== undefined) {
+      if (!object(copy.scoreAnchors) || scaleRevision === undefined) throw new Error('Une proportion de note est illisible.');
+      scoreAnchors = Object.fromEntries(Object.entries(copy.scoreAnchors).map(([id, value]) => {
+        const question = questions.get(id);
+        if (!question || !Object.hasOwn(scores, id) || !object(value) ||
+            !finiteNumber(value.maxPoints) || value.maxPoints <= 0 || value.maxPoints > 10000 ||
+            !finiteNumber(value.points) || value.points < 0 || value.points > value.maxPoints ||
+            normalizeGradeScore(value.points) !== value.points ||
+            rescale({ points: value.points, maxPoints: value.maxPoints }, question.maxPoints) !== scores[id]) {
+          throw new Error('Une proportion de note enregistrée est invalide.');
+        }
+        return [id, { points: value.points, maxPoints: value.maxPoints }];
+      }));
+    }
+    return { id: copy.id, label: copy.label, points: scores,
+      ...(scoreAnchors && Object.keys(scoreAnchors).length ? { scoreAnchors } : {}) };
   });
   const active = raw.activeCopyId;
   if (active !== null && (typeof active !== 'string' || !ids.has(active))) throw new Error('La copie active du Carnet est introuvable.');
-  const averageHistory = parseNotebookProgress(raw.averageHistory, raw.revision, sumGradeScores(notebook.questions.map(q => q.maxPoints)));
-  return { ...notebook, copies, activeCopyId: active, revision: raw.revision, ...(averageHistory ? { averageHistory } : {}) };
+  const averageHistory = parseNotebookProgress(raw.averageHistory, raw.revision, sumGradeScores(notebook.questions.map(q => q.maxPoints)), scaleRevision);
+  return { ...notebook, copies, activeCopyId: active, revision: raw.revision, ...(averageHistory ? { averageHistory } : {}),
+    ...(sourceQuestions ? { sourceQuestions, scaleRevision } : {}) };
 }

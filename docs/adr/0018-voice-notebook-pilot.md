@@ -38,6 +38,18 @@ critère exact, score borné, zéro distinct d'une absence. Une rectification
 remplace une valeur ; aucun score ne s'additionne. Les copies vocales ne sont
 ni des propositions du moteur de correction, ni des copies numériques archivées.
 
+Le professeur peut ajuster les maximums du Carnet depuis les résultats. Le
+barème source reste inchangé pour le devoir et la correction automatique ; le
+Carnet conserve son barème effectif et une copie du barème source pour détecter
+les modifications externes. La modification et le recalcul des notes sont une
+seule écriture. Pour éviter la dérive lors de changements répétés, conserver le
+couple (points, maximum) de la dernière attribution et n’arrondir que la note
+affichée et enregistrée sur le nouveau barème. Une saisie qui change une note
+fixe un nouveau rapport ; un blanc reste non noté, un zéro reste zéro. Les
+relevés précédents ne sont pas recalculés sans données par question : ils sont
+conservés sous leur barème d’origine et la courbe repart après révision.
+
+
 ## Conséquences positives
 
 Le Carnet ne change ni l'adoption des profils, ni le démarrage de corrections,

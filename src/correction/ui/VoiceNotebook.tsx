@@ -5,6 +5,8 @@ import {
   applyNotebookCommands,
   createNotebook,
   notebookTotal,
+  matchesNotebookSource,
+  reweightNotebook,
   NotebookScoreAboveMaximumError,
   selectNotebookCopy,
   type Notebook,
@@ -66,11 +68,6 @@ function point(points: Record<string, number> | undefined, id: string): number |
   return points && Object.hasOwn(points, id) ? points[id] : undefined;
 }
 
-function sameQuestions(current: NotebookQuestion[], saved: NotebookQuestion[]) {
-  return current.length === saved.length && current.every((question, index) =>
-    question.id === saved[index]?.id && question.maxPoints === saved[index]?.maxPoints && question.label === saved[index]?.label);
-}
-
 export function VoiceNotebook({ visible, ...props }: Props) {
   return visible ? <OpenNotebook key={props.assignment.id} {...props} /> : null;
 }
@@ -96,7 +93,7 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
   const undoTrace = useRef<VoiceTurnTrace | undefined>(undefined);
   const previousStep = useRef<ReturnType<typeof setTimeout> | null>(null);
   const active = book?.copies.find(({ id }) => id === book.activeCopyId);
-  const validRubric = !!book && sameQuestions(assignment.questions, book.questions) && book.questions.length > 0;
+  const validRubric = !!book && matchesNotebookSource(book, assignment.questions) && book.questions.length > 0;
   const locked = !validRubric || stage !== null;
   const hasModel = !!endpoint.trim() && !!model.trim();
   const micConfigured = hasModel && !!relay.trim() && !!relayToken.trim();
@@ -306,7 +303,17 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
 
   if (book && showResults) return <div className="voice-notebook">
     <div className="ds-action-group"><Button variant="secondary" onClick={() => setShowResults(false)}>← Retour au carnet</Button></div>
-    <VoiceNotebookResults notebook={book} title={assignment.title} />
+    <VoiceNotebookResults notebook={book} title={assignment.title} onReweight={!locked ? maximums => {
+      if (pendingRef.current) throw new Error('Terminez la dictée avant de modifier le barème.');
+      const next = reweightNotebook(book, maximums);
+      if (next === book) return;
+      store(next);
+      setUndo(null);
+      undoTrace.current = undefined;
+      setMessage(null);
+      setWrittenPoints([]);
+      setCheckedCopies(new Set());
+    } : undefined} />
   </div>;
 
   return <section className="voice-notebook" aria-labelledby="voice-notebook-title">

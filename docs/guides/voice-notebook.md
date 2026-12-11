@@ -45,6 +45,15 @@ compte jamais comme zéro. La courbe conserve les 200 derniers relevés où le n
 de copies terminées ou la moyenne a changé, après enregistrement des notes. Pour un
 carnet existant, le premier relevé reflète l’état actuel sans inventer d’historique.
 
+Dans **Résultats détaillés → Ajuster le barème**, modifiez le maximum d’une
+question, puis cliquez sur **Appliquer et recalculer**. Par exemple, passer de
+4 à 8 transforme 2/4 en 4/8 sur chaque copie concernée. Les points sont
+arrondis au centième sans dérive au fil des ajustements. Un zéro reste zéro et
+une case non notée reste vide. La moyenne et les totaux se mettent à jour.
+La courbe repart avec le nouveau barème ; les anciens relevés restent
+consultables. Ce réglage ne transforme ni le barème source ni les notes
+des corrections assistées.
+
 ## Ce qui circule
 
 L'extrait audio, la langue et un exemple de notation sans données de copies sont

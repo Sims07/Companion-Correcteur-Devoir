@@ -1,15 +1,21 @@
 import { useEffect, useRef } from 'react';
 import type { Notebook } from '../domain/voiceNotebook.ts';
-import { readNotebookProgress, readNotebookResults } from '../domain/voiceNotebookResults.ts';
+import { readNotebookProgress, readNotebookResults, readPreviousNotebookProgress } from '../domain/voiceNotebookResults.ts';
+import { VoiceNotebookScaleEditor } from './VoiceNotebookScaleEditor.tsx';
 import './voiceNotebookResults.css';
 
 const number = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
 
-export function VoiceNotebookResults({ notebook, title }: { notebook: Notebook; title: string }) {
+export function VoiceNotebookResults({ notebook, title, onReweight }: {
+  notebook: Notebook;
+  title: string;
+  onReweight?: (maximums: ReadonlyMap<string, number>) => void;
+}) {
   const heading = useRef<HTMLHeadingElement>(null);
   useEffect(() => { heading.current?.focus(); }, []);
   const result = readNotebookResults(notebook);
   const progress = readNotebookProgress(notebook);
+  const past = readPreviousNotebookProgress(notebook).filter(entry => entry.completed > 0);
   const last = progress.at(-1);
   const first = progress[0];
   const formatScore = (score: number) => `${number.format(score)} / ${number.format(result.max)}`;
@@ -29,6 +35,7 @@ export function VoiceNotebookResults({ notebook, title }: { notebook: Notebook; 
       <div><dt>Moyenne</dt><dd>{result.average === null ? '—' : formatScore(result.average)}</dd></div>
       <div><dt>Écart-type</dt><dd>{result.deviation === null || result.completed < 2 ? '—' : `${number.format(result.deviation)} pt`}</dd></div>
     </dl>
+    {onReweight && <VoiceNotebookScaleEditor questions={notebook.questions} onApply={onReweight} />}
     <section className="voice-notebook-panel" aria-labelledby="voice-results-trend">
       <h3 id="voice-results-trend">Évolution de la moyenne</h3>
       {visibleProgress && first && last ? <>
@@ -52,6 +59,12 @@ export function VoiceNotebookResults({ notebook, title }: { notebook: Notebook; 
           <ol>{progress.map(entry => <li key={entry.revision}>{formatObservation(entry)} ({entry.completed} {entry.completed === 1 ? 'copie' : 'copies'})</li>)}</ol>
         </details>
       </> : <p>{result.max === 0 && last ? 'Le barème de ce carnet est sur zéro point.' : last ? 'Premier relevé enregistré. La courbe apparaîtra quand le résultat de la classe évoluera.' : 'La moyenne apparaîtra dès qu’une copie sera entièrement notée.'}</p>}
+      {past.length > 0 && <details>
+        <summary>Voir les relevés des anciens barèmes</summary>
+        <ol>{past.map(entry => <li key={entry.revision}>
+          {number.format(entry.total / entry.completed)} / {number.format(entry.max ?? result.max)} ({entry.completed} {entry.completed === 1 ? 'copie' : 'copies'})
+        </li>)}</ol>
+      </details>}
       <p className="voice-results-caption">Seules les copies entièrement notées entrent dans le calcul.</p>
     </section>
     <section className="voice-notebook-panel" aria-labelledby="voice-results-copies">
