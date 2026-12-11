@@ -6,7 +6,11 @@ décide des points. La dictée en facilite la saisie ; elle ne corrige jamais à
 1. Préparez un devoir et un barème dans le parcours habituel (l'import actuel de
    barème reste disponible). Dans **Mes devoirs**, ouvrez **Carnet de correction · Pilote**
    sur le devoir préparé.
-2. Ajoutez deux copies fictives, Mia et Noah, avec des libellés distincts. Sélectionnez Mia.
+2. Dans **Copies du devoir**, saisissez le nom puis validez avec **Entrée** ou
+   **Ajouter**. La nouvelle copie s’ouvre immédiatement ; pour l’essai, ajoutez
+   Mia et Noah, puis sélectionnez Mia. Pour retirer une copie, ouvrez-la et
+   utilisez **Supprimer la copie** à côté de son total. La confirmation indique
+   combien de notes seront retirées avec elle.
 3. Pour saisir au clavier, entrez des points ; un champ vide ne vaut pas zéro.
 4. Pour la voix, configurez le [relais Whisper sur votre Mac mini](../../tools/voice-relay/README.md).
    Dans **Réglages IA → Connexion de dictée**, renseignez l’adresse HTTPS du relais et son jeton.
