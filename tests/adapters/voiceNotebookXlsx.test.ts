@@ -1,0 +1,101 @@
+// @vitest-environment jsdom
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
+import { describe, expect, it } from 'vitest';
+import { fillVoiceWorkbook, filterVoiceWorkbookWrites, openVoiceWorkbook, workbookColumn } from '../../src/correction/adapters/workbook/voiceNotebookXlsx.ts';
+import { mergeWorkbookSuggestions, planWorkbookWrites, workbookHeaders, workbookTargets } from '../../src/correction/domain/voiceNotebookWorkbook.ts';
+import type { Notebook } from '../../src/correction/domain/voiceNotebook.ts';
+
+const ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+const rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+const pkg = 'http://schemas.openxmlformats.org/package/2006/relationships';
+const parts = {
+  '[Content_Types].xml': '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"/>',
+  'xl/workbook.xml': `<workbook xmlns="${ns}" xmlns:r="${rel}"><sheets><sheet name="Notes" sheetId="1" r:id="r1"/><sheet name="Autre" sheetId="2" r:id="r2" state="hidden"/></sheets></workbook>`,
+  'xl/_rels/workbook.xml.rels': `<Relationships xmlns="${pkg}"><Relationship Id="r1" Type="${rel}/worksheet" Target="/xl/worksheets/not-rank.xml"/><Relationship Id="r2" Type="${rel}/worksheet" Target="worksheets/sheet2.xml"/><Relationship Id="r3" Type="${rel}/sharedStrings" Target="sharedStrings.xml"/></Relationships>`,
+  'xl/sharedStrings.xml': `<sst xmlns="${ns}"><si><t>Nom</t></si><si><t>Prénom</t></si><si><t>Q1</t></si><si><r><t>Note</t></r><r><t> finale</t></r></si></sst>`,
+  'xl/worksheets/not-rank.xml': `<worksheet xmlns="${ns}"><sheetData>
+    <row r="2"><c r="A2" t="s"><v>0</v></c><c r="B2" t="s"><v>1</v></c><c r="C2" t="s"><v>2</v></c><c r="D2"><v>2</v></c><c r="E2" t="s"><v>3</v></c></row>
+    <row r="4"><c r="A4" t="inlineStr"><is><t>Éprouvette</t></is></c><c r="B4" t="inlineStr"><is><t>Alix</t></is></c><c r="C4" s="1"/><c r="E4"><f>SUM(C4:D4)</f><v>0</v></c></row>
+    <row r="5"><c r="A5" t="inlineStr"><is><t>Témoin</t></is></c><c r="B5" t="inlineStr"><is><t>Camille</t></is></c><c r="C5"><v>2</v></c></row>
+   </sheetData><mergeCells><mergeCell ref="E5:E6"/></mergeCells></worksheet>`,
+  'xl/worksheets/sheet2.xml': `<worksheet xmlns="${ns}"><sheetData/></worksheet>`,
+};
+const fixture = (override: Record<string, string> = {}) => zipSync(Object.fromEntries(
+  Object.entries({ ...parts, ...override }).map(([path, text]) => [path, strToU8(text)]),
+));
+const notebook: Notebook = {
+  assignmentId: 'ex', activeCopyId: null, revision: 1,
+  questions: [{ id: 'a', label: 'Schéma', maxPoints: 4 }, { id: 'b', label: 'Légende', maxPoints: 6 }],
+  copies: [
+    { id: 'c', label: 'Alix Eprouvette', points: { a: 0, b: 3.75 } },
+    { id: 'd', label: 'Témoin Camille', points: { a: 1 } },
+    { id: 'e', label: 'Sans ligne', points: { a: 2 } },
+  ],
+};
+
+describe('remplissage local du .xlsx existant', () => {
+  it('uses shared and inline strings, numeric headers and split names; preserves formulas, styles, other sheets and existing scores', () => {
+    const source = fixture();
+    const book = openVoiceWorkbook(source);
+    expect(book.sheets.map(s => s.name)).toEqual(['Notes']);
+    const sheet = book.sheets[0];
+    const [header] = workbookHeaders(sheet);
+    expect(header.row).toBe(2);
+    const targets = workbookTargets(header, notebook);
+    expect(targets.map(({ suggested }) => suggested)).toEqual([5, 3, 4]);
+    const plan = planWorkbookWrites(sheet, header, notebook, { final: 5, 'q:a': 3, 'q:b': 4 });
+    expect(plan.matched.map(({ row }) => row)).toEqual([4, 5]);
+    expect(plan.unmatched).toEqual(['Sans ligne']);
+    const { safe, skipped } = filterVoiceWorkbookWrites(sheet, plan.writes);
+    expect(skipped).toBe(2);
+    expect(safe).toEqual([{ column: 3, row: 4, points: 0 }, { column: 4, row: 4, points: 3.75 }]);
+    const output = unzipSync(fillVoiceWorkbook(book, 0, safe));
+    const xml = strFromU8(output[sheet.path]);
+    expect(xml).toContain('<c r="C4" s="1"><v>0</v></c>');
+    expect(xml).toContain('<c r="D4"><v>3.75</v></c>');
+    expect(xml).toContain('<f>SUM(C4:D4)</f>');
+    expect(xml).toContain('<c r="C5"><v>2</v></c>');
+    expect(xml).not.toContain('r="D5"');
+    for (const [path, original] of Object.entries(parts)) {
+      if (path !== sheet.path) expect(strFromU8(output[path])).toBe(original);
+    }
+    expect(strFromU8(unzipSync(source)[sheet.path])).toBe(parts['xl/worksheets/not-rank.xml']);
+    expect(openVoiceWorkbook(fillVoiceWorkbook(book, 0, safe)).sheets[0].rows.get(4)?.get(4)).toBe('3.75');
+    expect(filterVoiceWorkbookWrites(sheet, [{ column: 5, row: 5, points: 1 }])).toEqual({ safe: [], skipped: 1 });
+    expect(() => fillVoiceWorkbook(book, 0, plan.writes)).toThrow();
+  });
+
+  it('does not guess homonyms, incompatible scales or column collisions', () => {
+    const book = openVoiceWorkbook(fixture());
+    const sheet = book.sheets[0];
+    const [header] = workbookHeaders(sheet);
+    header.columns.set(5, 'Note /20');
+    expect(workbookTargets(header, notebook)[0].suggested).toBeNull();
+    sheet.rows.set(7, sheet.rows.get(4)!);
+    const plan = planWorkbookWrites(sheet, header, notebook, { 'q:a': 3 });
+    expect(plan.unmatched).toContain('Alix Eprouvette');
+    expect(() => planWorkbookWrites(sheet, header, notebook, { 'q:a': 3, 'q:b': 3 })).toThrow(/différente/);
+    expect(workbookColumn(27)).toBe('AA');
+  });
+
+  it('keeps confirmed mappings and refuses model proposals for names, impossible columns and wrong scales', () => {
+    const [header] = workbookHeaders(openVoiceWorkbook(fixture()).sheets[0]);
+    const targets = workbookTargets(header, notebook);
+    expect(mergeWorkbookSuggestions(header, targets, { 'q:a': 3 }, [{ target: 2, column: 4 }]))
+      .toEqual({ 'q:a': 3, 'q:b': 4 });
+    expect(() => mergeWorkbookSuggestions(header, targets, {}, [{ target: 1, column: 1 }])).toThrow();
+    expect(() => mergeWorkbookSuggestions(header, targets, {}, [{ target: 2, column: 200 }])).toThrow();
+    expect(() => mergeWorkbookSuggestions(header, targets, { 'q:a': 3 }, [{ target: 1, column: 4 }])).toThrow();
+    header.columns.set(5, 'Note /20');
+    expect(() => mergeWorkbookSuggestions(header, targets, {}, [{ target: 0, column: 5 }])).toThrow();
+  });
+
+  it('rejects protected sheets, invalid files, traversal paths, macros and XML declarations', () => {
+    const worksheet = 'xl/worksheets/not-rank.xml';
+    expect(() => openVoiceWorkbook(fixture({ [worksheet]: parts[worksheet].replace('</worksheet>', '<sheetProtection/></worksheet>') }))).toThrow(/non protégée/);
+    expect(() => openVoiceWorkbook(fixture({ [worksheet]: '<!DOCTYPE worksheet []>' + parts[worksheet] }))).toThrow();
+    expect(() => openVoiceWorkbook(fixture({ 'xl/vbaProject.bin': 'non pris en charge' }))).toThrow();
+    expect(() => openVoiceWorkbook(fixture({ '../intrus.xml': 'non pris en charge' }))).toThrow();
+    expect(() => openVoiceWorkbook(new Uint8Array(20))).toThrow();
+  });
+});

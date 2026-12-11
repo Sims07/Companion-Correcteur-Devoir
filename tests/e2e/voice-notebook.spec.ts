@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises';
+import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { expect, test, type Page } from '@playwright/test';
 
 const transcript = 'Mia, deux points à la première. Finalement deux et demi. Je passe à Noah, un point à la deuxième.';
@@ -657,4 +659,93 @@ test('copies can be added directly and removed only after confirming the identif
   await dialog.getByRole('button', { name: 'Supprimer définitivement' }).click();
   await expect(page.getByText('Aucune copie pour l’instant.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Dicter', exact: true })).toBeDisabled();
+});
+
+test('fills a copy of the teacher workbook and asks the configured model only about column headers', async ({ page }) => {
+  const ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
+  const rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
+  const pkg = 'http://schemas.openxmlformats.org/package/2006/relationships';
+  const worksheet = 'xl/worksheets/sheet1.xml';
+  const workbookXml: Record<string, string> = {
+    '[Content_Types].xml': '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">' +
+      '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>' +
+      '<Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>' +
+      '<Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>',
+    '_rels/.rels': `<Relationships xmlns="${pkg}"><Relationship Id="r1" Type="${rel}/officeDocument" Target="xl/workbook.xml"/></Relationships>`,
+    'xl/workbook.xml': `<workbook xmlns="${ns}" xmlns:r="${rel}"><sheets><sheet name="Notes de classe" sheetId="1" r:id="r1"/></sheets></workbook>`,
+    'xl/_rels/workbook.xml.rels': `<Relationships xmlns="${pkg}"><Relationship Id="r1" Type="${rel}/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`,
+    [worksheet]: `<worksheet xmlns="${ns}"><sheetData>
+      <row r="3"><c r="A3" t="inlineStr"><is><t>Élève</t></is></c><c r="B3"><v>1</v></c>
+      <c r="C3" t="inlineStr"><is><t>Argumentation</t></is></c><c r="D3" t="inlineStr"><is><t>Note finale</t></is></c></row>
+      <row r="7"><c r="A7" t="inlineStr"><is><t>Élève fictif Éprouvette</t></is></c><c r="D7"><f>SUM(B7:C7)</f><v>0</v></c></row>
+    </sheetData></worksheet>`,
+  };
+  const fixture = Buffer.from(zipSync(Object.fromEntries(
+    Object.entries(workbookXml).map(([name, xml]) => [name, strToU8(xml)]),
+  )));
+  let modelCalls = 0;
+  let releaseFirst!: () => void;
+  const firstModelRequest = new Promise<void>(resolve => { releaseFirst = resolve; });
+  await page.route(requestOrigin + '/v1/chat/completions', async route => {
+    modelCalls++;
+    const body = route.request().postDataJSON();
+    const prompt = body.messages[1].content as string;
+    expect(prompt).not.toContain('Éprouvette');
+    expect(prompt).not.toContain('SUM(');
+    const input = JSON.parse(prompt);
+    expect(input.columns.map((column: { label: string }) => column.label)).toEqual(['Argumentation']);
+    expect(input.targets.map((target: { target: number }) => target.target)).toContain(2);
+    const first = modelCalls === 1;
+    if (first) await firstModelRequest;
+    const fulfillment = route.fulfill({ json: { choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({
+      suggestions: [{ target: 2, column: 3 }],
+    }) } }] } });
+    if (first) await fulfillment.catch(() => undefined);
+    else await fulfillment;
+  });
+
+  await page.goto('/');
+  await openNotebook(page);
+  await addCopy(page, 'Élève fictif Eprouvette');
+  await configureVoice(page);
+  await page.getByLabel(firstPoint).fill('0');
+  await page.getByLabel(firstPoint).press('Enter');
+  await page.getByLabel(secondPoint).fill('1,5');
+  await page.getByLabel(secondPoint).press('Enter');
+  await page.getByRole('button', { name: 'Résultats détaillés' }).click();
+  await page.getByRole('button', { name: 'Remplir mon classeur Excel' }).click();
+  const region = page.getByRole('region', { name: 'Classeur de notes' });
+  const file = region.getByLabel('Classeur Excel');
+  await file.setInputFiles({ name: 'illisible.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from('pas un classeur') });
+  await expect(region.getByRole('alert')).toContainText('Classeur illisible');
+  await file.setInputFiles({ name: 'modele.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', buffer: fixture });
+  await expect(region.getByText('1 copie(s) retrouvée(s)', { exact: false })).toBeVisible();
+  expect(modelCalls).toBe(0);
+  await region.getByText('Vérifier ou modifier les colonnes', { exact: true }).click();
+  const suggest = region.getByRole('button', { name: 'Suggérer des colonnes avec LM Studio' });
+  await suggest.click();
+  await expect.poll(() => modelCalls).toBe(1);
+  await expect(suggest).toBeDisabled();
+  await region.getByRole('button', { name: 'Arrêter', exact: true }).click();
+  releaseFirst();
+  await expect(region.getByRole('status')).toContainText('Opération annulée');
+  await expect(region.getByRole('button', { name: 'Retenir les colonnes proposées' })).toHaveCount(0);
+  await suggest.click();
+  await expect(region.getByLabel('Q2 · Raisonnement')).toHaveValue('');
+  await region.getByRole('button', { name: 'Retenir les colonnes proposées' }).click();
+  await expect(region.getByLabel('Q2 · Raisonnement')).toHaveValue('3');
+  expect(modelCalls).toBe(2);
+  await region.getByRole('button', { name: 'Prévisualiser le remplissage' }).click();
+  await expect(region.getByRole('status')).toContainText('2 cellules à remplir.');
+  const downloaded = page.waitForEvent('download');
+  await region.getByRole('button', { name: 'Télécharger la copie remplie' }).click();
+  const download = await downloaded;
+  expect(download.suggestedFilename()).toBe('modele-rempli.xlsx');
+  const output = unzipSync(await readFile((await download.path())!));
+  const result = strFromU8(output[worksheet]);
+  expect(result).toContain('<c r="B7"><v>0</v></c>');
+  expect(result).toContain('<c r="C7"><v>1.5</v></c>');
+  expect(result).toContain('<f>SUM(B7:C7)</f>');
+  expect(strFromU8(output['xl/workbook.xml'])).toBe(workbookXml['xl/workbook.xml']);
+  expect(strFromU8(unzipSync(fixture)[worksheet])).toBe(workbookXml[worksheet]);
 });

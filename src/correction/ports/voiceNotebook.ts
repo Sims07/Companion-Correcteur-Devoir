@@ -1,4 +1,5 @@
 import type { VoiceTurnTrace } from '../../shared/ports/voiceInterpretationTrace.ts';
+import type { VoiceNotebookWorkbookPort } from './voiceNotebookWorkbook.ts';
 import type { Notebook } from '../domain/voiceNotebook.ts';
 
 export interface VoiceNotebookConnection { endpoint: string; model: string; token: string }
@@ -18,6 +19,7 @@ export interface VoiceDictationPreferences {
 }
 
 export interface VoiceNotebookPort {
+  workbook?: VoiceNotebookWorkbookPort;
   preferences?: VoiceDictationPreferences;
   load(assignmentId: string): Notebook | null;
   save(next: Notebook, expectedRevision: number | null): void;

@@ -1,7 +1,7 @@
 import './instrumentation.ts';
 import { createVoiceDictationPreferences } from './correction/adapters/storage/voiceDictationPreferences.ts';
 import { createVoiceNotebookStorage } from './correction/adapters/storage/voiceNotebook.ts';
-import { createVoiceNotebookTransport } from './correction/adapters/ai/voiceNotebook.ts';
+import { createVoiceNotebookTransport, suggestVoiceWorkbookColumns } from './correction/adapters/ai/voiceNotebook.ts';
 import { radarPromotionStorage } from './evaluation/adapters/storage/radarPromotions.ts';
 import { publicationCatalogue } from './evaluation/adapters/storage/publicationCatalogue.ts';
 import { RubricAuditProvider } from './correction/ui/RubricAuditContext.tsx';
@@ -73,7 +73,22 @@ import './shared/ui/aiToolsAtelier.css';
 import './evaluation/ui/modelEvaluationWorkspace.css';
 import './correction/ui/atelierBProcessing.css';
 
-const voiceNotebook = { ...createVoiceNotebookStorage(window.localStorage), ...createVoiceNotebookTransport(), preferences: createVoiceDictationPreferences(window.localStorage) };
+const voiceNotebookWorkbook: import('./correction/ports/voiceNotebookWorkbook.ts').VoiceNotebookWorkbookPort = {
+  async open(bytes, signal) {
+    const { openVoiceWorkbook, filterVoiceWorkbookWrites, fillVoiceWorkbook } =
+      await import('./correction/adapters/workbook/voiceNotebookXlsx.ts');
+    signal.throwIfAborted();
+    const book = openVoiceWorkbook(bytes);
+    return {
+      sheets: book.sheets.map(({ name, rows }) => ({ name, rows })),
+      check: (sheet, writes) => filterVoiceWorkbookWrites(book.sheets[sheet], writes),
+      fill: (sheet, writes) => fillVoiceWorkbook(book, sheet, writes),
+    };
+  },
+  suggest: suggestVoiceWorkbookColumns,
+};
+
+const voiceNotebook = { workbook: voiceNotebookWorkbook, ...createVoiceNotebookStorage(window.localStorage), ...createVoiceNotebookTransport(), preferences: createVoiceDictationPreferences(window.localStorage) };
 const operationalStorage = operationalConfigurationStorage(window.localStorage);
 const laboratory = experimentalLabRepository(publishedExecutionProfileStorage(window.localStorage));
 const radarPromotions = radarPromotionStorage(window.localStorage,laboratory);
