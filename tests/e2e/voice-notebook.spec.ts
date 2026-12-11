@@ -8,7 +8,7 @@ const firstPoint = /1\. Connaissances scientifiques/;
 const secondPoint = /2\. Raisonnement/;
 
 async function openNotebook(page: Page) {
-  const entry = page.getByRole('button', { name: /Carnet de correction/ });
+  const entry = page.getByRole('button', { name: 'Saisir les notes', exact: true });
   const title = await entry.locator('xpath=ancestor::article[1]').locator('.assignment-overview-title h3').innerText();
   await entry.click();
   await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
@@ -33,10 +33,21 @@ test('a new devoir opens the simple rubric and the same questions feed the noteb
   await page.getByRole('button', { name: /Préparer le barème/ }).click();
   await expect(page.getByRole('heading', { name: 'Barème', exact: true })).toBeVisible();
   const panel = page.getByRole('region', { name: 'Questions et points' });
-  const open = panel.getByRole('button', { name: 'Ouvrir le carnet' });
+  const open = panel.getByRole('button', { name: 'Saisir les notes', exact: true });
   await expect(open).toBeDisabled();
   await expect(page.getByLabel('Nom du barème (distinct du devoir)')).toBeHidden();
-  await page.getByText('Importer un barème depuis un document', { exact: true }).click();
+  const add = panel.getByRole('button', { name: /Ajouter une question/ });
+  const importer = panel.getByText('Importer un barème depuis un document', { exact: true });
+  await expect(add).toBeVisible();
+  expect(await add.evaluate((button) => Boolean(button.compareDocumentPosition(
+    button.closest('section')!.querySelector('summary')!,
+  ) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
+  await add.click();
+  await expect(panel.getByLabel('Intitulé de la question 1')).toBeFocused();
+  await panel.getByRole('button', { name: 'Supprimer la question 1' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Supprimer la question' }).click();
+  await expect(panel).toContainText('au clavier ou à la voix');
+  await importer.click();
   await page.locator('#rubric-file').setInputFiles({
     name: 'bareme-fictif.csv', mimeType: 'text/csv', buffer: Buffer.from('Critère;Points max\nObserver;4\nPlacer les légendes;4'),
   });
@@ -63,7 +74,7 @@ test('a new devoir opens the simple rubric and the same questions feed the noteb
   await expect(card).toContainText('11/12/2026');
   await page.reload();
   await expect(card).toContainText('4e B');
-  await card.getByRole('button', { name: /Carnet de correction/ }).click();
+  await card.getByRole('button', { name: 'Saisir les notes', exact: true }).click();
   await expect(page.getByLabel(/1\. Observer/)).toHaveValue('3');
   await page.getByRole('button', { name: 'Mes devoirs', exact: true }).last().click();
   await card.getByRole('button', { name: /Reprendre le devoir|Ouvrir le devoir/ }).click();

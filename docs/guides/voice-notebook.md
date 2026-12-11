@@ -3,8 +3,8 @@
 Le pilote est destiné aux **données fictives**. Le professeur lit la copie sur papier et
 décide des points. La dictée en facilite la saisie ; elle ne corrige jamais à sa place.
 
-1. Créez un devoir et choisissez **Préparer le barème**, puis **Ouvrir le carnet**.
-   Pour reprendre un devoir déjà préparé, le bouton **Carnet de correction · Pilote**
+1. Créez un devoir et choisissez **Préparer le barème**, puis **Saisir les notes**.
+   Pour reprendre un devoir déjà préparé, le bouton **Saisir les notes**
    est aussi disponible dans **Mes devoirs**.
 2. Dans **Copies du devoir**, saisissez le nom puis validez avec **Entrée** ou
    **Ajouter**. La nouvelle copie s’ouvre immédiatement ; pour l’essai, ajoutez
@@ -52,9 +52,9 @@ décide des points. La dictée en facilite la saisie ; elle ne corrige jamais à
 
 Sur **Mes devoirs → Créer un devoir**, renseignez le nom et, si vous le souhaitez,
 la classe et la date. **Préparer le barème** ouvre la vue simple pour un nouveau
-devoir classique. Importez un document pris en charge ou ajoutez les questions,
-avec leur intitulé et leurs points maximums. Le total se met à jour. Sélectionnez
-**Ouvrir le carnet**, puis ajoutez une copie et commencez la saisie ou la dictée.
+devoir classique. Choisissez **Ajouter une question** pour renseigner un intitulé
+et un maximum, ou **Importer un barème depuis un document** si vous en avez déjà un. Le total se met à jour. Sélectionnez
+**Saisir les notes**, puis ajoutez une copie et commencez la saisie ou la dictée.
 
 **Détails pour la correction IA** montre la description, les sous-critères et
 les autres réglages du même barème, sans les modifier en les repliant. Un devoir
