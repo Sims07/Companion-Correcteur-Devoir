@@ -45,6 +45,21 @@ export function readNotebookDistribution({ max, rows }: Pick<ReturnType<typeof r
   return bands;
 }
 
+/** Quartiles at the nearest rank; the median averages the two central values for even counts. */
+export function readNotebookBoxPlot({ max, rows }: Pick<ReturnType<typeof readNotebookResults>, 'max' | 'rows'>) {
+  const scores = rows.flatMap(({ total }) => total === null ? [] : [total]).sort((a, b) => a - b);
+  const count = scores.length;
+  if (max <= 0 || count < 2) return null;
+  const middle = Math.floor(count / 2);
+  return {
+    minimum: scores[0],
+    lowerQuartile: scores[Math.ceil(count / 4) - 1],
+    median: count % 2 ? scores[middle] : (scores[middle - 1] + scores[middle]) / 2,
+    upperQuartile: scores[Math.ceil(3 * count / 4) - 1],
+    maximum: scores[count - 1],
+  };
+}
+
 function observe(notebook: Notebook): NotebookAverageObservation {
   const { completed, total, max } = readNotebookResults(notebook);
   const { scaleRevision } = notebook;
