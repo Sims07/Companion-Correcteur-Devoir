@@ -20,6 +20,17 @@ async function addCopy(page: Page, name: string) {
   await expect(page.getByRole('heading', { name: 'Points · ' + name })).toBeVisible();
 }
 
+async function microphoneAtRight(page: Page, name: string) {
+  const toolbar = page.locator('.voice-notebook-desk-heading');
+  const mic = toolbar.getByRole('button', { name, exact: true });
+  const button = await mic.boundingBox();
+  const header = await toolbar.boundingBox();
+  expect(button).not.toBeNull();
+  expect(header).not.toBeNull();
+  expect(Math.abs(button!.x + button!.width - header!.x - header!.width)).toBeLessThan(2);
+  return button!;
+}
+
 async function speak(page: Page) {
   await page.getByRole('button', { name: 'Dicter', exact: true }).click();
   await page.getByRole('button', { name: 'Terminer la dictée', exact: true }).click();
@@ -114,7 +125,10 @@ test('normal dictation trace shows Whisper, the local shortcut and the applied r
   await openNotebook(page);
   await addCopy(page, 'Copie fictive');
   await configureVoice(page);
+  const idleMic = await microphoneAtRight(page, 'Dicter');
   await page.getByRole('button', { name: 'Dicter', exact: true }).click();
+  const recordingMic = await microphoneAtRight(page, 'Terminer la dictée');
+  expect(recordingMic.x).toBeCloseTo(idleMic.x, 0);
   const waveform = page.locator('.voice-notebook-waveform');
   await expect(waveform).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Dictée des points' }).locator('..')).toContainText('Micro ouvert');
@@ -432,8 +446,15 @@ test('the mobile voice desk saves on the same screen and updates the average aft
   await expect.poll(() => copiesRegion.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
   await expect.poll(() => desk.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
 
+  const idleMic = await microphoneAtRight(page, 'Dicter');
   await desk.getByRole('button', { name: 'Dicter', exact: true }).click();
   await expect(desk.getByRole('status')).toContainText('Micro ouvert');
+  const recordingMic = await microphoneAtRight(page, 'Terminer la dictée');
+  const waveform = await desk.locator('.voice-notebook-waveform').boundingBox();
+  const heading = await desk.getByRole('heading', { name: 'Dictée des points' }).boundingBox();
+  expect(recordingMic.x).toBeCloseTo(idleMic.x, 0);
+  expect(waveform && heading && waveform.width >= 24 && heading.x < waveform.x &&
+    Math.abs(waveform.y + waveform.height / 2 - heading.y - heading.height / 2) < 2).toBe(true);
   await desk.getByRole('button', { name: 'Terminer la dictée' }).click();
   await expect(desk.getByRole('status')).toContainText('1 note enregistrée.');
   await expect(desk.getByRole('button', { name: 'Appliquer la dictée' })).toHaveCount(0);

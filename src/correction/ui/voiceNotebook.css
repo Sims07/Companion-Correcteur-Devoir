@@ -251,15 +251,20 @@
 }
 
 .voice-notebook-desk-heading {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
-  gap: var(--ds-space-3);
+  column-gap: var(--ds-space-3);
 }
 
 .voice-notebook-desk-title {
-  flex: 1 1 13rem;
   min-inline-size: 0;
+  grid-area: 1 / 1;
+}
+
+.voice-notebook-desk-secondary {
+  grid-area: 1 / 2;
+  justify-self: end;
 }
 
 .voice-notebook-title-line {
@@ -290,7 +295,7 @@
 }
 
 .ds-button.voice-notebook-microphone {
-  flex: 0 0 auto;
+  grid-area: 1 / 3;
   display: inline-grid;
   place-items: center;
   inline-size: 48px;
@@ -302,10 +307,6 @@
 .voice-notebook-microphone svg {
   inline-size: var(--ds-space-5);
   block-size: var(--ds-space-5);
-}
-
-.voice-notebook-desk-heading[data-busy='true'] .voice-notebook-desk-title {
-  flex-basis: 0;
 }
 
 .voice-notebook-title-line[data-busy='true'] {
@@ -343,7 +344,7 @@
 }
 
 .ds-button.voice-notebook-cancel {
-  flex: 0 0 auto;
+  grid-area: 1 / 2;
   display: inline-grid;
   place-items: center;
   inline-size: 44px;
@@ -359,6 +360,10 @@
 @media (max-width: 600px) {
   .voice-notebook-desk-heading {
     gap: var(--ds-space-1);
+  }
+
+  .voice-notebook-desk-secondary {
+    grid-area: 2 / 1 / 3 / -1;
   }
 
   .voice-notebook-title-line {
