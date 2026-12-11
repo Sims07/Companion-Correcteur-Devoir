@@ -150,7 +150,9 @@ Seuls les en-têtes, le barème et des compteurs de rapprochement sont envoyés
 au serveur configuré ; les lignes d'élèves et leurs notes restent dans le navigateur.
 
 - Modèle avec en-têtes mais sans liste d'élèves : Companion ajoute les copies
-  notées et remplit les colonnes reconnues.
+  notées et remplit les colonnes reconnues. Si LM Studio ne retient aucun tableau,
+  Companion peut reprendre les en-têtes d’un modèle unique dont toutes les
+  questions sont reconnues sans ambiguïté.
 - Feuille entièrement vide : Companion fournit les en-têtes correspondant au
   barème et crée les lignes des copies notées.
 - Classeur avec des élèves : Companion remplit les lignes qui correspondent
