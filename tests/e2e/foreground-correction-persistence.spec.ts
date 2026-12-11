@@ -80,13 +80,13 @@ test('foreground correction draft is stored separately for each assignment', asy
   await page.getByRole('button', { name: 'Mes devoirs' }).click();
   await page.getByRole('button', { name: /Créer un devoir/ }).click();
   await page.getByLabel('Nom du devoir').fill('Deuxième devoir indépendant');
-  await page.getByRole('button', { name: /Créer et préparer le barème/ }).click();
-  await expect(page.getByRole('heading', { name: 'Devoir et barème' })).toBeVisible();
+  await page.getByRole('button', { name: /Préparer le barème/ }).click();
+  await expect(page.getByRole('heading', { name: 'Barème', exact: true })).toBeVisible();
 
   await page.reload();
   // Reload keeps the rubric of the second assignment; return to the library
   // explicitly to verify the first assignment's independent draft.
-  await expect(page.getByRole('heading', { name: 'Devoir et barème' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Barème', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Mes devoirs' }).click();
   await expect(page.locator('.assignment-overview-card').filter({ hasText: 'Deuxième devoir indépendant' })).toBeVisible();
   const first = page.locator('.assignment-overview-card').filter({ hasNotText: 'Deuxième devoir indépendant' }).first();

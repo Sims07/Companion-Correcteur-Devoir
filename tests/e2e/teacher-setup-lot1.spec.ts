@@ -5,13 +5,15 @@ test('creation starts with a concise form, validates the title and then opens th
   await page.getByRole('button', { name: /Créer un devoir/ }).click();
   await expect(page.getByRole('heading', { name: 'Préparer une évaluation' })).toBeVisible();
   await expect(page.locator('.criterion-editor')).toHaveCount(0);
-  await page.getByRole('button', { name: /Créer et préparer le barème/ }).click();
+  await page.getByRole('button', { name: /Préparer le barème/ }).click();
   await expect(page.getByRole('alert')).toContainText('Donnez un nom');
   await page.getByLabel(/Nom du devoir/).fill('Partiel de mitose');
+  await page.getByText('Options du devoir', { exact: true }).click();
   await page.getByLabel('Niveau', { exact: true }).selectOption('Université — Licence 1');
   await page.getByLabel('Objectif pédagogique').fill('Identifier les étapes de la mitose.');
-  await page.getByRole('button', { name: /Créer et préparer le barème/ }).click();
-  await expect(page.getByRole('heading', { name: 'Devoir et barème' })).toBeVisible();
+  await page.getByRole('button', { name: /Préparer le barème/ }).click();
+  await page.getByText('Détails pour la correction IA', { exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Barème', exact: true })).toBeVisible();
   await expect(page.getByLabel('Nom du barème (distinct du devoir)')).toHaveValue('Barème — Partiel de mitose');
   await expect(page.getByRole('button', { name: 'Continuer vers les copies' })).toBeDisabled();
   await page.getByRole('button', { name: 'Ajouter un critère' }).click();
@@ -26,7 +28,8 @@ test('teachers reuse selected criteria from an existing local assignment without
   await page.goto('/');
   await page.getByRole('button', { name: /Créer un devoir/ }).click();
   await page.getByLabel(/Nom du devoir/).fill('Nouveau partiel');
-  await page.getByRole('button', { name: /Créer et préparer le barème/ }).click();
+  await page.getByRole('button', { name: /Préparer le barème/ }).click();
+  await page.getByText('Détails pour la correction IA', { exact: true }).click();
 
   const reuse = page.locator('.rubric-reuse-panel');
   await page.getByRole('link', { name: 'Réutiliser, importer ou exporter' }).click();
@@ -92,8 +95,9 @@ test('Atelier pédagogique is visible from assignment library through rubric pre
   await page.getByRole('button', { name: /Créer un devoir/ }).click();
   await expect(page.locator('.assignment-creation-panel')).toHaveCSS('border-top-color', 'rgb(161, 77, 55)');
   await page.getByLabel(/Nom du devoir/).fill('Atelier de mitose');
-  await page.getByRole('button', { name: /Créer et préparer le barème/ }).click();
-  await expect(page.getByRole('heading', { name: 'Devoir et barème' })).toBeVisible();
+  await page.getByRole('button', { name: /Préparer le barème/ }).click();
+  await page.getByText('Détails pour la correction IA', { exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Barème', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Ajouter un critère' }).click();
   await expect(page.locator('.criterion-editor').first()).toBeVisible();
   await expect(page.locator('.criterion-editor').first()).toHaveCSS('background-color', 'rgb(255, 253, 249)');

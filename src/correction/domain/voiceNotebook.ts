@@ -58,11 +58,15 @@ function validScore(points: unknown, question: NotebookQuestion): points is numb
     && Math.abs(normalizeGradeScore(points) - points) < 1e-8;
 }
 
+export function validNotebookQuestions(questions: readonly NotebookQuestion[]): boolean {
+  return questions.length > 0 && questions.length <= 100 &&
+    new Set(questions.map(({ id }) => id)).size === questions.length &&
+    questions.every(q => boundedText(q.id, 240) && boundedText(q.label, 320) &&
+      finiteNumber(q.maxPoints) && q.maxPoints >= 0 && q.maxPoints <= 10000);
+}
+
 export function createNotebook(assignmentId: string, questions: NotebookQuestion[]): Notebook {
-  if (!boundedText(assignmentId, 240) || !questions.length || questions.length > 100 ||
-    new Set(questions.map(({ id }) => id)).size !== questions.length ||
-    questions.some(q => !boundedText(q.id, 240) || !boundedText(q.label, 320) ||
-      !finiteNumber(q.maxPoints) || q.maxPoints < 0 || q.maxPoints > 10000)) {
+  if (!boundedText(assignmentId, 240) || !validNotebookQuestions(questions)) {
     throw new Error('Ce barème ne peut pas être utilisé dans le Carnet pilote.');
   }
   return { assignmentId, questions: questions.map(q => ({ ...q })), copies: [], activeCopyId: null, revision: 0 };

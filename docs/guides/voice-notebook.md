@@ -3,9 +3,9 @@
 Le pilote est destiné aux **données fictives**. Le professeur lit la copie sur papier et
 décide des points. La dictée en facilite la saisie ; elle ne corrige jamais à sa place.
 
-1. Préparez un devoir et un barème dans le parcours habituel (l'import actuel de
-   barème reste disponible). Dans **Mes devoirs**, ouvrez **Carnet de correction · Pilote**
-   sur le devoir préparé.
+1. Créez un devoir et choisissez **Préparer le barème**, puis **Ouvrir le carnet**.
+   Pour reprendre un devoir déjà préparé, le bouton **Carnet de correction · Pilote**
+   est aussi disponible dans **Mes devoirs**.
 2. Dans **Copies du devoir**, saisissez le nom puis validez avec **Entrée** ou
    **Ajouter**. La nouvelle copie s’ouvre immédiatement ; pour l’essai, ajoutez
    Mia et Noah, puis sélectionnez Mia. Pour retirer une copie, ouvrez-la et
@@ -47,6 +47,20 @@ décide des points. La dictée en facilite la saisie ; elle ne corrige jamais à
 6. Fermez puis rouvrez le Carnet pour vérifier les notes enregistrées. Les sauvegardes Companion
    incluent les points du Carnet. Supprimer le devoir retire ses données du Carnet sans supprimer
    les corrections assistées déjà archivées.
+
+## Préparer le barème
+
+Sur **Mes devoirs → Créer un devoir**, renseignez le nom et, si vous le souhaitez,
+la classe et la date. **Préparer le barème** ouvre la vue simple pour un nouveau
+devoir classique. Importez un document pris en charge ou ajoutez les questions,
+avec leur intitulé et leurs points maximums. Le total se met à jour. Sélectionnez
+**Ouvrir le carnet**, puis ajoutez une copie et commencez la saisie ou la dictée.
+
+**Détails pour la correction IA** montre la description, les sous-critères et
+les autres réglages du même barème, sans les modifier en les repliant. Un devoir
+existant peut adopter cette présentation via **Afficher le barème simple**.
+Après la saisie de notes, le tableau simple est conservé en lecture seule :
+passez par **Résultats détaillés → Ajuster le barème** pour recalculer les notes.
 
 ## Suivre les résultats du devoir
 

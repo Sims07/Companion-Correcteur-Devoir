@@ -40,6 +40,15 @@ Un zéro reste distinct d’une absence. Une rectification
 remplace une valeur ; aucun score ne s'additionne. Les copies vocales ne sont
 ni des propositions du moteur de correction, ni des copies numériques archivées.
 
+Un nouveau devoir classique propose le barème simple : un intitulé et un
+maximum par question, avec l’import documentaire existant et accès direct
+au Carnet. La vue IA repliable édite le même objet `Rubric` : ni duplication,
+ni migration des identifiants, ni effacement des sous-critères ou des contrats.
+La disponibilité du Carnet se vérifie sur sa projection (identifiants,
+intitulés et maximums), indépendamment des validations propres à la correction
+IA. Quand le Carnet contient des notes, l'éditeur simple passe en lecture
+seule pour ne pas rendre ces notes incompatibles avec leur barème source.
+
 Le professeur peut ajuster les maximums du Carnet depuis les résultats. Le
 barème source reste inchangé pour le devoir et la correction automatique ; le
 Carnet conserve son barème effectif et une copie du barème source pour détecter

@@ -1,0 +1,66 @@
+import { useId, useRef, useState, type ReactNode } from 'react';
+import { Button, Dialog, TextInput } from '../../../shared/ui/design-system/index.ts';
+import { sumGradeScores } from '../../../shared/domain/scorePrecision.ts';
+import type { RubricCriterion } from '../../domain/rubric.ts';
+import './SimpleRubricPanel.css';
+
+type Props = {
+  criteria: readonly RubricCriterion[];
+  importer: ReactNode;
+  disabled: boolean;
+  locked: boolean;
+  canOpenNotebook: boolean;
+  onAdd: () => void;
+  onEdit: (id: string, patch: Pick<Partial<RubricCriterion>, 'title' | 'maxPoints'>) => void;
+  onRemove: (id: string) => void;
+  onOpenNotebook?: () => void;
+};
+
+export function SimpleRubricPanel({ criteria, importer, disabled, locked, canOpenNotebook, onAdd, onEdit, onRemove, onOpenNotebook }: Props) {
+  const title = useId();
+  const addedIndex = useRef<number | null>(null);
+  const [removeId, setRemoveId] = useState<string | null>(null);
+  const removing = criteria.find(({ id }) => id === removeId);
+  const total = sumGradeScores(criteria.map(({ maxPoints }) => maxPoints));
+  return <section className="panel simple-rubric" aria-labelledby={title}>
+    <h3 id={title}>Questions et points</h3>
+    {locked ? <p>Ce carnet contient des notes. Pour modifier les points sans perdre les notes, utilisez « Ajuster le barème » depuis ses résultats détaillés.</p> : importer}
+    {criteria.length ? <table>
+      <thead><tr><th scope="col">N°</th><th scope="col">Intitulé</th><th scope="col">Points max.</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
+      <tbody>{criteria.map((criterion, index) => <tr key={criterion.id}>
+        <th scope="row">{index + 1}</th>
+        <td><TextInput aria-label={`Intitulé de la question ${index + 1}`} value={criterion.title}
+          disabled={disabled || locked} maxLength={320} placeholder="Intitulé de la question"
+          ref={node => {
+            if (node && addedIndex.current === index) { addedIndex.current = null; node.focus(); }
+          }}
+          onChange={event => onEdit(criterion.id, { title: event.currentTarget.value })} /></td>
+        <td><TextInput aria-label={`Points max. question ${index + 1}`} type="number" min={0} max={10000} step="0.01"
+          disabled={disabled || locked} value={Number.isFinite(criterion.maxPoints) ? criterion.maxPoints : ''}
+          onChange={event => onEdit(criterion.id, { maxPoints: event.currentTarget.value === '' ? 0 : event.currentTarget.valueAsNumber })} /></td>
+        <td><Button variant="quiet" disabled={disabled || locked} aria-label={`Supprimer la question ${index + 1}`}
+          onClick={() => setRemoveId(criterion.id)}>×</Button></td>
+      </tr>)}</tbody>
+    </table> : <p>Aucune question. Importez un barème ou ajoutez une première question.</p>}
+    <div className="ds-action-group simple-rubric-totals">
+      <Button variant="secondary" disabled={disabled || locked || criteria.length >= 100} onClick={() => {
+        addedIndex.current = criteria.length;
+        onAdd();
+      }}>+ Ajouter une question</Button>
+      <strong>Total : {total.toLocaleString('fr-FR')} points</strong>
+    </div>
+    {onOpenNotebook && criteria.length > 0 && !canOpenNotebook && <p role="status">
+      Vérifiez que chaque question a un intitulé et un maximum de points positif ou nul.
+    </p>}
+    {onOpenNotebook && <div className="ds-action-group simple-rubric-notebook">
+      <Button disabled={disabled || !canOpenNotebook} onClick={onOpenNotebook}>Ouvrir le carnet</Button>
+    </div>}
+    {removing && <Dialog title="Supprimer cette question ?" onClose={() => setRemoveId(null)}
+      actions={<><Button variant="secondary" autoFocus onClick={() => setRemoveId(null)}>Annuler</Button>
+        <Button variant="danger" disabled={disabled || locked} onClick={() => {
+          onRemove(removing.id); setRemoveId(null);
+        }}>Supprimer la question</Button></>}>
+      <p>« {removing.title.trim() || 'Question sans intitulé'} » et ses éventuels détails IA seront retirés du barème.</p>
+    </Dialog>}
+  </section>;
+}

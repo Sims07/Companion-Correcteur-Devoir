@@ -1,6 +1,7 @@
 import { CopyActionIcon } from './components/CopyActionIcon.tsx';
 import { useState } from 'react';
 import { AssignmentCreationPanel, type NewAssignmentDetails } from './components/AssignmentCreationPanel.tsx';
+import { validNotebookQuestions } from '../domain/voiceNotebook.ts';
 import type { Rubric } from '../domain/rubric.ts';
 import type { BackgroundJobSummary } from '../domain/backgroundCorrection.ts';
 import { countAssignmentCopies } from '../domain/copyOverview.ts';
@@ -12,6 +13,8 @@ type AssignmentCardProfile = {
   title: string;
   description?: string;
   educationLevel?: string;
+  classLabel?: string;
+  assessmentDate?: string;
   rubric: Rubric;
   question: string;
   correctionMode: 'integrated' | 'separate';
@@ -69,7 +72,8 @@ export function AssignmentsHome({ assignments, activeAssignmentId, archivedCorre
       return <article className={active ? 'assignment-overview-card is-active' : 'assignment-overview-card'} key={profile.id}>
         <div className="assignment-overview-top"><span className="assignment-overview-icon" aria-hidden="true">▤</span><span className={totalCopies ? 'assignment-status has-corrections' : ready ? 'assignment-status ready' : 'assignment-status preparing'}>{statusLabel}</span></div>
         <div className="assignment-overview-title"><h3>{profile.title.trim() || 'Devoir sans titre'}</h3>{active && <span className="assignment-active-label">Actif</span>}</div>
-        <p className="assignment-overview-meta">{assignmentKindLabel(profile.kind)} · {profile.educationLevel || 'Formation non renseignée'}</p>
+        <p className="assignment-overview-meta">{[assignmentKindLabel(profile.kind), profile.classLabel || profile.educationLevel || 'Formation non renseignée',
+          /^\d{4}-\d{2}-\d{2}$/.test(profile.assessmentDate ?? '') ? profile.assessmentDate?.split('-').reverse().join('/') : ''].filter(Boolean).join(' · ')}</p>
         {profile.description && <p className="assignment-overview-description">{profile.description}</p>}
         <div className="assignment-overview-stats"><strong>{totalCopies}</strong><span>copie(s)</span><span className="assignment-stat-separator">·</span><span>{profile.rubric.criteria.length} critères</span><span className="assignment-stat-separator">·</span><span>{maximumPoints} points</span></div>
         {copyCounts.active > 0 && <p className="assignment-overview-activity">{retryCount} à reprendre · {reviewCount} à réviser · {processingCount} en cours · {pendingCount} à corriger</p>}
@@ -80,7 +84,7 @@ export function AssignmentsHome({ assignments, activeAssignmentId, archivedCorre
         </div>
         {onOpenVoiceNotebook && <div>
           <button type="button" className="secondary-button" onClick={() => onOpenVoiceNotebook(profile)}
-            disabled={disabled || profile.rubric.criteria.length === 0 || profile.rubric.criteria.some(criterion => !criterion.title.trim() || !Number.isFinite(criterion.maxPoints) || criterion.maxPoints < 0)}>
+            disabled={disabled || !validNotebookQuestions(profile.rubric.criteria.map(({ id, title, maxPoints }) => ({ id, label: title, maxPoints })))}>
             Carnet de correction <small> · Pilote</small>
           </button>
         </div>}
