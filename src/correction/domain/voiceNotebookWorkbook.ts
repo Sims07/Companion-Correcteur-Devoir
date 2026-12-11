@@ -139,19 +139,31 @@ export function automaticWorkbookPlan(
 ) {
   if (!raw || typeof raw !== 'object' || !('candidate' in raw) || !('suggestions' in raw) ||
     !Number.isInteger(raw.candidate)) throw new Error('LM Studio n’a pas proposé de destination exploitable.');
-  const selection = candidates[raw.candidate as number];
+  // A single, header-only template with all questions explicitly identified is
+  // not ambiguous just because it has no student rows yet. Keep the model call,
+  // but recover only from a clean abstention, never from a conflicting plan.
+  const abstained = raw.candidate === -1 && Array.isArray(raw.suggestions) && raw.suggestions.length === 0;
+  const selection = abstained && candidates.length === 1 && candidates[0].blankRoster && !candidates[0].initialize
+    ? candidates[0] : candidates[raw.candidate as number];
   if (!selection) throw new Error('LM Studio n’a pas trouvé de tableau de notes dans ce classeur.');
   const { sheet, header, initialize, blankRoster } = selection;
   const targets = workbookTargets(header, notebook);
   const available = new Map([...header.columns].filter(([column]) => !header.names.includes(column)).slice(0, 100));
-  const mapping = mergeWorkbookSuggestions({ ...header, columns: available }, targets, {}, raw.suggestions);
+  if (abstained && targets.some(({ key, suggested, max }) => key !== finalGradeKey &&
+    (suggested === null || !available.has(suggested) || !fitsWorkbookScale(available.get(suggested)!, max)))) {
+    throw new Error('LM Studio n’a pas trouvé de tableau de notes dans ce classeur.');
+  }
+  const exact = abstained ? Object.fromEntries(targets.flatMap(({ key, suggested, max }) =>
+    suggested !== null && available.has(suggested) && fitsWorkbookScale(available.get(suggested)!, max)
+      ? [[key, suggested]] : [])) : {};
+  const mapping = mergeWorkbookSuggestions({ ...header, columns: available }, targets, exact, raw.suggestions);
   if (!Object.keys(mapping).length) throw new Error('LM Studio n’a pas reconnu de colonne correspondant au barème.');
   if (targets.some(({ key, suggested }) => suggested !== null && mapping[key] !== suggested)) {
     throw new Error('LM Studio a proposé une correspondance contraire aux en-têtes explicites.');
   }
   if (!blankRoster) {
     const result = planWorkbookWrites(sheets[sheet], header, notebook, mapping);
-    return { ...result, sheet, created: 0, mapped: Object.keys(mapping).filter(key => key !== finalGradeKey).length };
+    return { ...result, sheet, recoveredFromAbstention: false, created: 0, mapped: Object.keys(mapping).filter(key => key !== finalGradeKey).length };
   }
   const copies = notebook.copies.filter(copy => Object.values(copy.points).some(Number.isFinite));
   const syntheticRows = new Map<number, Map<number, string>>();
@@ -163,5 +175,5 @@ export function automaticWorkbookPlan(
     .map(({ row, label }) => ({ row, column: header.names[0], text: label }));
   const headers: WorkbookWrite[] = initialize && roster.length ? [...header.columns]
     .map(([column, text]) => ({ row: header.row, column, text })) : [];
-  return { ...result, writes: [...headers, ...roster, ...result.writes], sheet, created: roster.length, mapped: Object.keys(mapping).filter(key => key !== finalGradeKey).length };
+  return { ...result, writes: [...headers, ...roster, ...result.writes], sheet, recoveredFromAbstention: abstained, created: roster.length, mapped: Object.keys(mapping).filter(key => key !== finalGradeKey).length };
 }

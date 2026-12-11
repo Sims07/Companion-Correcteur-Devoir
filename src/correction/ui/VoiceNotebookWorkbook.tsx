@@ -93,6 +93,7 @@ export function VoiceNotebookWorkbook({ notebook, connection, port }: { notebook
       setReady({ bytes, filename: workbook.file.replace(/\.xlsx$/i, '') + '-rempli.xlsx', revision: notebook.revision,
         summary: `${notes.length} note(s) renseignée(s) pour ${copies} copie(s)${plan.created ? ` dont ${plan.created} ligne(s) élève ajoutée(s)` : ''}.`,
         details: [
+          ...(plan.recoveredFromAbstention ? ['LM Studio n’a pas proposé de tableau ; les en-têtes du modèle correspondent au barème.'] : []),
           ...(skipped ? [`${skipped} cellule(s) laissée(s) intacte(s) : valeur, formule ou zone fusionnée.`] : []),
           ...(plan.unmatched.length ? [`${plan.unmatched.length} copie(s) sans ligne unique dans le classeur.`] : []),
           ...(plan.mapped < notebook.questions.length ? ['Certaines questions n’ont pas de colonne reconnue.'] : []),
