@@ -554,6 +554,9 @@ test('assignment results show saved grades and the average observed as the teach
     /0 à moins de 5.*1 copie/, /5 à moins de 10.*0 copies/, /10 à moins de 15.*0 copies/, /15 à 20.*1 copie/,
   ]);
   await expect(page.getByText('10 pt', { exact: true })).toBeVisible();
+  const box = distribution.getByRole('figure', { name: 'Boîte à moustaches' });
+  await expect(box).toBeVisible();
+  await expect(box.locator('dl > div')).toHaveText(['Minimum0', 'Q10', 'Médiane10', 'Q320', 'Maximum20']);
   await expect(page.getByRole('button', { name: 'Ajuster le barème' })).toHaveAttribute('aria-expanded', 'false');
   await page.setViewportSize({ width: 390, height: 844 });
   await expect.poll(() => distribution.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);

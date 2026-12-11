@@ -135,3 +135,71 @@
 .voice-results-scale-message {
   grid-column: 1 / -1;
 }
+
+.voice-results-boxplot {
+  display: grid;
+  min-inline-size: 0;
+  gap: var(--ds-space-1);
+  margin: var(--ds-space-4) 0 0;
+  padding-block-start: var(--ds-space-3);
+  border-block-start: 1px solid var(--ds-color-border);
+}
+
+.voice-results-boxplot figcaption {
+  font-weight: 600;
+}
+
+.voice-results-boxplot-graphic {
+  display: block;
+  inline-size: 100%;
+  block-size: 3.25rem;
+}
+
+.voice-results-boxplot-axis {
+  stroke: var(--ds-color-border-strong);
+}
+
+.voice-results-boxplot-whiskers {
+  fill: none;
+  stroke: var(--ds-color-text-muted);
+  stroke-width: 1.5;
+}
+
+.voice-results-boxplot-box {
+  fill: var(--ds-color-brand-100);
+  stroke: var(--ds-color-brand-700);
+  stroke-width: 1.5;
+}
+
+.voice-results-boxplot-median {
+  stroke: var(--ds-color-brand-700);
+  stroke-width: 3;
+}
+
+.voice-results-boxplot-ticks,
+.voice-results-boxplot-values {
+  color: var(--ds-color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.voice-results-boxplot-ticks {
+  display: grid;
+  grid-template-columns: 12.5% repeat(3, 25%) 12.5%;
+  text-align: center;
+  font-size: .85rem;
+  overflow-wrap: anywhere;
+}
+
+.voice-results-boxplot-ticks span:first-child { text-align: start; }
+.voice-results-boxplot-ticks span:last-child { text-align: end; }
+
+.voice-results-boxplot-values {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2) var(--ds-space-4);
+  margin: var(--ds-space-2) 0 0;
+}
+
+.voice-results-boxplot-values div { display: flex; gap: var(--ds-space-1); }
+.voice-results-boxplot-values dd { margin: 0; color: var(--ds-color-text); font-weight: 600; }
+.voice-results-boxplot .voice-results-caption { margin: 0; }

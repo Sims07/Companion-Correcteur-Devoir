@@ -2,7 +2,8 @@ import { useEffect, useRef } from 'react';
 import type { VoiceNotebookWorkbookPort } from '../ports/voiceNotebookWorkbook.ts';
 import type { VoiceNotebookConnection } from '../ports/voiceNotebook.ts';
 import type { Notebook } from '../domain/voiceNotebook.ts';
-import { readNotebookDistribution, readNotebookProgress, readNotebookResults, readPreviousNotebookProgress } from '../domain/voiceNotebookResults.ts';
+import { readNotebookBoxPlot, readNotebookDistribution, readNotebookProgress, readNotebookResults, readPreviousNotebookProgress } from '../domain/voiceNotebookResults.ts';
+import { VoiceNotebookBoxPlot } from './VoiceNotebookBoxPlot.tsx';
 import { VoiceNotebookScaleEditor } from './VoiceNotebookScaleEditor.tsx';
 import { VoiceNotebookWorkbook } from './VoiceNotebookWorkbook.tsx';
 import './voiceNotebookResults.css';
@@ -21,6 +22,7 @@ export function VoiceNotebookResults({ notebook, title, workbook, connection, on
   useEffect(() => { heading.current?.focus(); }, []);
   const result = readNotebookResults(notebook);
   const bands = readNotebookDistribution(result);
+  const boxPlot = readNotebookBoxPlot(result);
   const progress = readNotebookProgress(notebook).filter(entry => entry.completed > 0);
   const past = readPreviousNotebookProgress(notebook).filter(entry => entry.completed > 0);
   const formatScore = (score: number) => `${number.format(score)} / ${number.format(result.max)}`;
@@ -54,6 +56,8 @@ export function VoiceNotebookResults({ notebook, title, workbook, connection, on
               <strong>{band.count} {band.count === 1 ? 'copie' : 'copies'}</strong>
             </li>)}
           </ul>
+          {boxPlot ? <VoiceNotebookBoxPlot summary={boxPlot} max={result.max} /> :
+            <p className="voice-results-caption">La boîte à moustaches apparaît à partir de deux copies entièrement notées.</p>}
         </>}
     </section>
     <section className="voice-notebook-panel" aria-labelledby="voice-results-copies">
