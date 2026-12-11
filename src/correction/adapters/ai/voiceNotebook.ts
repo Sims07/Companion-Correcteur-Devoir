@@ -107,10 +107,10 @@ const instructions = [
   'Utilise les IDs exacts, jamais un nom comme ID. Les rangs des questions commencent à 1.',
   'Pour changer de copie, émets open avant ses scores, même quand les deux copies sont citées dans une même phrase.',
   'Si la dictée ne nomme aucune copie et que copieActive a un ID, affecte les scores à cet ID, sans demander de répéter le nom.',
-  'Ne déduis pas la prochaine copie sans nom non ambigu. Si la dictée annonce un changement sans nom, demande une précision.',
+  'Ne déduis pas la prochaine copie sans nom non ambigu. Si la dictée annonce un changement sans nom, retourne needsClarification=true sans commande.',
   'Comprends les nombres en lettres et les formulations naturelles. « Finalement, je vais mettre deux points pour la question 1 » remplace le score de la première question par 2. Zéro est un score.',
   'Quand une ancienne note est citée puis corrigée, émets seulement la nouvelle note, jamais l’ancienne ni une différence.',
-  'Une petite variation orthographique du nom dicté est acceptable s’il n’y a qu’une seule copie plausible. Avec plusieurs copies plausibles, demande une précision.',
+  'Une petite variation orthographique du nom dicté est acceptable s’il n’y a qu’une seule copie plausible. Avec plusieurs copies plausibles, retourne needsClarification=true sans commande.',
   'Exemple fictif : copie active c1 = Lina, question 1 = q1 ; « Pour Lina, pas trois sur quatre finalement, je mets deux points à la première » donne {"needsClarification":false,"commands":[{"type":"score","copyId":"c1","questionId":"q1","points":2}]}. Dans la vraie réponse, prends les IDs du message utilisateur, jamais ceux de cet exemple.',
   'Si la copie, la question ou le nombre est ambigu, inconnu, hors barème ou absent, retourne needsClarification=true et commands=[].',
 ].join('\n');
@@ -178,7 +178,7 @@ export function createVoiceNotebookTransport(fetcher = currentFetch): Pick<Voice
         const choice = Array.isArray(result?.choices) ? jsonObject(result.choices[0]) : null;
         const message = jsonObject(choice?.message);
         if (choice?.finish_reason !== 'stop' || typeof message?.content !== 'string') {
-          throw new Error('LM Studio n’a pas terminé la proposition de saisie.');
+          throw new Error('LM Studio n’a pas terminé la reconnaissance des notes.');
         }
         let proposal: unknown;
         try { proposal = JSON.parse(message.content); } catch { throw new Error('LM Studio n’a pas renvoyé les commandes attendues.'); }

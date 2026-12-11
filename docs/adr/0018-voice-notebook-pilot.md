@@ -26,8 +26,12 @@ Dans **Mes devoirs**, ouvrir le Carnet en parallèle du parcours existant. Réut
 l'identité du devoir et ses critères, dont le Carnet prend un instantané. Le
 navigateur enregistre un extrait court, un relais HTTPS authentifié sur le Mac mini
 demande la transcription à Whisper en boucle locale, puis LM Studio interprète
-le texte avec un schéma de commandes. Les notes ne sont écrites qu'après aperçu
-et confirmation ; le clavier passe par les mêmes règles et supports locaux.
+le texte avec un schéma de commandes. Depuis la décision produit du 11 décembre,
+la fin de la dictée déclenche directement la saisie, sans écran de confirmation.
+La saisie directe dans les champs suit les mêmes contrôles et conserve les mêmes données. Le retour visuel
+distingue les notes enregistrées des champs encore vides ; un lot ambigu ne
+provoque ni écriture ni dialogue. Le professeur peut corriger les champs et
+annuler la dernière dictée tant que les notes n’ont pas été modifiées depuis.
 
 Le domaine valide toutes les commandes avant d'appliquer le lot : copie active,
 critère exact, score borné, zéro distinct d'une absence. Une rectification
@@ -43,7 +47,7 @@ un autre moteur vocal sans modifier les règles de saisie.
 ## Compromis et limites
 
 Pilote : critères positifs ou nuls au niveau question, roster de copies renseigné
-manuellement, aperçu avant application, pas de réaffectation automatique si le
+manuellement, pas de réaffectation automatique si le
 barème change, pas de classeur Excel modifié. Les points sont stockés avec les
 sauvegardes locales existantes ; ni l'audio ni le texte de la dictée ne sont
 archivés. Des tests sur le Mac mini cible avec extraits fictifs doivent mesurer
@@ -56,10 +60,13 @@ dédié pour Whisper, origines CORS explicites, délais bornés, pas de fallback
 cloud. Les adresses et le modèle de dictée sont des préférences locales. Le jeton
 Whisper peut être mémorisé explicitement sur un appareil personnel ; il est lié
 à l’adresse du relais, distinct des sauvegardes et effaçable. Le jeton LM Studio
-de dictée n’est jamais écrit par cet adaptateur. Les échanges de dictée sont exclus de l'inspecteur réseau. HTTP 200 et
-JSON syntaxique n'impliquent pas une saisie correcte : le domaine contrôle les
-commandes et le professeur relit les changements. Les tests couvrent score nul,
-rectification, changement de copie, validation atomique, annulation et refus.
+de dictée n’est jamais écrit par cet adaptateur. La trace d’une dictée est
+facultative, temporaire et distincte de l’historique réseau ; une interprétation
+forcée depuis le diagnostic ne peut pas écrire de note. HTTP 200 et JSON valide
+ne garantissent pas la fidélité à la parole. Le domaine impose une validation
+atomique, refuse les commandes vocales d’effacement et laisse les corrections
+manuelles disponibles. Les tests couvrent score nul, rectification, changement
+de copie, annulation, refus et absence d’écriture si une réponse arrive trop tard.
 
 ## Références
 

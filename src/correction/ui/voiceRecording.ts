@@ -1,6 +1,7 @@
 export const voiceRecordingLimit = 25;
 
 interface VoiceRecording {
+  readonly stream: MediaStream;
   finish(): Promise<Blob>;
 }
 
@@ -14,7 +15,7 @@ export async function beginVoiceRecording(
   onFailure: () => void,
 ): Promise<VoiceRecording> {
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder !== 'function') {
-    throw new Error('Le micro n’est pas disponible dans ce navigateur. Saisissez le texte à la place.');
+    throw new Error('Le micro n’est pas disponible dans ce navigateur.');
   }
   signal.throwIfAborted();
   const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
@@ -60,7 +61,7 @@ export async function beginVoiceRecording(
     if (finishRequest) {
       const firstChunk = chunks[0];
       if (firstChunk) finishRequest.resolve(new Blob(chunks, { type: recorder.mimeType || firstChunk.type }));
-      else finishRequest.reject(new Error('Aucun audio n’a été enregistré. Réessayez ou saisissez le texte.'));
+      else finishRequest.reject(new Error('Aucun audio n’a été enregistré. Réessayez.'));
     } else {
       onFailure();
     }
@@ -76,6 +77,7 @@ export async function beginVoiceRecording(
     throw error;
   }
   return {
+    stream,
     finish() {
       if (signal.aborted || recorder.state === 'inactive' || finishRequest) {
         return Promise.reject(new Error('L’enregistrement n’est plus disponible.'));
