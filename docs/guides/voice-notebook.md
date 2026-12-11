@@ -120,3 +120,26 @@ Testez avec des copies fictives. La capture unique peut contenir des noms,
 des notes et du texte dicté. Elle ne contient ni enregistrement audio ni en-têtes
 HTTP, ne rejoint pas l’historique et n’est incluse dans aucun export. Pour l’effacer,
 utilisez **Effacer la trace de dictée** ou rechargez l’application.
+
+## Remplir un classeur de notes existant
+
+Dans **Résultats détaillés → Remplir mon classeur Excel**, chargez votre modèle
+`.xlsx` (5 Mo maximum). Companion recherche une feuille visible avec un en-tête
+**Élève**, **Copie**, **Nom complet** ou **Nom** et éventuellement **Prénom**,
+dans les 40 premières lignes. Les libellés de copie sont rapprochés localement
+et doivent correspondre de façon unique. Les homonymes et les noms manquants
+sont signalés et ne reçoivent pas de note.
+
+Companion propose les colonnes reconnues (par exemple **Q1**, **2**, l’intitulé
+exact de la question ou **Note finale**). Vérifiez la feuille et les colonnes
+avant de prévisualiser. Si un modèle est configuré pour la dictée, **Suggérer des
+colonnes avec LM Studio** est facultatif : seuls les en-têtes utiles et le barème
+sont envoyés ; aucune ligne d’élève ni aucune note ne l’est. Vérifiez et retenez
+les propositions avant de lancer la prévisualisation.
+
+Téléchargez ensuite **une copie `-rempli.xlsx`**. Seules les cellules vides
+identifiées sont remplies : les formules, notes déjà présentes, autres feuilles
+et le fichier source restent intacts. Zéro est exporté ; une question non notée
+reste vide ; une copie incomplète ne reçoit pas de total. Les points sont ceux
+du barème en vigueur, sans conversion implicite. Une feuille masquée ou
+protégée n’est jamais sélectionnée.

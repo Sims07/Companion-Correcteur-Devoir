@@ -1,15 +1,20 @@
 import { useEffect, useRef } from 'react';
+import type { VoiceNotebookWorkbookPort } from '../ports/voiceNotebookWorkbook.ts';
+import type { VoiceNotebookConnection } from '../ports/voiceNotebook.ts';
 import type { Notebook } from '../domain/voiceNotebook.ts';
 import { readNotebookDistribution, readNotebookProgress, readNotebookResults, readPreviousNotebookProgress } from '../domain/voiceNotebookResults.ts';
 import { VoiceNotebookScaleEditor } from './VoiceNotebookScaleEditor.tsx';
+import { VoiceNotebookWorkbook } from './VoiceNotebookWorkbook.tsx';
 import './voiceNotebookResults.css';
 
 const number = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
 const boundary = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 4 });
 
-export function VoiceNotebookResults({ notebook, title, onReweight }: {
+export function VoiceNotebookResults({ notebook, title, workbook, connection, onReweight }: {
   notebook: Notebook;
   title: string;
+  workbook?: VoiceNotebookWorkbookPort;
+  connection?: VoiceNotebookConnection;
   onReweight?: (maximums: ReadonlyMap<string, number>) => void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
@@ -62,6 +67,7 @@ export function VoiceNotebookResults({ notebook, title, onReweight }: {
         </tr>)}</tbody>
       </table> : <p>Aucune copie dans ce devoir.</p>}
     </section>
+    {workbook && <VoiceNotebookWorkbook key={notebook.scaleRevision ?? 0} notebook={notebook} connection={connection} port={workbook} />}
     {progress.length > 1 || past.length > 0 ? <details className="voice-results-history">
       <summary>Historique des moyennes</summary>
       {progress.length > 0 && <ol>{progress.map(entry => <li key={entry.revision}>{formatObservation(entry)}</li>)}</ol>}

@@ -339,7 +339,7 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
 
   if (book && showResults) return <div className="voice-notebook">
     <div className="ds-action-group"><Button variant="secondary" onClick={() => setShowResults(false)}>← Retour au carnet</Button></div>
-    <VoiceNotebookResults notebook={book} title={assignment.title} onReweight={!locked ? maximums => {
+    <VoiceNotebookResults notebook={book} title={assignment.title} workbook={voice.workbook} connection={hasModel ? connection : undefined} onReweight={!locked ? maximums => {
       if (pendingRef.current) throw new Error('Terminez la dictée avant de modifier le barème.');
       const next = reweightNotebook(book, maximums);
       if (next === book) return;

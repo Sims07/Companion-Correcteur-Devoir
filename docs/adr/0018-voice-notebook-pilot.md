@@ -62,7 +62,7 @@ un autre moteur vocal sans modifier les règles de saisie.
 
 Pilote : critères positifs ou nuls au niveau question, roster de copies renseigné
 manuellement, pas de réaffectation automatique si le
-barème change, pas de classeur Excel modifié. Les points sont stockés avec les
+barème source change et pas d’écriture dans le classeur d’origine. Les points sont stockés avec les
 sauvegardes locales existantes ; ni l'audio ni le texte de la dictée ne sont
 archivés. Des tests sur le Mac mini cible avec extraits fictifs doivent mesurer
 le temps de réponse et les erreurs avant emploi avec des notes réelles.
@@ -81,6 +81,20 @@ ne garantissent pas la fidélité à la parole. Le domaine impose une validation
 atomique, refuse les commandes vocales d’effacement et laisse les corrections
 manuelles disponibles. Les tests couvrent score nul, rectification, changement
 de copie, annulation, refus et absence d’écriture si une réponse arrive trop tard.
+
+## Export vers un classeur existant
+
+Le contexte Correction détermine des correspondances de noms et une liste
+d’écritures numériques, sans laisser un modèle choisir les lignes d’élèves.
+L’adaptateur XLSX transforme uniquement les cellules vides admissibles de la
+feuille choisie et rend une nouvelle archive, en préservant les autres parties
+OOXML. Cela évite de reconstruire les styles, formules et feuilles du professeur
+avec un moteur de calcul distinct. Le ZIP et l’XML sont bornés et analysés en
+mémoire ; les classeurs protégés, signés ou avec macros ne sont pas modifiés.
+L’aide LM Studio est explicite et facultative, restreinte aux en-têtes et au
+barème. Les suggestions ne déclenchent aucune écriture et ne remplacent pas
+les associations existantes. L’utilisateur valide les colonnes et prévisualise
+avant le téléchargement. Les tests emploient uniquement des classeurs fictifs.
 
 ## Références
 
