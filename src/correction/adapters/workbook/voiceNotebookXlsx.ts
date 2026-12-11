@@ -104,7 +104,7 @@ export function openVoiceWorkbook(input: Uint8Array) {
       cells.set(row, indexed);
       if (values.size) rows.set(row, values);
     }
-    sheets.push({ name: s.getAttribute('name') ?? 'Feuille', path, document, grid, cells, rows, lastContentRow });
+    sheets.push({ canAppendRows: !children(root, 'tableParts').length && !children(root, 'autoFilter').length, name: s.getAttribute('name') ?? 'Feuille', path, document, grid, cells, rows, lastContentRow });
   }
   if (!sheets.length) throw new Error('Aucune feuille visible et non protégée dans ce classeur.');
   return { sheets, files };
@@ -126,22 +126,35 @@ function ranges(sheet: Sheet) {
 export function filterVoiceWorkbookWrites(sheet: Sheet, writes: readonly WorkbookWrite[]) {
   const blocked = ranges(sheet);
   const safe: WorkbookWrite[] = [];
+  let unchanged = 0;
+  let updated = 0;
   for (const write of writes) {
-    const row = sheet.cells.get(write.row);
-    const cell = row?.get(write.column);
+    const cell = sheet.cells.get(write.row)?.get(write.column);
     if (!Number.isInteger(write.row) || write.row < 1 || write.row > 1_048_576 ||
       !Number.isInteger(write.column) || write.column < 1 || write.column > 16_384 || blocked(write.row, write.column) ||
-      (cell && (cell.children.length > 0 || cell.hasAttribute('cm') || cell.hasAttribute('vm') ||
-        ![null, 'n'].includes(cell.getAttribute('t'))))) continue;
+      (cell && (cell.hasAttribute('cm') || cell.hasAttribute('vm') || ![null, 'n'].includes(cell.getAttribute('t'))))) continue;
+    if (cell?.children.length) {
+      const [old] = children(cell, 'v');
+      // Only a plain numeric value can be replaced, never a formula or text.
+      const previous = old?.textContent?.trim();
+      if (!('points' in write) || cell.children.length !== 1 || !old || old.children.length) continue;
+      if (previous) {
+        if (!Number.isFinite(Number(previous))) continue;
+        if (Number(previous) === write.points) { unchanged++; continue; }
+        if (!write.replace) continue;
+        updated++;
+      }
+    }
     safe.push(write);
   }
-  return { safe, skipped: writes.length - safe.length };
+  return { safe, skipped: writes.length - safe.length - unchanged, unchanged, updated };
 }
 
 export function fillVoiceWorkbook(book: ReturnType<typeof openVoiceWorkbook>, sheetIndex: number, writes: readonly WorkbookWrite[]) {
   const sheet = book.sheets[sheetIndex];
-  if (!sheet || !writes.length || new Set(writes.map(({ row, column }) => `${row}:${column}`)).size !== writes.length ||
-    filterVoiceWorkbookWrites(sheet, writes).skipped) throw invalid();
+  if (!sheet || !writes.length || new Set(writes.map(({ row, column }) => `${row}:${column}`)).size !== writes.length) throw invalid();
+  const checked = filterVoiceWorkbookWrites(sheet, writes);
+  if (checked.safe.length !== writes.length) throw invalid();
   const document = sheet.document.cloneNode(true) as XMLDocument;
   const grid = children(document.documentElement, 'sheetData')[0];
   const rows = new Map(children(grid, 'row').map(row => [Number(row.getAttribute('r')), row]));
@@ -172,9 +185,9 @@ export function fillVoiceWorkbook(book: ReturnType<typeof openVoiceWorkbook>, sh
       cell.appendChild(inline);
     } else {
       if (!Number.isFinite(write.points)) throw invalid();
-      const value = document.createElementNS(main, 'v');
+      const value = children(cell, 'v')[0] ?? document.createElementNS(main, 'v');
       value.textContent = String(write.points);
-      cell.appendChild(value);
+      if (!value.parentNode) cell.appendChild(value);
     }
   }
   const dimension = children(document.documentElement, 'dimension')[0];
@@ -194,5 +207,20 @@ export function fillVoiceWorkbook(book: ReturnType<typeof openVoiceWorkbook>, sh
     dimension.setAttribute('ref', start === end ? start : start + ':' + end);
   }
   const xml = new XMLSerializer().serializeToString(document);
-  return zipSync({ ...book.files, [sheet.path]: new TextEncoder().encode(xml) }, { level: 3 });
+  const files = { ...book.files, [sheet.path]: new TextEncoder().encode(xml) };
+  if (checked.updated) {
+    // Formula XML is untouched; Excel recalculates its cached results on open.
+    const workbook = loadXml(files, 'xl/workbook.xml', main, 'workbook');
+    const root = workbook.documentElement;
+    let calc = children(root, 'calcPr')[0];
+    if (!calc) {
+      calc = workbook.createElementNS(main, 'calcPr');
+      const next = Array.from(root.children).find(element =>
+        /^(oleSize|customWorkbookViews|pivotCaches|smartTagPr|smartTagTypes|webPublishing|fileRecoveryPr|webPublishObjects|extLst)$/.test(element.localName));
+      root.insertBefore(calc, next ?? null);
+    }
+    calc.setAttribute('fullCalcOnLoad', '1');
+    files['xl/workbook.xml'] = new TextEncoder().encode(new XMLSerializer().serializeToString(workbook));
+  }
+  return zipSync(files, { level: 3 });
 }

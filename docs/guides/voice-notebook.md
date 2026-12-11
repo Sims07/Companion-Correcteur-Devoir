@@ -154,8 +154,15 @@ au serveur configuré ; les lignes d'élèves et leurs notes restent dans le nav
   de manière unique à un libellé de copie. Les homonymes et les copies sans
   ligne identifiable sont signalés et ne reçoivent pas de note.
 
-Téléchargez ensuite **une copie `-rempli.xlsx`**. Les formules, valeurs existantes,
-autres feuilles et le fichier source restent intacts. Zéro est exporté ; une
+Pour réutiliser un classeur déjà rempli, cochez **Mettre à jour les notes déjà
+présentes dans la copie**. Les notes numériques qui diffèrent sont remplacées,
+les cases vides sont complétées et les notes identiques sont ignorées. Dans une
+liste simple à une colonne de nom, les élèves identifiés sans ambiguïté et absents
+sont ajoutés après les lignes existantes. Aucun identifiant ni nom/prénom séparé
+n’est inventé ; les tableaux structurés ou filtrés ne sont pas agrandis.
+
+Téléchargez une copie `-rempli.xlsx` ou `-mis-a-jour.xlsx`. Les formules, cellules
+non ciblées, autres feuilles et le fichier source restent intacts. Zéro est exporté ; une
 question non notée reste vide ; une copie incomplète ne reçoit pas de total.
 Il n'y a pas de conversion implicite du barème. Les feuilles protégées et
 masquées sont exclues. Pour un tableau déjà renseigné, une colonne d'identité

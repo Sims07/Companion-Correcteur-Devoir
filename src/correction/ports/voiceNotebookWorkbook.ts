@@ -3,7 +3,7 @@ import type { VoiceNotebookConnection } from './voiceNotebook.ts';
 
 export interface VoiceWorkbook {
   sheets: readonly (WorkbookTable & { name: string })[];
-  check(sheet: number, writes: readonly WorkbookWrite[]): { safe: WorkbookWrite[]; skipped: number };
+  check(sheet: number, writes: readonly WorkbookWrite[]): { safe: WorkbookWrite[]; skipped: number; unchanged: number; updated: number };
   fill(sheet: number, writes: readonly WorkbookWrite[]): Uint8Array;
 }
 
