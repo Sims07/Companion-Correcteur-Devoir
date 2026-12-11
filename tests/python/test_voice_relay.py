@@ -105,6 +105,17 @@ class VoiceRelayTest(unittest.TestCase):
             process.side_effect = subprocess.TimeoutExpired("ffmpeg", 8)
             self.assert_rejection(504, lambda: relay.normalize("matroska", b"slow"))
 
+    def test_digital_silence_never_reaches_whisper(self):
+        with (
+            serve() as server,
+            patch.object(relay.subprocess, "run") as process,
+            patch.object(relay, "transcribe") as whisper,
+        ):
+            process.return_value.stdout = b"\0" * 3200
+            status, _, _ = request(server, "POST", AUTH, multipart(FILE + b"silence"))
+            self.assertEqual(status, 422)
+            whisper.assert_not_called()
+
     def test_fixed_whisper_route_language_and_grading_context(self):
         with patch.object(relay.http.client, "HTTPConnection") as factory:
             connection = factory.return_value
@@ -124,7 +135,7 @@ class VoiceRelayTest(unittest.TestCase):
             fields = {p.get_param("name", header="content-disposition"): p for p in mime.iter_parts()}
             self.assertEqual(set(fields), {"file", "language", "response_format", "prompt"})
             self.assertEqual(fields["prompt"].get_content(), relay.DICTATION_PROMPT)
-            self.assertIn("plusieurs points", fields["prompt"].get_content())
+            self.assertIn("1 point, 2 points, 0,25 point", fields["prompt"].get_content())
             response.read.return_value = b'<error private="never returned">'
             self.assert_rejection(502, lambda: relay.transcribe(8081, b"wave-sample"))
             response.status = 500

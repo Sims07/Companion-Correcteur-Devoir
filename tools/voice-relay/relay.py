@@ -24,11 +24,8 @@ MAX_REPLY = 32 * 1024
 SAMPLE_RATE = 16000
 MAX_SECONDS = 30
 MAX_PCM = MAX_SECONDS * SAMPLE_RATE * 2
-# Whisper uses this as prior text, not an instruction. No copy names or example grades.
-DICTATION_PROMPT = (
-    "Je corrige une copie. Pour chaque question, je note les points dans le barème : "
-    "un point, plusieurs points ou une fraction de point."
-)
+# Whisper uses this as prior text, not an instruction. No copy names or question-score pairs.
+DICTATION_PROMPT = "Dictée d’un barème de correction : 1 point, 2 points, 0,25 point."
 DEMUXERS = {
     "audio/webm": "matroska",
     "video/webm": "matroska",
@@ -133,6 +130,9 @@ def normalize(demuxer, audio):
         raise RelayError(422, "Extrait audio sans piste exploitable.")
     if len(pcm) > MAX_PCM:
         raise RelayError(413, "L’extrait dépasse 30 secondes.")
+    # A prompt can make the decoder invent words even for a digital silence.
+    if not pcm.strip(b"\0"):
+        raise RelayError(422, "Aucun son détecté. Réessayez en dictant la note.")
     output = io.BytesIO()
     with wave.open(output, "wb") as w:
         w.setparams((1, 2, SAMPLE_RATE, 0, "NONE", "not compressed"))
