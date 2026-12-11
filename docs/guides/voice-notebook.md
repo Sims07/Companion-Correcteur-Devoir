@@ -35,7 +35,8 @@ décide des points. La dictée en facilite la saisie ; elle ne corrige jamais à
    quand il est identifié (copie, question ou points manquants ou ambigus, par
    exemple). Le modèle renvoie un code et Companion l’explique sans afficher
    le raisonnement du modèle. En l’absence de motif précis, le carnet le signale
-   sans inventer d’explication.
+   sans inventer d’explication. La dictée demande à LM Studio de désactiver le
+   raisonnement, sans changer les réglages de correction du devoir.
 6. Fermez puis rouvrez le Carnet pour vérifier les notes enregistrées. Les sauvegardes Companion
    incluent les points du Carnet. Supprimer le devoir retire ses données du Carnet sans supprimer
    les corrections assistées déjà archivées.

@@ -83,6 +83,12 @@ async function requestJson(fetcher: typeof fetch, url: URL, init: RequestInit, s
   }
 }
 
+function rejectsThinkingControl(status: number, raw: string | undefined, parameter: 'reasoning_effort' | 'chat_template_kwargs') {
+  return (status === 400 || status === 422) && raw !== undefined
+    && raw.toLowerCase().includes(parameter)
+    && /unsupported|unknown|unrecognized|invalid|not supported|not allowed/iu.test(raw);
+}
+
 const scoreCommand = {
   type: 'object', additionalProperties: false,
   properties: { type: { const: 'score' }, copyId: { type: 'string' }, questionId: { type: 'string' }, points: { type: 'number' } },
@@ -193,15 +199,39 @@ export function createVoiceNotebookTransport(fetcher = currentFetch): Pick<Voice
       }
       if (!connection.model.trim()) throw new Error('Indiquez l’identifiant du modèle chargé dans LM Studio.');
       const headers = { 'Content-Type': 'application/json', ...(connection.token.trim() ? { Authorization: 'Bearer ' + connection.token.trim() } : {}) };
-      const body = JSON.stringify({
+      const completion = {
         model: connection.model.trim(), stream: false, temperature: 0, max_tokens: 2048,
         messages: [{ role: 'system', content: instructions }, { role: 'user', content: notebookPrompt(notebook, text.trim()) }],
         response_format: { type: 'json_schema', json_schema: { name: 'voice_notebook_commands', strict: true, schema } },
-      });
+      };
       const endpoint = localEndpoint(connection.endpoint, '/v1/chat/completions');
-      const exchange = trace?.lmRequest(body);
+      // These controls are only for the notebook. Never fall back to the model's default thinking mode.
+      const request = async (control: { reasoning_effort: 'none' } | { chat_template_kwargs: { enable_thinking: false } }) => {
+        signal.throwIfAborted();
+        const body = JSON.stringify({ ...completion, ...control });
+        const exchange = trace?.lmRequest(body);
+        let rejected = false;
+        const parameter = 'reasoning_effort' in control ? 'reasoning_effort' : 'chat_template_kwargs';
+        try {
+          const result = await requestJson(fetcher, endpoint, { body, headers }, signal, 'LM Studio', TIMEOUT_MS, (status, raw) => {
+            rejected ||= rejectsThinkingControl(status, raw, parameter);
+            exchange?.response(status, raw);
+          }, true);
+          return { result, exchange };
+        } catch (error) {
+          exchange?.finish(false);
+          signal.throwIfAborted();
+          if (!rejected) throw error;
+          return null;
+        }
+      };
+      const response = await request({ reasoning_effort: 'none' }) ?? await request({ chat_template_kwargs: { enable_thinking: false } });
+      if (!response) {
+        throw new Error('LM Studio ne permet pas de désactiver le raisonnement pour ce modèle. Vérifiez la version de LM Studio ou choisissez un modèle de dictée compatible.');
+      }
+      const result = jsonObject(response.result);
+      const { exchange } = response;
       try {
-        const result = jsonObject(await requestJson(fetcher, endpoint, { body, headers }, signal, 'LM Studio', TIMEOUT_MS, exchange?.response, exchange !== undefined));
         const choice = Array.isArray(result?.choices) ? jsonObject(result.choices[0]) : null;
         const message = jsonObject(choice?.message);
         if (choice?.finish_reason !== 'stop' || typeof message?.content !== 'string') {

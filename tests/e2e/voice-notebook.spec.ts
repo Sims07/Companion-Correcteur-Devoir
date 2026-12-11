@@ -229,6 +229,7 @@ test('the notebook keeps manual zero, saves multi-copy dictation directly and su
     }
     const body = route.request().postDataJSON();
     expect(body.response_format.type).toBe('json_schema');
+    expect(body.reasoning_effort).toBe('none');
     expect(body.model).toBe('test-llm');
     const context = JSON.parse(body.messages[1].content);
     expect(context.dictee).toBe(transcript);

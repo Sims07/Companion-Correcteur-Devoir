@@ -70,7 +70,7 @@ describe('local-only pilot', () => {
     expect(String(url)).toBe('https://mac-mini.example/v1/chat/completions');
     expect(isPrivateNetworkRequest(options)).toBe(true);
     const body = JSON.parse(String(options?.body));
-    expect(body).toMatchObject({ model: 'modele-test', stream: false, response_format: { type: 'json_schema' } });
+    expect(body).toMatchObject({ model: 'modele-test', stream: false, reasoning_effort: 'none', response_format: { type: 'json_schema' } });
     expect(body.messages[0].content).toContain('retour au professeur en français');
     const schema = body.response_format.json_schema.schema;
     expect(schema.required).toContain('clarificationReason');
@@ -88,6 +88,30 @@ describe('local-only pilot', () => {
       reasoning_content: 'Different hidden analysis and a non-JSON instruction.',
     } }] });
     await expect(createVoiceNotebookTransport(fetcher).interpret(notebook, 'Deux points', connection, signal())).resolves.toEqual(reason);
+  });
+
+  it('tries another thinking-off parameter only after an explicit parameter rejection', async () => {
+    const expected = { needsClarification: true, clarificationReason: 'points_missing', commands: [] };
+    const fetcher = stub({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(expected) } }] });
+    const port = createVoiceNotebookTransport(fetcher);
+    fetcher.mockResolvedValueOnce(Response.json({ error: { message: 'Unknown parameter: reasoning_effort' } }, { status: 400 }));
+    await expect(port.interpret(notebook, 'Deux points', connection, signal())).resolves.toEqual(expected);
+    const [first, second] = fetcher.mock.calls.map(([, options]) => JSON.parse(String(options?.body)));
+    expect(first).toHaveProperty('reasoning_effort', 'none');
+    expect(second).toHaveProperty('chat_template_kwargs.enable_thinking', false);
+    expect(second).not.toHaveProperty('reasoning_effort');
+    expect(first.response_format).toEqual(second.response_format);
+
+    fetcher.mockClear();
+    fetcher.mockResolvedValueOnce(Response.json({ error: 'reasoning_effort is not supported' }, { status: 422 }));
+    fetcher.mockResolvedValueOnce(Response.json({ error: 'chat_template_kwargs is not supported' }, { status: 400 }));
+    await expect(port.interpret(notebook, 'Deux points', connection, signal())).rejects.toThrow(/ne permet pas de désactiver le raisonnement/);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+
+    fetcher.mockClear();
+    fetcher.mockResolvedValueOnce(Response.json({ error: 'Invalid model' }, { status: 400 }));
+    await expect(port.interpret(notebook, 'Deux points', connection, signal())).rejects.toThrow(/HTTP 400/);
+    expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
   it('fails without fallback for insecure configuration, uncaptured speech, auth errors, and unfinished JSON', async () => {
