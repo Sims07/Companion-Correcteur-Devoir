@@ -230,6 +230,7 @@ test('the notebook keeps manual zero, saves multi-copy dictation directly and su
     }
     const body = route.request().postDataJSON();
     expect(body.response_format.type).toBe('json_schema');
+    expect(body.reasoning_effort).toBe('none');
     expect(body.model).toBe('test-llm');
     const context = JSON.parse(body.messages[1].content);
     expect(context.dictee).toBe(transcript);
@@ -316,6 +317,7 @@ test('leaving during interpretation ignores late results and an ambiguous order 
     // Chromium may reject fulfillment once the application aborts the request.
     const response = route.fulfill({ json: { choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({
       needsClarification: second,
+      clarificationReason: second ? 'question_missing' : null,
       commands: [{ type: 'score', copyId, questionId: 'knowledge', points: 2 }],
     }) } }] } });
     if (second) await response;
@@ -341,6 +343,7 @@ test('leaving during interpretation ignores late results and an ambiguous order 
   spoken = 'Deux points à la question, enfin peut-être.';
   await speak(page);
   await expect(page.getByRole('alert').filter({ hasText: 'Aucun point modifié' })).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('La question n’a pas été identifiée. Dictez son numéro ou son intitulé.');
   await expect(page.getByLabel(firstPoint)).toHaveValue('');
   await expect(page.getByRole('button', { name: 'Appliquer la dictée' })).toHaveCount(0);
   await expect(page.getByLabel(firstPoint)).toHaveAccessibleDescription(/À compléter/);
@@ -465,6 +468,38 @@ test('the mobile voice desk saves on the same screen and updates the average aft
   await expect(copiesRegion.getByRole('button', { name: 'Camille' })).toContainText('3,75 / 20');
   await page.getByRole('navigation', { name: 'Fil d’Ariane' }).getByRole('button', { name: 'Mes devoirs', exact: true }).click();
   await expect(page.getByRole('button', { name: /Règles de correction/ })).toBeVisible();
+});
+
+test('keeps valid dictated scores when one question is over the limit, and supports undo', async ({ page }) => {
+  await mockMicrophone(page);
+  await page.route(requestOrigin + '/v1/audio/transcriptions',
+    route => route.fulfill({ json: { text: 'Deux à la première, cent au raisonnement, zéro à la dernière.' } }));
+  await page.route(requestOrigin + '/v1/chat/completions', async route => {
+    const { copieActive, questions } = JSON.parse(route.request().postDataJSON().messages[1].content);
+    await route.fulfill({ json: { choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({
+      needsClarification: false, clarificationReason: null,
+      commands: [2, 100, 0].map((points, index) => ({ type: 'score', copyId: copieActive, questionId: questions[index].id, points })),
+    }) } }] } });
+  });
+  await page.goto('/');
+  await openNotebook(page);
+  await addCopy(page, 'Copie fictive');
+  await configureVoice(page);
+  await page.getByLabel(secondPoint).fill('1');
+  await page.getByLabel(secondPoint).press('Enter');
+  await speak(page);
+  const desk = page.getByRole('region', { name: 'Dictée des points' });
+  await expect(desk.getByRole('status')).toContainText('2 notes enregistrées.');
+  await expect(desk.getByRole('status')).toContainText(/Raisonnement.*100 points hors barème/);
+  await expect(page.getByLabel(firstPoint)).toHaveValue('2');
+  await expect(page.getByLabel(secondPoint)).toHaveValue('1');
+  await expect(page.getByLabel(/3\. /)).toHaveValue('0');
+  await expect(page.getByLabel(firstPoint)).toHaveAccessibleDescription(/Saisi par dictée/);
+  await expect(page.getByLabel(secondPoint)).toHaveAccessibleDescription(/Note dictée non appliquée/);
+  await desk.getByRole('button', { name: 'Annuler la dernière dictée' }).click();
+  await expect(page.getByLabel(firstPoint)).toHaveValue('');
+  await expect(page.getByLabel(secondPoint)).toHaveValue('1');
+  await expect(page.getByLabel(/3\. /)).toHaveValue('');
 });
 
 test('assignment results show saved grades and the average observed as the teacher works', async ({ page }) => {

@@ -1,4 +1,5 @@
 import { normalizeGradeScore, sumGradeScores } from '../../shared/domain/scorePrecision.ts';
+import { NotebookDictationError, notebookClarificationError } from './voiceNotebookFeedback.ts';
 import { parseNotebookProgress, type NotebookAverageObservation } from './voiceNotebookResults.ts';
 
 export interface NotebookQuestion { id: string; label: string; maxPoints: number }
@@ -29,12 +30,28 @@ const finiteNumber = (value: unknown): value is number =>
 
 const displayPoints = (points: number) => `${String(points).replace('.', ',')} ${points > 1 ? 'points' : 'point'}`;
 
-export class NotebookScoreAboveMaximumError extends Error {
-  constructor(points: number, question: NotebookQuestion) {
-    super(`« ${question.label} » : ${displayPoints(points)} hors barème (maximum : ${displayPoints(question.maxPoints)}). Aucune note modifiée.`);
+export function describeNotebookOverflow(points: number, question: NotebookQuestion): string {
+  return `« ${question.label} » : ${displayPoints(points)} hors barème (maximum : ${displayPoints(question.maxPoints)}).`;
+}
+
+export class NotebookScoreAboveMaximumError extends NotebookDictationError {
+  readonly description: string;
+
+  constructor(points: number, readonly question: NotebookQuestion) {
+    const description = describeNotebookOverflow(points, question);
+    super(`${description} Aucune note modifiée.`);
+    this.description = description;
     this.name = 'NotebookScoreAboveMaximumError';
   }
 }
+
+export type NotebookOverflow = {
+  copyId: string;
+  copyLabel: string;
+  questionId: string;
+  maxPoints: number;
+  description: string;
+};
 
 function validScore(points: unknown, question: NotebookQuestion): points is number {
   return finiteNumber(points) && points >= 0 && points <= question.maxPoints
@@ -80,12 +97,12 @@ export function notebookTotal(copy: NotebookCopy): number {
   return sumGradeScores(Object.values(copy.points));
 }
 
-/** All commands are applied to a detached copy; one rejected command rejects the entire turn. */
-export function applyNotebookCommands(notebook: Notebook, input: unknown): Notebook {
+/** Validate against detached copies. Only the dictation planner can collect identified overflows. */
+export function applyNotebookCommands(notebook: Notebook, input: unknown, collectOverflow?: (item: NotebookOverflow) => void): Notebook {
   if (!object(input) || typeof input.needsClarification !== 'boolean' || !Array.isArray(input.commands) ||
-    input.commands.length > 60) throw new Error('Le modèle n’a pas rendu des commandes lisibles.');
-  if (input.needsClarification || !input.commands.length) {
-    throw new Error('Aucun point modifié. Le modèle n’a pas proposé de saisie exploitable. Précisez la question et les points, puis réessayez.');
+    input.commands.length > 60) throw new NotebookDictationError('Le modèle n’a pas rendu des commandes lisibles.');
+  if (input.needsClarification || !input.commands.length || input.clarificationReason != null) {
+    throw notebookClarificationError(input.clarificationReason);
   }
   const copies = notebook.copies.map(copy => ({
     ...copy, points: { ...copy.points }, ...(copy.scoreAnchors && { scoreAnchors: { ...copy.scoreAnchors } }),
@@ -95,28 +112,31 @@ export function applyNotebookCommands(notebook: Notebook, input: unknown): Noteb
   let activeCopyId = notebook.activeCopyId;
 
   for (const command of input.commands) {
-    if (!object(command) || typeof command.copyId !== 'string') throw new Error('Commande de dictée invalide.');
+    if (!object(command) || typeof command.copyId !== 'string') throw new NotebookDictationError('Commande de dictée invalide.');
     const copy = byCopy.get(command.copyId);
-    if (!copy) throw new Error('Une copie proposée ne figure pas dans le Carnet.');
+    if (!copy) throw new NotebookDictationError('Une copie proposée ne figure pas dans le Carnet.');
     switch (command.type) {
       case 'open':
         activeCopyId = copy.id;
         break;
       case 'score':
       case 'clear': {
-        if (copy.id !== activeCopyId) throw new Error('La copie doit être ouverte avant de modifier sa note.');
+        if (copy.id !== activeCopyId) throw new NotebookDictationError('La copie doit être ouverte avant de modifier sa note.');
         const question = typeof command.questionId === 'string' ? questions.get(command.questionId) : undefined;
-        if (!question) throw new Error('Une question proposée ne figure pas dans le barème.');
+        if (!question) throw new NotebookDictationError('Une question proposée ne figure pas dans le barème.');
         if (command.type === 'clear') {
           delete copy.points[question.id];
           if (copy.scoreAnchors) delete copy.scoreAnchors[question.id];
           break;
         }
         if (finiteNumber(command.points) && command.points > question.maxPoints) {
-          throw new NotebookScoreAboveMaximumError(command.points, question);
+          if (!collectOverflow) throw new NotebookScoreAboveMaximumError(command.points, question);
+          collectOverflow({ copyId: copy.id, copyLabel: copy.label, questionId: question.id, maxPoints: question.maxPoints,
+            description: describeNotebookOverflow(command.points, question) });
+          break;
         }
         if (!validScore(command.points, question)) {
-          throw new Error(`Note invalide pour « ${question.label} » (max. ${question.maxPoints} points, deux décimales).`);
+          throw new NotebookDictationError(`Note invalide pour « ${question.label} » (max. ${question.maxPoints} points, deux décimales).`);
         }
         if (copy.scoreAnchors && copy.points[question.id] !== command.points) delete copy.scoreAnchors[question.id];
         Object.defineProperty(copy.points, question.id, {
@@ -125,7 +145,7 @@ export function applyNotebookCommands(notebook: Notebook, input: unknown): Noteb
         break;
       }
       default:
-        throw new Error('Commande de dictée non reconnue.');
+        throw new NotebookDictationError('Commande de dictée non reconnue.');
     }
   }
   return { ...notebook, copies, activeCopyId, revision: notebook.revision + 1 };

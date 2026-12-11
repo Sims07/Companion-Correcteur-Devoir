@@ -33,8 +33,17 @@ décide des points. La dictée en facilite la saisie ; elle ne corrige jamais à
    dialogue ne s’ouvre. Si une note est supérieure au barème, le message précise
    la question, les points dictés et le maximum. Saisissez ou corrigez les points
    directement sur la copie.
+   Si seule une note dépasse le maximum, les autres notes valides sont
+   enregistrées. La note refusée garde sa précédente valeur ou reste vide, avec
+   un avertissement à côté de la question.
    **Annuler la dernière dictée** rétablit les notes précédentes tant qu’aucune
    nouvelle saisie ne les a modifiées. Sans micro, saisissez directement les points dans leurs cases.
+   Si aucune note ne peut être enregistrée, le carnet affiche le motif en français
+   quand il est identifié (copie, question ou points manquants ou ambigus, par
+   exemple). Le modèle renvoie un code et Companion l’explique sans afficher
+   le raisonnement du modèle. En l’absence de motif précis, le carnet le signale
+   sans inventer d’explication. La dictée demande à LM Studio de désactiver le
+   raisonnement, sans changer les réglages de correction du devoir.
 6. Fermez puis rouvrez le Carnet pour vérifier les notes enregistrées. Les sauvegardes Companion
    incluent les points du Carnet. Supprimer le devoir retire ses données du Carnet sans supprimer
    les corrections assistées déjà archivées.

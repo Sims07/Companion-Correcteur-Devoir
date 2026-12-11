@@ -33,8 +33,10 @@ distingue les notes enregistrées des champs encore vides ; un lot ambigu ne
 provoque ni écriture ni dialogue. Le professeur peut corriger les champs et
 annuler la dernière dictée tant que les notes n’ont pas été modifiées depuis.
 
-Le domaine valide toutes les commandes avant d'appliquer le lot : copie active,
-critère exact, score borné, zéro distinct d'une absence. Une rectification
+Le domaine vérifie tout le lot avant une écriture atomique. Une copie ou une
+question incertaine bloque l’ensemble. Un dépassement sur une question identifiée
+écarte seulement cette note : les autres notes valides sont enregistrées ensemble.
+Un zéro reste distinct d’une absence. Une rectification
 remplace une valeur ; aucun score ne s'additionne. Les copies vocales ne sont
 ni des propositions du moteur de correction, ni des copies numériques archivées.
 
