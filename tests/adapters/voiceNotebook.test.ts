@@ -34,7 +34,7 @@ describe('local-only pilot', () => {
     expect(storage.load('fictif')).toBeNull();
   });
 
-  it('uploads only the clip to Whisper with the requested language and blocks diagnostics', async () => {
+  it('uploads the clip with French grading context and blocks general diagnostics', async () => {
     const fetcher = stub({ text: 'Mia, Q1 deux.' });
     await expect(createVoiceNotebookTransport(fetcher).transcribe(audio, 'https://mac-mini.example', 'relay-test', signal())).resolves.toBe('Mia, Q1 deux.');
     const [url, options] = fetcher.mock.calls[0];
@@ -44,7 +44,22 @@ describe('local-only pilot', () => {
     const body = options?.body as FormData;
     expect((body.get('file') as File).name).toBe('dictation.webm');
     expect(body.get('language')).toBe('fr');
-    expect([...body.keys()]).toEqual(['file', 'language']);
+    expect(body.get('prompt')).toContain('1 point, 2 points, 0,25 point');
+    expect([...body.keys()]).toEqual(['file', 'language', 'prompt']);
+  });
+
+  it('retries once without the optional context only when the legacy relay rejected the form', async () => {
+    const fetcher = stub({ text: 'Mia, Q1 deux.' });
+    fetcher.mockResolvedValueOnce(Response.json({ error: 'Formulaire audio invalide.' }, { status: 400 }));
+    const port = createVoiceNotebookTransport(fetcher);
+    await expect(port.transcribe(audio, 'https://mac-mini.example', 'relay-test', signal())).resolves.toBe('Mia, Q1 deux.');
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    expect((fetcher.mock.calls[0][1]?.body as FormData).has('prompt')).toBe(true);
+    expect((fetcher.mock.calls[1][1]?.body as FormData).has('prompt')).toBe(false);
+    fetcher.mockClear();
+    fetcher.mockResolvedValueOnce(Response.json({ error: 'Contexte de dictée invalide.' }, { status: 400 }));
+    await expect(port.transcribe(audio, 'https://mac-mini.example', 'relay-test', signal())).rejects.toThrow(/HTTP 400/);
+    expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
   it('sends only text and context to LM Studio with a constrained JSON response', async () => {

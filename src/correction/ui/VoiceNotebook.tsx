@@ -5,6 +5,7 @@ import {
   applyNotebookCommands,
   createNotebook,
   notebookTotal,
+  NotebookScoreAboveMaximumError,
   selectNotebookCopy,
   type Notebook,
   type NotebookQuestion,
@@ -229,7 +230,8 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
     try {
       turn = resolveNotebookDictation(book, proposed);
     } catch (error) {
-      end(pending, { tone: 'error', text: 'Aucun point modifié.' }, 'validation-failed', fault(error));
+      const text = error instanceof NotebookScoreAboveMaximumError ? error.message : 'Aucun point modifié.';
+      end(pending, { tone: 'error', text }, 'validation-failed', fault(error));
       return;
     }
     const { next, written, affected } = turn;
@@ -268,7 +270,7 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
       if (!isCurrent(pending)) return;
       await interpret(pending, text);
     } catch (error) {
-      end(pending, { tone: 'error', text: fault(error) }, 'failed');
+      end(pending, { tone: 'error', text: fault(error) }, error instanceof NotebookScoreAboveMaximumError ? 'validation-failed' : 'failed');
     }
   }
 

@@ -129,6 +129,7 @@ test('normal dictation trace shows Whisper, the local shortcut and the applied r
 
   await navigation.getByRole('button', { name: 'Suivi & diagnostic' }).click();
   await expect(page.getByText(/POST \/v1\/audio\/transcriptions.*HTTP 200/u)).toBeVisible();
+  await expect(page.getByLabel('Contexte envoyé à Whisper')).toContainText('1 point, 2 points, 0,25 point');
   await expect(page.getByLabel('Texte retourné par Whisper')).toHaveText(spoken);
   await expect(page.getByLabel('Texte utilisé pour l’interprétation')).toHaveText(spoken);
   await expect(page.getByText(/LM Studio non appelé\. Companion a reconnu des notes explicites/u)).toBeVisible();
@@ -166,6 +167,39 @@ test('numeric dictation needs no copy name when a copy is selected', async ({ pa
   expect(modelCalls).toBe(0);
 });
 
+test('a dictated score above the rubric names the question and maximum without saving', async ({ page }) => {
+  await mockMicrophone(page);
+  let spoken = 'Cent pour la question 2.';
+  await page.route(requestOrigin + '/v1/audio/transcriptions', route => route.fulfill({ json: { text: spoken } }));
+  await page.route(requestOrigin + '/v1/chat/completions', async route => {
+    const body = route.request().postDataJSON();
+    expect(body.messages[0].content).toContain('même hors barème');
+    const data = JSON.parse(body.messages[1].content);
+    await route.fulfill({ json: { choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({
+      needsClarification: false,
+      commands: [{ type: 'score', copyId: data.copieActive, questionId: 'reasoning', points: 100 }],
+    }) } }] } });
+  });
+  await page.goto('/');
+  await openNotebook(page);
+  await addCopy(page, 'Copie fictive');
+  await configureVoice(page);
+  await page.getByLabel(secondPoint).fill('1');
+  await page.getByLabel(secondPoint).press('Enter');
+  await speak(page);
+  const alert = page.getByRole('alert').filter({ hasText: 'hors barème' });
+  await expect(alert).toContainText(/Raisonnement.*100 points hors barème \(maximum : \d+ points\)/);
+  await expect(alert).toContainText('Aucune note modifiée');
+  await expect(page.getByLabel(secondPoint)).toHaveValue('1');
+  spoken = '99 pour la question 2.';
+  await speak(page);
+  await expect(alert).toContainText('99 points hors barème');
+  await expect(page.getByLabel(secondPoint)).toHaveValue('1');
+  await page.reload();
+  await openNotebook(page);
+  await expect(page.getByLabel(secondPoint)).toHaveValue('1');
+});
+
 test('the notebook keeps manual zero, saves multi-copy dictation directly and supports undo', async ({ page, browserName }) => {
   await mockMicrophone(page);
   await page.route(requestOrigin + '/**', async (route) => {
@@ -174,6 +208,7 @@ test('the notebook keeps manual zero, saves multi-copy dictation directly and su
       // WebKit's interception reports the multipart metadata but omits file bytes.
       expect(route.request().postData()).toContain('name="file"; filename="dictation.webm"');
       expect(route.request().postData()).toContain('name="language"');
+      expect(route.request().postData()).toContain('name="prompt"');
       if (browserName === 'chromium') expect(route.request().postData()).toContain('audio-factice');
       await route.fulfill({ json: { text: transcript } });
       return;

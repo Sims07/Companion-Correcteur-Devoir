@@ -32,6 +32,17 @@ describe('teacher notes are atomic and independent from AI correction', () => {
     expect(notebook.copies[0].points).toEqual({});
   });
 
+  it('shows the specific question and French decimal max without saving any part of the batch', () => {
+    const notebook = addNotebookCopy(createNotebook('test', [
+      { id: 'one', label: 'Titre', maxPoints: 4 },
+      { id: 'two', label: 'Légendes', maxPoints: 2.2 },
+    ]), 'fictif', 'Copie fictive');
+    expect(() => apply([score('fictif', 'one', 2), score('fictif', 'two', 3)], notebook)).toThrow(
+      '« Légendes » : 3 points hors barème (maximum : 2,2 points). Aucune note modifiée.',
+    );
+    expect(notebook.copies[0].points).toEqual({});
+  });
+
   it('rejects unclear or empty turns, duplicates, malformed snapshots and changed assignment IDs', () => {
     const notebook = setup();
     expect(() => applyNotebookCommands(notebook, { commands: [score('mia', 'q1', 2)], needsClarification: true })).toThrow(/Aucun point modifié/);

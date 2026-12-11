@@ -19,6 +19,15 @@ const boundedText = (value: unknown, maximum: number): value is string =>
 const finiteNumber = (value: unknown): value is number =>
   typeof value === 'number' && Number.isFinite(value);
 
+const displayPoints = (points: number) => `${String(points).replace('.', ',')} ${points > 1 ? 'points' : 'point'}`;
+
+export class NotebookScoreAboveMaximumError extends Error {
+  constructor(points: number, question: NotebookQuestion) {
+    super(`« ${question.label} » : ${displayPoints(points)} hors barème (maximum : ${displayPoints(question.maxPoints)}). Aucune note modifiée.`);
+    this.name = 'NotebookScoreAboveMaximumError';
+  }
+}
+
 function validScore(points: unknown, question: NotebookQuestion): points is number {
   return finiteNumber(points) && points >= 0 && points <= question.maxPoints
     && Math.abs(normalizeGradeScore(points) - points) < 1e-8;
@@ -58,7 +67,7 @@ export function applyNotebookCommands(notebook: Notebook, input: unknown): Noteb
   if (!object(input) || typeof input.needsClarification !== 'boolean' || !Array.isArray(input.commands) ||
     input.commands.length > 60) throw new Error('Le modèle n’a pas rendu des commandes lisibles.');
   if (input.needsClarification || !input.commands.length) {
-    throw new Error('Aucun point modifié. Le modèle n’a pas proposé de saisie exploitable. Vous pouvez ajuster le texte et réessayer.');
+    throw new Error('Aucun point modifié. Le modèle n’a pas proposé de saisie exploitable. Précisez la question et les points, puis réessayez.');
   }
   const copies = notebook.copies.map(copy => ({ ...copy, points: { ...copy.points } }));
   const byCopy = new Map(copies.map(copy => [copy.id, copy]));
@@ -81,6 +90,9 @@ export function applyNotebookCommands(notebook: Notebook, input: unknown): Noteb
         if (command.type === 'clear') {
           delete copy.points[question.id];
           break;
+        }
+        if (finiteNumber(command.points) && command.points > question.maxPoints) {
+          throw new NotebookScoreAboveMaximumError(command.points, question);
         }
         if (!validScore(command.points, question)) {
           throw new Error(`Note invalide pour « ${question.label} » (max. ${question.maxPoints} points, deux décimales).`);
