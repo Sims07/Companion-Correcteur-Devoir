@@ -97,13 +97,13 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
   const undoTrace = useRef<VoiceTurnTrace | undefined>(undefined);
   const previousStep = useRef<ReturnType<typeof setTimeout> | null>(null);
   const active = book?.copies.find(({ id }) => id === book.activeCopyId);
-  const removing = book?.copies.find(({ id }) => id === copyToRemove);
-  const removingNotes = removing ? Object.keys(removing.points).length : 0;
   const validRubric = !!book && sameQuestions(assignment.questions, book.questions) && book.questions.length > 0;
   const locked = !validRubric || stage !== null;
   const hasModel = !!endpoint.trim() && !!model.trim();
   const micConfigured = hasModel && !!relay.trim() && !!relayToken.trim();
   const results = book ? readNotebookResults(book) : null;
+  const removing = book?.copies.find(({ id }) => id === copyToRemove);
+  const removingNotes = removing ? Object.keys(removing.points).length : 0;
 
   useEffect(() => () => {
     pendingRef.current?.trace?.outcome('abandoned');

@@ -518,6 +518,31 @@ test('assignment results show saved grades and the average observed as the teach
 });
 
 
+test('a forced LM Studio diagnostic cannot save even valid points', async ({ page }) => {
+  await mockMicrophone(page);
+  const spoken = '2 points pour la question 1';
+  await page.route(requestOrigin + '/v1/audio/transcriptions', route => route.fulfill({ json: { text: spoken } }));
+  await page.route(requestOrigin + '/v1/chat/completions', async route => {
+    const { copieActive } = JSON.parse(route.request().postDataJSON().messages[1].content);
+    await route.fulfill({ json: { choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({
+      needsClarification: false,
+      commands: [{ type: 'score', copyId: copieActive, questionId: 'knowledge', points: 2 }],
+    }) } }] } });
+  });
+  await page.goto('/');
+  const navigation = page.getByRole('navigation', { name: 'Navigation principale' });
+  await navigation.getByRole('button', { name: 'Suivi & diagnostic' }).click();
+  await page.getByText('Dictée · échange LM Studio', { exact: true }).click();
+  await page.getByRole('button', { name: 'Capturer la prochaine interprétation' }).click();
+  await navigation.getByRole('button', { name: 'Mes devoirs' }).click();
+  await openNotebook(page);
+  await addCopy(page, 'Mia');
+  await configureVoice(page);
+  await speak(page);
+  await expect(page.getByRole('status').filter({ hasText: 'Test terminé. Aucune note modifiée.' })).toBeVisible();
+  await expect(page.getByLabel(firstPoint)).toHaveValue('');
+});
+
 test('copies can be added directly and removed only after confirming the identified copy', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
@@ -555,29 +580,4 @@ test('copies can be added directly and removed only after confirming the identif
   await dialog.getByRole('button', { name: 'Supprimer définitivement' }).click();
   await expect(page.getByText('Aucune copie pour l’instant.')).toBeVisible();
   await expect(page.getByRole('button', { name: 'Dicter', exact: true })).toBeDisabled();
-});
-
-test('a forced LM Studio diagnostic cannot save even valid points', async ({ page }) => {
-  await mockMicrophone(page);
-  const spoken = '2 points pour la question 1';
-  await page.route(requestOrigin + '/v1/audio/transcriptions', route => route.fulfill({ json: { text: spoken } }));
-  await page.route(requestOrigin + '/v1/chat/completions', async route => {
-    const { copieActive } = JSON.parse(route.request().postDataJSON().messages[1].content);
-    await route.fulfill({ json: { choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({
-      needsClarification: false,
-      commands: [{ type: 'score', copyId: copieActive, questionId: 'knowledge', points: 2 }],
-    }) } }] } });
-  });
-  await page.goto('/');
-  const navigation = page.getByRole('navigation', { name: 'Navigation principale' });
-  await navigation.getByRole('button', { name: 'Suivi & diagnostic' }).click();
-  await page.getByText('Dictée · échange LM Studio', { exact: true }).click();
-  await page.getByRole('button', { name: 'Capturer la prochaine interprétation' }).click();
-  await navigation.getByRole('button', { name: 'Mes devoirs' }).click();
-  await openNotebook(page);
-  await addCopy(page, 'Mia');
-  await configureVoice(page);
-  await speak(page);
-  await expect(page.getByRole('status').filter({ hasText: 'Test terminé. Aucune note modifiée.' })).toBeVisible();
-  await expect(page.getByLabel(firstPoint)).toHaveValue('');
 });
