@@ -8,7 +8,7 @@ const firstPoint = /1\. Connaissances scientifiques/;
 const secondPoint = /2\. Raisonnement/;
 
 async function openNotebook(page: Page) {
-  const entry = page.getByRole('button', { name: /Carnet de correction/ });
+  const entry = page.getByRole('button', { name: 'Saisir les notes', exact: true });
   const title = await entry.locator('xpath=ancestor::article[1]').locator('.assignment-overview-title h3').innerText();
   await entry.click();
   await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
@@ -33,10 +33,21 @@ test('a new devoir opens the simple rubric and the same questions feed the noteb
   await page.getByRole('button', { name: /Préparer le barème/ }).click();
   await expect(page.getByRole('heading', { name: 'Barème', exact: true })).toBeVisible();
   const panel = page.getByRole('region', { name: 'Questions et points' });
-  const open = panel.getByRole('button', { name: 'Ouvrir le carnet' });
+  const open = panel.getByRole('button', { name: 'Saisir les notes', exact: true });
   await expect(open).toBeDisabled();
   await expect(page.getByLabel('Nom du barème (distinct du devoir)')).toBeHidden();
-  await page.getByText('Importer un barème depuis un document', { exact: true }).click();
+  const add = panel.getByRole('button', { name: /Ajouter une question/ });
+  const importer = panel.getByText('Importer un barème depuis un document', { exact: true });
+  await expect(add).toBeVisible();
+  expect(await add.evaluate((button) => Boolean(button.compareDocumentPosition(
+    button.closest('section')!.querySelector('summary')!,
+  ) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
+  await add.click();
+  await expect(panel.getByLabel('Intitulé de la question 1')).toBeFocused();
+  await panel.getByRole('button', { name: 'Supprimer la question 1' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Supprimer la question' }).click();
+  await expect(panel).toContainText('au clavier ou à la voix');
+  await importer.click();
   await page.locator('#rubric-file').setInputFiles({
     name: 'bareme-fictif.csv', mimeType: 'text/csv', buffer: Buffer.from('Critère;Points max\nObserver;4\nPlacer les légendes;4'),
   });
@@ -63,7 +74,7 @@ test('a new devoir opens the simple rubric and the same questions feed the noteb
   await expect(card).toContainText('11/12/2026');
   await page.reload();
   await expect(card).toContainText('4e B');
-  await card.getByRole('button', { name: /Carnet de correction/ }).click();
+  await card.getByRole('button', { name: 'Saisir les notes', exact: true }).click();
   await expect(page.getByLabel(/1\. Observer/)).toHaveValue('3');
   await page.getByRole('button', { name: 'Mes devoirs', exact: true }).last().click();
   await card.getByRole('button', { name: /Reprendre le devoir|Ouvrir le devoir/ }).click();
@@ -743,13 +754,15 @@ test('automatically fills both a roster and a blank Excel template without sendi
     expect(prompt).not.toContain('Éprouvette');
     expect(prompt).not.toContain('SUM(');
     const input = JSON.parse(prompt);
-    expect(input.candidates[0].columns.map((column: { label: string }) => column.label)).toEqual(['1', 'Argumentation', 'Note finale']);
+    expect(input.candidates[0].columns.map((column: { label: string }) => column.label)).toEqual(modelCalls === 4 ? ['1', 'Question 2', 'Note finale', 'Question 3'] : ['1', 'Argumentation', 'Note finale']);
     expect(input.targets.map((target: { target: number }) => target.target)).toContain(2);
     const first = modelCalls === 1;
     if (first) await firstModelRequest;
     if (modelCalls === 2) { await route.fulfill({ status: 503, body: 'unavailable' }); return; }
     const fulfillment = route.fulfill({ json: { choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({
-      candidate: 0, suggestions: [{ target: 0, column: 4 }, { target: 1, column: 2 }, { target: 2, column: 3 }],
+      ...(modelCalls === 4 ? { candidate: -1, suggestions: [] } : {
+        candidate: 0, suggestions: [{ target: 0, column: 4 }, { target: 1, column: 2 }, { target: 2, column: 3 }],
+      }),
     }) } }] } });
     if (first) await fulfillment.catch(() => undefined);
     else await fulfillment;
@@ -799,10 +812,12 @@ test('automatically fills both a roster and a blank Excel template without sendi
   expect(strFromU8(output['xl/workbook.xml'])).toBe(workbookXml['xl/workbook.xml']);
   expect(strFromU8(unzipSync(fixture)[worksheet])).toBe(workbookXml[worksheet]);
 
-  const empty = { ...workbookXml, [worksheet]: workbookXml[worksheet].replace(/<row r="7">[\s\S]*?<\/row>/, '') };
+  const empty = { ...workbookXml, [worksheet]: workbookXml[worksheet].replace(/<row r="7">[\s\S]*?<\/row>/, '').replace('Argumentation', 'Question 2')
+      .replace('</row>', '<c r="E3" t="inlineStr"><is><t>Question 3</t></is></c></row>') };
   await file.setInputFiles({ name: 'vierge.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     buffer: Buffer.from(zipSync(Object.fromEntries(Object.entries(empty).map(([name, xml]) => [name, strToU8(xml)])))) });
   await expect(region.getByRole('status')).toContainText('1 ligne(s) élève ajoutée(s)');
+  await expect(region.getByText('LM Studio n’a pas proposé de tableau', { exact: false })).toBeVisible();
   const blankDownload = page.waitForEvent('download');
   await region.getByRole('button', { name: 'Télécharger la copie remplie' }).click();
   const filledBlank = strFromU8(unzipSync(await readFile((await (await blankDownload).path())!))[worksheet]);
