@@ -23,6 +23,56 @@ async function addCopy(page: Page, name: string) {
   await expect(page.getByRole('heading', { name: 'Points · ' + name })).toBeVisible();
 }
 
+test('a new devoir opens the simple rubric and the same questions feed the notebook', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await page.getByRole('button', { name: /Créer un devoir/ }).click();
+  await page.getByLabel('Nom du devoir').fill('Schéma des cellules');
+  await page.getByLabel('Classe', { exact: true }).fill('4e B');
+  await page.getByLabel('Date du devoir').fill('2026-12-11');
+  await page.getByRole('button', { name: /Préparer le barème/ }).click();
+  await expect(page.getByRole('heading', { name: 'Barème', exact: true })).toBeVisible();
+  const panel = page.getByRole('region', { name: 'Questions et points' });
+  const open = panel.getByRole('button', { name: 'Ouvrir le carnet' });
+  await expect(open).toBeDisabled();
+  await expect(page.getByLabel('Nom du barème (distinct du devoir)')).toBeHidden();
+  await page.getByText('Importer un barème depuis un document', { exact: true }).click();
+  await page.locator('#rubric-file').setInputFiles({
+    name: 'bareme-fictif.csv', mimeType: 'text/csv', buffer: Buffer.from('Critère;Points max\nObserver;4\nPlacer les légendes;4'),
+  });
+  await expect(panel.getByLabel('Intitulé de la question 1')).toHaveValue('Observer');
+  await expect(panel.getByLabel('Points max. question 2')).toHaveValue('4');
+  await panel.getByRole('button', { name: /Ajouter une question/ }).click();
+  await expect(panel.getByLabel('Intitulé de la question 3')).toBeFocused();
+  await expect(open).toBeDisabled();
+  await panel.getByLabel('Intitulé de la question 3').fill('Justifier');
+  await panel.getByLabel('Points max. question 3').fill('12');
+  await expect(panel.getByText('Total : 20 points')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.getByText('Détails pour la correction IA', { exact: true }).click();
+  await expect(page.locator('.criterion-editor-summary').filter({ hasText: 'Justifier' })).toBeVisible();
+  await page.getByText('Détails pour la correction IA', { exact: true }).click();
+  await open.click();
+  await addCopy(page, 'Camille');
+  await expect(page.getByLabel(/3\. Justifier/)).toBeVisible();
+  await page.getByLabel(/1\. Observer/).fill('3');
+  await page.getByLabel(/1\. Observer/).press('Enter');
+  await page.getByRole('button', { name: 'Mes devoirs', exact: true }).last().click();
+  const card = page.locator('.assignment-overview-card').filter({ hasText: 'Schéma des cellules' });
+  await expect(card).toContainText('4e B');
+  await expect(card).toContainText('11/12/2026');
+  await page.reload();
+  await expect(card).toContainText('4e B');
+  await card.getByRole('button', { name: /Carnet de correction/ }).click();
+  await expect(page.getByLabel(/1\. Observer/)).toHaveValue('3');
+  await page.getByRole('button', { name: 'Mes devoirs', exact: true }).last().click();
+  await card.getByRole('button', { name: /Reprendre le devoir|Ouvrir le devoir/ }).click();
+  await page.getByRole('tab', { name: 'Barème' }).click();
+  await expect(panel.getByLabel('Intitulé de la question 1')).toBeDisabled();
+  await expect(panel).toContainText('Ajuster le barème');
+
+});
+
 async function microphoneAtRight(page: Page, name: string) {
   const toolbar = page.locator('.voice-notebook-desk-heading');
   const mic = toolbar.getByRole('button', { name, exact: true });

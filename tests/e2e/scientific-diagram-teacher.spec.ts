@@ -27,6 +27,7 @@ function diagramResult(required: string[]) {
 async function createDiagramAssignment(page: Page, title = 'Mitose · L1') {
   await expect(page.getByRole('heading', { name: 'Mes devoirs' })).toBeVisible();
   await page.getByRole('button', { name: /Créer un devoir/ }).click();
+  await page.getByText('Options du devoir', { exact: true }).click();
   await page.getByRole('combobox', { name: 'Type de devoir' }).selectOption('scientific-diagram');
   await expect(page.getByText('15 attendus graphiques, 8 points', { exact: false })).toBeVisible();
   await page.getByLabel('Nom du devoir').fill(title);
