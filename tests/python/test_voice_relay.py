@@ -30,6 +30,8 @@ AUTH = {"Origin": ORIGIN, "Authorization": "Bearer " + TOKEN, "Content-Type": TY
 FILE = b'Content-Disposition: form-data; name="file"; filename="nom-personnel.webm"\r\n'
 FILE += b"Content-Type: audio/webm; codecs=opus\r\n\r\n"
 LANGUAGE = b'Content-Disposition: form-data; name="language"\r\n\r\n'
+PROMPT = b'Content-Disposition: form-data; name="prompt"\r\n\r\n'
+CONTEXT = "Dictée fictive : 2 points."
 
 
 def multipart(*parts):
@@ -74,7 +76,7 @@ class VoiceRelayTest(unittest.TestCase):
     def test_parse_browser_multipart_preserves_bytes(self):
         binary = b"\x00\x80\xff\n\r\x10"
         self.assertEqual(
-            relay.read_audio(TYPE, multipart(FILE + binary, LANGUAGE + b"fr")), ("matroska", binary)
+            relay.read_audio(TYPE, multipart(FILE + binary, LANGUAGE + b"fr")), ("matroska", binary, None)
         )
         self.assertEqual(
             relay.read_audio(TYPE, multipart(FILE.replace(b"webm", b"mp4") + binary))[0], "mov"
@@ -84,7 +86,10 @@ class VoiceRelayTest(unittest.TestCase):
         for form in (
             multipart(FILE + b"x", FILE + b"y"),
             multipart(FILE + b"x", LANGUAGE + b"en"),
-            multipart(FILE + b"x", b'Content-Disposition: form-data; name="prompt"\r\n\r\nAutre contexte'),
+            multipart(FILE + b"x", PROMPT + b"x", PROMPT + b"y"),
+            multipart(FILE + b"x", PROMPT + b"x" * (relay.MAX_PROMPT_BYTES + 1)),
+            multipart(FILE + b"x", PROMPT + b"forbidden\r\nheader"),
+            multipart(FILE + b"x", PROMPT + b"\xff"),
             b"broken",
         ):
             with self.subTest(form=form):
@@ -122,7 +127,7 @@ class VoiceRelayTest(unittest.TestCase):
             response = connection.getresponse.return_value
             response.status = 200
             response.read.return_value = b'{"text":"  Question deux : trois points.  ","ignored":17}'
-            self.assertEqual(relay.transcribe(8081, b"wave-sample"), "Question deux : trois points.")
+            self.assertEqual(relay.transcribe(8081, b"wave-sample", CONTEXT), "Question deux : trois points.")
             factory.assert_called_once_with("127.0.0.1", 8081, timeout=35)
             method, route, payload, headers = connection.request.call_args.args
             self.assertEqual((method, route), ("POST", "/inference"))
@@ -134,8 +139,9 @@ class VoiceRelayTest(unittest.TestCase):
             )
             fields = {p.get_param("name", header="content-disposition"): p for p in mime.iter_parts()}
             self.assertEqual(set(fields), {"file", "language", "response_format", "prompt"})
-            self.assertEqual(fields["prompt"].get_content(), relay.DICTATION_PROMPT)
-            self.assertIn("1 point, 2 points, 0,25 point", fields["prompt"].get_content())
+            self.assertEqual(fields["prompt"].get_content(), CONTEXT)
+            relay.transcribe(8081, b"wave-sample")
+            self.assertNotIn(b'name="prompt"', connection.request.call_args.args[2])
             response.read.return_value = b'<error private="never returned">'
             self.assert_rejection(502, lambda: relay.transcribe(8081, b"wave-sample"))
             response.status = 500
@@ -173,7 +179,10 @@ class VoiceRelayTest(unittest.TestCase):
             self.assertEqual((status, headers["Cache-Control"]), (200, "no-store"))
             self.assertEqual(json.loads(data), {"text": "Question un : deux points."})
             decode.assert_called_once_with("matroska", b"audio")
-            whisper.assert_called_once_with(server.config.whisper_port, b"WAV")
+            whisper.assert_called_once_with(server.config.whisper_port, b"WAV", None)
+            status, _, _ = request(server, "POST", AUTH, multipart(FILE + b"audio", PROMPT + CONTEXT.encode()))
+            self.assertEqual(status, 200)
+            whisper.assert_called_with(server.config.whisper_port, b"WAV", CONTEXT)
 
     def test_rejects_parallel_inference_without_queuing_audio(self):
         with serve() as server, server.inference_slot, patch.object(relay, "normalize") as decode:

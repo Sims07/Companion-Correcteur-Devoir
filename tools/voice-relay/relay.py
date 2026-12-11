@@ -24,8 +24,7 @@ MAX_REPLY = 32 * 1024
 SAMPLE_RATE = 16000
 MAX_SECONDS = 30
 MAX_PCM = MAX_SECONDS * SAMPLE_RATE * 2
-# Whisper uses this as prior text, not an instruction. No copy names or question-score pairs.
-DICTATION_PROMPT = "Dictée d’un barème de correction : 1 point, 2 points, 0,25 point."
+MAX_PROMPT_BYTES = 512
 DEMUXERS = {
     "audio/webm": "matroska",
     "video/webm": "matroska",
@@ -86,7 +85,7 @@ def read_audio(content_type, body):
         if (
             part.is_multipart()
             or part.get_content_disposition() != "form-data"
-            or name not in ("file", "language")
+            or name not in ("file", "language", "prompt")
             or name in fields
             or part.get("Content-Transfer-Encoding") is not None
             or part.defects
@@ -104,7 +103,18 @@ def read_audio(content_type, body):
     audio = part.get_payload(decode=True)
     if not audio:
         raise RelayError(400, "Extrait audio vide.")
-    return demuxer, audio
+    prompt = None
+    if "prompt" in fields:
+        raw = fields["prompt"].get_payload(decode=True)
+        try:
+            if not raw or len(raw) > MAX_PROMPT_BYTES:
+                raise ValueError
+            prompt = raw.decode("utf-8").strip(" ")
+            if not prompt or not prompt.isprintable():
+                raise ValueError
+        except ValueError:
+            raise RelayError(400, "Contexte de dictée invalide.") from None
+    return demuxer, audio, prompt
 
 
 def normalize(demuxer, audio):
@@ -140,17 +150,18 @@ def normalize(demuxer, audio):
     return output.getvalue()
 
 
-def transcribe(whisper_port, wav):
+def transcribe(whisper_port, wav, prompt=None):
     """Speak only to the loopback Whisper backend. Use fixed metadata, never user filenames."""
     boundary = "companion-" + secrets.token_hex(16)
     part = f"--{boundary}\r\nContent-Disposition: form-data; name="
+    context = part + f'"prompt"\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{prompt}\r\n' if prompt is not None else ""
     body = (
         (part + '"file"; filename="clip.wav"\r\nContent-Type: audio/wav\r\n\r\n').encode()
         + wav
         + (
             "\r\n" + part + '"language"\r\n\r\nfr\r\n'
             + part + '"response_format"\r\n\r\njson\r\n'
-            + part + f'"prompt"\r\nContent-Type: text/plain; charset=utf-8\r\n\r\n{DICTATION_PROMPT}\r\n'
+            + context
             + f"--{boundary}--\r\n"
         ).encode()
     )
@@ -279,8 +290,8 @@ class VoiceHandler(BaseHTTPRequestHandler):
                 body = self.rfile.read(length)
                 if len(body) != length:
                     raise RelayError(400, "Extrait audio incomplet.")
-                demuxer, audio = read_audio(raw_type, body)
-                text = transcribe(self.server.config.whisper_port, normalize(demuxer, audio))
+                demuxer, audio, prompt = read_audio(raw_type, body)
+                text = transcribe(self.server.config.whisper_port, normalize(demuxer, audio), prompt)
             finally:
                 self.server.inference_slot.release()
         except RelayError as exc:

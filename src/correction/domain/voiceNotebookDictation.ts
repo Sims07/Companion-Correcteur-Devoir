@@ -1,9 +1,30 @@
-import type { Notebook } from './voiceNotebook.ts';
+import { NotebookScoreAboveMaximumError, type Notebook } from './voiceNotebook.ts';
 
 interface ScoreCommand { type: 'score'; copyId: string; questionId: string; points: number }
 type NotebookCommand = ScoreCommand | { type: 'open'; copyId: string };
 
 const spokenPoints = ['zéro', 'un', 'deux', 'trois', 'quatre', 'cinq', 'six', 'sept', 'huit', 'neuf', 'dix'];
+
+const scoreExpression = String.raw`\d{1,5}(?:[.,]\d{1,2})?|${spokenPoints.join('|')}`;
+const singleScore = new RegExp(
+  String.raw`^(${scoreExpression})(?:\s+points?)?\s+(?:pour|à)\s+la\s+question\s+([1-9]\d{0,2})\.?$`,
+  'iu',
+);
+
+function explicitPoints(value: string): number {
+  const word = spokenPoints.indexOf(value.toLocaleLowerCase('fr'));
+  return word < 0 ? Number(value.replace(',', '.')) : word;
+}
+
+/** With the exact active-copy form, report excess even without a unit. Never write from this rule. */
+export function rejectExplicitNotebookOverflow(notebook: Notebook, text: string): void {
+  if (!notebook.activeCopyId || !notebook.copies.some(copy => copy.id === notebook.activeCopyId)) return;
+  const match = singleScore.exec(text.trim());
+  if (!match) return;
+  const question = notebook.questions[Number(match[2]) - 1];
+  const points = explicitPoints(match[1]);
+  if (question && points > question.maxPoints) throw new NotebookScoreAboveMaximumError(points, question);
+}
 
 function copyName(value: string) {
   return value.trim().replace(/\s+/g, ' ').toLocaleLowerCase('fr');
@@ -22,8 +43,7 @@ export function readExplicitNotebookRevision(notebook: Notebook, text: string): 
   if (matches.length > 1) throw new Error('Aucun point modifié. Plusieurs noms de copies se ressemblent : sélectionnez la bonne copie et dictez les points sans son nom.');
   const copy = matches[0];
   if (!copy) return null;
-  const word = spokenPoints.indexOf(match[2].toLocaleLowerCase('fr'));
-  const points = word < 0 ? Number(match[2].replace(',', '.')) : word;
+  const points = explicitPoints(match[2]);
   const score: ScoreCommand = { type: 'score', copyId: copy.id, questionId: question.id, points };
   return copy.id === notebook.activeCopyId ? [score] : [{ type: 'open', copyId: copy.id }, score];
 }

@@ -34,9 +34,9 @@ export function VoiceNetworkTracePanel() {
     <summary>Dictée · échange LM Studio</summary>
     <h3>Parcours de la dictée</h3>
     <ol>
-      <li><strong>Whisper</strong> reçoit uniquement l’extrait micro et la langue. Il renvoie du texte. Sans micro, aucun appel Whisper.</li>
+      <li><strong>Whisper</strong> reçoit l’extrait micro, la langue et un court exemple de dictée de notes. Il renvoie du texte. Sans micro, aucun appel Whisper.</li>
       <li><strong>Companion</strong> interprète localement certaines listes de notes et rectifications explicites. Sinon, <strong>LM Studio</strong> reçoit le texte, la copie active, les noms et identifiants des copies et les questions du barème (dont leurs maximums), sans audio ni notes précédentes.</li>
-      <li><strong>Companion</strong> contrôle la copie, les questions et les points. Les notes ne sont enregistrées qu’après votre confirmation.</li>
+      <li><strong>Companion</strong> contrôle la copie, les questions et les points. Les notes valides sont saisies directement, sauf en mode de diagnostic forcé.</li>
     </ol>
     <p>La capture est limitée au prochain parcours de cet onglet. Utilisez des données fictives : des noms, notes et transcriptions peuvent s’afficher.
       La trace ne contient pas l’enregistrement audio, les en-têtes ou les jetons connus et n’est ni sauvegardée ni exportée.</p>
@@ -53,6 +53,8 @@ export function VoiceNetworkTracePanel() {
         <p>{trace.source === 'manual' ? 'Texte saisi ou corrigé dans le Carnet. Whisper non appelé.'
           : trace.audio ? `POST /v1/audio/transcriptions · ${trace.audio.type} · ${trace.audio.bytes} octets · langue : ${trace.audio.language}${trace.audio.httpStatus === null ? '' : ' · HTTP ' + trace.audio.httpStatus}`
           : 'Entrée micro. Aucun extrait envoyé pour le moment.'}</p>
+        {trace.audio?.prompt && <Detail title="Contexte envoyé à Whisper" value={trace.audio.prompt} />}
+        {trace.audio?.prompt === null && <p>Relais ancien : transcription effectuée sans le contexte de notation.</p>}
         {trace.transcript !== null && <Detail title="Texte retourné par Whisper" value={trace.transcript} />}
         {trace.input !== null && <Detail title="Texte utilisé pour l’interprétation" value={trace.input} />}
       </section>
@@ -60,6 +62,7 @@ export function VoiceNetworkTracePanel() {
         <h3>2. Interprétation</h3>
         {trace.localRule && <p>LM Studio non appelé. {trace.localRule === 'scores' ? 'Companion a reconnu des notes explicites.'
           : trace.localRule === 'revision' ? 'Companion a reconnu une rectification explicite.'
+          : trace.localRule === 'over-limit' ? 'Companion a détecté une note supérieure au barème.'
           : 'Companion a demandé de lever une ambiguïté locale.'}</p>}
         {!trace.localRule && !exchange && <p>Aucune requête envoyée à LM Studio.</p>}
         {exchange && <>

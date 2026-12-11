@@ -49,11 +49,19 @@ describe('dictation on the selected copy', () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
+  it('reports an explicit spoken overflow even when Whisper omits the unit', async () => {
+    const fetcher = vi.fn<typeof fetch>();
+    await expect(createVoiceNotebookTransport(fetcher).interpret(notebook,
+      'Six pour la question 1', connection, signal)).rejects.toThrow('« Partie A » : 6 points hors barème (maximum : 4 points).');
+    expect(fetcher).not.toHaveBeenCalled();
+    expect(notebook.copies.every(copy => Object.keys(copy.points).length === 0)).toBe(true);
+  });
+
   it('keeps rubric validation for local proposals', async () => {
     const fetcher = vi.fn<typeof fetch>();
     const result = await createVoiceNotebookTransport(fetcher).interpret(notebook,
       '6 points pour la question 1', connection, signal);
-    expect(() => applyNotebookCommands(notebook, result)).toThrow(/max. 4 points/);
+    expect(() => applyNotebookCommands(notebook, result)).toThrow(/6 points hors barème \(maximum : 4 points\)/);
     expect(fetcher).not.toHaveBeenCalled();
   });
 

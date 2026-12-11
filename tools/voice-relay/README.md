@@ -6,16 +6,16 @@ en WAV mono 16 kHz, appelle Whisper en français sur le Mac et rend `{"text":"�
 Companion envoie ensuite le texte à LM Studio avec le contexte du barème. Le relais
 n’a pas accès à LM Studio, aux copies, au stockage du carnet ni à Excel.
 
-Le relais transmet un court exemple de dictée de notation dans le champ `prompt`
-de Whisper.cpp. Il aide à transcrire « point » et « points » comme des mots,
-pas comme des signes de ponctuation. Ce contexte ne contient ni nom de copie,
-ni note réelle, et ne modifie pas le texte de sortie. Un extrait totalement
-silencieux est refusé avant la transcription. Le contexte ne garantit pas
-la reconnaissance des nombres : pour une dictée fictive, comparer le texte brut
-dans **Suivi & diagnostic → Inspecteur réseau** et contrôler les points et les
-numéros de question. Pour activer cette évolution sur un Mac déjà configuré,
-mettre à jour `relay.py` et relancer le lanceur existant ; ni le modèle, ni le
-jeton, ni les réglages de Companion ne doivent être remplacés.
+Companion fournit dans son formulaire le champ optionnel `prompt` : un court
+exemple en français pour aider Whisper.cpp à écrire « point » et « points ».
+Le relais transmet ce champ tel quel (texte UTF-8 d’une ligne, 512 octets maximum)
+et ne modifie pas la transcription. Un extrait sans signal numérique est refusé
+avant la transcription. Pour vérifier ce qui a été envoyé et lu, utiliser
+**Suivi & diagnostic → Inspecteur réseau** sur une dictée fictive.
+Il faut actualiser `relay.py` une seule fois sur un Mac déjà configuré ; ni le
+lanceur, ni le modèle, ni le jeton ne changent. Les futurs changements d’exemple
+viendront de Companion. En attendant, la dictée fonctionne sans le contexte avec
+un ancien relais qui ne reconnaît pas le champ.
 
 ## Installation sur le Mac mini
 

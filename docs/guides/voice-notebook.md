@@ -26,7 +26,9 @@ décide des points. La dictée en facilite la saisie ; elle ne corrige jamais à
    Les notes reconnues et validées par le barème sont enregistrées directement.
    Une coche signale les notes saisies par dictée ; un point d’exclamation indique les champs
    à compléter. En cas d’ambiguïté, aucune note du lot n’est modifiée et aucun
-   dialogue ne s’ouvre. Saisissez ou corrigez les points directement sur la copie.
+   dialogue ne s’ouvre. Si une note est supérieure au barème, le message précise
+   la question, les points dictés et le maximum. Saisissez ou corrigez les points
+   directement sur la copie.
    **Annuler la dernière dictée** rétablit les notes précédentes tant qu’aucune
    nouvelle saisie ne les a modifiées. Sans micro, saisissez directement les points dans leurs cases.
 6. Fermez puis rouvrez le Carnet pour vérifier les notes enregistrées. Les sauvegardes Companion
@@ -45,7 +47,8 @@ carnet existant, le premier relevé reflète l’état actuel sans inventer d’
 
 ## Ce qui circule
 
-L'extrait audio est envoyé au relais Whisper configuré, pas à LM Studio. Une liste
+L'extrait audio, la langue et un exemple de notation sans données de copies sont
+envoyés au relais Whisper configuré, pas à LM Studio. Une liste
 de points chiffrés et de numéros de questions peut être interprétée directement
 sur la copie sélectionnée, sans redire son nom ni appeler LM Studio. Pour les autres formulations, LM Studio reçoit la transcription, les
 libellés et identifiants des copies et des questions ainsi que les limites du barème. N'utilisez que des serveurs locaux que
@@ -74,8 +77,9 @@ Dans **Suivi & diagnostic → Inspecteur réseau → Dictée · échange LM Stud
 choisissez **Capturer le prochain parcours normal** et revenez au Carnet. La capture
 ne change pas le fonctionnement de la dictée : démarrez et terminez la dictée comme d’habitude. Au retour dans l’inspecteur, les étapes montrent :
 
-1. Le format, la taille et la langue transmis à Whisper, le statut HTTP et le
-   texte de la transcription.
+1. Le format, la taille, la langue et le contexte transmis à Whisper, le statut
+   HTTP et le texte de la transcription. La capture indique si un ancien relais
+   a refusé le champ de contexte et demandé une transcription sans ce champ.
 2. Le texte effectivement interprété. L’inspecteur indique si Companion a reconnu
    localement la consigne ou si LM Studio a reçu le texte et le contexte
    (copie active, liste des copies, questions et maximums du barème). Dans ce

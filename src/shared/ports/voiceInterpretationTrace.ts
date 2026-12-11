@@ -7,10 +7,10 @@ type Exchange = { payload: string; response: string | null; status: number | nul
 type Trace = {
   source: Source;
   mode: Mode;
-  audio: { type: string; bytes: number; language: 'fr'; httpStatus: number | null } | null;
+  audio: { type: string; bytes: number; language: 'fr'; httpStatus: number | null; prompt?: string | null } | null;
   transcript: string | null;
   input: string | null;
-  localRule: 'scores' | 'revision' | 'rejected' | null;
+  localRule: 'scores' | 'revision' | 'over-limit' | 'rejected' | null;
   exchange: Exchange | null;
   outcome: VoiceTraceOutcome;
   detail: string | null;
@@ -21,6 +21,7 @@ export type VoiceTurnTrace = {
   forceLm: boolean;
   audio: (type: string, bytes: number) => void;
   whisperStatus: (status: number) => void;
+  whisperPrompt?: (prompt: string | null) => void;
   transcript: (text: string) => void;
   input: (text: string) => void;
   localRule: (rule: NonNullable<Trace['localRule']>) => void;
@@ -86,6 +87,11 @@ export function beginVoiceInterpretationTrace(source: Source, secrets: readonly 
     audio: (type, bytes) => update({ audio: { type: clean(type), bytes, language: 'fr', httpStatus: null } }),
     whisperStatus: status => {
       if (active === id && state.kind === 'trace' && state.trace.audio) update({ audio: { ...state.trace.audio, httpStatus: status } });
+    },
+    whisperPrompt: prompt => {
+      if (active === id && state.kind === 'trace' && state.trace.audio) {
+        update({ audio: { ...state.trace.audio, prompt: prompt === null ? null : clean(prompt) } });
+      }
     },
     transcript: value => update({ transcript: clean(value) }),
     input: value => update({ input: clean(value) }),

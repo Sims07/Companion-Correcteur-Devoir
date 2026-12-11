@@ -1,5 +1,5 @@
-import { readExplicitNotebookRevision, readExplicitNotebookScores } from '../../domain/voiceNotebookDictation.ts';
-import { notebookPrompt } from '../../domain/voiceNotebook.ts';
+import { readExplicitNotebookRevision, readExplicitNotebookScores, rejectExplicitNotebookOverflow } from '../../domain/voiceNotebookDictation.ts';
+import { notebookPrompt, NotebookScoreAboveMaximumError } from '../../domain/voiceNotebook.ts';
 import type { VoiceNotebookPort } from '../../ports/voiceNotebook.ts';
 import { currentFetch } from '../../../shared/adapters/ai/currentFetch.ts';
 import { omitNetworkInspection } from '../../../shared/ports/networkRequestMetadata.ts';
@@ -8,6 +8,7 @@ const TIMEOUT_MS = 60_000;
 const MAX_AUDIO_BYTES = 4 * 1024 * 1024;
 const MAX_TEXT_CHARS = 6000;
 const MAX_RESPONSE_BYTES = 100_000;
+const WHISPER_GRADING_PROMPT = "Dictée d’un barème de correction : 1 point, 2 points, 0,25 point.";
 
 function localEndpoint(address: string, route: string): URL {
   const hint = 'Indiquez l’adresse HTTPS de votre serveur local.';
@@ -112,7 +113,8 @@ const instructions = [
   'Quand une ancienne note est citée puis corrigée, émets seulement la nouvelle note, jamais l’ancienne ni une différence.',
   'Une petite variation orthographique du nom dicté est acceptable s’il n’y a qu’une seule copie plausible. Avec plusieurs copies plausibles, retourne needsClarification=true sans commande.',
   'Exemple fictif : copie active c1 = Lina, question 1 = q1 ; « Pour Lina, pas trois sur quatre finalement, je mets deux points à la première » donne {"needsClarification":false,"commands":[{"type":"score","copyId":"c1","questionId":"q1","points":2}]}. Dans la vraie réponse, prends les IDs du message utilisateur, jamais ceux de cet exemple.',
-  'Si la copie, la question ou le nombre est ambigu, inconnu, hors barème ou absent, retourne needsClarification=true et commands=[].',
+  'Si la copie, la question et le nombre sont identifiés, retourne le nombre exact, même hors barème, dans une commande score et mets needsClarification=false. Ne corrige, ne plafonne et n’arrondis jamais : Companion valide le barème et refusera la note.',
+  'Si la copie, la question ou le nombre est ambigu, inconnu ou absent, retourne needsClarification=true et commands=[].',
 ].join('\n');
 
 export function createVoiceNotebookTransport(fetcher = currentFetch): Pick<VoiceNotebookPort, 'transcribe' | 'interpret' | 'listModels'> {
@@ -129,14 +131,34 @@ export function createVoiceNotebookTransport(fetcher = currentFetch): Pick<Voice
     async transcribe(audio, endpoint, token, signal, trace) {
       if (!audio.size || audio.size > MAX_AUDIO_BYTES) throw new Error('Enregistrement vide ou trop long. Dictez un extrait plus court.');
       if (!token.trim()) throw new Error('Le jeton du relais Whisper est nécessaire.');
-      const body = new FormData();
-      body.append('file', audio, audioFilename(audio));
-      body.append('language', 'fr');
+      const fileName = audioFilename(audio);
+      const form = (withPrompt: boolean) => {
+        const body = new FormData();
+        body.append('file', audio, fileName);
+        body.append('language', 'fr');
+        if (withPrompt) body.append('prompt', WHISPER_GRADING_PROMPT);
+        return body;
+      };
       const url = localEndpoint(endpoint, '/v1/audio/transcriptions');
       signal.throwIfAborted();
       trace?.audio(audio.type, audio.size);
-      const result = jsonObject(await requestJson(fetcher, url,
-        { body, headers: { Authorization: 'Bearer ' + token.trim() } }, signal, 'Whisper', TIMEOUT_MS, trace?.whisperStatus));
+      trace?.whisperPrompt?.(WHISPER_GRADING_PROMPT);
+      const headers = { Authorization: 'Bearer ' + token.trim() };
+      let oldRelay = false;
+      const response = await requestJson(fetcher, url, { body: form(true), headers }, signal, 'Whisper', TIMEOUT_MS,
+        (status, raw) => {
+          trace?.whisperStatus(status);
+          if (status !== 400 || raw === undefined) return;
+          try { oldRelay = jsonObject(JSON.parse(raw))?.error === 'Formulaire audio invalide.'; }
+          catch { /* Do not retry unknown or provider errors. */ }
+        }, true).catch(error => {
+        if (!oldRelay) throw error;
+        // The previous relay rejects unknown fields before audio decoding: only one Whisper inference.
+        signal.throwIfAborted();
+        trace?.whisperPrompt?.(null);
+        return requestJson(fetcher, url, { body: form(false), headers }, signal, 'Whisper', TIMEOUT_MS, trace?.whisperStatus);
+      });
+      const result = jsonObject(response);
       if (typeof result?.text === 'string') trace?.transcript(result.text);
       if (typeof result?.text !== 'string' || !result.text.trim() || result.text.length > MAX_TEXT_CHARS) {
         throw new Error('Whisper n’a pas reconnu de dictée exploitable.');
@@ -159,8 +181,9 @@ export function createVoiceNotebookTransport(fetcher = currentFetch): Pick<Voice
             trace?.localRule('revision');
             return { needsClarification: false, commands: revision };
           }
+          rejectExplicitNotebookOverflow(notebook, text);
         } catch (error) {
-          trace?.localRule('rejected');
+          trace?.localRule(error instanceof NotebookScoreAboveMaximumError ? 'over-limit' : 'rejected');
           throw error;
         }
       }
