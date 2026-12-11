@@ -496,6 +496,40 @@ test('assignment results show saved grades and the average observed as the teach
 });
 
 
+test('changing a question maximum in Results scales saved notes and persists without filling blanks', async ({ page }) => {
+  await page.goto('/');
+  await openNotebook(page);
+  await addCopy(page, 'Mia');
+  for (const [label, value] of [[firstPoint, '4'], [secondPoint, '3'], [/3\. /, '2']] as const) {
+    await page.getByLabel(label).fill(value);
+    await page.getByLabel(label).press('Enter');
+  }
+  await addCopy(page, 'Noah');
+  await page.getByLabel(firstPoint).fill('0');
+  await page.getByLabel(firstPoint).press('Enter');
+  await page.getByRole('button', { name: 'Résultats détaillés' }).click();
+  await expect(page.getByRole('row', { name: /Mia/ })).toContainText('9 / 20');
+  await page.getByRole('button', { name: 'Ajuster le barème' }).click();
+  await page.getByLabel(/Connaissances scientifiques : maximum/).fill('16');
+  await expect(page.getByText('Barème total : 20 → 28 points.')).toBeVisible();
+  await page.getByRole('button', { name: 'Appliquer et recalculer' }).click();
+  await expect(page.getByRole('status')).toContainText('Les points déjà saisis ont été recalculés');
+  await expect(page.getByRole('row', { name: /Mia/ })).toContainText('13 / 28');
+  await expect(page.getByRole('row', { name: /Noah/ })).toContainText('En cours');
+  await page.getByText('Voir les relevés des anciens barèmes').click();
+  await expect(page.getByText('9 / 20 (1 copie)', { exact: true })).toBeVisible();
+
+  await page.reload();
+  await openNotebook(page);
+  await expect(page.getByLabel(firstPoint)).toHaveValue('0');
+  await expect(page.getByLabel(secondPoint)).toHaveValue('');
+  await page.getByRole('button', { name: 'Mia', exact: true }).click();
+  await expect(page.getByLabel(firstPoint)).toHaveValue('8');
+  await expect(page.getByLabel(firstPoint)).toHaveAccessibleDescription(/Sur 16 points/);
+  await expect(page.getByLabel(secondPoint)).toHaveValue('3');
+  await expect(page.getByLabel(firstPoint)).toBeEnabled();
+});
+
 test('a forced LM Studio diagnostic cannot save even valid points', async ({ page }) => {
   await mockMicrophone(page);
   const spoken = '2 points pour la question 1';

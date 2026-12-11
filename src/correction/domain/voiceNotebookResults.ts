@@ -5,6 +5,8 @@ export interface NotebookAverageObservation {
   revision: number;
   completed: number;
   total: number;
+  max?: number;
+  scaleRevision?: number;
 }
 
 export const notebookHistoryLimit = 200;
@@ -26,14 +28,19 @@ export function readNotebookResults(notebook: Notebook) {
 }
 
 function observe(notebook: Notebook): NotebookAverageObservation {
-  const { completed, total } = readNotebookResults(notebook);
-  return { revision: notebook.revision, completed, total };
+  const { completed, total, max } = readNotebookResults(notebook);
+  const { scaleRevision } = notebook;
+  return { revision: notebook.revision, completed, total, ...(scaleRevision === undefined ? {} : { max, scaleRevision }) };
 }
 
 export function readNotebookProgress(notebook: Notebook): NotebookAverageObservation[] {
-  return notebook.averageHistory?.length
-    ? notebook.averageHistory
+  const matching = notebook.averageHistory?.filter(entry => entry.scaleRevision === notebook.scaleRevision);
+  return matching?.length ? matching
     : readNotebookResults(notebook).completed > 0 ? [observe(notebook)] : [];
+}
+
+export function readPreviousNotebookProgress(notebook: Notebook): NotebookAverageObservation[] {
+  return notebook.averageHistory?.filter(entry => entry.scaleRevision !== notebook.scaleRevision) ?? [];
 }
 
 /** Record actual saves, not speech, drafts or unconfirmed proposals. */
@@ -41,24 +48,37 @@ export function withNotebookProgress(before: Notebook | null, next: Notebook): N
   if (!before) return next;
   const { completed, total } = observe(before);
   const entry = observe(next);
-  const prior = readNotebookProgress(before);
+  const prior = before.averageHistory ?? readNotebookProgress(before);
+  if (before.scaleRevision !== next.scaleRevision) {
+    const oldMax = readNotebookResults(before).max;
+    return { ...next, averageHistory: [...prior.map(observation =>
+      observation.max === undefined ? { ...observation, max: oldMax } : observation), entry].slice(-notebookHistoryLimit) };
+  }
   if (entry.completed === completed && entry.total === total) {
     return before.averageHistory ? { ...next, averageHistory: before.averageHistory } : next;
   }
   return { ...next, averageHistory: [...prior, entry].slice(-notebookHistoryLimit) };
 }
 
-export function parseNotebookProgress(raw: unknown, revision: number, max: number): NotebookAverageObservation[] | undefined {
+export function parseNotebookProgress(raw: unknown, revision: number, max: number, scaleRevision?: number): NotebookAverageObservation[] | undefined {
   if (!Array.isArray(raw) || !raw.length || raw.length > notebookHistoryLimit) return undefined;
   const observations: NotebookAverageObservation[] = [];
   for (const value of raw) {
     if (!value || typeof value !== 'object') return undefined;
-    const { revision: at, completed, total } = value as Partial<NotebookAverageObservation>;
+    const { revision: at, completed, total, max: observationMax, scaleRevision: epoch } = value as Partial<NotebookAverageObservation>;
+    const denominator = observationMax ?? max;
     if (typeof at !== 'number' || !Number.isSafeInteger(at) || at < 0 || at > revision ||
         (observations.at(-1)?.revision ?? -1) >= at ||
         typeof completed !== 'number' || !Number.isSafeInteger(completed) || completed < 0 || completed > 100 ||
-        typeof total !== 'number' || !Number.isFinite(total) || total < 0 || total > completed * max + 1e-8) return undefined;
-    observations.push({ revision: at, completed, total });
+        !Number.isFinite(denominator) || denominator < 0 || denominator > 1000000 ||
+        (epoch !== undefined && (scaleRevision === undefined || !Number.isSafeInteger(epoch) ||
+          epoch < 1 || epoch > scaleRevision || epoch > at || observationMax === undefined)) ||
+        (epoch === scaleRevision && denominator !== max) ||
+        (scaleRevision !== undefined && (at >= scaleRevision) !== (epoch === scaleRevision)) ||
+        (scaleRevision !== undefined && observationMax === undefined) ||
+        typeof total !== 'number' || !Number.isFinite(total) || total < 0 || total > completed * denominator + 1e-8) return undefined;
+    observations.push({ revision: at, completed, total, ...(observationMax !== undefined && { max: observationMax }),
+      ...(epoch !== undefined && { scaleRevision: epoch }) });
   }
   return observations;
 }
