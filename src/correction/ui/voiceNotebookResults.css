@@ -140,13 +140,9 @@
   display: grid;
   min-inline-size: 0;
   gap: var(--ds-space-1);
-  margin: var(--ds-space-4) 0 0;
+  margin: 0;
   padding-block-start: var(--ds-space-3);
   border-block-start: 1px solid var(--ds-color-border);
-}
-
-.voice-results-boxplot figcaption {
-  font-weight: 600;
 }
 
 .voice-results-boxplot-graphic {
@@ -203,3 +199,48 @@
 .voice-results-boxplot-values div { display: flex; gap: var(--ds-space-1); }
 .voice-results-boxplot-values dd { margin: 0; color: var(--ds-color-text); font-weight: 600; }
 .voice-results-boxplot .voice-results-caption { margin: 0; }
+
+.voice-results-distribution-panel {
+  container: voice-results-distribution / inline-size;
+}
+
+.voice-results-charts {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: var(--ds-space-5);
+}
+
+.voice-results-bands h4,
+.voice-results-boxplot figcaption {
+  font: inherit;
+  font-weight: 600;
+  margin: 0 0 var(--ds-space-2);
+}
+
+.voice-results-boxplot-help {
+  color: var(--ds-color-text-muted);
+  font-size: .9rem;
+}
+
+.voice-results-boxplot-help summary {
+  cursor: pointer;
+}
+
+@container voice-results-distribution (min-width: 48rem) {
+  .voice-results-charts:has(.voice-results-boxplot) {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .voice-results-charts:has(.voice-results-boxplot) .voice-results-distribution li {
+    grid-template-columns: minmax(0, 9.5rem) minmax(1.5rem, 1fr) 4.5rem;
+    gap: var(--ds-space-2);
+  }
+
+  .voice-results-boxplot {
+    border-block-start: 0;
+    border-inline-start: 1px solid var(--ds-color-border);
+    padding-block-start: 0;
+    padding-inline-start: var(--ds-space-5);
+  }
+}

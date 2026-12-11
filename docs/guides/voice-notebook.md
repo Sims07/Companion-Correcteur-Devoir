@@ -59,7 +59,8 @@ terminées en quatre tranches égales du barème. Par exemple, pour une note sur
 À partir de deux copies terminées, la **boîte à moustaches** présente la médiane,
 les quartiles (rangs arrondis à l’entier supérieur) et les notes minimale et
 maximale. Elle utilise l’échelle entière du barème et complète l’écart-type,
-qui reste affiché en points.
+qui reste affiché en points. Sur écran large, les deux graphiques sont côte à
+côte ; sur écran étroit, ils restent l’un sous l’autre.
 Une question sans note ne compte jamais comme zéro. La courbe dans le carnet
 conserve les 200 derniers relevés où le nombre
 de copies terminées ou la moyenne a changé, après enregistrement des notes. Pour un
