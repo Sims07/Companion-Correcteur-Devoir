@@ -758,13 +758,15 @@ test('automatically fills both a roster and a blank Excel template without sendi
     expect(prompt).not.toContain('Éprouvette');
     expect(prompt).not.toContain('SUM(');
     const input = JSON.parse(prompt);
-    expect(input.candidates[0].columns.map((column: { label: string }) => column.label)).toEqual(['1', 'Argumentation', 'Note finale']);
+    expect(input.candidates[0].columns.map((column: { label: string }) => column.label)).toEqual(modelCalls === 4 ? ['1', 'Question 2', 'Note finale', 'Question 3'] : ['1', 'Argumentation', 'Note finale']);
     expect(input.targets.map((target: { target: number }) => target.target)).toContain(2);
     const first = modelCalls === 1;
     if (first) await firstModelRequest;
     if (modelCalls === 2) { await route.fulfill({ status: 503, body: 'unavailable' }); return; }
     const fulfillment = route.fulfill({ json: { choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({
-      candidate: 0, suggestions: [{ target: 0, column: 4 }, { target: 1, column: 2 }, { target: 2, column: 3 }],
+      ...(modelCalls === 4 ? { candidate: -1, suggestions: [] } : {
+        candidate: 0, suggestions: [{ target: 0, column: 4 }, { target: 1, column: 2 }, { target: 2, column: 3 }],
+      }),
     }) } }] } });
     if (first) await fulfillment.catch(() => undefined);
     else await fulfillment;
@@ -814,10 +816,12 @@ test('automatically fills both a roster and a blank Excel template without sendi
   expect(strFromU8(output['xl/workbook.xml'])).toBe(workbookXml['xl/workbook.xml']);
   expect(strFromU8(unzipSync(fixture)[worksheet])).toBe(workbookXml[worksheet]);
 
-  const empty = { ...workbookXml, [worksheet]: workbookXml[worksheet].replace(/<row r="7">[\s\S]*?<\/row>/, '') };
+  const empty = { ...workbookXml, [worksheet]: workbookXml[worksheet].replace(/<row r="7">[\s\S]*?<\/row>/, '').replace('Argumentation', 'Question 2')
+      .replace('</row>', '<c r="E3" t="inlineStr"><is><t>Question 3</t></is></c></row>') };
   await file.setInputFiles({ name: 'vierge.xlsx', mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     buffer: Buffer.from(zipSync(Object.fromEntries(Object.entries(empty).map(([name, xml]) => [name, strToU8(xml)])))) });
   await expect(region.getByRole('status')).toContainText('1 ligne(s) élève ajoutée(s)');
+  await expect(region.getByText('LM Studio n’a pas proposé de tableau', { exact: false })).toBeVisible();
   const blankDownload = page.waitForEvent('download');
   await region.getByRole('button', { name: 'Télécharger la copie remplie' }).click();
   const filledBlank = strFromU8(unzipSync(await readFile((await (await blankDownload).path())!))[worksheet]);

@@ -110,6 +110,30 @@ describe('remplissage local du .xlsx existant', () => {
     })).toThrow(/contraire/);
   });
 
+  it('recovers a header-only four-question template on abstention, but not ambiguous or populated tables', () => {
+    const four = {
+      ...notebook,
+      questions: Array.from({ length: 4 }, (_, i) => ({ id: 'q' + i, label: 'Sujet ' + i, maxPoints: 5 })),
+      copies: notebook.copies.map(copy => ({ ...copy, points: { q0: 0, q1: 1.75, q2: 2, q3: 4 } })),
+    };
+    const cells = new Map<number, string>([[1, 'Élève'], [2, 'Question 1'], [3, 'Question 2'], [4, 'Question 3'], [5, 'Question 4']]);
+    const template = { rows: new Map([[1, cells]]) };
+    const response = { candidate: -1, suggestions: [] };
+    const plan = (sheets: typeof template[], result = response) =>
+      automaticWorkbookPlan(sheets, workbookCandidates(sheets, four), four, result);
+    expect(plan([template])).toMatchObject({ created: 3, mapped: 4, recoveredFromAbstention: true });
+    expect(plan([template]).writes).toContainEqual({ row: 2, column: 3, points: 1.75 });
+    expect(plan([template]).writes).toContainEqual({ row: 2, column: 2, points: 0 });
+    expect(() => plan([template, template])).toThrow(/n’a pas trouvé/);
+    const duplicate = { rows: new Map([[1, new Map([...cells, [6, 'Q4']])]]) };
+    expect(() => plan([duplicate])).toThrow(/n’a pas trouvé/);
+    const unknown = { rows: new Map([[1, new Map([...cells, [5, 'Autre résultat']])]]) };
+    expect(() => plan([unknown])).toThrow(/n’a pas trouvé/);
+    const populated = { rows: new Map([[1, cells], [2, new Map([[1, notebook.copies[0].label]])]]) };
+    expect(() => plan([populated])).toThrow(/n’a pas trouvé/);
+    expect(() => plan([template], { ...response, candidate: 99 })).toThrow(/n’a pas trouvé/);
+  });
+
   it('rejects protected sheets, invalid files, traversal paths, macros and XML declarations', () => {
     const worksheet = 'xl/worksheets/not-rank.xml';
     expect(() => openVoiceWorkbook(fixture({ [worksheet]: parts[worksheet].replace('</worksheet>', '<sheetProtection/></worksheet>') }))).toThrow(/non protégée/);
