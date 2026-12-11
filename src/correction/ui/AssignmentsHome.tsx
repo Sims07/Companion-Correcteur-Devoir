@@ -85,7 +85,7 @@ export function AssignmentsHome({ assignments, activeAssignmentId, archivedCorre
         {onOpenVoiceNotebook && <div>
           <button type="button" className="secondary-button" onClick={() => onOpenVoiceNotebook(profile)}
             disabled={disabled || !validNotebookQuestions(profile.rubric.criteria.map(({ id, title, maxPoints }) => ({ id, label: title, maxPoints })))}>
-            Carnet de correction <small> · Pilote</small>
+            Saisir les notes
           </button>
         </div>}
       </article>;

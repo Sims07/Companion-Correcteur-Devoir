@@ -24,7 +24,15 @@ export function SimpleRubricPanel({ criteria, importer, disabled, locked, canOpe
   const total = sumGradeScores(criteria.map(({ maxPoints }) => maxPoints));
   return <section className="panel simple-rubric" aria-labelledby={title}>
     <h3 id={title}>Questions et points</h3>
-    {locked ? <p>Ce carnet contient des notes. Pour modifier les points sans perdre les notes, utilisez « Ajuster le barème » depuis ses résultats détaillés.</p> : importer}
+    {locked ? <p>Des notes sont déjà saisies. Pour modifier les points sans perdre les notes, utilisez « Ajuster le barème » dans les résultats détaillés.</p> : <>
+      <div className="ds-action-group simple-rubric-tools">
+        <Button variant={criteria.length ? 'secondary' : 'primary'} disabled={disabled || criteria.length >= 100} onClick={() => {
+          addedIndex.current = criteria.length;
+          onAdd();
+        }}>+ Ajouter une question</Button>
+      </div>
+      {importer}
+    </>}
     {criteria.length ? <table>
       <thead><tr><th scope="col">N°</th><th scope="col">Intitulé</th><th scope="col">Points max.</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
       <tbody>{criteria.map((criterion, index) => <tr key={criterion.id}>
@@ -41,19 +49,14 @@ export function SimpleRubricPanel({ criteria, importer, disabled, locked, canOpe
         <td><Button variant="quiet" disabled={disabled || locked} aria-label={`Supprimer la question ${index + 1}`}
           onClick={() => setRemoveId(criterion.id)}>×</Button></td>
       </tr>)}</tbody>
-    </table> : <p>Aucune question. Importez un barème ou ajoutez une première question.</p>}
-    <div className="ds-action-group simple-rubric-totals">
-      <Button variant="secondary" disabled={disabled || locked || criteria.length >= 100} onClick={() => {
-        addedIndex.current = criteria.length;
-        onAdd();
-      }}>+ Ajouter une question</Button>
-      <strong>Total : {total.toLocaleString('fr-FR')} points</strong>
-    </div>
+    </table> : <p>Aucune question pour l’instant.</p>}
+    {criteria.length > 0 && <strong>Total : {total.toLocaleString('fr-FR')} points</strong>}
     {onOpenNotebook && criteria.length > 0 && !canOpenNotebook && <p role="status">
       Vérifiez que chaque question a un intitulé et un maximum de points positif ou nul.
     </p>}
     {onOpenNotebook && <div className="ds-action-group simple-rubric-notebook">
-      <Button disabled={disabled || !canOpenNotebook} onClick={onOpenNotebook}>Ouvrir le carnet</Button>
+      <p>Saisissez les points de chaque copie au clavier ou à la voix.</p>
+      <Button disabled={disabled || !canOpenNotebook} onClick={onOpenNotebook}>Saisir les notes</Button>
     </div>}
     {removing && <Dialog title="Supprimer cette question ?" onClose={() => setRemoveId(null)}
       actions={<><Button variant="secondary" autoFocus onClick={() => setRemoveId(null)}>Annuler</Button>

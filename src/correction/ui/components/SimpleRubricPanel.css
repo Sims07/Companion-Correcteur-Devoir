@@ -9,8 +9,16 @@
 .simple-rubric th:nth-child(3) { width: 7rem; }
 .simple-rubric th:last-child { width: 3.25rem; }
 .simple-rubric input { width: 100%; min-width: 0; }
-.simple-rubric-totals { justify-content: space-between; align-items: center; }
-.simple-rubric-notebook { justify-content: flex-end; }
+.simple-rubric-tools { justify-content: flex-start; }
+.simple-rubric-notebook { justify-content: space-between; align-items: center; }
+.simple-rubric-notebook p { margin: 0; }
+.simple-rubric .rubric-document-import { margin: 0; }
+.simple-rubric .rubric-document-import:not([open]) {
+  justify-self: start;
+  border: 0;
+  background: transparent;
+}
+.simple-rubric .rubric-document-import:not([open]) > summary { padding-inline: var(--ds-space-1); }
 .simple-rubric-advanced { display: grid; gap: var(--ds-space-3); padding-block-start: var(--ds-space-3); }
 .simple-rubric-disclosure > summary { cursor: pointer; }
 @media (max-width: 550px) {
