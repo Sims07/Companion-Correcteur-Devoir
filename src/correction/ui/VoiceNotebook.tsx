@@ -9,6 +9,7 @@ import {
   selectNotebookCopy,
   type Notebook,
   type NotebookQuestion,
+  type NotebookOverflow,
 } from '../domain/voiceNotebook.ts';
 import { NotebookDictationError } from '../domain/voiceNotebookFeedback.ts';
 import { resolveNotebookDictation, type DictatedPoint } from '../domain/voiceNotebookAutoApply.ts';
@@ -32,7 +33,7 @@ type Props = {
 };
 
 type Stage = 'permission' | 'recording' | 'preparing' | 'transcribing' | 'interpreting';
-type Message = { tone: 'success' | 'error' | 'info'; text: string; manual?: boolean };
+type Message = { tone: 'success' | 'error' | 'info' | 'warning'; text: string; manual?: boolean };
 type Pending = { controller: AbortController; trace: VoiceTurnTrace | undefined; recording?: Awaited<ReturnType<typeof beginVoiceRecording>> };
 
 const number = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 4 });
@@ -88,6 +89,7 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
   const { relay, relayToken, connection } = settings;
   const { endpoint, model } = connection;
   const [writtenPoints, setWrittenPoints] = useState<DictatedPoint[]>([]);
+  const [rejectedPoints, setRejectedPoints] = useState<NotebookOverflow[]>([]);
   const [checkedCopies, setCheckedCopies] = useState<ReadonlySet<string>>(() => new Set());
   const [undo, setUndo] = useState<Notebook | null>(null);
   const [message, setMessage] = useState<Message | null>(null);
@@ -174,7 +176,10 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
       commands: [clean ? { type: 'score', copyId, questionId, points: Number(clean) } : { type: 'clear', copyId, questionId }],
       needsClarification: false,
     }), clean ? 'Points enregistrés dans le carnet.' : 'Note effacée du carnet.');
-    if (savedScore) setWrittenPoints(points => points.filter(point => point.copyId !== copyId || point.questionId !== questionId));
+    if (savedScore) {
+      setWrittenPoints(points => points.filter(point => point.copyId !== copyId || point.questionId !== questionId));
+      setRejectedPoints(points => points.filter(point => point.copyId !== copyId || point.questionId !== questionId));
+    }
     return savedScore;
   }
 
@@ -187,6 +192,7 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
     pendingRef.current = pending;
     setMessage(null);
     setWrittenPoints([]);
+    setRejectedPoints([]);
     changeStage('permission');
     return pending;
   }
@@ -235,12 +241,23 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
       end(pending, { tone: 'error', text }, 'validation-failed', fault(error));
       return;
     }
-    const { next, written, affected } = turn;
+    const { next, written, affected, rejected } = turn;
+    const rejectedText = rejected.slice(0, 3).map(point =>
+      affected.length > 1 ? `${point.copyLabel} : ${point.description}` : point.description).join(' ')
+      + (rejected.length > 3 ? ` Autres notes non appliquées : ${rejected.length - 3}.` : '');
     if (pending.trace?.forceLm) {
-      end(pending, { tone: 'info', text: 'Test terminé. Aucune note modifiée.' }, 'diagnostic-only');
+      end(pending, { tone: rejected.length ? 'warning' : 'info',
+        text: `Test terminé. Aucune note modifiée.${rejectedText ? ` ${rejectedText}` : ''}` }, 'diagnostic-only',
+      rejectedText || undefined);
       return;
     }
-    markChecked(affected);
+    if (rejected.length) {
+      setRejectedPoints(rejected);
+      if (!written.length) {
+        end(pending, { tone: 'error', text: `${rejectedText} Aucune note modifiée.` }, 'no-change', rejectedText);
+        return;
+      }
+    } else markChecked(affected);
     if (!written.length && next.activeCopyId === book.activeCopyId) {
       end(pending, { tone: 'info', text: 'Notes inchangées : les mêmes points sont déjà enregistrés.' }, 'no-change');
       return;
@@ -250,8 +267,13 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
       setUndo(book);
       undoTrace.current = pending.trace;
       setWrittenPoints(written);
-      end(pending, { tone: 'success', text: written.length === 0 ? 'Copie ouverte, aucune nouvelle note enregistrée.' :
-        written.length === 1 ? '1 note enregistrée.' : `${written.length} notes enregistrées.` }, written.length ? 'applied' : 'copy-opened');
+      const saved = written.length === 1 ? '1 note enregistrée.' : `${written.length} notes enregistrées.`;
+      if (rejected.length) {
+        end(pending, { tone: 'warning', text: `${saved} ${rejectedText}` }, 'partially-applied', rejectedText);
+      } else {
+        end(pending, { tone: 'success', text: written.length ? saved : 'Copie ouverte, aucune nouvelle note enregistrée.' },
+          written.length ? 'applied' : 'copy-opened');
+      }
     } catch (error) {
       end(pending, { tone: 'error', text: 'Les notes n’ont pas pu être enregistrées.' }, 'save-failed', fault(error));
     }
@@ -271,7 +293,11 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
       if (!isCurrent(pending)) return;
       await interpret(pending, text);
     } catch (error) {
-      end(pending, { tone: 'error', text: fault(error) }, error instanceof NotebookScoreAboveMaximumError ? 'validation-failed' : 'failed');
+      if (isCurrent(pending) && active && error instanceof NotebookScoreAboveMaximumError) {
+        setRejectedPoints([{ copyId: active.id, copyLabel: active.label, questionId: error.question.id,
+          maxPoints: error.question.maxPoints, description: error.description }]);
+        end(pending, { tone: 'error', text: error.message }, 'no-change', error.description);
+      } else end(pending, { tone: 'error', text: fault(error) }, 'failed');
     }
   }
 
@@ -300,6 +326,7 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
       undoTrace.current = undefined;
       setUndo(null);
       setWrittenPoints([]);
+      setRejectedPoints([]);
     } catch (error) {
       setMessage({ tone: 'error', text: fault(error) });
     }
@@ -338,7 +365,7 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
                 {stage === 'recording' && pendingRef.current?.recording && <VoiceWaveform stream={pendingRef.current.recording.stream} />}
                 <span className="voice-notebook-timer" aria-hidden="true">{elapsed} s</span>
               </div>}
-              {message && !message.manual && message.tone !== 'error' &&
+              {message && !message.manual && (message.tone === 'success' || message.tone === 'info') &&
                 <span className="voice-notebook-dictation-feedback" data-tone={message.tone} role="status">
                   {message.tone === 'success' && <span aria-hidden="true">✓</span>}{message.text}
                 </span>}
@@ -370,7 +397,8 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
           </div>}
         </header>
 
-        {message && !message.manual && message.tone === 'error' && <StatusNotice tone="error">{message.text}</StatusNotice>}
+        {message && !message.manual && (message.tone === 'error' || message.tone === 'warning') &&
+          <StatusNotice tone={message.tone}>{message.text}</StatusNotice>}
       </section>
       {results && <div className="voice-notebook-grid">
         <section className="voice-notebook-panel voice-notebook-roster" aria-labelledby="voice-notebook-copies">
@@ -432,9 +460,12 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
                 {book.questions.map((question, index) => {
                   const value = point(active.points, question.id)?.toString().replace('.', ',') ?? '';
                   const inputId = `voice-point-${index}`;
-                  const state = value === '' && checkedCopies.has(active.id) ? 'missing'
+                  const refused = rejectedPoints.find(point =>
+                    point.copyId === active.id && point.questionId === question.id && point.maxPoints === question.maxPoints);
+                  const state = refused || value === '' && checkedCopies.has(active.id) ? 'missing'
                     : writtenPoints.some(point => point.copyId === active.id && point.questionId === question.id) ? 'written' : undefined;
-                  const statusLabel = state === 'missing' ? 'À compléter' : state === 'written' ? 'Saisi par dictée' : undefined;
+                  const statusLabel = refused ? `Note dictée non appliquée. ${refused.description}` :
+                    state === 'missing' ? 'À compléter' : state === 'written' ? 'Saisi par dictée' : undefined;
                   const statusId = statusLabel ? `${inputId}-dictation-status` : undefined;
                   return <div key={`${active.id}/${index}/${value}`} className="voice-notebook-score" data-voice-score={state}>
                     <Field label={`${index + 1}. ${question.label}`} htmlFor={inputId} hint={`Sur ${number.format(question.maxPoints)} points`}

@@ -22,12 +22,28 @@ const finiteNumber = (value: unknown): value is number =>
 
 const displayPoints = (points: number) => `${String(points).replace('.', ',')} ${points > 1 ? 'points' : 'point'}`;
 
+export function describeNotebookOverflow(points: number, question: NotebookQuestion): string {
+  return `« ${question.label} » : ${displayPoints(points)} hors barème (maximum : ${displayPoints(question.maxPoints)}).`;
+}
+
 export class NotebookScoreAboveMaximumError extends NotebookDictationError {
-  constructor(points: number, question: NotebookQuestion) {
-    super(`« ${question.label} » : ${displayPoints(points)} hors barème (maximum : ${displayPoints(question.maxPoints)}). Aucune note modifiée.`);
+  readonly description: string;
+
+  constructor(points: number, readonly question: NotebookQuestion) {
+    const description = describeNotebookOverflow(points, question);
+    super(`${description} Aucune note modifiée.`);
+    this.description = description;
     this.name = 'NotebookScoreAboveMaximumError';
   }
 }
+
+export type NotebookOverflow = {
+  copyId: string;
+  copyLabel: string;
+  questionId: string;
+  maxPoints: number;
+  description: string;
+};
 
 function validScore(points: unknown, question: NotebookQuestion): points is number {
   return finiteNumber(points) && points >= 0 && points <= question.maxPoints
@@ -63,8 +79,8 @@ export function notebookTotal(copy: NotebookCopy): number {
   return sumGradeScores(Object.values(copy.points));
 }
 
-/** All commands are applied to a detached copy; one rejected command rejects the entire turn. */
-export function applyNotebookCommands(notebook: Notebook, input: unknown): Notebook {
+/** Validate against detached copies. Only the dictation planner can collect identified overflows. */
+export function applyNotebookCommands(notebook: Notebook, input: unknown, collectOverflow?: (item: NotebookOverflow) => void): Notebook {
   if (!object(input) || typeof input.needsClarification !== 'boolean' || !Array.isArray(input.commands) ||
     input.commands.length > 60) throw new NotebookDictationError('Le modèle n’a pas rendu des commandes lisibles.');
   if (input.needsClarification || !input.commands.length || input.clarificationReason != null) {
@@ -93,7 +109,10 @@ export function applyNotebookCommands(notebook: Notebook, input: unknown): Noteb
           break;
         }
         if (finiteNumber(command.points) && command.points > question.maxPoints) {
-          throw new NotebookScoreAboveMaximumError(command.points, question);
+          if (!collectOverflow) throw new NotebookScoreAboveMaximumError(command.points, question);
+          collectOverflow({ copyId: copy.id, copyLabel: copy.label, questionId: question.id, maxPoints: question.maxPoints,
+            description: describeNotebookOverflow(command.points, question) });
+          break;
         }
         if (!validScore(command.points, question)) {
           throw new NotebookDictationError(`Note invalide pour « ${question.label} » (max. ${question.maxPoints} points, deux décimales).`);

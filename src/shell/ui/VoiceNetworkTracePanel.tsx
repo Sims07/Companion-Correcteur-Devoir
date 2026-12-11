@@ -10,6 +10,7 @@ const outcomes: Record<VoiceTraceOutcome, string> = {
   'no-change': 'La proposition ne modifie aucune note.',
   proposal: 'Aperçu prêt. Aucune note enregistrée à ce stade.',
   applied: 'Commandes validées : notes enregistrées dans le Carnet.',
+  'partially-applied': 'Notes valides enregistrées. Les notes hors barème n’ont pas été modifiées.',
   'copy-opened': 'Copie ouverte sans changement de note.',
   'diagnostic-only': 'Test LM Studio uniquement : aucune note modifiée.',
   rejected: 'Aperçu refusé : aucune note modifiée.',

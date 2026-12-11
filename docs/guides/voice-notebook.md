@@ -29,6 +29,9 @@ décide des points. La dictée en facilite la saisie ; elle ne corrige jamais à
    dialogue ne s’ouvre. Si une note est supérieure au barème, le message précise
    la question, les points dictés et le maximum. Saisissez ou corrigez les points
    directement sur la copie.
+   Si seule une note dépasse le maximum, les autres notes valides sont
+   enregistrées. La note refusée garde sa précédente valeur ou reste vide, avec
+   un avertissement à côté de la question.
    **Annuler la dernière dictée** rétablit les notes précédentes tant qu’aucune
    nouvelle saisie ne les a modifiées. Sans micro, saisissez directement les points dans leurs cases.
    Si aucune note ne peut être enregistrée, le carnet affiche le motif en français

@@ -469,6 +469,38 @@ test('the mobile voice desk saves on the same screen and updates the average aft
   await expect(page.getByRole('button', { name: /Règles de correction/ })).toBeVisible();
 });
 
+test('keeps valid dictated scores when one question is over the limit, and supports undo', async ({ page }) => {
+  await mockMicrophone(page);
+  await page.route(requestOrigin + '/v1/audio/transcriptions',
+    route => route.fulfill({ json: { text: 'Deux à la première, cent au raisonnement, zéro à la dernière.' } }));
+  await page.route(requestOrigin + '/v1/chat/completions', async route => {
+    const { copieActive, questions } = JSON.parse(route.request().postDataJSON().messages[1].content);
+    await route.fulfill({ json: { choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({
+      needsClarification: false, clarificationReason: null,
+      commands: [2, 100, 0].map((points, index) => ({ type: 'score', copyId: copieActive, questionId: questions[index].id, points })),
+    }) } }] } });
+  });
+  await page.goto('/');
+  await openNotebook(page);
+  await addCopy(page, 'Copie fictive');
+  await configureVoice(page);
+  await page.getByLabel(secondPoint).fill('1');
+  await page.getByLabel(secondPoint).press('Enter');
+  await speak(page);
+  const desk = page.getByRole('region', { name: 'Dictée des points' });
+  await expect(desk.getByRole('status')).toContainText('2 notes enregistrées.');
+  await expect(desk.getByRole('status')).toContainText(/Raisonnement.*100 points hors barème/);
+  await expect(page.getByLabel(firstPoint)).toHaveValue('2');
+  await expect(page.getByLabel(secondPoint)).toHaveValue('1');
+  await expect(page.getByLabel(/3\. /)).toHaveValue('0');
+  await expect(page.getByLabel(firstPoint)).toHaveAccessibleDescription(/Saisi par dictée/);
+  await expect(page.getByLabel(secondPoint)).toHaveAccessibleDescription(/Note dictée non appliquée/);
+  await desk.getByRole('button', { name: 'Annuler la dernière dictée' }).click();
+  await expect(page.getByLabel(firstPoint)).toHaveValue('');
+  await expect(page.getByLabel(secondPoint)).toHaveValue('1');
+  await expect(page.getByLabel(/3\. /)).toHaveValue('');
+});
+
 test('assignment results show saved grades and the average observed as the teacher works', async ({ page }) => {
   await page.goto('/');
   await openNotebook(page);
