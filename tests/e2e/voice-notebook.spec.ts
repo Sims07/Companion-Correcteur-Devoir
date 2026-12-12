@@ -848,3 +848,36 @@ test('automatically fills both a roster and a blank Excel template without sendi
   await expect(region.getByRole('button', { name: 'Télécharger la copie remplie' })).toHaveCount(0);
   expect(modelCalls).toBe(6);
 });
+
+test('resumes the active copy from home and filters the roster without hiding questions', async ({ page }) => {
+  await page.goto('/');
+  await openNotebook(page);
+  await addCopy(page, 'Lucie');
+  await addCopy(page, 'Inès');
+  await page.getByLabel('Rechercher une copie').fill('luc');
+  await expect(page.getByRole('button', { name: 'Lucie', exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Inès', exact: true })).toBeHidden();
+  await expect(page.locator('.voice-notebook-score')).toHaveCount(3);
+  await page.getByRole('navigation', { name: 'Fil d’Ariane' }).getByText('Mes devoirs').click();
+  await expect(page.locator('.recent-notebook')).toContainText('Inès');
+  await page.getByRole('button', { name: /Reprendre la dictée/ }).click();
+  await expect(page.getByRole('heading', { name: 'Points · Inès' })).toBeVisible();
+});
+
+test('space respects text entry and Escape interrupts dictation without applying grades', async ({ page }) => {
+  await mockMicrophone(page);
+  await page.goto('/');
+  await openNotebook(page);
+  await addCopy(page, 'Jules');
+  await configureVoice(page);
+  await page.getByLabel('Nom de la copie').press('Space');
+  await expect(page.getByLabel('Nom de la copie')).toHaveValue(' ');
+  await page.getByRole('heading', { name: 'Dictée des points' }).click();
+  await page.keyboard.down('Space');
+  await expect(page.getByText(/Relâchez Espace/)).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Annuler', exact: true })).toHaveCount(1);
+  await page.keyboard.press('Escape');
+  await page.keyboard.up('Space');
+  await expect(page.getByText(/Dictée interrompue/)).toBeVisible();
+  await expect(page.getByLabel(firstPoint)).toHaveValue('');
+});

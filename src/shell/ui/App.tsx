@@ -524,6 +524,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   const [voiceDictationOverride, setVoiceDictationSettings] = useState<VoiceDictationSettings | null>(
     () => voiceNotebook?.preferences?.load() ?? null,
   );
+  const [lastNotebookId, setLastNotebookId] = useState<string>();
   const [voiceNotebookAssignmentId, setVoiceNotebookAssignmentId] = useState<string | null>(null);
   const [assignmentRemovalError, setAssignmentRemovalError] = useState('');
   const [pendingRemoval, setPendingRemoval] = useState<{ kind: 'assignment'; profile: AssignmentProfile } | { kind: 'copy'; job: BackgroundCorrectionJob } | null>(null);
@@ -5702,6 +5703,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
         onReturn={() => setVoiceNotebookAssignmentId(null)}
       />}
       {!showAiSettings && interfaceMode === 'teacher' && showAssignmentsHome && !voiceNotebookVisible && <AssignmentsHome
+        voice={voiceNotebook} lastNotebookId={lastNotebookId}
         assignments={assignmentProfiles}
         activeAssignmentId={activeAssignmentId}
         archivedCorrections={archivedCorrections}
@@ -5710,7 +5712,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
         onCreate={(details) => { createNewAssignment(details); setShowAssignmentsHome(false); }}
         onDuplicate={duplicateAssignment}
         onOpen={resumeAssignment}
-        onOpenVoiceNotebook={voiceNotebook ? profile => setVoiceNotebookAssignmentId(profile.id) : undefined}
+        onOpenVoiceNotebook={voiceNotebook ? profile => { setLastNotebookId(profile.id); setVoiceNotebookAssignmentId(profile.id); } : undefined}
         onDelete={requestDeleteAssignment}
         onReturn={() => setShowAssignmentsHome(false)}
         disabled={isAnalyzing}
@@ -6484,6 +6486,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
           setProposal(null); setReview([]); setScientificDiagramAnalysis(null); setTeacherAnnotations('');
         }}
         onOpenNotebook={voiceNotebook ? () => {
+          setLastNotebookId(activeAssignmentId);
           setVoiceNotebookAssignmentId(activeAssignmentId);
           setShowAssignmentsHome(true);
         } : undefined} />}

@@ -361,7 +361,7 @@
   grid-area: 1 / 2;
   display: inline-grid;
   place-items: center;
-  inline-size: 44px;
+  inline-size: auto;
   min-block-size: 44px;
   padding: 0;
 }
@@ -422,3 +422,13 @@
   block-size: 1.25rem;
   overflow: hidden;
 }
+
+.voice-notebook-input-grid { grid-template-columns:minmax(0,1fr); gap:var(--ds-space-2); }
+.voice-notebook-score .ds-field {
+  display:grid;
+  grid-template-columns:minmax(0,1fr) minmax(4rem, 18%) minmax(4rem, 24%);
+  align-items:center;
+  gap:var(--ds-space-2);
+  overflow-wrap:anywhere;
+}
+.voice-notebook-score .ds-field > * { min-width:0; }

@@ -88,6 +88,9 @@ test('Atelier pédagogique is visible from assignment library through rubric pre
   await page.goto('/');
   const card = page.locator('.assignment-overview-card').first();
   await expect(card).toHaveCSS('border-top-color', 'rgb(161, 77, 55)');
+
+  expect((await card.boundingBox())!.width).toBeGreaterThan(1100);
+  expect((await card.locator('h3').boundingBox())!.height).toBeLessThan(60);
   await expect(card).toHaveCSS('border-top-width', '3px');
   await expect(card).toHaveCSS('background-color', 'rgb(255, 253, 249)');
   await expect(page.getByRole('heading', { name: 'Mes devoirs' })).toHaveCSS('font-family', /Georgia/);

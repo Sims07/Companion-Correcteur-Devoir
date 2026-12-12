@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from 'react';
 import { Button, Dialog, Field, StatusNotice, TextInput } from '../../shared/ui/design-system/index.ts';
 import {
   addNotebookCopy,
@@ -80,6 +80,7 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
   const [showResults, setShowResults] = useState(false);
   const [resultsOpened, setResultsOpened] = useState(false);
   const [persistedRevision, setPersistedRevision] = useState(() => saved ? initial?.revision ?? null : null);
+  const [search, setSearch] = useState('');
   const [name, setName] = useState('');
   const [copyToRemove, setCopyToRemove] = useState<string | null>(null);
   const [addedCopy, setAddedCopy] = useState('');
@@ -153,6 +154,7 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
     if (!name.trim()) return;
     if (update(current => addNotebookCopy(current, crypto.randomUUID(), name))) {
       setAddedCopy(`Copie de ${name.trim()} ajoutée.`);
+      setSearch('');
       setName('');
       copyNameInput.current?.focus();
     }
@@ -309,6 +311,41 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
     }
   }
 
+  const held = useRef<Pending | null>(null);
+  const onShortcut = useEffectEvent((event: KeyboardEvent) => {
+    if (showResults || removing || event.defaultPrevented) return;
+    if (event.key === 'Escape' && pendingRef.current) {
+      cancel();
+      return;
+    }
+    if (event.code !== 'Space' || event.altKey || event.ctrlKey || event.metaKey ||
+        event.target !== document.body || !micConfigured || !active) return;
+    event.preventDefault();
+    if (event.repeat || pendingRef.current || locked) return;
+    void record();
+    held.current = pendingRef.current;
+  });
+  const release = useEffectEvent((event: KeyboardEvent | FocusEvent) => {
+    if ('code' in event && event.code !== 'Space') return;
+    const pending = held.current;
+    held.current = null;
+    if (!pending || !isCurrent(pending)) return;
+    if (event.type === 'blur' || !pending.recording) cancel();
+    else void finishRecording(pending);
+  });
+  useEffect(() => {
+    const down = (event: KeyboardEvent) => onShortcut(event);
+    const up = (event: KeyboardEvent | FocusEvent) => release(event);
+    window.addEventListener('keydown', down);
+    window.addEventListener('keyup', up);
+    window.addEventListener('blur', up);
+    return () => {
+      window.removeEventListener('keydown', down);
+      window.removeEventListener('keyup', up);
+      window.removeEventListener('blur', up);
+    };
+  }, []);
+
   function undoDictation() {
     if (!book || !undo || locked) return;
     try {
@@ -379,12 +416,10 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
                   {message.tone === 'success' && <span aria-hidden="true">✓</span>}{message.text}
                 </span>}
             </div>
-            <p>{active ? <>Copie active : <strong>{active.label}</strong></> : 'Ajoutez une copie pour commencer.'}</p>
+            <p>{active ? <>Copie active : <strong>{active.label}</strong>{micConfigured && !stage && ' · Maintenez Espace hors des champs pour dicter'}{stage === 'recording' && held.current && ' · Relâchez Espace pour terminer'}</> : 'Ajoutez une copie pour commencer.'}</p>
           </div>
           {stage ? <Button variant="quiet" className="voice-notebook-cancel" aria-label="Annuler" title="Annuler la dictée" onClick={cancel}>
-            <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" aria-hidden="true">
-              <path d="m4 4 8 8m0-8-8 8" />
-            </svg>
+            Annuler
           </Button> : null}
           <Button variant={stage === 'recording' ? 'primary' : 'outline'} className="voice-notebook-microphone"
             aria-label={stage === 'recording' ? 'Terminer la dictée' : 'Dicter'}
@@ -425,9 +460,11 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
           </form>
           <span className="visually-hidden" role="status">{addedCopy}</span>
           {results.rows.length ? <>
+            <TextInput type="search" aria-label="Rechercher une copie" placeholder="Rechercher une copie" value={search}
+              onChange={event => setSearch(event.target.value)} />
             <div className="voice-notebook-list-head" aria-hidden="true"><span>Élève</span><span>Note</span></div>
             <ul className="voice-notebook-copies">
-              {results.rows.map((row) => {
+              {results.rows.filter(row => row.label.toLocaleLowerCase('fr').includes(search.trim().toLocaleLowerCase('fr'))).map((row) => {
                 const selected = row.id === book.activeCopyId;
                 const nameId = `voice-copy-label-${row.id}`;
                 const noteId = `voice-copy-note-${row.id}`;
@@ -471,7 +508,7 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
               </div>}
             </div>
             {active ? <>
-              <p>Un champ vide indique une question non notée.</p>
+              <p>{Object.keys(active.points).length < book.questions.length ? 'Total provisoire · Un champ vide indique une question non notée.' : 'Toutes les questions sont notées.'}</p>
               <div className="voice-notebook-input-grid">
                 {book.questions.map((question, index) => {
                   const value = point(active.points, question.id)?.toString().replace('.', ',') ?? '';

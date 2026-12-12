@@ -46,17 +46,39 @@ test('teachers can create and delete an assignment from the library', async ({ p
   await expect(page.locator('.assignment-overview-card')).toHaveCount(1);
 });
 
-test('the assignment library keeps 20 assignments discoverable in a responsive card grid', async ({ page }) => {
+test('the assignment library keeps 20 assignments discoverable across pages and searches every page', async ({ page }) => {
   await page.goto('/');
+  test.setTimeout(60_000);
   for (let index = 0; index < 19; index += 1) {
     await page.getByRole('button', { name: /Créer un devoir/ }).click();
     await page.getByLabel(/Nom du devoir/).fill('Nouveau devoir ' + index);
     await page.getByRole('button', { name: /Préparer le barème/ }).click();
     await page.getByRole('button', { name: 'Mes devoirs' }).click();
   }
-  await expect(page.locator('.assignment-overview-card')).toHaveCount(20);
-  await page.getByRole('searchbox', { name: 'Rechercher un devoir' }).fill('Nouveau devoir');
-  await expect(page.locator('.assignment-overview-card')).toHaveCount(19);
+  const cards = page.locator('.assignment-overview-card');
+  const pages = page.getByRole('navigation', { name: 'Pages des devoirs' });
+  const next = pages.getByRole('button', { name: 'Suivant' });
+  const previous = pages.getByRole('button', { name: 'Précédent' });
+  await expect(previous).toBeDisabled();
+  const titles = new Set<string>();
+  for (let index = 0; index < 4; index += 1) {
+    if (index) await next.click();
+    await expect(pages).toContainText(`${index * 5 + 1} à ${index * 5 + 5} sur 20 devoirs`);
+    await expect(cards).toHaveCount(5);
+    for (const title of await cards.locator('h3').allTextContents()) titles.add(title);
+  }
+  expect(titles.size).toBe(20);
+  await expect(next).toBeDisabled();
+  await previous.click();
+  await expect(pages).toContainText('11 à 15 sur 20 devoirs');
+  const search = page.getByRole('searchbox', { name: 'Rechercher un devoir' });
+  await search.fill('Nouveau devoir');
+  await expect(pages).toContainText('1 à 5 sur 19 devoirs');
+  await expect(previous).toBeDisabled();
+  await search.fill('Nouveau devoir 18');
+  await expect(cards).toHaveCount(1);
+  await expect(cards.first()).toContainText('Nouveau devoir 18');
+  await expect(pages).toHaveCount(0);
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(page.locator('.assignments-card-grid')).toBeVisible();
   await expect(page.locator('.assignment-overview-card').first()).toBeVisible();
