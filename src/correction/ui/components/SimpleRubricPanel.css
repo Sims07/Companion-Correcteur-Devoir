@@ -38,3 +38,18 @@
   }
   .simple-rubric .file-picker-icon { display: none; }
 }
+
+.rubric-identity {
+  display:grid;
+  grid-template-columns:repeat(auto-fit,minmax(min(100%, 14rem), 1fr));
+  gap:var(--ds-space-3);
+}
+.rubric-identity .ds-field { min-width:0; }
+
+.teacher-flow-shell .teacher-content-column:has(> .assisted-breadcrumb) {
+  grid-template-columns:minmax(0,1fr);
+  width:min(100% - 2 * var(--ds-space-4),72rem);
+  margin-inline:auto;
+  padding-block:var(--ds-space-3);
+}
+.teacher-flow-shell .teacher-content-column:has(> .assisted-breadcrumb) > * { grid-column:1; }

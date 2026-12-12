@@ -244,3 +244,9 @@
     padding-inline-start: var(--ds-space-5);
   }
 }
+
+.voice-results-scroll { overflow-x:auto; min-width:0; }
+.voice-results-scroll .voice-results-table { min-width:max-content; }
+.voice-results-scroll .voice-results-table th:first-child { inline-size:auto; max-width:18rem; }
+.voice-results .voice-results-distribution li { overflow-wrap:anywhere; }
+.voice-results .voice-notebook-panel { grid-template-columns:minmax(0,1fr); }

@@ -13,10 +13,12 @@ type Props = {
   onAdd: () => void;
   onEdit: (id: string, patch: Pick<Partial<RubricCriterion>, 'title' | 'maxPoints'>) => void;
   onRemove: (id: string) => void;
+  rosterCount?: number;
+  onResults?: () => void;
   onOpenNotebook?: () => void;
 };
 
-export function SimpleRubricPanel({ criteria, importer, disabled, locked, canOpenNotebook, onAdd, onEdit, onRemove, onOpenNotebook }: Props) {
+export function SimpleRubricPanel({ rosterCount, onResults, criteria, importer, disabled, locked, canOpenNotebook, onAdd, onEdit, onRemove, onOpenNotebook }: Props) {
   const title = useId();
   const addedIndex = useRef<number | null>(null);
   const [removeId, setRemoveId] = useState<string | null>(null);
@@ -55,7 +57,8 @@ export function SimpleRubricPanel({ criteria, importer, disabled, locked, canOpe
       Vérifiez que chaque question a un intitulé et un maximum de points positif ou nul.
     </p>}
     {onOpenNotebook && <div className="ds-action-group simple-rubric-notebook">
-      <p>Saisissez les points de chaque copie au clavier ou à la voix.</p>
+      <p>{rosterCount ? `${rosterCount} copie${rosterCount > 1 ? 's' : ''} · ` : ''}Saisissez les points de chaque copie au clavier ou à la voix.</p>
+      {onResults && <Button variant="outline" disabled={disabled} onClick={onResults}>Résultats et ajustement du barème</Button>}
       <Button disabled={disabled || !canOpenNotebook} onClick={onOpenNotebook}>Saisir les notes</Button>
     </div>}
     {removing && <Dialog title="Supprimer cette question ?" onClose={() => setRemoveId(null)}

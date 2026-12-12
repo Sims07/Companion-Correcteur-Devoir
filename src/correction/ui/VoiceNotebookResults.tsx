@@ -1,8 +1,9 @@
-import { useEffect, useId, useRef } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
+import { Button, TextInput } from '../../shared/ui/design-system/index.ts';
 import type { VoiceNotebookWorkbookPort } from '../ports/voiceNotebookWorkbook.ts';
 import type { VoiceNotebookConnection } from '../ports/voiceNotebook.ts';
 import type { Notebook } from '../domain/voiceNotebook.ts';
-import { readNotebookBoxPlot, readNotebookDistribution, readNotebookProgress, readNotebookResults, readPreviousNotebookProgress } from '../domain/voiceNotebookResults.ts';
+import { questionSuccessRates, readNotebookBoxPlot, readNotebookDistribution, readNotebookProgress, readNotebookResults, readPreviousNotebookProgress } from '../domain/voiceNotebookResults.ts';
 import { VoiceNotebookBoxPlot } from './VoiceNotebookBoxPlot.tsx';
 import { VoiceNotebookScaleEditor } from './VoiceNotebookScaleEditor.tsx';
 import { VoiceNotebookWorkbook } from './VoiceNotebookWorkbook.tsx';
@@ -11,9 +12,11 @@ import './voiceNotebookResults.css';
 const number = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
 const boundary = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 4 });
 
-export function VoiceNotebookResults({ notebook, title, workbook, connection, onReweight, visible = true }: {
+export function VoiceNotebookResults({ notebook, title, workbook, connection, onReweight, onSelectCopy, excelRequest, visible = true }: {
   notebook: Notebook;
   visible?: boolean;
+  onSelectCopy?: (id: string) => void;
+  excelRequest?: boolean;
   title: string;
   workbook?: VoiceNotebookWorkbookPort;
   connection?: VoiceNotebookConnection;
@@ -21,10 +24,13 @@ export function VoiceNotebookResults({ notebook, title, workbook, connection, on
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const headingId = useId();
-  useEffect(() => { if (visible) heading.current?.focus(); }, [visible]);
+  useEffect(() => { if (visible && !excelRequest) heading.current?.focus(); }, [visible, excelRequest]);
   const result = readNotebookResults(notebook);
+  const [query, setQuery] = useState('');
+  const matching = result.rows.filter(row => row.label.toLocaleLowerCase('fr').includes(query.trim().toLocaleLowerCase('fr')));
   const bands = readNotebookDistribution(result);
   const boxPlot = readNotebookBoxPlot(result);
+  const median = boxPlot?.median ?? (result.completed === 1 ? result.average : null);
   const progress = readNotebookProgress(notebook).filter(entry => entry.completed > 0);
   const past = readPreviousNotebookProgress(notebook).filter(entry => entry.completed > 0);
   const formatScore = (score: number) => `${number.format(score)} / ${number.format(result.max)}`;
@@ -42,6 +48,7 @@ export function VoiceNotebookResults({ notebook, title, workbook, connection, on
     <dl className="voice-results-kpis">
       <div><dt>Copies terminées</dt><dd>{result.completed} / {result.rows.length}</dd></div>
       <div><dt>Moyenne</dt><dd>{result.average === null ? '—' : formatScore(result.average)}</dd></div>
+      <div><dt>Médiane</dt><dd>{median === null ? '—' : formatScore(median)}</dd></div>
       <div><dt>Écart-type</dt><dd>{result.deviation === null || result.completed < 2 ? '—' : `${number.format(result.deviation)} pt`}</dd></div>
     </dl>
     <section className="voice-notebook-panel voice-results-distribution-panel" aria-labelledby="voice-results-distribution">
@@ -67,18 +74,44 @@ export function VoiceNotebookResults({ notebook, title, workbook, connection, on
           </div>
         </>}
     </section>
-    <section className="voice-notebook-panel" aria-labelledby="voice-results-copies">
-      <h3 id="voice-results-copies">Notes par copie</h3>
-      {result.rows.length ? <table className="voice-results-table" aria-labelledby="voice-results-copies">
-        <thead><tr><th scope="col">Copie</th><th scope="col">Questions notées</th><th scope="col">Note finale</th></tr></thead>
-        <tbody>{result.rows.map(row => <tr key={row.id}>
-          <th scope="row">{row.label}</th>
-          <td>{row.answered} / {notebook.questions.length}</td>
-          <td>{row.total === null ? (row.answered ? 'En cours' : 'À corriger') : formatScore(row.total)}</td>
-        </tr>)}</tbody>
-      </table> : <p>Aucune copie dans ce devoir.</p>}
+    <section className="voice-notebook-panel" aria-labelledby="voice-question-rates">
+      <h3 id="voice-question-rates">Réussite par question</h3>
+      <p className="voice-results-caption">Part moyenne des points obtenus sur les copies terminées.</p>
+      <ul className="voice-results-distribution">
+        {questionSuccessRates(notebook).map(({ id, label, percent }) => <li key={id}>
+          <span>{label}</span>
+          <span className="voice-results-distribution-track" aria-hidden="true">
+            <span style={{ inlineSize: `${percent ?? 0}%` }} />
+          </span>
+          <strong>{percent === null ? '—' : `${percent} %`}</strong>
+        </li>)}
+      </ul>
     </section>
-    {workbook && <VoiceNotebookWorkbook key={notebook.scaleRevision ?? 0} notebook={notebook} connection={connection} port={workbook} />}
+    <section className="voice-notebook-panel" aria-labelledby="voice-results-copies">
+      <div className="voice-results-heading">
+        <h3 id="voice-results-copies">Notes par copie</h3>
+        <TextInput type="search" aria-label="Rechercher un élève" placeholder="Rechercher un élève"
+          value={query} onChange={event => setQuery(event.target.value)} />
+      </div>
+      {matching.length ? <div className="voice-results-scroll" tabIndex={0} role="region" aria-label="Détail des notes">
+        <table className="voice-results-table" aria-labelledby="voice-results-copies">
+          <thead><tr><th scope="col">Copie</th>
+            {notebook.questions.map((question, index) => <th key={question.id} scope="col" title={question.label}
+              aria-label={`${question.label} sur ${question.maxPoints}`}>Q{index + 1} / {boundary.format(question.maxPoints)}</th>)}
+            <th scope="col">Questions notées</th><th scope="col">Note finale</th></tr></thead>
+          <tbody>{matching.map(row => {
+            const copy = notebook.copies.find(item => item.id === row.id)!;
+            return <tr key={row.id}>
+              <th scope="row">{onSelectCopy ? <Button variant="quiet" onClick={() => onSelectCopy(row.id)}>{row.label}</Button> : row.label}</th>
+              {notebook.questions.map(({ id }) => <td key={id}>{Object.hasOwn(copy.points, id) ? boundary.format(copy.points[id]) : '—'}</td>)}
+              <td>{row.answered} / {notebook.questions.length}</td>
+              <td>{row.total === null ? (row.answered ? 'En cours' : 'À corriger') : formatScore(row.total)}</td>
+            </tr>;
+          })}</tbody>
+        </table>
+      </div> : <p>{result.rows.length ? 'Aucun élève trouvé.' : 'Aucune copie dans ce devoir.'}</p>}
+    </section>
+    {workbook && <VoiceNotebookWorkbook excelRequest={excelRequest} visible={visible} key={notebook.scaleRevision ?? 0} notebook={notebook} connection={connection} port={workbook} />}
     {progress.length > 1 || past.length > 0 ? <details className="voice-results-history">
       <summary>Historique des moyennes</summary>
       {progress.length > 0 && <ol>{progress.map(entry => <li key={entry.revision}>{formatObservation(entry)}</li>)}</ol>}

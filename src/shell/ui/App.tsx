@@ -524,6 +524,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   const [voiceDictationOverride, setVoiceDictationSettings] = useState<VoiceDictationSettings | null>(
     () => voiceNotebook?.preferences?.load() ?? null,
   );
+  const [startWithResults, setStartWithResults] = useState(false);
   const [lastNotebookId, setLastNotebookId] = useState<string>();
   const [voiceNotebookAssignmentId, setVoiceNotebookAssignmentId] = useState<string | null>(null);
   const [assignmentRemovalError, setAssignmentRemovalError] = useState('');
@@ -5492,10 +5493,14 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   const notebookRubricReady = !hasUntitledTeacherCriteria && validNotebookQuestions(
     rubric.criteria.map(({ id, title, maxPoints }) => ({ id, label: title, maxPoints })),
   );
+  const assistedRubric = showSimpleRubric && teacherStep === 'rubric' && !visibility.laboratory && Boolean(voiceNotebook) && !copyNavigation.copies.length;
   let simpleRubricLocked = false;
+  let rosterCount = 0;
   if (showSimpleRubric && teacherStep === 'rubric' && voiceNotebook) {
     try {
-      simpleRubricLocked = voiceNotebook.load(activeAssignmentId)?.copies.some(copy => Object.keys(copy.points).length > 0) ?? false;
+      const saved = voiceNotebook.load(activeAssignmentId);
+      rosterCount = saved?.copies.length ?? 0;
+      simpleRubricLocked = saved?.copies.some(copy => Object.keys(copy.points).length > 0) ?? false;
     } catch { simpleRubricLocked = true; }
   }
 
@@ -5697,6 +5702,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
           questions: voiceNotebookProfile.rubric.criteria.map(({ id, title, maxPoints }) => ({ id, label: title, maxPoints })),
         }}
         voice={voiceNotebook}
+        initialResults={startWithResults}
         visible={voiceNotebookVisible}
         settings={voiceDictationSettings}
         onOpenSettings={() => setShowAiSettings(true)}
@@ -5712,7 +5718,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
         onCreate={(details) => { createNewAssignment(details); setShowAssignmentsHome(false); }}
         onDuplicate={duplicateAssignment}
         onOpen={resumeAssignment}
-        onOpenVoiceNotebook={voiceNotebook ? profile => { setLastNotebookId(profile.id); setVoiceNotebookAssignmentId(profile.id); } : undefined}
+        onOpenVoiceNotebook={voiceNotebook ? (profile, results) => { setStartWithResults(Boolean(results)); setLastNotebookId(profile.id); setVoiceNotebookAssignmentId(profile.id); } : undefined}
         onDelete={requestDeleteAssignment}
         onReturn={() => setShowAssignmentsHome(false)}
         disabled={isAnalyzing}
@@ -5739,7 +5745,11 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
 
       <div hidden={!showingWorkspaceContent} className={interfaceMode === 'teacher' ? 'teacher-content-column' + (compactReview ? ' compact-review' : '') : 'diagnostic-content-column'}>
       {showingWorkspaceContent && <>
-      {interfaceMode === 'teacher' && <TeacherWorkspaceNavigation
+      {assistedRubric && <nav className="ds-action-group assisted-breadcrumb" aria-label="Fil d’Ariane">
+        <Button variant="quiet" onClick={() => setShowAssignmentsHome(true)}>Mes devoirs</Button>
+        <span>› {assignmentTitle} › Barème</span>
+      </nav>}
+      {interfaceMode === 'teacher' && !assistedRubric && <TeacherWorkspaceNavigation
         assignmentTitle={assignmentTitle}
         studentLabel={studentLabel}
         educationLevel={assignmentProfiles.find((profile) => profile.id === activeAssignmentId)?.educationLevel}
@@ -6447,10 +6457,19 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
             <p>Le barème des copies en cours ou déjà corrigées ne change pas automatiquement. Pour appliquer les nouvelles règles, retournez au suivi et recorrigez les copies concernées.</p></div>
           <Button variant="secondary" onClick={() => { setShowCopyIntake(false); setTeacherStep('overview'); }}>Retourner au suivi des copies</Button>
         </section>}
-        <details className="assignment-details-collapsible">
+        {showSimpleRubric && <section className="panel rubric-identity" aria-label="Devoir et classe">
+          <Field label="Nom du devoir" htmlFor="rubric-name"><TextInput id="rubric-name" value={assignmentTitle}
+            onChange={event => setAssignmentTitle(event.currentTarget.value)} /></Field>
+          <Field label="Classe" htmlFor="rubric-class"><TextInput id="rubric-class" value={classLabel} maxLength={100}
+            onChange={event => setClassLabel(event.currentTarget.value)} /></Field>
+          <Field label="Date du devoir" htmlFor="rubric-date"><TextInput id="rubric-date" type="date" value={assessmentDate}
+            onChange={event => setAssessmentDate(event.currentTarget.value)} /></Field>
+        </section>}
+        {!assistedRubric && <details className="assignment-details-collapsible">
           <summary><span><strong>Devoir</strong><small>{validation.maximumPoints} points · {rubric.criteria.length} critères</small></span><span className="assignment-details-edit">Modifier</span></summary>
         <section className="panel assignment-details-panel" aria-labelledby="assignment-details-title">
           <div className="panel-heading"><div><h3 id="assignment-details-title">Informations générales</h3></div></div>
+          {!showSimpleRubric && <>
           <label className="field-label" htmlFor="assignment-title-main">Nom du devoir</label>
           <input id="assignment-title-main" value={assignmentTitle} onChange={(event) => setAssignmentTitle(event.target.value)} placeholder="Ex. Contrôle de biologie cellulaire — chapitre 3" />
           <div className="assignment-creation-metadata">
@@ -6459,6 +6478,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
             <Field label="Date du devoir" htmlFor="assignment-date-main"><TextInput id="assignment-date-main" type="date" value={assessmentDate}
               onChange={event => setAssessmentDate(event.currentTarget.value)} /></Field>
           </div>
+          </>}
           <label className="field-label" htmlFor="assignment-description">Description et objectifs pédagogiques</label>
           <textarea id="assignment-description" rows={3} value={assignmentDescription} onChange={(event) => { const value = event.target.value; setAssignmentDescription(value); if (!question.trim() || question === defaultQuestion) setQuestion(value); }} placeholder="Ex. Vérifier la compréhension de la mitose, la capacité à interpréter un schéma et à utiliser le vocabulaire scientifique." />
           <label className="field-label" htmlFor="assignment-education-level">Niveau scolaire / universitaire</label>
@@ -6471,7 +6491,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
           </DesignSystemSelect>
           <p className="hint">Le niveau sert à calibrer les attentes : vocabulaire, profondeur du raisonnement et précision scientifique. Il ne remplace pas les critères explicites du barème.</p>
         </section>
-        </details>
+        </details>}
       </>}
 
       {((interfaceMode === 'diagnostic' && evaluationWorkspaceStep === 'configuration' && evaluationJourney === 'custom') || (interfaceMode === 'teacher' && teacherStep === 'rubric')) && <>
@@ -6479,6 +6499,13 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
 
       {showSimpleRubric && <SimpleRubricPanel key={`simple-${activeAssignmentId}`} criteria={rubric.criteria}
         importer={renderRubricDocumentImport()} disabled={rubricActionsBusy} locked={simpleRubricLocked}
+        rosterCount={rosterCount}
+        onResults={voiceNotebook && rosterCount ? () => {
+          setStartWithResults(true);
+          setLastNotebookId(activeAssignmentId);
+          setVoiceNotebookAssignmentId(activeAssignmentId);
+          setShowAssignmentsHome(true);
+        } : undefined}
         canOpenNotebook={notebookRubricReady}
         onAdd={() => addCriterion('')} onEdit={updateCriterion}
         onRemove={id => {
@@ -6486,12 +6513,13 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
           setProposal(null); setReview([]); setScientificDiagramAnalysis(null); setTeacherAnnotations('');
         }}
         onOpenNotebook={voiceNotebook ? () => {
+          setStartWithResults(false);
           setLastNotebookId(activeAssignmentId);
           setVoiceNotebookAssignmentId(activeAssignmentId);
           setShowAssignmentsHome(true);
         } : undefined} />}
       {showSimpleRubric
-        ? <details key={`advanced-${activeAssignmentId}`} className="panel simple-rubric-disclosure">
+        ? !assistedRubric && <details key={`advanced-${activeAssignmentId}`} className="panel simple-rubric-disclosure">
           <summary>Détails pour la correction IA</summary>
           <div className="simple-rubric-advanced">{renderAdvancedRubricEditor()}</div>
         </details>
@@ -6500,7 +6528,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
           {renderAdvancedRubricEditor()}
         </>}
 
-       {interfaceMode === 'teacher' && <div className="teacher-step-footer"><span>{auditIsRunning ? 'Vérification du barème en cours : terminez-la ou arrêtez-la avant de passer aux copies.' : 'Le devoir est prêt ? Ajoutez les copies à corriger.'}</span><button type="button" className="primary-button" disabled={!teacherRubricReady || rubricActionsBusy} onClick={() => setTeacherStep('overview')}>Continuer vers les copies <span aria-hidden="true">→</span></button></div>}
+       {interfaceMode === 'teacher' && !assistedRubric && <div className="teacher-step-footer"><span>{auditIsRunning ? 'Vérification du barème en cours : terminez-la ou arrêtez-la avant de passer aux copies.' : 'Le devoir est prêt ? Ajoutez les copies à corriger.'}</span><button type="button" className="primary-button" disabled={!teacherRubricReady || rubricActionsBusy} onClick={() => setTeacherStep('overview')}>Continuer vers les copies <span aria-hidden="true">→</span></button></div>}
       </>}
 
       {((interfaceMode === 'diagnostic' && evaluationWorkspaceStep === 'configuration' && evaluationStageMode !== 'analysis' && evaluationJourney === 'custom') || (interfaceMode === 'teacher' && teacherStep === 'copy')) && <>

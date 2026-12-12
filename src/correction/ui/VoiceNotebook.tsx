@@ -29,6 +29,7 @@ type Props = {
   assignment: Assignment;
   visible: boolean;
   voice: VoiceNotebookPort;
+  initialResults?: boolean;
   onReturn: () => void;
   settings: VoiceDictationSettings;
   onOpenSettings: () => void;
@@ -74,11 +75,12 @@ export function VoiceNotebook({ visible, ...props }: Props) {
   return visible ? <OpenNotebook key={props.assignment.id} {...props} /> : null;
 }
 
-function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }: Omit<Props, 'visible'>) {
+function OpenNotebook({ initialResults, assignment, voice, onReturn, settings, onOpenSettings }: Omit<Props, 'visible'>) {
   const [{ notebook: initial, saved, error: loadError }] = useState(() => read(voice, assignment));
   const [book, setBook] = useState(initial);
-  const [showResults, setShowResults] = useState(false);
-  const [resultsOpened, setResultsOpened] = useState(false);
+  const [excelRequest, setExcelRequest] = useState(false);
+  const [showResults, setShowResults] = useState(Boolean(initialResults && initial));
+  const [resultsOpened, setResultsOpened] = useState(Boolean(initialResults && initial));
   const [persistedRevision, setPersistedRevision] = useState(() => saved ? initial?.revision ?? null : null);
   const [search, setSearch] = useState('');
   const [name, setName] = useState('');
@@ -361,7 +363,11 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
   return <>
   {book && resultsOpened && <div className={showResults ? 'voice-notebook' : undefined} hidden={!showResults}>
     <div className="ds-action-group"><Button variant="secondary" onClick={() => setShowResults(false)}>← Retour au carnet</Button></div>
-    <VoiceNotebookResults visible={showResults} notebook={book} title={assignment.title} workbook={voice.workbook} connection={hasModel ? connection : undefined} onReweight={!locked ? maximums => {
+    <VoiceNotebookResults excelRequest={excelRequest} onSelectCopy={locked ? undefined : id => {
+      update(current => selectNotebookCopy(current, id), undefined, true);
+      setSearch('');
+      setShowResults(false);
+    }} visible={showResults} notebook={book} title={assignment.title} workbook={voice.workbook} connection={hasModel ? connection : undefined} onReweight={!locked ? maximums => {
       if (pendingRef.current) throw new Error('Terminez la dictée avant de modifier le barème.');
       const next = reweightNotebook(book, maximums);
       if (next === book) return;
@@ -384,8 +390,10 @@ function OpenNotebook({ assignment, voice, onReturn, settings, onOpenSettings }:
           </li>
         </ol>
       </nav>
+      {book && voice.workbook && <Button variant="outline" disabled={stage !== null}
+        onClick={() => { setResultsOpened(true); setShowResults(true); setExcelRequest(true); }}>Exporter vers Excel</Button>}
       {book && <Button variant="quiet" disabled={stage !== null}
-        onClick={() => { setResultsOpened(true); setShowResults(true); }}>Résultats détaillés <span aria-hidden="true">→</span></Button>}
+        onClick={() => { setExcelRequest(false); setResultsOpened(true); setShowResults(true); }}>Résultats détaillés <span aria-hidden="true">→</span></Button>}
     </div>
     {removing && <Dialog title="Supprimer cette copie ?" subtitle={removing.label}
       onClose={() => setCopyToRemove(null)}

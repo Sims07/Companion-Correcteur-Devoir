@@ -881,3 +881,41 @@ test('space respects text entry and Escape interrupts dictation without applying
   await expect(page.getByText(/Dictée interrompue/)).toBeVisible();
   await expect(page.getByLabel(firstPoint)).toHaveValue('');
 });
+
+test('results show individual scores, filter copies, return to a student and reach Excel', async ({ page }) => {
+  await page.goto('/');
+  await openNotebook(page);
+  await addCopy(page, 'Malo');
+  await page.getByLabel(firstPoint).fill('0');
+  await page.getByLabel(firstPoint).press('Enter');
+  await addCopy(page, 'Julie');
+  await page.getByRole('button', { name: 'Résultats détaillés' }).click();
+  await expect(page.getByRole('region', { name: 'Réussite par question' })).toContainText('Connaissances scientifiques');
+  await page.getByLabel('Rechercher un élève').fill('mal');
+  await expect(page.getByRole('row', { name: /Julie/ })).toHaveCount(0);
+  const cells = page.getByRole('row', { name: /Malo/ }).getByRole('cell');
+  await expect(cells.nth(0)).toHaveText('0');
+  await expect(cells.nth(1)).toHaveText('—');
+  await page.getByRole('button', { name: 'Malo' }).click();
+  await expect(page.getByRole('heading', { name: 'Points · Malo' })).toBeVisible();
+  await page.getByRole('button', { name: 'Exporter vers Excel' }).click();
+  await expect(page.getByRole('region', { name: 'Classeur de notes' })).toBeFocused();
+});
+
+test('teacher mode keeps a new rubric focused on the class and dictation', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('companion:workspace-visibility:v1', JSON.stringify({ laboratory: false })));
+  await page.goto('/');
+  await page.getByRole('button', { name: /Créer un devoir/ }).click();
+  await page.getByLabel('Nom du devoir').fill('Mitose');
+  await page.getByLabel('Classe', { exact: true }).fill('L1');
+  await page.getByRole('button', { name: /Préparer le barème/ }).click();
+  await expect(page.getByLabel('Classe', { exact: true })).toHaveValue('L1');
+  await expect(page.getByText('Détails pour la correction IA')).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /Continuer vers les copies/ })).toHaveCount(0);
+  await page.getByRole('button', { name: /Ajouter une question/ }).click();
+  await page.getByLabel('Intitulé de la question 1').fill('Identification');
+  await page.getByLabel('Points max. question 1').fill('4');
+  await page.getByRole('button', { name: 'Saisir les notes' }).click();
+  await addCopy(page, 'Paul');
+  await expect(page.getByLabel(/1\. Identification/)).toBeVisible();
+});
