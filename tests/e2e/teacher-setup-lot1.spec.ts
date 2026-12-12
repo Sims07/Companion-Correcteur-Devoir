@@ -86,6 +86,8 @@ test('the compact rubric keeps advanced criterion details collapsed and can open
 test('Atelier pédagogique is visible from assignment library through rubric preparation', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
+  expect((await card.boundingBox())!.width).toBeGreaterThan(1100);
+  expect((await card.locator('h3').boundingBox())!.height).toBeLessThan(60);
   const card = page.locator('.assignment-overview-card').first();
   await expect(card).toHaveCSS('border-top-color', 'rgb(161, 77, 55)');
   await expect(card).toHaveCSS('border-top-width', '3px');

@@ -81,7 +81,7 @@ export function AssignmentsHome({ voice, lastNotebookId, assignments, activeAssi
     {creating ? <AssignmentCreationPanel onCreate={(details) => { onCreate(details); setCreating(false); }} onCancel={() => setCreating(false)} /> : <>
     {recent && summary && summary.count > 0 && onOpenVoiceNotebook && <section className="panel recent-notebook">
       <div><p className="eyebrow">Dernière session</p><h3>{recent.title}</h3>
-        <span>{recent.classLabel} · {summary.completed}/{summary.count} copies terminées</span>
+        <span>{recent.classLabel && recent.classLabel + ' · '}{summary.completed}/{summary.count} copies terminées</span>
         <progress aria-label="Copies terminées" max={summary.count} value={summary.completed} />
         {summary.incomplete > 0 && <small>{summary.incomplete} à compléter</small>}
       </div>
