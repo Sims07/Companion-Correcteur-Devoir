@@ -291,3 +291,11 @@
 .scale-warning { color:var(--ds-color-danger); font-weight:600; }
 .scale-impact summary { cursor:pointer; }
 dialog.notebook-scale-dialog.ds-dialog--wide { width:min(94vw, 68rem); }
+.question-matrix { overflow:auto; }
+.question-rate { display:flex; gap:var(--ds-space-2); align-items:center; justify-content:end; }
+.question-rate .voice-results-distribution-track { flex:1; min-width:3rem; }
+.question-rate .voice-results-distribution-track > span { background:var(--ds-color-success); }
+.question-matrix [data-flagged=true] .voice-results-distribution-track > span { background:var(--ds-color-warning); }
+.question-alert, .question-matrix [data-flagged=true] { background:var(--ds-color-warning-surface); }
+.question-alert { padding:var(--ds-space-3); border-inline-start:4px solid var(--ds-color-warning); }
+.question-matrix table { min-width:36rem; }

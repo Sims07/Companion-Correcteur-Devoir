@@ -1,3 +1,4 @@
+import { QuestionInsights } from './QuestionInsights.tsx';
 import { useEffect, useId, useRef, useState } from 'react';
 import { Button, TextInput } from '../../shared/ui/design-system/index.ts';
 import type { VoiceNotebookWorkbookPort } from '../ports/voiceNotebookWorkbook.ts';
@@ -58,6 +59,9 @@ export function VoiceNotebookResults({ notebook, title, workbook, connection, on
         {boxPlot ? <VoiceNotebookBoxPlot summary={boxPlot} max={result.max} /> :
           <p>La boîte à moustaches nécessite deux copies terminées et un barème positif.</p>}
       </section>
+      {onReweight ? <VoiceNotebookScaleEditor notebook={notebook} onApply={onReweight}
+        renderLauncher={simulate => <QuestionInsights notebook={notebook} simulate={simulate} />} /> :
+        <QuestionInsights notebook={notebook} />}
     </section>}
     <div hidden={statistics}>
     <section className="voice-results" aria-labelledby={headingId}>

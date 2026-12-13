@@ -1,5 +1,5 @@
 import { ScaleImpact } from './ScaleImpact.tsx';
-import { useId, useRef, useState, type FormEvent } from 'react';
+import { useId, useRef, useState, type ReactNode, type FormEvent } from 'react';
 import { Button, Dialog, StatusNotice, TextInput } from '../../shared/ui/design-system/index.ts';
 import { sumGradeScores } from '../../shared/domain/scorePrecision.ts';
 import type { Notebook } from '../domain/voiceNotebook.ts';
@@ -11,7 +11,8 @@ function readMaximum(text: string) {
   return /^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(clean) ? Number(clean) : NaN;
 }
 
-export function VoiceNotebookScaleEditor({ notebook, onApply }: {
+export function VoiceNotebookScaleEditor({ notebook, onApply, renderLauncher }: {
+  renderLauncher?: (simulate:(values:number[]) => void) => ReactNode;
   notebook: Notebook;
   onApply: (maximums: ReadonlyMap<string, number>) => void;
 }) {
@@ -23,8 +24,9 @@ export function VoiceNotebookScaleEditor({ notebook, onApply }: {
   const maximums = values?.map((value, i) => value === String(questions[i].maxPoints).replace('.', ',')
     ? questions[i].maxPoints : readMaximum(value)) ?? [];
   const originalTotal = sumGradeScores(questions.map(q => q.maxPoints));
+  const balanced = sumGradeScores(maximums) === originalTotal;
   const valid = maximums.every((maximum, i) => Number.isFinite(maximum) && maximum <= 10000 &&
-    (maximum > 0 || maximum === questions[i].maxPoints));
+    (maximum > 0 || (balanced && maximum === 0) || maximum === questions[i].maxPoints));
   const change = maximums.flatMap((maximum, i): [string, number][] =>
     maximum === questions[i].maxPoints ? [] : [[questions[i].id, maximum]]);
 
@@ -50,12 +52,15 @@ export function VoiceNotebookScaleEditor({ notebook, onApply }: {
   }
 
   return <>
-    <Button ref={opener} className="voice-results-scale-toggle" variant="quiet" aria-expanded={values !== null}
+    {renderLauncher ? renderLauncher(next => {
+      setValues(next.map(value => String(value).replace('.', ',')));
+      setMessage(null);
+    }) : <Button ref={opener} className="voice-results-scale-toggle" variant="quiet" aria-expanded={values !== null}
       aria-controls={values ? ids + '-form' : undefined} onClick={() => {
         setMessage(null);
         if (values) close();
         else setValues(questions.map(q => String(q.maxPoints).replace('.', ',')));
-      }}>Ajuster le barème</Button>
+      }}>Ajuster le barème</Button>}
     {values && <Dialog title="Ajuster le barème" size="wide" className="notebook-scale-dialog"
       subtitle="Modifiez les maximums. Les notes seront recalculées au prorata, les cases vides resteront vides."
       onClose={() => { setMessage(null); close(); }}
@@ -74,13 +79,15 @@ export function VoiceNotebookScaleEditor({ notebook, onApply }: {
           <label htmlFor={ids + '-' + i}>{question.numero ?? i + 1} · {question.label}<span className="visually-hidden"> : maximum</span></label>
           <span>{number.format(question.maxPoints)}</span>
           <TextInput id={ids + '-' + i} inputMode="decimal" value={values[i]}
-            aria-invalid={!Number.isFinite(maximums[i]) || maximums[i] > 10000 || (maximums[i] <= 0 && maximums[i] !== question.maxPoints)}
+            aria-invalid={!Number.isFinite(maximums[i]) || maximums[i] > 10000 || (!balanced && maximums[i] <= 0 && maximums[i] !== question.maxPoints)}
             onChange={event => {
               const value = event.currentTarget.value;
               setValues(values.map((current, position) => position === i ? value : current));
               setMessage(null);
             }} />
         </div>)}
+        {maximums.some((v,i) => v === 0 && questions[i].maxPoints > 0) &&
+          <p>Une question à 0 point est neutralisée. Redistribuez ses points pour conserver le total.</p>}
         {!valid ? <StatusNotice tone="error">Saisissez un maximum positif jusqu’à 10 000, avec deux décimales au plus.</StatusNotice> :
           <strong className="scale-total" aria-live="polite">Barème total : {number.format(originalTotal)}{change.length > 0 && ` → ${number.format(sumGradeScores(maximums))}`} points.</strong>}
         {message && <StatusNotice tone={message.tone}>{message.text}</StatusNotice>}
