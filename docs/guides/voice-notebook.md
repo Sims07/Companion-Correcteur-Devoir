@@ -183,3 +183,16 @@ Dans **Résultats détaillés**, la moyenne, la médiane et la réussite par que
 ## Préparer une classe
 
 En mode Professeur, dépliez **Créer un devoir** sur l’accueil. Les numéros du barème sont modifiables (par exemple 1.1 et 1.2) et doivent être uniques. La dictée et les en-têtes Excel utilisent ces numéros. Dans **Ajouter des élèves**, collez une colonne de noms, un par ligne. Deux homonymes doivent être distingués. Le carnet garde les notes des élèves déjà saisis quand la liste est réordonnée. Pour supprimer une copie notée, utilisez la confirmation individuelle dans le carnet.
+
+## Lire la progression dans Mes devoirs
+
+Dans le parcours professeur sans Laboratoire, la date est celle du devoir. Un tiret indique une date non renseignée.
+
+| Filtre | Quand le devoir apparaît |
+| --- | --- |
+| Barème à préparer | Le barème ne permet pas encore la saisie des notes. |
+| Notes à saisir | Le barème est prêt et aucun point n’a été saisi, même si les noms sont déjà renseignés. |
+| Saisie en cours | Au moins un point a été renseigné et il reste des questions sans note. |
+| Notes complètes | Toutes les questions de chaque copie enregistrée ont une note, avec au moins une copie. |
+
+Un zéro compte comme une note. Le compteur indique les copies entièrement notées parmi les copies enregistrées. Ajouter une copie vierge après la saisie remet le devoir dans **Saisie en cours**. Le remplissage d’un classeur Excel ne change jamais cette progression.
