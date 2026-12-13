@@ -244,8 +244,15 @@ test('numeric dictation needs no copy name when a copy is selected', async ({ pa
   await openNotebook(page);
   await addCopy(page, 'Copie A');
   await addCopy(page, 'Copie B');
+  const shortcut = page.locator('.voice-shortcut');
+  await expect(shortcut.getByText('Espace')).toBeVisible();
+  await expect(page.getByText(/Configurer la dictée dans/)).toHaveCount(0);
   await configureVoice(page);
-  await speak(page);
+  await page.getByRole('button', { name: 'Copie B', exact: true }).click();
+  await expect(page.locator('.voice-student h3')).toBeFocused();
+  await page.keyboard.down('Space');
+  await expect(page.getByText(/Relâchez Espace pour terminer/)).toBeVisible();
+  await page.keyboard.up('Space');
   await expect(page.getByLabel(firstPoint)).toHaveValue('2');
   await expect(page.getByLabel(secondPoint)).toHaveValue('1');
   spoken = 'Pour la copie de Copie B, finalement je vais mettre un point pour la question 1.';
@@ -512,14 +519,14 @@ test('the mobile voice desk saves on the same screen and updates the average aft
   await expect(averageRegion).toContainText('0 copies entièrement notées sur 1');
   const desk = page.getByRole('region', { name: 'Dictée des points' });
   await expect(page.getByRole('button', { name: /Règles de correction/ })).toBeHidden();
-  await expect(desk.getByText('Copie active :')).toContainText('Camille');
+  await expect(page.locator('.voice-student')).toContainText('Camille');
   await expect(page.getByLabel('Texte à interpréter')).toHaveCount(0);
   await expect(desk.getByText('Confidentialité et informations techniques', { exact: true })).toHaveCount(0);
   const voice = await desk.boundingBox();
   const copiesRegion = page.getByRole('region', { name: 'Copies du devoir' });
   const copies = await copiesRegion.boundingBox();
   const average = await page.getByRole('region', { name: 'Moyenne du devoir' }).boundingBox();
-  expect(voice && average && copies && voice.y < average.y && average.y < copies.y).toBe(true);
+  expect(voice && average && copies && average.y < voice.y && voice.y < copies.y).toBe(true);
   await expect.poll(() => copiesRegion.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
   await expect.poll(() => desk.evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
 

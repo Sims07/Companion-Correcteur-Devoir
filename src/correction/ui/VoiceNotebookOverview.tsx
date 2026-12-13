@@ -9,6 +9,7 @@ export function VoiceNotebookOverview({ notebook, results }: {
   results: ReturnType<typeof readNotebookResults>;
 }) {
   const { average, completed, max, rows } = results;
+  const incomplete = rows.filter(row => row.answered && row.total === null).length;
   const progress = readNotebookProgress(notebook);
   const x = (index: number) => 6 + index * 228 / Math.max(progress.length - 1, 1);
   const y = (score: number) => 51 - score * 44 / max;
@@ -21,10 +22,14 @@ export function VoiceNotebookOverview({ notebook, results }: {
     count ? `${averageNumber.format(total / count)} / ${scale} (${copyCount(count)})` : 'aucune copie notée';
 
   return <section className="voice-notebook-overview" aria-labelledby="voice-notebook-average">
-    <div>
-      <h3 id="voice-notebook-average">Moyenne du devoir</h3>
-      <p className="voice-notebook-average-value">{average === null ? '—' : `${averageNumber.format(average)} / ${scale}`}</p>
-      <p className="voice-notebook-muted">{completed} {completed === 1 ? 'copie entièrement notée' : 'copies entièrement notées'} sur {rows.length}</p>
+    <div className="voice-completion">
+      <strong>{completed} {completed === 1 ? 'copie entièrement notée' : 'copies entièrement notées'} sur {rows.length}</strong>
+      <progress value={completed} max={rows.length || 1} aria-label="Copies terminées" />
+    </div>
+    {incomplete > 0 && <strong className="voice-incomplete">{incomplete} à compléter</strong>}
+    <div className="voice-average">
+      <h3 id="voice-notebook-average" aria-label="Moyenne du devoir">Moyenne</h3>
+      <strong>{average === null ? '—' : `${averageNumber.format(average)} / ${scale}`}</strong>
     </div>
     {showTrend && <figure className="voice-notebook-trend">
       <figcaption className="voice-notebook-muted">Évolution de la moyenne</figcaption>

@@ -173,6 +173,6 @@ ou **Identifiant**) reste nécessaire dans les 40 premières lignes.
 
 Dans **Mes devoirs**, la dernière session permet de retrouver la copie active. Les filtres et la pagination portent sur les devoirs. Toutes les questions restent disponibles par défilement dans une même copie.
 
-Quand le micro est configuré, cliquez sur une zone vide du carnet et maintenez **Espace** pour parler. Relâchez pour terminer ou utilisez **Échap** pour annuler. Le bouton du micro reste disponible.
+Utilisez **Activer la dictée** si le micro n’est pas encore configuré. Sélectionnez une copie dans la liste ou cliquez sur une zone vide du carnet, puis maintenez **Espace** pour parler. Relâchez pour terminer ou utilisez **Échap** pour annuler. Le bouton du micro reste disponible.
 
 Dans **Résultats détaillés**, la moyenne, la médiane et la réussite par question portent sur les copies terminées. La réussite mesure la part moyenne des points obtenus. Un tiret indique une valeur absente ou un pourcentage impossible à calculer. Cliquez sur un élève pour rouvrir sa copie. **Exporter vers Excel** mène au remplissage d’un classeur existant.
