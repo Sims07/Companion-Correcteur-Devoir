@@ -13,10 +13,11 @@ export function VoiceNotebookWorkbook({ notebook, connection, port, excelRequest
   const title = useId();
   const task = useRef<AbortController | null>(null);
   useEffect(() => () => task.current?.abort(), []);
-  const [expanded, setExpanded] = useState(false);
+  const [expanded, setExpanded] = useState(Boolean(excelRequest));
   const panel = useRef<HTMLElement>(null);
   useEffect(() => {
     if (!visible || !excelRequest) return;
+    setExpanded(true);
     panel.current?.scrollIntoView({ block: 'start' });
     panel.current?.focus({ preventScroll: true });
   }, [excelRequest, visible]);
@@ -145,8 +146,8 @@ export function VoiceNotebookWorkbook({ notebook, connection, port, excelRequest
     window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
   }
 
-  return <section ref={panel} tabIndex={-1} className="voice-notebook-panel" aria-labelledby={title} aria-busy={Boolean(busy)}>
-    <h3 id={title}>Classeur de notes</h3>
+  return <section ref={panel} tabIndex={-1} className={expanded ? 'voice-notebook-panel workbook-open' : 'workbook-closed'} aria-labelledby={title} aria-busy={Boolean(busy)}>
+    <h3 id={title} className={expanded ? undefined : 'visually-hidden'}>Classeur de notes</h3>
     {!expanded ? <Button variant="outline" onClick={() => setExpanded(true)}>Remplir mon classeur Excel</Button> : <>
       <p>Choisissez votre fichier .xlsx. LM Studio repère les colonnes du barème et Companion prépare une copie sans toucher à l’original.</p>
       <Checkbox checked={updateExisting} disabled={Boolean(busy)} onChange={event => {

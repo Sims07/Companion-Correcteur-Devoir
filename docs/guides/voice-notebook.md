@@ -70,18 +70,20 @@ La **Moyenne du devoir** et sa courbe s’actualisent à l’enregistrement des 
 Ouvrez **Résultats détaillés** pour voir l’écart-type et la répartition des copies
 terminées en quatre tranches égales du barème. Par exemple, pour une note sur
 20 : 0 à moins de 5, 5 à moins de 10, 10 à moins de 15 et 15 à 20.
-À partir de deux copies terminées, la **boîte à moustaches** présente la médiane,
+La répartition et la réussite par question se lisent côte à côte sur ordinateur et l’une sous l’autre sur téléphone.
+Les barres sont vertes à partir de 70 %, orange de 50 à 69 %, rouges en dessous de 50 %. Ces repères visuels ne modifient aucune note.
+Ouvrez **Statistiques détaillées** pour consulter la boîte à moustaches sur un écran dédié.
+À partir de deux copies terminées, elle présente la médiane,
 les quartiles (rangs arrondis à l’entier supérieur) et les notes minimale et
 maximale. Elle utilise l’échelle entière du barème et complète l’écart-type,
-qui reste affiché en points. Sur écran large, les deux graphiques sont côte à
-côte ; sur écran étroit, ils restent l’un sous l’autre.
+qui reste affiché en points. **Retour aux résultats** permet de retrouver la recherche en cours.
 Une question sans note ne compte jamais comme zéro. La courbe dans le carnet
 conserve les 200 derniers relevés où le nombre
 de copies terminées ou la moyenne a changé, après enregistrement des notes. Pour un
 carnet existant, le premier relevé reflète l’état actuel sans inventer d’historique.
 
 Dans **Résultats détaillés → Ajuster le barème**, modifiez le maximum d’une
-question, puis cliquez sur **Appliquer et recalculer**. Par exemple, passer de
+question dans la fenêtre dédiée. Vérifiez le nouveau total, puis cliquez sur **Appliquer et recalculer**. **Annuler** ferme la fenêtre sans modifier les notes. Par exemple, passer de
 4 à 8 transforme 2/4 en 4/8 sur chaque copie concernée. Les points sont
 arrondis au centième sans dérive au fil des ajustements. Un zéro reste zéro et
 une case non notée reste vide. La moyenne et les totaux se mettent à jour.

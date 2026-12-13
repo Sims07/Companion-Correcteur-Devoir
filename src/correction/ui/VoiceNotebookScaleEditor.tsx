@@ -1,5 +1,5 @@
 import { useId, useRef, useState, type FormEvent } from 'react';
-import { Button, Field, StatusNotice, TextInput } from '../../shared/ui/design-system/index.ts';
+import { Button, Dialog, StatusNotice, TextInput } from '../../shared/ui/design-system/index.ts';
 import { sumGradeScores } from '../../shared/domain/scorePrecision.ts';
 import type { NotebookQuestion } from '../domain/voiceNotebook.ts';
 
@@ -54,24 +54,31 @@ export function VoiceNotebookScaleEditor({ questions, onApply }: {
         if (values) close();
         else setValues(questions.map(q => String(q.maxPoints).replace('.', ',')));
       }}>Ajuster le barème</Button>
-    {values && <form id={ids + '-form'} className="voice-notebook-panel voice-results-scale-editor" onSubmit={apply}>
-      <p>Les points saisis seront recalculés au prorata sur toutes les copies de ce devoir. Les cases vides resteront vides.</p>
-      <div className="voice-notebook-input-grid">
-        {questions.map((question, i) => <Field key={question.id}
-          label={`${i + 1}. ${question.label} : maximum`} htmlFor={ids + '-' + i}>
-          <TextInput id={ids + '-' + i} inputMode="decimal" value={values[i]} onChange={event => {
-            const value = event.currentTarget.value;
-            setValues(values.map((current, position) => position === i ? value : current));
-            setMessage(null);
-          }} />
-        </Field>)}
-      </div>
-      {valid && change.length > 0 && <p>Barème total : {number.format(originalTotal)} → {number.format(sumGradeScores(maximums))} points.</p>}
-      <div className="ds-action-group">
-        <Button type="submit" variant="primary" disabled={!change.length}>Appliquer et recalculer</Button>
+    {values && <Dialog title="Ajuster le barème" size="wide" className="notebook-scale-dialog"
+      subtitle="Modifiez les maximums. Les notes seront recalculées au prorata, les cases vides resteront vides."
+      onClose={() => { setMessage(null); close(); }}
+      actions={<>
         <Button variant="secondary" onClick={() => { setMessage(null); close(); }}>Annuler</Button>
-      </div>
-    </form>}
-    {message && <div className="voice-results-scale-message"><StatusNotice tone={message.tone}>{message.text}</StatusNotice></div>}
+        <Button type="submit" form={ids + '-form'} disabled={!valid || !change.length}>Appliquer et recalculer</Button>
+      </>}>
+      <form id={ids + '-form'} className="voice-results-scale-editor" onSubmit={apply}>
+        <div className="scale-line scale-head" aria-hidden="true"><span>Question</span><span>Actuel</span><span>Nouveau</span></div>
+        {questions.map((question, i) => <div key={question.id} className="scale-line" data-changed={maximums[i] !== question.maxPoints}>
+          <label htmlFor={ids + '-' + i}>{question.numero ?? i + 1} · {question.label}<span className="visually-hidden"> : maximum</span></label>
+          <span>{number.format(question.maxPoints)}</span>
+          <TextInput id={ids + '-' + i} inputMode="decimal" value={values[i]}
+            aria-invalid={!Number.isFinite(maximums[i]) || maximums[i] > 10000 || (maximums[i] <= 0 && maximums[i] !== question.maxPoints)}
+            onChange={event => {
+              const value = event.currentTarget.value;
+              setValues(values.map((current, position) => position === i ? value : current));
+              setMessage(null);
+            }} />
+        </div>)}
+        {!valid ? <StatusNotice tone="error">Saisissez un maximum positif jusqu’à 10 000, avec deux décimales au plus.</StatusNotice> :
+          <strong className="scale-total" aria-live="polite">Barème total : {number.format(originalTotal)}{change.length > 0 && ` → ${number.format(sumGradeScores(maximums))}`} points.</strong>}
+        {message && <StatusNotice tone={message.tone}>{message.text}</StatusNotice>}
+      </form>
+    </Dialog>}
+    {!values && message && <div className="voice-results-scale-message"><StatusNotice tone={message.tone}>{message.text}</StatusNotice></div>}
   </>;
 }

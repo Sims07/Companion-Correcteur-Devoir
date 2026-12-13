@@ -12,9 +12,10 @@ import './voiceNotebookResults.css';
 const number = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
 const boundary = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 4 });
 
-export function VoiceNotebookResults({ notebook, title, workbook, connection, onReweight, onSelectCopy, excelRequest, visible = true }: {
+export function VoiceNotebookResults({ notebook, title, workbook, connection, onReweight, onSelectCopy, onReturn, excelRequest, visible = true }: {
   notebook: Notebook;
   visible?: boolean;
+  onReturn?: () => void;
   onSelectCopy?: (id: string) => void;
   excelRequest?: boolean;
   title: string;
@@ -24,6 +25,12 @@ export function VoiceNotebookResults({ notebook, title, workbook, connection, on
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const headingId = useId();
+  const [statistics, setStatistics] = useState(false);
+  const statsHeading = useRef<HTMLHeadingElement>(null);
+  const statsButton = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (statistics) statsHeading.current?.focus();
+  }, [statistics]);
   useEffect(() => { if (visible && !excelRequest) heading.current?.focus(); }, [visible, excelRequest]);
   const result = readNotebookResults(notebook);
   const [query, setQuery] = useState('');
@@ -37,13 +44,28 @@ export function VoiceNotebookResults({ notebook, title, workbook, connection, on
   const formatObservation = (entry: (typeof progress)[number]) =>
     `${number.format(entry.total / entry.completed)} / ${number.format(entry.max ?? result.max)} (${entry.completed} ${entry.completed === 1 ? 'copie' : 'copies'})`;
 
-  return <section className="voice-results" aria-labelledby={headingId}>
-    <header className="voice-results-heading">
-      <div>
-        <h2 id={headingId} ref={heading} tabIndex={-1}>Résultats du devoir</h2>
-        <p>{title}</p>
+  return <>
+    {statistics && <section className="voice-results" aria-label="Statistiques détaillées">
+      <div className="ds-action-group">
+        <Button variant="quiet" onClick={() => {
+          setStatistics(false);
+          requestAnimationFrame(() => statsButton.current?.focus());
+        }}>← Retour aux résultats</Button>
       </div>
-      {onReweight && <VoiceNotebookScaleEditor questions={notebook.questions} onApply={onReweight} />}
+      <section className="voice-notebook-panel">
+        <h2 tabIndex={-1} ref={statsHeading}>Statistiques détaillées · {title}</h2>
+        <p>{result.completed} copies terminées · Barème sur {boundary.format(result.max)} points</p>
+        {boxPlot ? <VoiceNotebookBoxPlot summary={boxPlot} max={result.max} /> :
+          <p>La boîte à moustaches nécessite deux copies terminées et un barème positif.</p>}
+      </section>
+    </section>}
+    <div hidden={statistics}>
+    <section className="voice-results" aria-labelledby={headingId}>
+    <header className="voice-results-toolbar">
+      <h2 id={headingId} ref={heading} tabIndex={-1}><span>{title}</span> · Résultats du devoir</h2>
+      {onReturn && <Button variant="quiet" onClick={onReturn}>← Retour au carnet</Button>}
+      {workbook && <VoiceNotebookWorkbook excelRequest={excelRequest} visible={visible} key={notebook.scaleRevision ?? 0}
+        notebook={notebook} connection={connection} port={workbook} />}
     </header>
     <dl className="voice-results-kpis">
       <div><dt>Copies terminées</dt><dd>{result.completed} / {result.rows.length}</dd></div>
@@ -51,14 +73,14 @@ export function VoiceNotebookResults({ notebook, title, workbook, connection, on
       <div><dt>Médiane</dt><dd>{median === null ? '—' : formatScore(median)}</dd></div>
       <div><dt>Écart-type</dt><dd>{result.deviation === null || result.completed < 2 ? '—' : `${number.format(result.deviation)} pt`}</dd></div>
     </dl>
+    <div className="voice-chart-pair">
     <section className="voice-notebook-panel voice-results-distribution-panel" aria-labelledby="voice-results-distribution">
-      <h3 id="voice-results-distribution">Répartition des notes</h3>
+      <div className="voice-chart-heading">
+        <h3 id="voice-results-distribution">Répartition des notes</h3>
+        <Button variant="quiet" ref={statsButton} onClick={() => setStatistics(true)}>Statistiques détaillées →</Button>
+      </div>
       {!result.completed ? <p>La répartition apparaîtra dès qu’une copie sera entièrement notée.</p> :
         bands.length === 0 ? <p>La répartition n’est pas calculable sur un barème de zéro point.</p> : <>
-          <p className="voice-results-caption">Sur {boundary.format(result.max)} points · {result.completed} {result.completed === 1 ? 'copie terminée' : 'copies terminées'}</p>
-          <div className="voice-results-charts">
-            <div className="voice-results-bands">
-              <h4>Copies par tranche</h4>
               <ul className="voice-results-distribution" aria-label="Copies par tranche de note">
                 {bands.map(band => <li key={band.from}>
                   <span>{boundary.format(band.from)} à {band.includesUpperBound ? '' : 'moins de '}{boundary.format(band.to)}</span>
@@ -68,17 +90,16 @@ export function VoiceNotebookResults({ notebook, title, workbook, connection, on
                   <strong>{band.count} {band.count === 1 ? 'copie' : 'copies'}</strong>
                 </li>)}
               </ul>
-            </div>
-            {boxPlot ? <VoiceNotebookBoxPlot summary={boxPlot} max={result.max} /> :
-              <p className="voice-results-caption">La boîte à moustaches apparaît à partir de deux copies entièrement notées.</p>}
-          </div>
         </>}
     </section>
     <section className="voice-notebook-panel" aria-labelledby="voice-question-rates">
-      <h3 id="voice-question-rates">Réussite par question</h3>
-      <p className="voice-results-caption">Part moyenne des points obtenus sur les copies terminées.</p>
+      <div className="voice-chart-heading">
+        <h3 id="voice-question-rates">Réussite par question</h3>
+        {onReweight && <VoiceNotebookScaleEditor questions={notebook.questions} onApply={onReweight} />}
+      </div>
+      <p className="visually-hidden">Part moyenne des points obtenus sur les copies terminées.</p>
       <ul className="voice-results-distribution">
-        {questionSuccessRates(notebook).map(({ id, label, percent }) => <li key={id}>
+        {questionSuccessRates(notebook).map(({ id, label, percent }) => <li key={id} data-rate={percent === null ? undefined : percent >= 70 ? 'high' : percent >= 50 ? 'middle' : 'low'}>
           <span>{label}</span>
           <span className="voice-results-distribution-track" aria-hidden="true">
             <span style={{ inlineSize: `${percent ?? 0}%` }} />
@@ -87,6 +108,7 @@ export function VoiceNotebookResults({ notebook, title, workbook, connection, on
         </li>)}
       </ul>
     </section>
+    </div>
     <section className="voice-notebook-panel" aria-labelledby="voice-results-copies">
       <div className="voice-results-heading">
         <h3 id="voice-results-copies">Notes par copie</h3>
@@ -97,7 +119,7 @@ export function VoiceNotebookResults({ notebook, title, workbook, connection, on
         <table className="voice-results-table" aria-labelledby="voice-results-copies">
           <thead><tr><th scope="col">Copie</th>
             {notebook.questions.map((question, index) => <th key={question.id} scope="col" title={question.label}
-              aria-label={`${question.label} sur ${question.maxPoints}`}>Q{index + 1} / {boundary.format(question.maxPoints)}</th>)}
+              aria-label={`${question.label} sur ${question.maxPoints}`}>{question.numero ?? `Q${index + 1}`} / {boundary.format(question.maxPoints)}</th>)}
             <th scope="col">Questions notées</th><th scope="col">Note finale</th></tr></thead>
           <tbody>{matching.map(row => {
             const copy = notebook.copies.find(item => item.id === row.id)!;
@@ -111,7 +133,7 @@ export function VoiceNotebookResults({ notebook, title, workbook, connection, on
         </table>
       </div> : <p>{result.rows.length ? 'Aucun élève trouvé.' : 'Aucune copie dans ce devoir.'}</p>}
     </section>
-    {workbook && <VoiceNotebookWorkbook excelRequest={excelRequest} visible={visible} key={notebook.scaleRevision ?? 0} notebook={notebook} connection={connection} port={workbook} />}
+
     {progress.length > 1 || past.length > 0 ? <details className="voice-results-history">
       <summary>Historique des moyennes</summary>
       {progress.length > 0 && <ol>{progress.map(entry => <li key={entry.revision}>{formatObservation(entry)}</li>)}</ol>}
@@ -120,5 +142,7 @@ export function VoiceNotebookResults({ notebook, title, workbook, connection, on
         <ol>{past.map(entry => <li key={entry.revision}>{formatObservation(entry)}</li>)}</ol>
       </details>}
     </details> : null}
-  </section>;
+  </section>
+  </div>
+  </>;
 }
