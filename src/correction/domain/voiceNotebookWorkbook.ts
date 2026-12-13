@@ -39,13 +39,13 @@ export function workbookTargets(header: WorkbookHeader, notebook: Notebook): Wor
   const targets = [{ key: finalGradeKey, label: `Note finale sur ${max}`, max, suggested: unique(total.map(([column]) => column)) }];
   notebook.questions.forEach((question, index) => {
     const candidates = columns.filter(([, label]) => {
-      const expected = index + 1;
+      const expected = question.numero ?? String(index + 1);
       const value = clean(label);
       if (value === clean(question.label)) return true;
-      const m = /^(?:(?:q(?:uestion)?)[.\s]*)?(\d+)(?:\s*\/\s*(\d+(?:[,.]\d+)?))?$/.exec(value);
-      return m && Number(m[1]) === expected && (!m[2] || Number(m[2].replace(',', '.')) === question.maxPoints);
+      const m = /^(?:(?:q(?:uestion)?)[.\s]*)?(\d+(?:\.\d+)*)(?:\s*\/\s*(\d+(?:[,.]\d+)?))?$/.exec(value);
+      return m && m[1] === expected && (!m[2] || Number(m[2].replace(',', '.')) === question.maxPoints);
     }).map(([column]) => column);
-    targets.push({ key: 'q:' + question.id, label: `Q${index + 1} · ${question.label}`, max: question.maxPoints, suggested: unique(candidates) });
+    targets.push({ key: 'q:' + question.id, label: `Q${question.numero ?? index + 1} · ${question.label}`, max: question.maxPoints, suggested: unique(candidates) });
   });
   return targets.map(target => target.suggested !== null && targets.filter(t => t.suggested === target.suggested).length > 1
     ? { ...target, suggested: null } : target);
@@ -130,7 +130,7 @@ export function workbookCandidates(sheets: readonly WorkbookTable[], notebook: N
     const headers = workbookHeaders(sheet);
     if (last === 0 && !headers.length) {
       const columns = new Map<number, string>([[1, 'Élève']]);
-      notebook.questions.forEach((_, i) => columns.set(i + 2, `Question ${i + 1}`));
+      notebook.questions.forEach((question, i) => columns.set(i + 2, `Question ${question.numero ?? i + 1}`));
       columns.set(notebook.questions.length + 2, `Note finale sur ${readNotebookResults(notebook).max}`);
       return [{ sheet: index, header: { row: 1, names: [1], columns }, initialize: true, blankRoster: true }];
     }

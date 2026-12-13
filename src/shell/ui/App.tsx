@@ -164,6 +164,8 @@ import { RubricAuditPanel, RubricCriterionEnrichments, RubricCriterionEnrichment
 import { RubricBaselineRestoreControl } from '../../correction/ui/components/RubricBaselineRestoreControl.tsx';
 import { getRubricAuditTask, subscribeRubricAuditTask } from '../../correction/application/rubricAuditTask.ts';
 import { SimpleRubricPanel } from '../../correction/ui/components/SimpleRubricPanel.tsx';
+import { notebookQuestions } from '../../correction/domain/notebookRoster.ts';
+import { RosterEditor } from '../../correction/ui/components/RosterEditor.tsx';
 import { validNotebookQuestions } from '../../correction/domain/voiceNotebook.ts';
 import { RubricImportPanel } from '../../correction/ui/components/RubricImportPanel.tsx';
 import { SubcriteriaSuggestionPanel } from '../../correction/ui/components/SubcriteriaSuggestionPanel.tsx';
@@ -5193,6 +5195,12 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   }, [visibleBrowserHash, browserNavigationRequest]);
 
   function resumeAssignment(profile: AssignmentProfile) {
+    if (profile.simpleRubric && !visibility.laboratory) {
+      switchAssignment(profile);
+      setTeacherStep('rubric');
+      setShowAssignmentsHome(false);
+      return;
+    }
     const previous = lastTeacherPages.current.get(profile.id);
     // Reuse the same route restoration and missing-copy fallback as browser navigation.
     if (previous && (previous.section !== 'new-copy' || profile.id === activeAssignmentId)) {
@@ -5491,7 +5499,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   const showSimpleRubric = interfaceMode === 'teacher' && simpleRubric;
   const rubricActionsBusy = busy || auditIsRunning || rubricFileImporting || rubricImageImporting;
   const notebookRubricReady = !hasUntitledTeacherCriteria && validNotebookQuestions(
-    rubric.criteria.map(({ id, title, maxPoints }) => ({ id, label: title, maxPoints })),
+    notebookQuestions(rubric.criteria),
   );
   const assistedRubric = showSimpleRubric && teacherStep === 'rubric' && !visibility.laboratory && Boolean(voiceNotebook) && !copyNavigation.copies.length;
   let simpleRubricLocked = false;
@@ -5500,7 +5508,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
     try {
       const saved = voiceNotebook.load(activeAssignmentId);
       rosterCount = saved?.copies.length ?? 0;
-      simpleRubricLocked = saved?.copies.some(copy => Object.keys(copy.points).length > 0) ?? false;
+      simpleRubricLocked = Boolean(saved?.scaleRevision || saved?.copies.some(copy => Object.keys(copy.points).length > 0));
     } catch { simpleRubricLocked = true; }
   }
 
@@ -5699,7 +5707,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
         assignment={{
           id: voiceNotebookProfile.id,
           title: voiceNotebookProfile.title,
-          questions: voiceNotebookProfile.rubric.criteria.map(({ id, title, maxPoints }) => ({ id, label: title, maxPoints })),
+          questions: notebookQuestions(voiceNotebookProfile.rubric.criteria),
         }}
         voice={voiceNotebook}
         initialResults={startWithResults}
@@ -5709,7 +5717,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
         onReturn={() => setVoiceNotebookAssignmentId(null)}
       />}
       {!showAiSettings && interfaceMode === 'teacher' && showAssignmentsHome && !voiceNotebookVisible && <AssignmentsHome
-        voice={voiceNotebook} lastNotebookId={lastNotebookId}
+        advanced={visibility.laboratory} voice={voiceNotebook} lastNotebookId={lastNotebookId}
         assignments={assignmentProfiles}
         activeAssignmentId={activeAssignmentId}
         archivedCorrections={archivedCorrections}
@@ -6495,11 +6503,13 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
       </>}
 
       {((interfaceMode === 'diagnostic' && evaluationWorkspaceStep === 'configuration' && evaluationJourney === 'custom') || (interfaceMode === 'teacher' && teacherStep === 'rubric')) && <>
-      <div id={interfaceMode === 'diagnostic' ? 'evaluation-rubric' : undefined} className="workspace-heading diagnostic-setup-heading"><div><p className="eyebrow">{interfaceMode === 'teacher' ? 'ÉTAPE 1 · DEVOIR' : 'JEU D’ESSAI · BARÈME'}</p><h2>{interfaceMode === 'teacher' ? showSimpleRubric ? 'Barème' : 'Devoir et barème' : 'Préparer le barème de correction'}</h2>{!showSimpleRubric && <p className="workspace-description">Le devoir identifie votre sujet ; le barème décrit comment noter les réponses.</p>}</div><span className="step-count">{validation.maximumPoints} POINTS AU TOTAL</span></div>
+      {!showSimpleRubric &&
+      <div id={interfaceMode === 'diagnostic' ? 'evaluation-rubric' : undefined} className="workspace-heading diagnostic-setup-heading"><div><p className="eyebrow">{interfaceMode === 'teacher' ? 'ÉTAPE 1 · DEVOIR' : 'JEU D’ESSAI · BARÈME'}</p><h2>{interfaceMode === 'teacher' ? 'Devoir et barème' : 'Préparer le barème de correction'}</h2>{!showSimpleRubric && <p className="workspace-description">Le devoir identifie votre sujet ; le barème décrit comment noter les réponses.</p>}</div><span className="step-count">{validation.maximumPoints} POINTS AU TOTAL</span></div>}
 
       {showSimpleRubric && <SimpleRubricPanel key={`simple-${activeAssignmentId}`} criteria={rubric.criteria}
         importer={renderRubricDocumentImport()} disabled={rubricActionsBusy} locked={simpleRubricLocked}
-        rosterCount={rosterCount}
+        roster={voiceNotebook && <RosterEditor voice={voiceNotebook} assignmentId={activeAssignmentId} questions={notebookQuestions(rubric.criteria)}
+          count={rosterCount} disabled={rubricActionsBusy || !notebookRubricReady} />}
         onResults={voiceNotebook && rosterCount ? () => {
           setStartWithResults(true);
           setLastNotebookId(activeAssignmentId);

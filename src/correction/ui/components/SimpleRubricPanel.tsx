@@ -2,6 +2,8 @@ import { useId, useRef, useState, type ReactNode } from 'react';
 import { Button, Dialog, TextInput } from '../../../shared/ui/design-system/index.ts';
 import { sumGradeScores } from '../../../shared/domain/scorePrecision.ts';
 import type { RubricCriterion } from '../../domain/rubric.ts';
+import { notebookQuestions } from '../../domain/notebookRoster.ts';
+import { validQuestionNumbers } from '../../domain/voiceNotebook.ts';
 import './SimpleRubricPanel.css';
 
 type Props = {
@@ -11,21 +13,21 @@ type Props = {
   locked: boolean;
   canOpenNotebook: boolean;
   onAdd: () => void;
-  onEdit: (id: string, patch: Pick<Partial<RubricCriterion>, 'title' | 'maxPoints'>) => void;
+  onEdit: (id: string, patch: Pick<Partial<RubricCriterion>, 'title' | 'maxPoints' | 'questionNumber'>) => void;
   onRemove: (id: string) => void;
-  rosterCount?: number;
+  roster?: ReactNode;
   onResults?: () => void;
   onOpenNotebook?: () => void;
 };
 
-export function SimpleRubricPanel({ rosterCount, onResults, criteria, importer, disabled, locked, canOpenNotebook, onAdd, onEdit, onRemove, onOpenNotebook }: Props) {
+export function SimpleRubricPanel({ roster, onResults, criteria, importer, disabled, locked, canOpenNotebook, onAdd, onEdit, onRemove, onOpenNotebook }: Props) {
   const title = useId();
   const addedIndex = useRef<number | null>(null);
   const [removeId, setRemoveId] = useState<string | null>(null);
   const removing = criteria.find(({ id }) => id === removeId);
   const total = sumGradeScores(criteria.map(({ maxPoints }) => maxPoints));
-  return <section className="panel simple-rubric" aria-labelledby={title}>
-    <h3 id={title}>Questions et points</h3>
+  return <section className="panel simple-rubric" aria-label="Questions et points">
+    <h2 id={title}>Barème</h2>
     {locked ? <p>Des notes sont déjà saisies. Pour modifier les points sans perdre les notes, utilisez « Ajuster le barème » dans les résultats détaillés.</p> : <>
       <div className="ds-action-group simple-rubric-tools">
         <Button variant={criteria.length ? 'secondary' : 'primary'} disabled={disabled || criteria.length >= 100} onClick={() => {
@@ -38,7 +40,9 @@ export function SimpleRubricPanel({ rosterCount, onResults, criteria, importer, 
     {criteria.length ? <table>
       <thead><tr><th scope="col">N°</th><th scope="col">Intitulé</th><th scope="col">Points max.</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
       <tbody>{criteria.map((criterion, index) => <tr key={criterion.id}>
-        <th scope="row">{index + 1}</th>
+        <th scope="row"><TextInput aria-label={`Numéro de la question ${index + 1}`} maxLength={15}
+          value={criterion.questionNumber ?? String(index + 1)} disabled={disabled || locked}
+          onChange={event => onEdit(criterion.id, { questionNumber: event.currentTarget.value })} /></th>
         <td><TextInput aria-label={`Intitulé de la question ${index + 1}`} value={criterion.title}
           disabled={disabled || locked} maxLength={320} placeholder="Intitulé de la question"
           ref={node => {
@@ -52,12 +56,14 @@ export function SimpleRubricPanel({ rosterCount, onResults, criteria, importer, 
           onClick={() => setRemoveId(criterion.id)}>×</Button></td>
       </tr>)}</tbody>
     </table> : <p>Aucune question pour l’instant.</p>}
-    {criteria.length > 0 && <strong>Total : {total.toLocaleString('fr-FR')} points</strong>}
+    {criteria.length > 0 && <strong className="rubric-total">Total : {total.toLocaleString('fr-FR')} points</strong>}
     {onOpenNotebook && criteria.length > 0 && !canOpenNotebook && <p role="status">
-      Vérifiez que chaque question a un intitulé et un maximum de points positif ou nul.
+      {validQuestionNumbers(notebookQuestions(criteria)) ? 'Vérifiez les intitulés et les points de chaque question.' :
+        'Utilisez des numéros distincts, par exemple 1.1, 1.2 et 2.'}
     </p>}
+    {roster}
     {onOpenNotebook && <div className="ds-action-group simple-rubric-notebook">
-      <p>{rosterCount ? `${rosterCount} copie${rosterCount > 1 ? 's' : ''} · ` : ''}Saisissez les points de chaque copie au clavier ou à la voix.</p>
+      <p>Saisie au clavier ou à la voix</p>
       {onResults && <Button variant="outline" disabled={disabled} onClick={onResults}>Résultats et ajustement du barème</Button>}
       <Button disabled={disabled || !canOpenNotebook} onClick={onOpenNotebook}>Saisir les notes</Button>
     </div>}

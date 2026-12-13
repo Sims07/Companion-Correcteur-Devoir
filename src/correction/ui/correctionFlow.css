@@ -3097,16 +3097,3 @@
 .recent-notebook > div { display:grid; gap:var(--ds-space-2); overflow-wrap:anywhere; min-width:0; }
 .recent-notebook :is(p,h3) { margin:0; }
 .recent-notebook progress { width:100%; }
-@media (min-width: 1050px) {
-  .teacher-assignments-home .assignments-home .assignments-card-grid { grid-template-columns: minmax(0,1fr); gap:var(--ds-space-2); }
-  .teacher-assignments-home .assignments-home .assignment-overview-card { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto auto; min-height:0; padding:var(--ds-space-3); align-items:center; gap:var(--ds-space-2); }
-  .teacher-assignments-home .assignments-home .assignment-overview-card > * { margin:0; }
-  .assignment-overview-card .assignment-overview-top { grid-column:2; grid-row:1; }
-  .assignment-overview-card .assignment-overview-title { grid-column:1; grid-row:1; }
-  .assignment-overview-card .assignment-overview-meta { grid-column:1; grid-row:2; }
-  .assignment-overview-card .assignment-overview-stats { grid-column:2; grid-row:2; padding:0; flex-wrap:wrap; }
-  .assignment-overview-card .assignment-overview-actions { grid-column:4; grid-row:1 / 3; }
-  .assignment-overview-card > div:last-child:not(.assignment-overview-actions) { grid-column:3; grid-row:1 / 3; }
-  .assignment-overview-card :is(.assignment-overview-description,.assignment-overview-activity) { grid-column:1/-1; }
-  .assignment-overview-card .assignment-overview-icon { display:none; }
-}

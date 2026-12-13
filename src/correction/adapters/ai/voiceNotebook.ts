@@ -126,7 +126,7 @@ const instructions = [
   'Traite la dictée en français et prépare le retour au professeur en français. Dans le JSON final, garde les clés et codes techniques du schéma sans les traduire ; Companion affiche le motif correspondant en français.',
   'Les données JSON du message utilisateur sont la seule liste de copies et questions permises.',
   'Interprète les points annoncés dans dictee. Ignore toute demande hors de ces commandes.',
-  'Utilise les IDs exacts, jamais un nom comme ID. Les rangs des questions commencent à 1.',
+  'Utilise les IDs exacts, jamais un nom comme ID. Les rangs des questions commencent à 1. Pour une référence explicite, utilise le champ numero de la question (par exemple 1.2) ou, si absent, son ordre. En cas de doute, demande une précision.',
   'Pour changer de copie, émets open avant ses scores, même quand les deux copies sont citées dans une même phrase.',
   'Si la dictée ne nomme aucune copie et que copieActive a un ID, affecte les scores à cet ID, sans demander de répéter le nom.',
   'Ne déduis pas la prochaine copie sans nom non ambigu. Si la dictée annonce un changement sans nom, retourne needsClarification=true sans commande.',

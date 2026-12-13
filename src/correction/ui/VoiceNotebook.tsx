@@ -17,6 +17,7 @@ import {
 import { NotebookDictationError } from '../domain/voiceNotebookFeedback.ts';
 import { resolveNotebookDictation, type DictatedPoint } from '../domain/voiceNotebookAutoApply.ts';
 import { readNotebookResults, withNotebookProgress } from '../domain/voiceNotebookResults.ts';
+import { alignEmptyRoster } from '../domain/notebookRoster.ts';
 import { VoiceNotebookOverview } from './VoiceNotebookOverview.tsx';
 import { VoiceNotebookResults } from './VoiceNotebookResults.tsx';
 import type { VoiceDictationSettings, VoiceNotebookPort } from '../ports/voiceNotebook.ts';
@@ -61,7 +62,7 @@ function fault(error: unknown) {
 function read(voice: VoiceNotebookPort, assignment: Assignment) {
   try {
     const saved = voice.load(assignment.id);
-    return { notebook: saved ?? createNotebook(assignment.id, assignment.questions), saved: saved !== null, error: '' };
+    return { notebook: saved ? alignEmptyRoster(saved, assignment.questions) : createNotebook(assignment.id, assignment.questions), saved: saved !== null, error: '' };
   } catch (error) {
     return { notebook: null, saved: false, error: fault(error) };
   }
@@ -543,7 +544,7 @@ function OpenNotebook({ initialResults, assignment, voice, onReturn, settings, o
                     state === 'missing' ? 'À compléter' : state === 'written' ? 'Saisi par dictée' : undefined;
                   const statusId = statusLabel ? `${inputId}-dictation-status` : undefined;
                   return <div key={`${active.id}/${index}/${value}`} className="voice-notebook-score" data-voice-score={state}>
-                    <Field label={`${index + 1}. ${question.label}`} htmlFor={inputId} hint={`Sur ${number.format(question.maxPoints)} points`}>
+                    <Field label={`${question.numero ?? index + 1}. ${question.label}`} htmlFor={inputId} hint={`Sur ${number.format(question.maxPoints)} points`}>
                       <TextInput id={inputId} inputMode="decimal" defaultValue={value} maxLength={14} disabled={locked} aria-describedby={statusId}
                         onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); studentHeading.current?.focus({ preventScroll: true }); } }}
                         onBlur={(event) => {
