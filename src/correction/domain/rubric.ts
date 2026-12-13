@@ -13,6 +13,7 @@ export interface RubricSubcriterion {
 }
 
 export interface RubricCriterion {
+  questionNumber?: string;
   correctionContract?: CorrectionContract;
   id: string;
   title: string;

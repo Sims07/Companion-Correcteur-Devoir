@@ -3,11 +3,15 @@ import { NotebookScoreAboveMaximumError, type Notebook } from './voiceNotebook.t
 interface ScoreCommand { type: 'score'; copyId: string; questionId: string; points: number }
 type NotebookCommand = ScoreCommand | { type: 'open'; copyId: string };
 
+function numberedQuestion(notebook: Notebook, reference: string) {
+  return notebook.questions.find((item, index) => (item.numero ?? String(index + 1)) === reference);
+}
+
 const spokenPoints = ['zéro', 'un', 'deux', 'trois', 'quatre', 'cinq', 'six', 'sept', 'huit', 'neuf', 'dix'];
 
 const scoreExpression = String.raw`\d{1,5}(?:[.,]\d{1,2})?|${spokenPoints.join('|')}`;
 const singleScore = new RegExp(
-  String.raw`^(${scoreExpression})(?:\s+points?)?\s+(?:pour|à)\s+la\s+question\s+([1-9]\d{0,2})\.?$`,
+  String.raw`^(${scoreExpression})(?:\s+points?)?\s+(?:pour|à)\s+la\s+question\s+([1-9]\d{0,2}(?:\.\d{1,3}){0,3})\.?$`,
   'iu',
 );
 
@@ -21,7 +25,7 @@ export function rejectExplicitNotebookOverflow(notebook: Notebook, text: string)
   if (!notebook.activeCopyId || !notebook.copies.some(copy => copy.id === notebook.activeCopyId)) return;
   const match = singleScore.exec(text.trim());
   if (!match) return;
-  const question = notebook.questions[Number(match[2]) - 1];
+  const question = numberedQuestion(notebook, match[2]);
   const points = explicitPoints(match[1]);
   if (question && points > question.maxPoints) throw new NotebookScoreAboveMaximumError(points, question);
 }
@@ -32,9 +36,9 @@ function copyName(value: string) {
 
 // The whole sentence must express a single, explicit replacement; otherwise let LM Studio interpret it.
 export function readExplicitNotebookRevision(notebook: Notebook, text: string): NotebookCommand[] | null {
-  const match = /^pour la copie de (.{1,120}?),\s*(?:finalement\s+)?(?:je vais mettre|je mets)\s+(\d{1,5}(?:[.,]\d{1,2})?|zéro|un|deux|trois|quatre|cinq|six|sept|huit|neuf|dix)\s+points?\s+pour la question\s+([1-9]\d{0,2})\.?$/iu.exec(text.trim());
+  const match = /^pour la copie de (.{1,120}?),\s*(?:finalement\s+)?(?:je vais mettre|je mets)\s+(\d{1,5}(?:[.,]\d{1,2})?|zéro|un|deux|trois|quatre|cinq|six|sept|huit|neuf|dix)\s+points?\s+pour la question\s+([1-9]\d{0,2}(?:\.\d{1,3}){0,3})\.?$/iu.exec(text.trim());
   if (!match) return null;
-  const question = notebook.questions[Number(match[3]) - 1];
+  const question = numberedQuestion(notebook, match[3]);
   if (!question) return null;
   const spelling = copyName(match[1]);
   // Accept a single vowel + silent trailing h variation, not general approximate matching.
@@ -65,7 +69,7 @@ export function readExplicitNotebookScores(notebook: Notebook, text: string): No
   }
   if (!copyId || !notebook.copies.some(copy => copy.id === copyId)) return null;
 
-  const clause = /(\d{1,5}(?:[.,]\d{1,2})?)(?:\s*(points?))?\s+(?:pour|à)\s+la\s+question\s+([1-9]\d{0,2})/iy;
+  const clause = /(\d{1,5}(?:[.,]\d{1,2})?)(?:\s*(points?))?\s+(?:pour|à)\s+la\s+question\s+([1-9]\d{0,2}(?:\.\d{1,3}){0,3})/iy;
   const separator = /\s*(?:[,;]|\s+et)\s*/iy;
   const commands: ScoreCommand[] = [];
   const seen = new Set<string>();
@@ -83,7 +87,7 @@ export function readExplicitNotebookScores(notebook: Notebook, text: string): No
     // a bare 'question 1,5 pour...' as if the separation were explicit.
     if (tightComma && !unit && !value.includes(',')) return null;
     explicitUnit ||= Boolean(unit);
-    const question = notebook.questions[Number(rank) - 1];
+    const question = numberedQuestion(notebook, rank);
     if (!question || seen.has(question.id)) return null;
     seen.add(question.id);
     commands.push({ type: 'score', copyId, questionId: question.id, points: Number(value.replace(',', '.')) });

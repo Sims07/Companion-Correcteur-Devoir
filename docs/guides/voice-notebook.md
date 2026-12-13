@@ -176,3 +176,7 @@ Dans **Mes devoirs**, la dernière session permet de retrouver la copie active. 
 Utilisez **Activer la dictée** si le micro n’est pas encore configuré. Sélectionnez une copie dans la liste ou cliquez sur une zone vide du carnet, puis maintenez **Espace** pour parler. Relâchez pour terminer ou utilisez **Échap** pour annuler. Le bouton du micro reste disponible.
 
 Dans **Résultats détaillés**, la moyenne, la médiane et la réussite par question portent sur les copies terminées. La réussite mesure la part moyenne des points obtenus. Un tiret indique une valeur absente ou un pourcentage impossible à calculer. Cliquez sur un élève pour rouvrir sa copie. **Exporter vers Excel** mène au remplissage d’un classeur existant.
+
+## Préparer une classe
+
+En mode Professeur, dépliez **Créer un devoir** sur l’accueil. Les numéros du barème sont modifiables (par exemple 1.1 et 1.2) et doivent être uniques. La dictée et les en-têtes Excel utilisent ces numéros. Dans **Ajouter des élèves**, collez une colonne de noms, un par ligne. Deux homonymes doivent être distingués. Le carnet garde les notes des élèves déjà saisis quand la liste est réordonnée. Pour supprimer une copie notée, utilisez la confirmation individuelle dans le carnet.
