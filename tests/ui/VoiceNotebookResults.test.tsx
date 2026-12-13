@@ -17,3 +17,12 @@ it('shows only the two summary charts, keeps the printed numbers and displays pe
     expect(html).toContain(`${percent} %`);
   }
 });
+
+it('identifies copies crossing below the pass mark in a simulation', async () => {
+  const { ScaleImpact } = await import('../../src/correction/ui/ScaleImpact.tsx');
+  const notebook = createNotebook('ds', ['a','b'].map(id => ({ id, label:id, maxPoints:5 })));
+  notebook.copies = [{ id:'1', label:'Mia', points:{ a:0,b:5 } }];
+  const html = renderToStaticMarkup(<ScaleImpact notebook={notebook} changes={new Map([['a',15]])} />);
+  expect(html).toContain('Passe sous 10/20');
+  expect(html).toContain('Mia');
+});

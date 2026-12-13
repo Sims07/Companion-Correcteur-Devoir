@@ -196,3 +196,7 @@ Dans le parcours professeur sans Laboratoire, la date est celle du devoir. Un ti
 | Notes complètes | Toutes les questions de chaque copie enregistrée ont une note, avec au moins une copie. |
 
 Un zéro compte comme une note. Le compteur indique les copies entièrement notées parmi les copies enregistrées. Ajouter une copie vierge après la saisie remet le devoir dans **Saisie en cours**. Le remplissage d’un classeur Excel ne change jamais cette progression.
+
+### Simuler un barème
+
+Dans les résultats, « Ajuster le barème » compare les copies terminées sur 20, même si le total change. Déplier les baisses pour repérer les passages sous 10. Réinitialiser restaure les valeurs à l’ouverture. Seul « Appliquer et recalculer » modifie le carnet, y compris les points déjà saisis des copies partielles.

@@ -1,7 +1,8 @@
+import { ScaleImpact } from './ScaleImpact.tsx';
 import { useId, useRef, useState, type FormEvent } from 'react';
 import { Button, Dialog, StatusNotice, TextInput } from '../../shared/ui/design-system/index.ts';
 import { sumGradeScores } from '../../shared/domain/scorePrecision.ts';
-import type { NotebookQuestion } from '../domain/voiceNotebook.ts';
+import type { Notebook } from '../domain/voiceNotebook.ts';
 
 const number = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
 
@@ -10,10 +11,11 @@ function readMaximum(text: string) {
   return /^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(clean) ? Number(clean) : NaN;
 }
 
-export function VoiceNotebookScaleEditor({ questions, onApply }: {
-  questions: readonly NotebookQuestion[];
+export function VoiceNotebookScaleEditor({ notebook, onApply }: {
+  notebook: Notebook;
   onApply: (maximums: ReadonlyMap<string, number>) => void;
 }) {
+  const { questions } = notebook;
   const ids = useId();
   const opener = useRef<HTMLButtonElement>(null);
   const [values, setValues] = useState<string[] | null>(null);
@@ -58,9 +60,14 @@ export function VoiceNotebookScaleEditor({ questions, onApply }: {
       subtitle="Modifiez les maximums. Les notes seront recalculées au prorata, les cases vides resteront vides."
       onClose={() => { setMessage(null); close(); }}
       actions={<>
+        <Button variant="quiet" onClick={() => {
+          setValues(questions.map(q => String(q.maxPoints).replace('.', ',')));
+          setMessage(null);
+        }}>Réinitialiser</Button>
         <Button variant="secondary" onClick={() => { setMessage(null); close(); }}>Annuler</Button>
         <Button type="submit" form={ids + '-form'} disabled={!valid || !change.length}>Appliquer et recalculer</Button>
       </>}>
+      <div className="scale-columns">
       <form id={ids + '-form'} className="voice-results-scale-editor" onSubmit={apply}>
         <div className="scale-line scale-head" aria-hidden="true"><span>Question</span><span>Actuel</span><span>Nouveau</span></div>
         {questions.map((question, i) => <div key={question.id} className="scale-line" data-changed={maximums[i] !== question.maxPoints}>
@@ -78,6 +85,8 @@ export function VoiceNotebookScaleEditor({ questions, onApply }: {
           <strong className="scale-total" aria-live="polite">Barème total : {number.format(originalTotal)}{change.length > 0 && ` → ${number.format(sumGradeScores(maximums))}`} points.</strong>}
         {message && <StatusNotice tone={message.tone}>{message.text}</StatusNotice>}
       </form>
+      {valid && <ScaleImpact notebook={notebook} changes={new Map(change)} />}
+      </div>
     </Dialog>}
     {!values && message && <div className="voice-results-scale-message"><StatusNotice tone={message.tone}>{message.text}</StatusNotice></div>}
   </>;
