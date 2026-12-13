@@ -203,9 +203,9 @@ Dans les résultats, « Ajuster le barème » compare les copies terminées sur 
 
 ### Analyser une question
 
-Dans les statistiques détaillées, le quart supérieur regroupe les copies les mieux notées sur le reste du devoir, ex æquo inclus. Il faut quatre copies complètes et un groupe distinct. Dès huit copies, les taux arrondis ≤ 40 % pour la classe et ≤ 50 % pour ce groupe signalent une question à examiner. Ces seuils sont des repères pédagogiques proposés, sans diagnostic automatique de la cause.
+Dans « Analyse par question », la colonne « Classe entière » regroupe les copies terminées. La colonne « Meilleures copies » regroupe les 25 % des copies les mieux notées sur les autres questions, ex æquo inclus. « Comment lire ce tableau ? » explique les pourcentages et, si une question est surlignée, les seuils utilisés. Il faut quatre copies complètes et un groupe distinct. Dès huit copies, les taux arrondis ≤ 40 % pour la classe et ≤ 50 % pour ce groupe signalent une question à examiner. Ces seuils sont des repères pédagogiques proposés, sans diagnostic automatique de la cause.
 
-Les simulations répartissent les points libérés au prorata des autres maxima positifs, au centième près. Une neutralisation met le maximum à zéro en conservant le total initial. Les notes déjà saisies gardent leur proportion d’origine pour un éventuel rétablissement du maximum.
+Les simulations répartissent les points libérés au prorata des autres maxima positifs, au centième près. « Simuler sans cette question » met son maximum à zéro en conservant le total initial. Les notes déjà saisies gardent leur proportion d’origine pour un éventuel rétablissement du maximum.
 
 ### Rechercher une moyenne sur 20
 

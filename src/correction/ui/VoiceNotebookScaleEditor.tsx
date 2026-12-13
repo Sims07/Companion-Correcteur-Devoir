@@ -68,7 +68,7 @@ export function VoiceNotebookScaleEditor({ notebook, onApply, renderLauncher }: 
         else setValues(questions.map(q => String(q.maxPoints).replace('.', ',')));
       }}>Ajuster le barème</Button>}
     {values && <Dialog title="Ajuster le barème" size="wide" className="notebook-scale-dialog"
-      subtitle={assisted ? "Simulez un ajustement du barème pour atteindre une moyenne cible." : "Modifiez les maximums. Les notes seront recalculées au prorata, les cases vides resteront vides."}
+      subtitle={assisted ? "Simulez un ajustement du barème pour atteindre une moyenne cible." : "Modifiez les points par question pour voir les effets sur les notes avant de valider."}
       onClose={() => { setMessage(null); close(); }}
       actions={assisted ? <>
         <span className="target-note">Aucune note modifiée.</span>

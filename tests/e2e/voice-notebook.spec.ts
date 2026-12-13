@@ -716,12 +716,17 @@ test('assignment results show saved grades and the average observed as the teach
   await expect(distribution).toBeHidden();
   await expect(page.getByRole("heading", { name: "Analyse par question" })).toBeVisible();
   await expect(page.getByText("Meilleures copies", { exact:true })).toBeVisible();
+  const tableHelp = page.getByText('Comment lire ce tableau ?', { exact:true });
+  await tableHelp.click();
+  await expect(page.getByText(/Les pourcentages indiquent/)).toBeVisible();
+  await expect(page.getByText(/une question est surlignée/)).toHaveCount(0);
+  await tableHelp.click();
   const box = page.getByRole('figure', { name: 'Boîte à moustaches' });
   await expect(box).toBeVisible();
   await expect(box.locator('dl > div')).toHaveText(['Minimum0', 'Q10', 'Médiane10', 'Q320', 'Maximum20']);
   const help = box.getByText('Le trait dans la boîte', { exact: false });
   await expect(help).toBeHidden();
-  await box.getByText('Comment lire ?', { exact: true }).click();
+  await box.getByText('Comment lire ce graphique ?', { exact: true }).click();
   await expect(help).toBeVisible();
   await page.getByRole('button', { name: /Retour aux résultats/ }).click();
   await expect(box).toBeHidden();

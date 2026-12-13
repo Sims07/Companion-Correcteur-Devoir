@@ -32,8 +32,12 @@ it('offers simulations only for questions with low success in both groups', asyn
   const notebook = createNotebook('ds', ['a','b'].map(id => ({ id, label:id, maxPoints:10 })));
   notebook.copies = Array.from({length:8},(_,i) => ({ id:String(i),label:'Copie '+i,points:{a:1,b:i} }));
   const html = renderToStaticMarkup(<QuestionInsights notebook={notebook} simulate={() => {}} />);
-  expect(html).toContain('a · Difficulté fréquente');
-  expect(html).not.toContain('b · Difficulté fréquente');
+  expect(html).toContain('<h4>1 · a</h4>');
+  expect(html).not.toContain('<h4>2 · b</h4>');
+  expect(html).toContain('Comment lire ce tableau ?');
+  expect(html).toContain('une question est surlignée');
+  expect(html).toContain('les 2 meilleures copies');
+  expect(html).not.toMatch(/alerte/i);
   expect(html).toContain('Simuler sans cette question');
 });
 
