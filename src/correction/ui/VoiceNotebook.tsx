@@ -364,8 +364,7 @@ function OpenNotebook({ initialResults, assignment, voice, onReturn, settings, o
 
   return <>
   {book && resultsOpened && <div className={showResults ? 'voice-notebook' : undefined} hidden={!showResults}>
-    <div className="ds-action-group"><Button variant="secondary" onClick={() => setShowResults(false)}>← Retour au carnet</Button></div>
-    <VoiceNotebookResults excelRequest={excelRequest} onSelectCopy={locked ? undefined : id => {
+    <VoiceNotebookResults onReturn={() => setShowResults(false)} excelRequest={excelRequest} onSelectCopy={locked ? undefined : id => {
       update(current => selectNotebookCopy(current, id), undefined, true);
       setSearch('');
       setShowResults(false);
