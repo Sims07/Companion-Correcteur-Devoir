@@ -52,7 +52,7 @@
   margin-inline:auto;
   padding-block:var(--ds-space-3);
 }
-.teacher-flow-shell .teacher-content-column:has(> .assisted-breadcrumb) > * { grid-column:1; }
+.teacher-flow-shell .teacher-content-column:has(> .assisted-breadcrumb) > :not(.atelier-assignment-sidebar) { grid-column:1; }
 
 .simple-rubric.panel {
   display:grid;
