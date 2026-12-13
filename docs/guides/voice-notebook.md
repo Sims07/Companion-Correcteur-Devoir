@@ -206,3 +206,9 @@ Dans les résultats, « Ajuster le barème » compare les copies terminées sur 
 Dans les statistiques détaillées, le quart supérieur regroupe les copies les mieux notées sur le reste du devoir, ex æquo inclus. Il faut quatre copies complètes et un groupe distinct. Dès huit copies, les taux arrondis ≤ 40 % pour la classe et ≤ 50 % pour ce groupe signalent une question à examiner. Ces seuils sont des repères pédagogiques proposés, sans diagnostic automatique de la cause.
 
 Les simulations répartissent les points libérés au prorata des autres maxima positifs, au centième près. Une neutralisation met le maximum à zéro en conservant le total initial. Les notes déjà saisies gardent leur proportion d’origine pour un éventuel rétablissement du maximum.
+
+### Rechercher une moyenne sur 20
+
+Dans « Ajuster le barème », ouvrir « Objectif de moyenne ». La recherche repart du barème enregistré. Les contraintes portent sur les copies terminées et les notes ramenées sur 20. Désactiver la conservation du total autorise aussi un changement du maximum global. Le classement strict préserve les ex æquo.
+
+Le calcul local explore un ou deux transferts par scénario, sans neutraliser de question. Il propose au plus trois améliorations en privilégiant la proximité de la cible, puis le nombre de baisses, le nombre de questions touchées et l’amplitude des modifications. Une absence de résultat ne prouve pas qu’aucune solution mathématique n’existe. « Prévisualiser les impacts » remplace les valeurs du brouillon manuel avant validation.

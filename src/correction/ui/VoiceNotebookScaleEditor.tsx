@@ -1,3 +1,4 @@
+import { TargetAverage } from './TargetAverage.tsx';
 import { ScaleImpact } from './ScaleImpact.tsx';
 import { useId, useRef, useState, type ReactNode, type FormEvent } from 'react';
 import { Button, Dialog, StatusNotice, TextInput } from '../../shared/ui/design-system/index.ts';
@@ -17,7 +18,10 @@ export function VoiceNotebookScaleEditor({ notebook, onApply, renderLauncher }: 
   onApply: (maximums: ReadonlyMap<string, number>) => void;
 }) {
   const { questions } = notebook;
+  const [assisted, setAssisted] = useState(false);
   const ids = useId();
+  const [selection,setSelection] = useState<number[] | null>(null);
+  const manual = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
   const [values, setValues] = useState<string[] | null>(null);
   const [message, setMessage] = useState<{ tone: 'error' | 'success'; text: string } | null>(null);
@@ -31,6 +35,8 @@ export function VoiceNotebookScaleEditor({ notebook, onApply, renderLauncher }: 
     maximum === questions[i].maxPoints ? [] : [[questions[i].id, maximum]]);
 
   function close() {
+    setAssisted(false);
+    setSelection(null);
     setValues(null);
     opener.current?.focus();
   }
@@ -64,7 +70,19 @@ export function VoiceNotebookScaleEditor({ notebook, onApply, renderLauncher }: 
     {values && <Dialog title="Ajuster le barème" size="wide" className="notebook-scale-dialog"
       subtitle="Modifiez les maximums. Les notes seront recalculées au prorata, les cases vides resteront vides."
       onClose={() => { setMessage(null); close(); }}
-      actions={<>
+      actions={assisted ? <>
+        <Button variant="secondary" onClick={close}>Annuler</Button>
+        <Button disabled={!selection} onClick={() => {
+          if (!selection) return;
+          setValues(selection.map(value => String(value).replace('.', ',')));
+          setMessage(null);
+          setAssisted(false);
+          requestAnimationFrame(() => {
+            manual.current?.focus();
+            manual.current?.scrollIntoView({ block:'nearest' });
+          });
+        }}>Prévisualiser les impacts</Button>
+      </> : <>
         <Button variant="quiet" onClick={() => {
           setValues(questions.map(q => String(q.maxPoints).replace('.', ',')));
           setMessage(null);
@@ -72,7 +90,14 @@ export function VoiceNotebookScaleEditor({ notebook, onApply, renderLauncher }: 
         <Button variant="secondary" onClick={() => { setMessage(null); close(); }}>Annuler</Button>
         <Button type="submit" form={ids + '-form'} disabled={!valid || !change.length}>Appliquer et recalculer</Button>
       </>}>
-      <div className="scale-columns">
+      <div className="ds-action-group scale-modes">
+        <Button ref={manual} variant={assisted ? 'quiet' : 'secondary'} aria-pressed={!assisted} onClick={() => setAssisted(false)}>Manuel</Button>
+        <Button ref={manual} variant={assisted ? 'secondary' : 'quiet'} aria-pressed={assisted} onClick={() => setAssisted(true)}>Objectif de moyenne</Button>
+      </div>
+      <div hidden={!assisted}>
+        <TargetAverage key={notebook.revision} notebook={notebook} onSelection={setSelection} />
+      </div>
+      {!assisted && <div className="scale-columns">
       <form id={ids + '-form'} className="voice-results-scale-editor" onSubmit={apply}>
         <div className="scale-line scale-head" aria-hidden="true"><span>Question</span><span>Actuel</span><span>Nouveau</span></div>
         {questions.map((question, i) => <div key={question.id} className="scale-line" data-changed={maximums[i] !== question.maxPoints}>
@@ -93,7 +118,7 @@ export function VoiceNotebookScaleEditor({ notebook, onApply, renderLauncher }: 
         {message && <StatusNotice tone={message.tone}>{message.text}</StatusNotice>}
       </form>
       {valid && <ScaleImpact notebook={notebook} changes={new Map(change)} />}
-      </div>
+      </div>}
     </Dialog>}
     {!values && message && <div className="voice-results-scale-message"><StatusNotice tone={message.tone}>{message.text}</StatusNotice></div>}
   </>;

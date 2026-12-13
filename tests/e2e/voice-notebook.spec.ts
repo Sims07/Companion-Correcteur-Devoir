@@ -1039,3 +1039,29 @@ test('teacher mode keeps a new rubric focused on the class and dictation', async
   await addCopy(page, 'Paul');
   await expect(page.getByLabel(/1\. Identification/)).toBeVisible();
 });
+
+test('target average previews a local scenario and leaves grades untouched on cancel', async ({page}) => {
+  await page.goto('/');
+  await openNotebook(page);
+  await addCopy(page,'Mia');
+  for (const [label,value] of [[firstPoint,'8'],[secondPoint,'0'],[/3\. /,'2']] as const) {
+    await page.getByLabel(label).fill(value);
+    await page.getByLabel(label).press('Enter');
+  }
+  await page.getByRole('button',{name:'Résultats détaillés'}).click();
+  await page.getByRole('button',{name:'Ajuster le barème'}).click();
+  const dialog = page.getByRole('dialog',{name:'Ajuster le barème'});
+  await dialog.getByRole('button',{name:'Objectif de moyenne'}).click();
+  await dialog.getByRole('button',{name:'Rechercher'}).click();
+  await expect(dialog.getByText('Objectif atteint au centième.')).toBeVisible();
+  await dialog.getByRole('button',{name:'Prévisualiser les impacts'}).click();
+  await expect(dialog).toContainText('10,00 → 11,00');
+  const form = dialog.locator('form');
+  const impact = dialog.locator('.scale-impact');
+  expect((await impact.boundingBox())!.x).toBeGreaterThan((await form.boundingBox())!.x);
+  await page.setViewportSize({ width:390, height:844 });
+  await expect.poll(async () => (await impact.boundingBox())!.y > (await form.boundingBox())!.y).toBe(true);
+  await expect.poll(() => dialog.evaluate(d => d.scrollWidth <= d.clientWidth)).toBe(true);
+  await dialog.getByRole('button',{name:'Annuler'}).click();
+  await expect(page.getByRole('row',{name:/Mia/})).toContainText('10 / 20');
+});
