@@ -10,3 +10,10 @@ export function notebookSummary(book: Notebook) {
     finished: rows.length > 0 && rows.length === completed,
   };
 }
+
+export function gradingProgress(rubricReady: boolean, summary?: ReturnType<typeof notebookSummary>): 'rubric' | 'empty' | 'entering' | 'complete' {
+  if (!rubricReady) return 'rubric';
+  if (summary?.finished) return 'complete';
+  if (summary && (summary.completed > 0 || summary.incomplete > 0)) return 'entering';
+  return 'empty';
+}

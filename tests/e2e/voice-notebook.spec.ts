@@ -23,8 +23,49 @@ async function addCopy(page: Page, name: string) {
   await expect(page.getByRole('heading', { name: 'Points · ' + name })).toBeVisible();
 }
 
-test.describe('assisted rubric without the Laboratory sidebar', () => {
+test.describe('assisted assignments without the Laboratory sidebar', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
+  test('assignment filters reflect recorded marks and the assessment date', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: /Créer un devoir/ }).click();
+    await page.getByLabel(/Nom du devoir/).fill('Partiel de mitose');
+    await page.getByLabel('Date du devoir').fill('2026-10-07');
+    await page.getByRole('button', { name: /Préparer le barème/ }).click();
+    const home = page.getByRole('navigation', { name: 'Fil d’Ariane' }).getByText('Mes devoirs');
+    const row = page.getByRole('row').filter({ hasText: 'Partiel de mitose' });
+    const filter = (name: string) => page.getByRole('button', { name, exact: true }).click();
+    await home.click();
+    await filter('Barème à préparer');
+    await expect(row.getByRole('cell', { name: '07/10/2026' })).toBeVisible();
+    await row.getByRole('button', { name: /Préparer le barème/ }).click();
+    await page.getByRole('button', { name: /Ajouter une question/ }).click();
+    await page.getByLabel('Intitulé de la question 1').fill('Prophase');
+    await home.click();
+    await filter('Notes à saisir');
+    await row.getByRole('button', { name: 'Saisir les notes' }).click();
+    await addCopy(page, 'Mia');
+    await page.getByLabel(/1\. Prophase/).fill('0');
+    await page.getByLabel(/1\. Prophase/).press('Enter');
+    await home.click();
+    await filter('Notes complètes');
+    await expect(row).toContainText('1/1 copie notée');
+    await page.getByRole('button', { name: /Reprendre la dictée/ }).click();
+    await addCopy(page, 'Noah');
+    await home.click();
+    await filter('Notes complètes');
+    await expect(row).toHaveCount(0);
+    await filter('Saisie en cours');
+    await expect(row).toContainText('1/2 copies notées');
+    await expect(row.locator('.assignment-count')).toHaveCSS('font-size', '16px');
+    await filter('Tous');
+    for (const width of [1440, 1024, 390]) {
+      await page.setViewportSize({ width, height: 900 });
+      await expect(row.locator('time')).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+      expect((await page.getByRole('searchbox').boundingBox())!.height).toBeLessThan(64);
+    }
+  });
+
 
   for (const width of [1440, 390]) {
     test(`rubric stays centred when adding and removing the first question at ${width}px`, async ({ page }) => {
