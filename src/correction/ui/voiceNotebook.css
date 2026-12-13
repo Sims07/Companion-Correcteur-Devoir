@@ -246,8 +246,7 @@
   padding: var(--ds-space-3);
   border: 1px solid var(--ds-color-border);
   border-radius: var(--ds-radius-lg);
-  background: var(--ds-color-surface);
-  background:var(--ds-color-surface-subtle);
+  background: var(--ds-color-surface-subtle);
   min-width: 0;
   overflow-wrap: anywhere;
 }
@@ -339,6 +338,15 @@
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+
+.voice-notebook-waveform {
+  display: block;
+  flex: 1 1 0;
+  inline-size: 100%;
+  min-inline-size: 1.5rem;
+  block-size: 1.25rem;
+  overflow: hidden;
 }
 
 .voice-notebook-timer {
