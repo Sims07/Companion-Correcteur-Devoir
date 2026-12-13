@@ -95,7 +95,7 @@ export function VoiceNotebookResults({ notebook, title, workbook, connection, on
     <section className="voice-notebook-panel" aria-labelledby="voice-question-rates">
       <div className="voice-chart-heading">
         <h3 id="voice-question-rates">Réussite par question</h3>
-        {onReweight && <VoiceNotebookScaleEditor questions={notebook.questions} onApply={onReweight} />}
+        {onReweight && <VoiceNotebookScaleEditor notebook={notebook} onApply={onReweight} />}
       </div>
       <p className="visually-hidden">Part moyenne des points obtenus sur les copies terminées.</p>
       <ul className="voice-results-distribution">

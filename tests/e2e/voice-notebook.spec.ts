@@ -759,6 +759,8 @@ test('changing a question maximum in Results scales saved notes and persists wit
   await page.getByRole('button', { name: 'Ajuster le barème' }).click();
   await expect(maximum).toHaveValue('8');
   await maximum.fill('16');
+  await expect(dialog).toContainText('9,00 → 9,29');
+  await expect(dialog).toContainText('Impact sur 1 copie terminée');
   await expect(page.getByText('Barème total : 20 → 28 points.')).toBeVisible();
   await page.getByRole('button', { name: 'Appliquer et recalculer' }).click();
   await expect(page.getByRole('status')).toContainText('Les points déjà saisis ont été recalculés');
