@@ -9,11 +9,17 @@ const badFile = 'Classeur illisible ou non pris en charge. Choisissez un fichier
 const acceptedSize = 5 * 1024 * 1024;
 type Ready = { bytes: Uint8Array; filename: string; summary: string; revision: number; details: string[] };
 
-export function VoiceNotebookWorkbook({ notebook, connection, port }: { notebook: Notebook; connection?: VoiceNotebookConnection; port: VoiceNotebookWorkbookPort }) {
+export function VoiceNotebookWorkbook({ notebook, connection, port, excelRequest, visible }: { excelRequest?: boolean; visible?: boolean; notebook: Notebook; connection?: VoiceNotebookConnection; port: VoiceNotebookWorkbookPort }) {
   const title = useId();
   const task = useRef<AbortController | null>(null);
   useEffect(() => () => task.current?.abort(), []);
   const [expanded, setExpanded] = useState(false);
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!visible || !excelRequest) return;
+    panel.current?.scrollIntoView({ block: 'start' });
+    panel.current?.focus({ preventScroll: true });
+  }, [excelRequest, visible]);
   const [updateExisting, setUpdateExisting] = useState(false);
   const [busy, setBusy] = useState('');
   const [elapsed, setElapsed] = useState(0);
@@ -139,7 +145,7 @@ export function VoiceNotebookWorkbook({ notebook, connection, port }: { notebook
     window.setTimeout(() => URL.revokeObjectURL(url), 30_000);
   }
 
-  return <section className="voice-notebook-panel" aria-labelledby={title} aria-busy={Boolean(busy)}>
+  return <section ref={panel} tabIndex={-1} className="voice-notebook-panel" aria-labelledby={title} aria-busy={Boolean(busy)}>
     <h3 id={title}>Classeur de notes</h3>
     {!expanded ? <Button variant="outline" onClick={() => setExpanded(true)}>Remplir mon classeur Excel</Button> : <>
       <p>Choisissez votre fichier .xlsx. LM Studio repère les colonnes du barème et Companion prépare une copie sans toucher à l’original.</p>

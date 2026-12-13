@@ -115,3 +115,15 @@ export function parseNotebookProgress(raw: unknown, revision: number, max: numbe
   }
   return observations;
 }
+
+/** Average share of available points, on the same completed copies as the class average. */
+export function questionSuccessRates(notebook: Notebook) {
+  const completed = notebook.copies.filter(copy =>
+    notebook.questions.every(question => Object.hasOwn(copy.points, question.id)));
+  return notebook.questions.map(({ id, label, maxPoints }) => ({
+    id, label,
+    percent: completed.length && maxPoints > 0
+      ? Math.round(100 * completed.reduce((sum, copy) => sum + copy.points[id], 0) / completed.length / maxPoints)
+      : null,
+  }));
+}

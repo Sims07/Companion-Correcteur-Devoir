@@ -36,7 +36,7 @@ type Props = {
   onCreate: (details: NewAssignmentDetails) => void;
   onDuplicate: (profile: AssignmentCardProfile) => void;
   onOpen: (profile: AssignmentCardProfile) => void;
-  onOpenVoiceNotebook?: (profile: AssignmentCardProfile) => void;
+  onOpenVoiceNotebook?: (profile: AssignmentCardProfile, results?: boolean) => void;
   onDelete: (profile: AssignmentCardProfile) => void;
   onReturn: () => void;
   disabled: boolean;
@@ -120,7 +120,8 @@ export function AssignmentsHome({ voice, lastNotebookId, assignments, activeAssi
           <button type="button" className="secondary-button" onClick={() => onDuplicate(profile)} disabled={disabled} aria-label="Dupliquer sans les copies" title="Dupliquer sans les copies"><CopyActionIcon name="duplicate" /></button>
           <button type="button" className="secondary-button" onClick={() => onDelete(profile)} disabled={disabled || assignments.length <= 1} aria-label="Supprimer" title="Supprimer le devoir"><CopyActionIcon name="remove" /></button>
         </div>
-        {onOpenVoiceNotebook && <div>
+        {onOpenVoiceNotebook && <div className="ds-action-group">
+          {book?.finished && <Button onClick={() => onOpenVoiceNotebook(profile, true)} disabled={disabled}>Résultats</Button>}
           <button type="button" className="secondary-button" onClick={() => onOpenVoiceNotebook(profile)}
             disabled={disabled || !validNotebookQuestions(profile.rubric.criteria.map(({ id, title, maxPoints }) => ({ id, label: title, maxPoints })))}>
             Saisir les notes

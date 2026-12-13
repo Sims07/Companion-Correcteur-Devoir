@@ -168,3 +168,11 @@ Il n'y a pas de conversion implicite du barème. Les feuilles protégées et
 masquées sont exclues. Pour un tableau déjà renseigné, une colonne d'identité
 reconnue (par exemple **Élève**, **Copie**, **Nom complet**, **Nom** et **Prénom**
 ou **Identifiant**) reste nécessaire dans les 40 premières lignes.
+
+## Reprendre un devoir et consulter les résultats
+
+Dans **Mes devoirs**, la dernière session permet de retrouver la copie active. Les filtres et la pagination portent sur les devoirs. Toutes les questions restent disponibles par défilement dans une même copie.
+
+Quand le micro est configuré, cliquez sur une zone vide du carnet et maintenez **Espace** pour parler. Relâchez pour terminer ou utilisez **Échap** pour annuler. Le bouton du micro reste disponible.
+
+Dans **Résultats détaillés**, la moyenne, la médiane et la réussite par question portent sur les copies terminées. La réussite mesure la part moyenne des points obtenus. Un tiret indique une valeur absente ou un pourcentage impossible à calculer. Cliquez sur un élève pour rouvrir sa copie. **Exporter vers Excel** mène au remplissage d’un classeur existant.
