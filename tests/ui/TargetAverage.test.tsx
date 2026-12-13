@@ -16,6 +16,7 @@ it('blocks duplicate searches, ignores late responses and allows retry after fai
     onerror!: () => void;
     onmessage!: (event:{data:unknown[]}) => void;
   }
+  vi.useFakeTimers();
   vi.stubGlobal('Worker',FakeWorker);
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);
   const host = document.createElement('div');
@@ -23,22 +24,23 @@ it('blocks duplicate searches, ignores late responses and allows retry after fai
   const button = (name:string) => Array.from(host.querySelectorAll('button')).find(b => b.textContent === name)!;
   try {
     await act(async () => root.render(<TargetAverage notebook={notebook} onSelection={vi.fn()} />));
-    const search = button('Rechercher');
-    await act(async () => { search.click(); search.click(); });
+    await act(async () => vi.advanceTimersByTimeAsync(400));
+    await act(async () => vi.advanceTimersByTimeAsync(400));
     expect(workers).toHaveLength(1);
-    expect(search.disabled).toBe(true);
+    expect(host.querySelector('input')?.disabled).toBe(true);
     await act(async () => button('Arrêter').click());
     expect(workers[0].terminate).toHaveBeenCalledOnce();
     await act(async () => workers[0].onmessage({data:[]}));
     expect(host.textContent).toContain('Recherche arrêtée');
-    await act(async () => search.click());
+    await act(async () => { const retry = button('Relancer la recherche'); retry.click(); retry.click(); });
     await act(async () => workers[1].onerror());
     expect(host.textContent).toContain('Échec du calcul');
-    await act(async () => search.click());
+    await act(async () => { const retry = button('Relancer la recherche'); retry.click(); retry.click(); });
     await act(async () => workers[2].onmessage({data:[]}));
     expect(host.textContent).toContain('Aucune amélioration');
   } finally {
     await act(async () => root.unmount());
+    vi.useRealTimers();
     vi.unstubAllGlobals();
   }
 });

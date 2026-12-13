@@ -32,7 +32,17 @@ it('offers simulations only for questions with low success in both groups', asyn
   const notebook = createNotebook('ds', ['a','b'].map(id => ({ id, label:id, maxPoints:10 })));
   notebook.copies = Array.from({length:8},(_,i) => ({ id:String(i),label:'Copie '+i,points:{a:1,b:i} }));
   const html = renderToStaticMarkup(<QuestionInsights notebook={notebook} simulate={() => {}} />);
-  expect(html).toContain('a · À examiner');
-  expect(html).not.toContain('b · À examiner');
-  expect(html).toContain('Simuler la neutralisation');
+  expect(html).toContain('a · Difficulté fréquente');
+  expect(html).not.toContain('b · Difficulté fréquente');
+  expect(html).toContain('Simuler sans cette question');
+});
+
+it('shows small losses hidden by rounding a grade out of 21', async () => {
+  const { ScaleImpact } = await import('../../src/correction/ui/ScaleImpact.tsx');
+  const notebook = createNotebook('ds',[{id:'a',label:'A',maxPoints:14},{id:'b',label:'B',maxPoints:7}]);
+  notebook.copies = [{id:'1',label:'Ron',points:{a:13.76,b:0}}];
+  const html = renderToStaticMarkup(<ScaleImpact notebook={notebook} changes={new Map([['a',13.99],['b',7.01]])} />);
+  expect(html).toContain('13,105');
+  expect(html).toContain('13,095');
+  expect(html).toContain('−0,010');
 });
