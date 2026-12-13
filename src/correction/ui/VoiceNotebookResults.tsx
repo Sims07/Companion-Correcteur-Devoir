@@ -59,7 +59,7 @@ export function VoiceNotebookResults({ notebook, title, workbook, connection, on
         {boxPlot ? <VoiceNotebookBoxPlot summary={boxPlot} max={result.max} /> :
           <p>La boîte à moustaches nécessite deux copies terminées et un barème positif.</p>}
       </section>
-      {onReweight ? <VoiceNotebookScaleEditor notebook={notebook} onApply={onReweight}
+      {onReweight ? <VoiceNotebookScaleEditor key={notebook.assignmentId} notebook={notebook} onApply={onReweight}
         renderLauncher={simulate => <QuestionInsights notebook={notebook} simulate={simulate} />} /> :
         <QuestionInsights notebook={notebook} />}
     </section>}
@@ -99,7 +99,7 @@ export function VoiceNotebookResults({ notebook, title, workbook, connection, on
     <section className="voice-notebook-panel" aria-labelledby="voice-question-rates">
       <div className="voice-chart-heading">
         <h3 id="voice-question-rates">Réussite par question</h3>
-        {onReweight && <VoiceNotebookScaleEditor notebook={notebook} onApply={onReweight} />}
+        {onReweight && <VoiceNotebookScaleEditor key={notebook.assignmentId} notebook={notebook} onApply={onReweight} />}
       </div>
       <p className="visually-hidden">Part moyenne des points obtenus sur les copies terminées.</p>
       <ul className="voice-results-distribution">
