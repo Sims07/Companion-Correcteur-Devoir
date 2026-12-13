@@ -159,7 +159,8 @@ function OpenNotebook({ initialResults, assignment, voice, onReturn, settings, o
       setAddedCopy(`Copie de ${name.trim()} ajoutée.`);
       setSearch('');
       setName('');
-      copyNameInput.current?.focus();
+      if (micConfigured) studentHeading.current?.focus();
+      else copyNameInput.current?.focus();
     }
   }
 

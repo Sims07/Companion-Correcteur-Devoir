@@ -23,6 +23,38 @@ async function addCopy(page: Page, name: string) {
   await expect(page.getByRole('heading', { name: 'Points · ' + name })).toBeVisible();
 }
 
+test.describe('assisted rubric without the Laboratory sidebar', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  for (const width of [1440, 390]) {
+    test(`rubric stays centred when adding and removing the first question at ${width}px`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 900 });
+      await page.goto('/');
+      await page.getByRole('button', { name: /Créer un devoir/ }).click();
+      await page.getByLabel(/Nom du devoir/).fill('Mitose');
+      await page.getByRole('button', { name: /Préparer le barème/ }).click();
+      const panel = page.getByRole('region', { name: 'Questions et points' });
+      const breadcrumb = page.getByRole('navigation', { name: 'Fil d’Ariane' });
+      const checkLayout = async () => {
+        for (const element of [breadcrumb, panel]) {
+          const { x, width: contentWidth } = await element.evaluate(node => node.getBoundingClientRect().toJSON());
+          expect(contentWidth).toBeGreaterThan(width * 0.75);
+          expect(Math.abs(2 * x + contentWidth - width)).toBeLessThan(2);
+        }
+      };
+      await expect(panel.getByText(/Aucune question/)).toBeVisible();
+      await checkLayout();
+      await panel.getByRole('button', { name: /Ajouter une question/ }).click();
+      await expect(panel.getByLabel('Intitulé de la question 1')).toBeFocused();
+      await checkLayout();
+      await panel.getByRole('button', { name: 'Supprimer la question 1' }).click();
+      await page.getByRole('dialog').getByRole('button', { name: 'Supprimer la question' }).click();
+      await expect(panel.getByText(/Aucune question/)).toBeVisible();
+      await checkLayout();
+    });
+  }
+});
+
 test('a new devoir opens the simple rubric and the same questions feed the notebook', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
@@ -885,6 +917,26 @@ test('resumes the active copy from home and filters the roster without hiding qu
   await expect(page.locator('.recent-notebook')).toContainText('Inès');
   await page.getByRole('button', { name: /Reprendre la dictée/ }).click();
   await expect(page.getByRole('heading', { name: 'Points · Inès' })).toBeVisible();
+});
+
+test('Enter makes each new copy ready for Space dictation', async ({ page }) => {
+  await mockMicrophone(page);
+  await page.route(requestOrigin + '/v1/audio/transcriptions', route =>
+    route.fulfill({ json: { text: '2 points pour la question 1 et 1 point pour la question 2.' } }));
+  await page.goto('/');
+  await openNotebook(page);
+  await configureVoice(page);
+  const name = page.getByLabel('Nom de la copie');
+  for (const student of ['Anne Marie', 'Noah']) {
+    await name.fill(student);
+    await name.press('Enter');
+    await expect(page.getByRole('heading', { name: 'Points · ' + student })).toBeFocused();
+    await expect(page.getByLabel(firstPoint)).toHaveValue('');
+    await page.keyboard.down('Space');
+    await expect(page.getByText(/Relâchez Espace/)).toBeVisible();
+    await page.keyboard.up('Space');
+    await expect(page.getByLabel(firstPoint)).toHaveValue('2');
+  }
 });
 
 test('space respects text entry and Escape interrupts dictation without applying grades', async ({ page }) => {

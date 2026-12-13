@@ -7,7 +7,8 @@ décide des points. La dictée en facilite la saisie ; elle ne corrige jamais à
    Pour reprendre un devoir déjà préparé, le bouton **Saisir les notes**
    est aussi disponible dans **Mes devoirs**.
 2. Dans **Copies du devoir**, saisissez le nom puis validez avec **Entrée** ou
-   **Ajouter**. La nouvelle copie s’ouvre immédiatement ; pour l’essai, ajoutez
+   **Ajouter**. Si la dictée est configurée, maintenez **Espace** dès l’ouverture de la
+   nouvelle copie pour dicter ses points, puis relâchez pour terminer. Pour l’essai, ajoutez
    Mia et Noah, puis sélectionnez Mia. Pour retirer une copie, ouvrez-la et
    utilisez **Supprimer la copie** à côté de son total. La confirmation indique
    combien de notes seront retirées avec elle.
