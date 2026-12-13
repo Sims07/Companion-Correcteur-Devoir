@@ -33,7 +33,7 @@ export function VoiceNotebookBoxPlot({ summary, max }: {
         <div key={label}><dt>{label}</dt><dd>{number.format(value)}</dd></div>)}
     </dl>
     <details className="voice-results-boxplot-help">
-      <summary>Comment lire ?</summary>
+      <summary>Comment lire ce graphique ?</summary>
       <p className="voice-results-caption">La boîte va du premier au troisième quartile. Le trait dans la boîte marque la médiane. Les moustaches vont de la note la plus basse à la plus haute.</p>
     </details>
   </figure>;

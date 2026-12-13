@@ -1,7 +1,11 @@
 import { sumGradeScores } from '../../shared/domain/scorePrecision.ts';
 import { Button } from '../../shared/ui/design-system/index.ts';
-import type { Notebook } from '../domain/voiceNotebook.ts';
+import type { Notebook, NotebookQuestion } from '../domain/voiceNotebook.ts';
 import { questionInsights, redistribute } from '../domain/questionInsights.ts';
+
+function questionTitle(question: NotebookQuestion, index: number) {
+  return `${question.numero ?? index + 1} · ${question.label}`;
+}
 
 function Rate({ value }: { value: number | null }) {
   return value === null ? <>—</> : <div className="question-rate">
@@ -22,30 +26,33 @@ export function QuestionInsights({ notebook, simulate }: { notebook: Notebook; s
       </tr></thead><tbody>
         {rows.map(({ question:q, index, average, upper, flagged }) =>
           <tr key={q.id} data-flagged={flagged}>
-            <th scope="row">{q.numero ?? index+1} · {q.label}</th><td>{q.maxPoints.toLocaleString('fr-FR')} pts</td>
+            <th scope="row">{questionTitle(q, index)}</th><td>{q.maxPoints.toLocaleString('fr-FR')} pts</td>
             <td><Rate value={average} /></td><td><Rate value={upper} /></td>
           </tr>)}
       </tbody></table>
     </div>
-    <p>Pour chaque question, on compare la classe aux 25 % des copies les mieux notées sur les autres questions (ex æquo inclus, dès 4 copies).
-      Un tiret indique une comparaison indisponible.</p>
-    <details><summary>Comment lire les alertes ?</summary>
-      Dès 8 copies terminées, une question est signalée si la classe obtient au plus 40 % des points
-      et les meilleures copies en obtiennent au plus 50 %. Ces repères invitent à vérifier l’énoncé et le barème.
+    <details>
+      <summary>Comment lire ce tableau ?</summary>
+      <p>Les pourcentages indiquent la part des points obtenus en moyenne pour chaque question.
+        Par exemple, 60 % sur une question à 5 points, c’est 3 points sur 5.</p>
+      <p>« Classe entière » regroupe toutes les copies terminées. « Meilleures copies » regroupe les 25 % des copies
+        les mieux notées sur les autres questions, ex æquo inclus.</p>
+      {rows.some(row => row.upper === null) && <p>Un tiret indique que le résultat est indisponible.
+        Pour comparer les deux groupes, il faut au moins 4 copies terminées et pouvoir les départager.</p>}
+      {flagged.length > 0 && <p>À partir de 8 copies terminées, une question est surlignée si la classe obtient
+        au plus 40 % des points et les meilleures copies au plus 50 %.</p>}
     </details>
     {flagged.map(({ question, index, count, upper, average }) => {
       const zero = redistribute(notebook,index,true);
       const half = redistribute(notebook,index,false);
       return <div key={question.id} className="question-alert">
-        <h4>{question.label} · Difficulté fréquente</h4>
-        <p>La classe a obtenu en moyenne {average} % des {question.maxPoints.toLocaleString('fr-FR')} points de cette question.
-          Les {count} étudiants qui ont le mieux réussi les autres questions ont obtenu ici {upper} % des points en moyenne.</p>
-        <p>Si cette difficulté était attendue, vous pouvez garder le barème. Sinon, vérifiez la consigne ou testez un autre poids.</p>
-        {simulate && <p>Les points retirés seront répartis entre les autres questions pour garder le devoir sur {total} points.
-          Vous verrez les effets avant de décider.</p>}
+        <h4>{questionTitle(question, index)}</h4>
+        <p>Sur cette question, la classe a obtenu en moyenne {average} % des points, contre {upper} % pour les {count} meilleures copies.</p>
+        {simulate && <p>Vous pouvez tester un autre barème. Les points retirés seront répartis entre les autres questions
+          pour garder le devoir sur {total} points.</p>}
         {simulate && <div className="ds-action-group">
-          <Button variant="secondary" disabled={!zero} onClick={() => zero && simulate(zero)}>Simuler sans cette question (0 pt)</Button>
-          <Button disabled={!half} onClick={() => half && simulate(half)}>{half ? "Simuler avec "+half[index].toLocaleString("fr-FR")+" pts" : "Réduire de moitié"}</Button>
+          <Button variant="secondary" disabled={!zero} onClick={() => zero && simulate(zero)}>Simuler sans cette question</Button>
+          <Button disabled={!half} onClick={() => half && simulate(half)}>{half ? "Simuler cette question sur "+half[index].toLocaleString("fr-FR")+" pts" : "Réduire de moitié"}</Button>
         </div>}
       </div>;
     })}
