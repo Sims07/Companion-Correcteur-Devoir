@@ -419,7 +419,8 @@ function OpenNotebook({ initialResults, assignment, voice, onReturn, settings, o
           <h3 id="voice-notebook-copies" aria-label="Copies du devoir">Copies</h3>
           <form className="voice-notebook-add-copy" onSubmit={addCopy}>
             <Field label="Nom de la copie" htmlFor="voice-copy-name">
-              <TextInput ref={copyNameInput} id="voice-copy-name" value={name} onChange={(event) => {
+              <TextInput ref={copyNameInput} id="voice-copy-name" autoFocus={!locked && book.copies.length === 0}
+                value={name} onChange={(event) => {
                 setName(event.target.value);
                 setAddedCopy('');
               }} maxLength={100} disabled={locked} enterKeyHint="done" />
