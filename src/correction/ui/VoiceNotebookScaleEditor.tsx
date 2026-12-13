@@ -68,11 +68,13 @@ export function VoiceNotebookScaleEditor({ notebook, onApply, renderLauncher }: 
         else setValues(questions.map(q => String(q.maxPoints).replace('.', ',')));
       }}>Ajuster le barème</Button>}
     {values && <Dialog title="Ajuster le barème" size="wide" className="notebook-scale-dialog"
-      subtitle="Modifiez les maximums. Les notes seront recalculées au prorata, les cases vides resteront vides."
+      subtitle={assisted ? "Simulez un ajustement du barème pour atteindre une moyenne cible." : "Modifiez les maximums. Les notes seront recalculées au prorata, les cases vides resteront vides."}
       onClose={() => { setMessage(null); close(); }}
       actions={assisted ? <>
-        <Button variant="secondary" onClick={close}>Annuler</Button>
-        <Button disabled={!selection} onClick={() => {
+        <span className="target-note">Aucune note modifiée.</span>
+        <Button variant="quiet" onClick={close}>Annuler</Button>
+        <Button key="preview" disabled={!selection} onClick={event => {
+          event.preventDefault();
           if (!selection) return;
           setValues(selection.map(value => String(value).replace('.', ',')));
           setMessage(null);
@@ -88,14 +90,14 @@ export function VoiceNotebookScaleEditor({ notebook, onApply, renderLauncher }: 
           setMessage(null);
         }}>Réinitialiser</Button>
         <Button variant="secondary" onClick={() => { setMessage(null); close(); }}>Annuler</Button>
-        <Button type="submit" form={ids + '-form'} disabled={!valid || !change.length}>Appliquer et recalculer</Button>
+        <Button key="apply" type="submit" form={ids + '-form'} disabled={!valid || !change.length}>Appliquer et recalculer</Button>
       </>}>
       <div className="ds-action-group scale-modes">
-        <Button ref={manual} variant={assisted ? 'quiet' : 'secondary'} aria-pressed={!assisted} onClick={() => setAssisted(false)}>Manuel</Button>
-        <Button ref={manual} variant={assisted ? 'secondary' : 'quiet'} aria-pressed={assisted} onClick={() => setAssisted(true)}>Objectif de moyenne</Button>
+        <Button ref={manual} variant="quiet" aria-pressed={!assisted} onClick={() => setAssisted(false)}>Manuel</Button>
+        <Button variant="quiet" aria-pressed={assisted} onClick={() => setAssisted(true)}>Objectif de moyenne</Button>
       </div>
       <div hidden={!assisted}>
-        <TargetAverage key={notebook.revision} notebook={notebook} onSelection={setSelection} />
+        <TargetAverage visible={assisted} key={notebook.revision} notebook={notebook} onSelection={setSelection} />
       </div>
       {!assisted && <div className="scale-columns">
       <form id={ids + '-form'} className="voice-results-scale-editor" onSubmit={apply}>
@@ -112,7 +114,7 @@ export function VoiceNotebookScaleEditor({ notebook, onApply, renderLauncher }: 
             }} />
         </div>)}
         {maximums.some((v,i) => v === 0 && questions[i].maxPoints > 0) &&
-          <p>Une question à 0 point est neutralisée. Redistribuez ses points pour conserver le total.</p>}
+          <p>Une question à 0 point ne compte plus dans la note. Le total du barème doit rester identique.</p>}
         {!valid ? <StatusNotice tone="error">Saisissez un maximum positif jusqu’à 10 000, avec deux décimales au plus.</StatusNotice> :
           <strong className="scale-total" aria-live="polite">Barème total : {number.format(originalTotal)}{change.length > 0 && ` → ${number.format(sumGradeScores(maximums))}`} points.</strong>}
         {message && <StatusNotice tone={message.tone}>{message.text}</StatusNotice>}

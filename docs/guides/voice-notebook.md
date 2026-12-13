@@ -212,3 +212,7 @@ Les simulations répartissent les points libérés au prorata des autres maxima 
 Dans « Ajuster le barème », ouvrir « Objectif de moyenne ». La recherche repart du barème enregistré. Les contraintes portent sur les copies terminées et les notes ramenées sur 20. Désactiver la conservation du total autorise aussi un changement du maximum global. Le classement strict préserve les ex æquo.
 
 Le calcul local explore un ou deux transferts par scénario, sans neutraliser de question. Il propose au plus trois améliorations en privilégiant la proximité de la cible, puis le nombre de baisses, le nombre de questions touchées et l’amplitude des modifications. Une absence de résultat ne prouve pas qu’aucune solution mathématique n’existe. « Prévisualiser les impacts » remplace les valeurs du brouillon manuel avant validation.
+
+Les scénarios apparaissent automatiquement à l’ouverture et après chaque modification. Les boutons − et + changent la moyenne souhaitée de 0,25 sur 20. La cible initiale proposée est 11 sur 20 ou, si la moyenne atteint déjà 11, un demi-point de plus que la moyenne actuelle dans la limite de 20.
+
+« Garder le devoir sur 21 points », par exemple, redistribue les points entre questions. Le choix « Ajuster les questions par tranches de » règle la taille de chaque changement du barème. Par quarts de point, une question sur 5 peut passer à 5,25 ou 5,50. La variation de la moyenne dépend des notes obtenues à chaque question.
