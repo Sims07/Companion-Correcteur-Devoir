@@ -313,6 +313,7 @@ function OpenNotebook({ initialResults, assignment, voice, onReturn, settings, o
     }
   }
 
+  const studentHeading = useRef<HTMLHeadingElement>(null);
   const held = useRef<Pending | null>(null);
   const onShortcut = useEffectEvent((event: KeyboardEvent) => {
     if (showResults || removing || event.defaultPrevented) return;
@@ -321,7 +322,7 @@ function OpenNotebook({ initialResults, assignment, voice, onReturn, settings, o
       return;
     }
     if (event.code !== 'Space' || event.altKey || event.ctrlKey || event.metaKey ||
-        event.target !== document.body || !micConfigured || !active) return;
+        (event.target !== document.body && event.target !== studentHeading.current) || !micConfigured || !active) return;
     event.preventDefault();
     if (event.repeat || pendingRef.current || locked) return;
     void record();
@@ -390,10 +391,12 @@ function OpenNotebook({ initialResults, assignment, voice, onReturn, settings, o
           </li>
         </ol>
       </nav>
+      <div className="ds-action-group">
       {book && voice.workbook && <Button variant="outline" disabled={stage !== null}
         onClick={() => { setResultsOpened(true); setShowResults(true); setExcelRequest(true); }}>Exporter vers Excel</Button>}
       {book && <Button variant="quiet" disabled={stage !== null}
         onClick={() => { setExcelRequest(false); setResultsOpened(true); setShowResults(true); }}>Résultats détaillés <span aria-hidden="true">→</span></Button>}
+      </div>
     </div>
     {removing && <Dialog title="Supprimer cette copie ?" subtitle={removing.label}
       onClose={() => setCopyToRemove(null)}
@@ -409,52 +412,10 @@ function OpenNotebook({ initialResults, assignment, voice, onReturn, settings, o
     {book && !validRubric && <StatusNotice tone="warning">Le barème ne correspond plus au carnet. Les notes sont conservées en lecture seule ; aucune réaffectation automatique ne sera effectuée.</StatusNotice>}
     {book && <>
       {message?.manual && <StatusNotice tone={message.tone}>{message.text}</StatusNotice>}
-      <section className="voice-notebook-desk" aria-labelledby="voice-notebook-dictation">
-        <header className="voice-notebook-desk-heading">
-          <div className="voice-notebook-desk-title">
-            <div className="voice-notebook-title-line" data-busy={stage !== null}>
-              <h3 id="voice-notebook-dictation">Dictée des points</h3>
-              {stage && <div className="voice-notebook-live" data-recording={stage === 'recording'} role="status">
-                <span className={stage === 'recording' ? 'voice-notebook-live-announcement' : undefined}>{stageLabel[stage]}</span>
-                {stage === 'recording' && pendingRef.current?.recording && <VoiceWaveform stream={pendingRef.current.recording.stream} />}
-                <span className="voice-notebook-timer" aria-hidden="true">{elapsed} s</span>
-              </div>}
-              {message && !message.manual && (message.tone === 'success' || message.tone === 'info') &&
-                <span className="voice-notebook-dictation-feedback" data-tone={message.tone} role="status">
-                  {message.tone === 'success' && <span aria-hidden="true">✓</span>}{message.text}
-                </span>}
-            </div>
-            <p>{active ? <>Copie active : <strong>{active.label}</strong>{micConfigured && !stage && ' · Maintenez Espace hors des champs pour dicter'}{stage === 'recording' && held.current && ' · Relâchez Espace pour terminer'}</> : 'Ajoutez une copie pour commencer.'}</p>
-          </div>
-          {stage ? <Button variant="quiet" className="voice-notebook-cancel" aria-label="Annuler" title="Annuler la dictée" onClick={cancel}>
-            Annuler
-          </Button> : null}
-          <Button variant={stage === 'recording' ? 'primary' : 'outline'} className="voice-notebook-microphone"
-            aria-label={stage === 'recording' ? 'Terminer la dictée' : 'Dicter'}
-            title={stage === 'recording' ? 'Terminer la dictée' : 'Dicter'}
-            disabled={stage !== 'recording' && (locked || !book.copies.length || !micConfigured)}
-            onClick={() => {
-              if (stage === 'recording' && pendingRef.current) void finishRecording(pendingRef.current);
-              else void record();
-            }}>
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" aria-hidden="true">
-              {stage === 'recording'
-                ? <rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" stroke="none" />
-                : <><rect x="9" y="2.5" width="6" height="12" rx="3" /><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3M9 22h6" /></>}
-            </svg>
-          </Button>
-          {!stage && (!micConfigured || undo) && <div className="ds-action-group voice-notebook-desk-secondary">
-            {!micConfigured && <Button variant="secondary" onClick={onOpenSettings}>Configurer la dictée dans Réglages IA</Button>}
-            {undo && <Button variant="secondary" onClick={undoDictation} disabled={locked}>Annuler la dernière dictée</Button>}
-          </div>}
-        </header>
-
-        {message && !message.manual && (message.tone === 'error' || message.tone === 'warning') &&
-          <StatusNotice tone={message.tone}>{message.text}</StatusNotice>}
-      </section>
+      {results && <VoiceNotebookOverview notebook={book} results={results} />}
       {results && <div className="voice-notebook-grid">
         <section className="voice-notebook-panel voice-notebook-roster" aria-labelledby="voice-notebook-copies">
-          <h3 id="voice-notebook-copies">Copies du devoir</h3>
+          <h3 id="voice-notebook-copies" aria-label="Copies du devoir">Copies</h3>
           <form className="voice-notebook-add-copy" onSubmit={addCopy}>
             <Field label="Nom de la copie" htmlFor="voice-copy-name">
               <TextInput ref={copyNameInput} id="voice-copy-name" value={name} onChange={(event) => {
@@ -477,7 +438,9 @@ function OpenNotebook({ initialResults, assignment, voice, onReturn, settings, o
                 const nameId = `voice-copy-label-${row.id}`;
                 const noteId = `voice-copy-note-${row.id}`;
                 return <li key={row.id}>
-                  <Button variant="row" onClick={() => update(current => selectNotebookCopy(current, row.id), undefined, true)}
+                  <Button variant="row" onClick={() => {
+                    if (update(current => selectNotebookCopy(current, row.id), undefined, true)) studentHeading.current?.focus();
+                  }}
                     disabled={locked} aria-pressed={selected} aria-labelledby={nameId} aria-describedby={noteId}>
                     <span className="voice-notebook-copy-label">
                       <span id={nameId}>{row.label}</span>
@@ -500,12 +463,18 @@ function OpenNotebook({ initialResults, assignment, voice, onReturn, settings, o
         </section>
 
         <div className="voice-notebook-panel voice-notebook-grading">
-          <VoiceNotebookOverview notebook={book} results={results} />
           <section className="voice-notebook-points" aria-labelledby="voice-notebook-points">
             <div className="voice-notebook-section-heading">
-              <h3 id="voice-notebook-points">{active ? `Points · ${active.label}` : 'Points par question'}</h3>
+              <div className="voice-student">
+                <h3 ref={studentHeading} tabIndex={-1} id="voice-notebook-points"
+                  aria-label={active ? `Points · ${active.label}` : undefined}>{active?.label ?? 'Points par question'}</h3>
+                {active && <small>Copie {book.copies.indexOf(active) + 1} sur {book.copies.length}</small>}
+              </div>
               {active && <div className="voice-notebook-copy-actions">
-                <strong>{number.format(notebookTotal(active))} / {number.format(results.max)}</strong>
+                <div className="voice-total">
+                  <strong>{number.format(notebookTotal(active))} / {number.format(results.max)}</strong>
+                  <small>{Object.keys(active.points).length < book.questions.length ? 'Total provisoire' : 'Note finale'}</small>
+                </div>
                 <Button variant="quiet" title="Supprimer la copie" aria-label="Supprimer la copie" disabled={locked}
                   onClick={() => setCopyToRemove(active.id)}>
                   <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
@@ -515,34 +484,77 @@ function OpenNotebook({ initialResults, assignment, voice, onReturn, settings, o
                 </Button>
               </div>}
             </div>
+            <section className="voice-notebook-desk" aria-labelledby="voice-notebook-dictation">
+              <header className="voice-notebook-desk-heading">
+                <div className="voice-notebook-desk-title">
+                  <div className="voice-notebook-title-line" data-busy={stage !== null}>
+                    <h3 id="voice-notebook-dictation">Dictée des points</h3>
+                    {stage && <div className="voice-notebook-live" data-recording={stage === 'recording'} role="status">
+                      <span className={stage === 'recording' ? 'voice-notebook-live-announcement' : undefined}>{stageLabel[stage]}</span>
+                      {stage === 'recording' && pendingRef.current?.recording && <VoiceWaveform stream={pendingRef.current.recording.stream} />}
+                      <span className="voice-notebook-timer" aria-hidden="true">{elapsed} s</span>
+                    </div>}
+                    {message && !message.manual && (message.tone === 'success' || message.tone === 'info') &&
+                      <span className="voice-notebook-dictation-feedback" data-tone={message.tone} role="status">
+                        {message.tone === 'success' && <span aria-hidden="true">✓</span>}{message.text}
+                      </span>}
+                  </div>
+                  {!stage && <p className="voice-shortcut">
+                    Maintenez <kbd>Espace</kbd> pour dicter, relâchez pour terminer.
+                  </p>}
+                  {stage === 'recording' && held.current && <p>Relâchez Espace pour terminer</p>}
+                </div>
+                {stage ? <Button variant="quiet" className="voice-notebook-cancel" aria-label="Annuler" title="Annuler la dictée" onClick={cancel}>
+                  Annuler
+                </Button> : null}
+                <Button variant={stage === 'recording' ? 'primary' : 'outline'} className="voice-notebook-microphone"
+                  aria-label={stage === 'recording' ? 'Terminer la dictée' : 'Dicter'}
+                  title={stage === 'recording' ? 'Terminer la dictée' : 'Dicter'}
+                  disabled={stage !== 'recording' && (locked || !book.copies.length || !micConfigured)}
+                  onClick={() => {
+                    if (stage === 'recording' && pendingRef.current) void finishRecording(pendingRef.current);
+                    else void record();
+                  }}>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" aria-hidden="true">
+                    {stage === 'recording'
+                      ? <rect x="7" y="7" width="10" height="10" rx="1.5" fill="currentColor" stroke="none" />
+                      : <><rect x="9" y="2.5" width="6" height="12" rx="3" /><path d="M5 11v1a7 7 0 0 0 14 0v-1M12 19v3M9 22h6" /></>}
+                  </svg>
+                </Button>
+                {!stage && (!micConfigured || undo) && <div className="ds-action-group voice-notebook-desk-secondary">
+                  {!micConfigured && <Button variant="quiet" onClick={onOpenSettings}>Activer la dictée</Button>}
+                  {undo && <Button variant="secondary" onClick={undoDictation} disabled={locked}>Annuler la dernière dictée</Button>}
+                </div>}
+              </header>
+
+              {message && !message.manual && (message.tone === 'error' || message.tone === 'warning') &&
+                <StatusNotice tone={message.tone}>{message.text}</StatusNotice>}
+            </section>
             {active ? <>
-              <p>{Object.keys(active.points).length < book.questions.length ? 'Total provisoire · Un champ vide indique une question non notée.' : 'Toutes les questions sont notées.'}</p>
               <div className="voice-notebook-input-grid">
                 {book.questions.map((question, index) => {
                   const value = point(active.points, question.id)?.toString().replace('.', ',') ?? '';
                   const inputId = `voice-point-${index}`;
                   const refused = rejectedPoints.find(point =>
                     point.copyId === active.id && point.questionId === question.id && point.maxPoints === question.maxPoints);
-                  const state = refused || value === '' && checkedCopies.has(active.id) ? 'missing'
+                  const state = refused || value === '' && (checkedCopies.has(active.id) || Object.keys(active.points).length > 0) ? 'missing'
                     : writtenPoints.some(point => point.copyId === active.id && point.questionId === question.id) ? 'written' : undefined;
                   const statusLabel = refused ? `Note dictée non appliquée. ${refused.description}` :
                     state === 'missing' ? 'À compléter' : state === 'written' ? 'Saisi par dictée' : undefined;
                   const statusId = statusLabel ? `${inputId}-dictation-status` : undefined;
                   return <div key={`${active.id}/${index}/${value}`} className="voice-notebook-score" data-voice-score={state}>
-                    <Field label={`${index + 1}. ${question.label}`} htmlFor={inputId} hint={`Sur ${number.format(question.maxPoints)} points`}
-                      labelAdornment={statusLabel && <span className="voice-notebook-score-mark" title={statusLabel} aria-hidden="true">
-                        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" focusable="false">
-                          {state === 'written' ? <path d="m3.3 8.3 3 3 6.4-6.6" /> : <path d="M8 3.2v6.2m0 3.15v.25" />}
-                        </svg>
-                      </span>}>
+                    <Field label={`${index + 1}. ${question.label}`} htmlFor={inputId} hint={`Sur ${number.format(question.maxPoints)} points`}>
                       <TextInput id={inputId} inputMode="decimal" defaultValue={value} maxLength={14} disabled={locked} aria-describedby={statusId}
-                        onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); } }}
+                        onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); studentHeading.current?.focus({ preventScroll: true }); } }}
                         onBlur={(event) => {
                           if (event.currentTarget.value === value) return;
                           if (!enterScore(active.id, question.id, event.currentTarget.value)) event.currentTarget.value = value;
                         }} />
                     </Field>
-                    {statusLabel && <span hidden id={statusId}>{statusLabel}</span>}
+                    <span className="voice-score-state" id={statusId} title={statusLabel}>
+                      {state === 'missing' ? <>{refused ? 'À vérifier' : 'À compléter'}{refused && <span className="visually-hidden">{statusLabel}</span>}</>
+                        : value !== '' ? <><span aria-hidden="true">✓</span><span className="visually-hidden">{statusLabel ?? 'Noté'}</span></> : '—'}
+                    </span>
                   </div>;
                 })}
               </div>
