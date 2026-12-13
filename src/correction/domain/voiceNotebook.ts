@@ -176,8 +176,10 @@ function rescale(anchor: ScoreAnchor, newMax: number): number {
 /** Applies customization to this notebook only, as one revision, using the last awarded ratio. */
 export function reweightNotebook(notebook: Notebook, maximums: ReadonlyMap<string, number>): Notebook {
   const known = new Set(notebook.questions.map(question => question.id));
+  const balanced = sumGradeScores(notebook.questions.map(q => q.maxPoints)) ===
+    sumGradeScores(notebook.questions.map(q => maximums.get(q.id) ?? q.maxPoints));
   for (const [id, value] of maximums) {
-    if (!known.has(id) || !finiteNumber(value) || value <= 0 || value > 10000 || normalizeGradeScore(value) !== value) {
+    if (!known.has(id) || !finiteNumber(value) || value < 0 || (value === 0 && !balanced) || value > 10000 || normalizeGradeScore(value) !== value) {
       throw new Error('Indiquez un maximum positif par question, avec deux décimales au plus.');
     }
   }

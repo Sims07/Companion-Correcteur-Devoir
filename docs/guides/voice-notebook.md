@@ -200,3 +200,9 @@ Un zéro compte comme une note. Le compteur indique les copies entièrement not�
 ### Simuler un barème
 
 Dans les résultats, « Ajuster le barème » compare les copies terminées sur 20, même si le total change. Déplier les baisses pour repérer les passages sous 10. Réinitialiser restaure les valeurs à l’ouverture. Seul « Appliquer et recalculer » modifie le carnet, y compris les points déjà saisis des copies partielles.
+
+### Analyser une question
+
+Dans les statistiques détaillées, le quart supérieur regroupe les copies les mieux notées sur le reste du devoir, ex æquo inclus. Il faut quatre copies complètes et un groupe distinct. Dès huit copies, les taux arrondis ≤ 40 % pour la classe et ≤ 50 % pour ce groupe signalent une question à examiner. Ces seuils sont des repères pédagogiques proposés, sans diagnostic automatique de la cause.
+
+Les simulations répartissent les points libérés au prorata des autres maxima positifs, au centième près. Une neutralisation met le maximum à zéro en conservant le total initial. Les notes déjà saisies gardent leur proportion d’origine pour un éventuel rétablissement du maximum.

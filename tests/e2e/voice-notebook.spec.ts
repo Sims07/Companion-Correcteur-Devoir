@@ -714,6 +714,8 @@ test('assignment results show saved grades and the average observed as the teach
   expect(wideRates.y).toBeCloseTo(wideBands.y, 0);
   await page.getByRole('button', { name: /Statistiques détaillées/ }).click();
   await expect(distribution).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Analyse par question" })).toBeVisible();
+  await expect(page.getByText("Quart supérieur", { exact:true })).toBeVisible();
   const box = page.getByRole('figure', { name: 'Boîte à moustaches' });
   await expect(box).toBeVisible();
   await expect(box.locator('dl > div')).toHaveText(['Minimum0', 'Q10', 'Médiane10', 'Q320', 'Maximum20']);

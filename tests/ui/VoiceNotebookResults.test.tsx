@@ -26,3 +26,13 @@ it('identifies copies crossing below the pass mark in a simulation', async () =>
   expect(html).toContain('Passe sous 10/20');
   expect(html).toContain('Mia');
 });
+
+it('offers simulations only for questions with low success in both groups', async () => {
+  const { QuestionInsights } = await import('../../src/correction/ui/QuestionInsights.tsx');
+  const notebook = createNotebook('ds', ['a','b'].map(id => ({ id, label:id, maxPoints:10 })));
+  notebook.copies = Array.from({length:8},(_,i) => ({ id:String(i),label:'Copie '+i,points:{a:1,b:i} }));
+  const html = renderToStaticMarkup(<QuestionInsights notebook={notebook} simulate={() => {}} />);
+  expect(html).toContain('a · À examiner');
+  expect(html).not.toContain('b · À examiner');
+  expect(html).toContain('Simuler la neutralisation');
+});
