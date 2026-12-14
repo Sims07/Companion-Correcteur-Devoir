@@ -209,3 +209,62 @@ test('le classement reste intact en cas d’échec et peut être repris sur un a
   await page.getByRole('button', { name: /^TP 1/ }).click();
   await expect(select).toHaveValue('TP');
 });
+
+test('le dernier devoir entièrement noté peut être supprimé sans recréer le devoir exemple', async ({ page }) => {
+  const profilesKey = 'companion-correcteur:assignments:v1';
+  const activeKey = 'companion-correcteur:active-assignment:v1';
+  const bookKey = 'companion-correcteur:voice-notebook:v1:assignment-default';
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Devoir de biologie' })).toBeVisible();
+  await page.evaluate(({ profilesKey, bookKey }) => {
+    const [profile] = JSON.parse(localStorage.getItem(profilesKey)!);
+    const questions = profile.rubric.criteria.map(({ id, title, maxPoints }: { id: string; title: string; maxPoints: number }) => ({ id, label: title, maxPoints }));
+    localStorage.setItem(bookKey, JSON.stringify({
+      assignmentId: profile.id, revision: 1, questions, activeCopyId: 'mia',
+      copies: [{ id: 'mia', label: 'Mia', points: Object.fromEntries(questions.map(({ id }: { id: string }) => [id, 1])) }],
+    }));
+  }, { profilesKey, bookKey });
+  await page.reload();
+  const row = page.getByRole('row', { name: /Devoir de biologie/ });
+  await expect(row).toContainText('1/1 copie notée');
+  await expect(row.getByRole('button', { name: 'Voir les notes', exact: true })).toBeVisible();
+  const remove = row.getByRole('button', { name: 'Supprimer', exact: true });
+  await expect(remove).toBeEnabled();
+  await remove.click();
+  const dialog = page.getByRole('dialog', { name: 'Supprimer ce devoir ?' });
+  await expect(dialog).toContainText('Les corrections déjà archivées seront conservées');
+  await expect(dialog).toContainText('Les points du Carnet vocal de ce devoir seront supprimés');
+  await dialog.getByRole('button', { name: 'Annuler' }).click();
+  await expect(row).toBeVisible();
+  await remove.click();
+  await dialog.getByRole('button', { name: 'Supprimer le devoir', exact: true }).click();
+  const empty = page.getByText('Aucun devoir pour le moment.', { exact: false });
+  await expect(empty).toBeVisible();
+  expect(await page.evaluate(({ profilesKey, activeKey, bookKey }) => [
+    localStorage.getItem(profilesKey), localStorage.getItem(activeKey), localStorage.getItem(bookKey),
+  ], { profilesKey, activeKey, bookKey })).toEqual(['[]', null, null]);
+  const tools = page.getByRole('group', { name: 'Outils du carnet' });
+  await expect(page.locator('.topbar')).toHaveCount(0);
+  await expect(tools.getByRole('button', { name: /^Notifications/ })).toBeVisible();
+  await tools.getByRole('button', { name: 'Paramètres généraux' }).click();
+  await page.getByRole('dialog', { name: 'Paramètres généraux' }).getByRole('button', { name: 'Réglages IA' }).click();
+  await expect(page.getByRole('heading', { name: 'Réglages de l’intelligence artificielle' })).toBeVisible();
+  await page.getByRole('navigation', { name: 'Navigation principale' }).getByText('Mon carnet de notes').click();
+  await expect(empty).toBeVisible();
+  await page.goto('/#/devoir/assignment-default/bareme');
+  await page.reload();
+  await expect(empty).toBeVisible();
+  await expect(page).toHaveURL(/#\/devoirs$/);
+  await expect(tools.getByRole('button', { name: 'Paramètres généraux' })).toBeVisible();
+  expect(await page.evaluate(key => localStorage.getItem(key), profilesKey)).toBe('[]');
+
+  await page.getByRole('button', { name: /Nouvelle correction/ }).click();
+  await page.getByLabel('Intitulé du devoir').fill('Nouveau départ');
+  await page.getByRole('button', { name: 'Créer la correction', exact: true }).click();
+  await expect(page.getByLabel('Intitulé de la question 1')).toBeVisible();
+  await page.getByRole('navigation', { name: 'Fil d’Ariane' }).getByRole('button', { name: 'Mon carnet de notes' }).click();
+  await expect(page.getByRole('row', { name: /Nouveau départ/ })).toHaveCount(1);
+  await page.reload();
+  await expect(page.getByRole('row', { name: /Nouveau départ/ })).toHaveCount(1);
+  await expect(row).toHaveCount(0);
+});
