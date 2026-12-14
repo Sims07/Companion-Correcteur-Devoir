@@ -191,7 +191,7 @@ dialog.gradebook-dialog { margin:0 0 0 auto; height:100dvh; max-height:100dvh; }
 /* Teacher mode keeps only the utilities beside the notebook's own heading. */
 .gb-cover { display:flex; align-items:center; gap:var(--ds-space-3); }
 .gb-cover { margin-block-end:var(--ds-space-3); }
-.gb-cover h1 { margin:0; }
+.gb-cover h1 { margin:0; font-size:clamp(1.375rem,4vw,1.75rem); line-height:1.2; }
 .gb-cover span { color:var(--ds-color-text-muted); }
 .gb-notebook-heading { position:relative; }
 .gb-notebook-heading:has(> .gb-notebook-actions) > .gb-context { min-block-size:36px; padding-inline-end:calc(72px + 2 * var(--ds-space-2)); }
