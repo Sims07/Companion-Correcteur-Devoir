@@ -12,4 +12,20 @@ it('reports incomplete work separately from untouched copies and counts a comple
   expect(html).toContain('1 à compléter');
   expect(html).toContain('1 copie entièrement notée sur 3');
   expect(html).toContain('0,00 / 10');
+
+  const compact = renderToStaticMarkup(<VoiceNotebookOverview compact notebook={notebook} results={readNotebookResults(notebook)} />);
+  expect(compact).toContain('1/3 copies notées');
+  expect(compact).toContain('1 à compléter');
+  expect(compact).toContain('0,00 / 10');
+  expect(compact).not.toContain('✓');
+});
+
+it('only marks the compact counter complete once every copy is graded', () => {
+  const notebook = createNotebook('ds', [{ id: 'a', label: 'A', maxPoints: 5 }]);
+  const render = () => renderToStaticMarkup(<VoiceNotebookOverview compact notebook={notebook} results={readNotebookResults(notebook)} />);
+  expect(render()).toContain('Aucune copie');
+  expect(render()).not.toContain('✓');
+  notebook.copies = [{ id: '1', label: 'A', points: { a: 0 } }];
+  expect(render()).toContain('1/1 copie notée');
+  expect(render()).toContain('✓');
 });

@@ -66,5 +66,7 @@
   --ds-book-plum: #605082;
   --ds-book-lilac: #e7dff5;
   --ds-book-paper: #f2efe9;
+  --ds-book-column-header: #f0eeec;
+  --ds-book-ring: linear-gradient(transparent 41%, #716f6d 43%, #f6f6f5 47%, #c4c3c1 51%, #625f5d 56%, #403d3926 59%, transparent 62%);
   --ds-book-binding: #726d64;
 }
