@@ -10,11 +10,12 @@ export function NotebookFrame({ context, onReturn, children }: {
   return <div className="gb-open">
     <nav className="gb-context" aria-label="Fil d’Ariane">
       <Button variant="quiet" onClick={onReturn}><span aria-hidden="true">←</span> Mon carnet de notes</Button>
-      {context && <>
-        <span>{context.year}</span>
-        <span>{[context.level, context.group].filter(Boolean).join(' · ')}</span>
-        <span>{context.category}</span>
-      </>}
+      {context && <dl>
+        {context.year !== 'Sans date' && <div><dt>Année</dt><dd>{context.year}</dd></div>}
+        {context.level !== 'Autre' && <div><dt>Niveau</dt><dd>{context.level}</dd></div>}
+        {context.group && <div><dt>Classe ou groupe</dt><dd>{context.group}</dd></div>}
+        <div><dt>Type d’évaluation</dt><dd>{context.category}</dd></div>
+      </dl>}
     </nav>
     {children}
   </div>;
