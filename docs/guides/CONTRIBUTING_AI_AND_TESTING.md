@@ -120,6 +120,9 @@ contextes. Ajouter ou retirer l’entrée en même temps que le fichier de test.
 La collecte et les contrôles de lint, de types, de documentation et de build
 restent globaux.
 
+Toute modification de `src/shell/ui/App.tsx` déclenche la suite complète,
+car ce composant orchestre tous les contextes, notamment le carnet et la dictée.
+
 L’onglet de synthèse du workflow affiche les contextes et le nombre de fichiers.
 Un changement sans périmètre métier fiable (par exemple dépendances, configuration
 de CI ou aide de test commune non rattachée) exécute la suite complète, comme

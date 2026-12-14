@@ -13,7 +13,8 @@ export interface GradebookSelection {
   group: string;
   category: string;
   marks: boolean;
-  page: number;
+  /** Index of the correction to keep visible across resizes and view changes. */
+  offset: number;
 }
 export function schoolYear(date?: string) {
   if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return 'Sans date';

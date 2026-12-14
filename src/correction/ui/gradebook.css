@@ -74,7 +74,10 @@
 .gb-grade > :last-child { text-align:start; }
 .gb-actions { gap:4px; }
 .gradebook .gb-marks :is(th,td) { text-align:center; border-right:1px solid var(--ds-color-border); padding:10px 6px; }
-.gb-marks thead th { min-width:155px; max-width:250px; overflow-wrap:anywhere; }
+.gradebook .gb-marks { table-layout:fixed; }
+.gb-marks thead th:first-child { width:130px; }
+.gb-marks :is(th,td) { overflow-wrap:anywhere; }
+.gb-marks .gb-grade { max-inline-size:100%; grid-template-columns:minmax(0,7ch) auto; white-space:normal; }
 .gb-marks .gb-actions { flex-direction:column; margin-top:6px; }
 .gb-marks .gb-actions button { white-space:normal; font-size:.86rem; }
 .gradebook .gb-marks th:first-child { position:sticky; left:0; text-align:left; background:var(--ds-color-surface-subtle); }
@@ -107,7 +110,7 @@ dialog.gradebook-dialog { margin:0 0 0 auto; height:100dvh; max-height:100dvh; }
   .gradebook .gb-list tbody :is(th,td) { padding:6px 2px; border:0; }
   .gb-list tbody th,.gb-list tbody td:last-child { grid-column:1/-1; }
   .gb-list .gb-actions { flex-direction:row; }
-  .gb-marks thead th:first-child { min-width:92px; }
+  .gb-marks thead th:first-child { width:30%; }
 }
 .teacher-assignments-home .gradebook .gb-tools :is(input,select) { inline-size:11rem; }
 .teacher-assignments-home .gradebook .gb-head select { inline-size:auto; }

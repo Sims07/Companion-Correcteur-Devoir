@@ -1,5 +1,6 @@
 """Functional selection contracts, independent of GitHub Actions."""
 import importlib.util
+import json
 from pathlib import Path
 import unittest
 
@@ -26,6 +27,15 @@ class TestScope(unittest.TestCase):
         self.assertEqual(plan['files']['e2e'], [self.shared, self.correction, self.contract])
         self.assertEqual(plan['files']['unit'], [])
         self.assertFalse(plan['full'])
+
+    def test_app_alone_runs_all_contexts_including_gradebook_and_dictation(self):
+        manifest = json.loads((scope.ROOT / scope.MANIFEST_PATH).read_text())
+        plan = scope.build_plan(['src/shell/ui/App.tsx'], scope.owners_by_path(manifest))
+        self.assertTrue(plan['full'])
+        self.assertEqual(set(plan['contexts']), scope.CONTEXTS)
+        self.assertIn(self.correction, plan['files']['e2e'])
+        self.assertIn('tests/e2e/voice-notebook.spec.ts', plan['files']['e2e'])
+        self.assertIn('tests/ui/Gradebook.test.tsx', plan['files']['unit'])
 
     def test_shared_only_does_not_run_business_contexts(self):
         plan = scope.build_plan(['src/shared/ui/Button.tsx'], self.owners)

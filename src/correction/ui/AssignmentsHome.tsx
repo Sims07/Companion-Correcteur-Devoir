@@ -41,7 +41,7 @@ export type AssignmentHomeProps = {
   backgroundJobs: BackgroundJobSummary[];
   onCreate: (details: NewAssignmentDetails) => void;
   onDuplicate: (profile: AssignmentCardProfile) => void;
-  onOpen: (profile: AssignmentCardProfile) => void;
+  onOpen: (profile: AssignmentCardProfile, destination?: 'rubric') => void;
   onOpenVoiceNotebook?: (profile: AssignmentCardProfile, results?: boolean) => void;
   onDelete: (profile: AssignmentCardProfile) => void;
   onReturn: () => void;

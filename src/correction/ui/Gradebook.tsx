@@ -113,11 +113,24 @@ export function Gradebook({ onToggleGradebook, selection, onSelect, assignments,
   }).filter(({ profile, progress }) => (!filter || progress === filter) &&
     profile.title.toLocaleLowerCase('fr').includes(query.trim().toLocaleLowerCase('fr')))
     .reverse().sort((a, b) => (b.profile.assessmentDate ?? '').localeCompare(a.profile.assessmentDate ?? ''));
-  const page = Math.min(selection?.page ?? 0, Math.max(0, Math.ceil(cards.length / 5) - 1));
-  const visible = cards.slice(page * 5, page * 5 + 5);
-  const cursor = { year, level, group, category, marks, page };
+  const sheet = useRef<HTMLDivElement>(null);
+  const [columns, setColumns] = useState(5);
+  useEffect(() => {
+    if (!sheet.current) return;
+    const observer = new ResizeObserver(([entry]) => {
+      // Reserve space for the names and a readable header with both actions.
+      setColumns(Math.max(1, Math.min(5, Math.floor((entry.contentRect.width - 130) / 180))));
+    });
+    observer.observe(sheet.current);
+    return () => observer.disconnect();
+  }, []);
+  const size = marks ? columns : 5;
+  const offset = Math.min(selection?.offset ?? 0, Math.max(0, cards.length - 1));
+  const start = Math.floor(offset / size) * size;
+  const visible = cards.slice(start, start + size);
+  const cursor = { year, level, group, category, marks, offset };
   function choose(change: Partial<GradebookSelection>) {
-    onSelect({ ...cursor, page: 0, ...change });
+    onSelect({ ...cursor, offset: 0, ...change });
   }
   function navigate(change: Partial<GradebookSelection>) {
     const target = { ...cursor, ...change };
@@ -135,7 +148,7 @@ export function Gradebook({ onToggleGradebook, selection, onSelect, assignments,
     const open = () => {
       onSelect(cursor);
       if (ready && onOpenVoiceNotebook) onOpenVoiceNotebook(profile);
-      else onOpen(profile);
+      else onOpen(profile, 'rubric');
     };
     return <div className="gb-actions">
       <Button variant="outline" disabled={disabled} onClick={open}>{actions[progress]} <span aria-hidden="true">→</span></Button>
@@ -155,15 +168,15 @@ export function Gradebook({ onToggleGradebook, selection, onSelect, assignments,
         {unique([...bookmarks, level]).map(value => <button key={value} aria-pressed={value === level}
           onClick={() => navigate({ level: value })}>{value}</button>)}
       </nav>
-      <div className="gb-sheet">
+      <div ref={sheet} className="gb-sheet">
         <header className="gb-head">
           <h2>{level === 'Autre' ? 'Mon carnet de notes' : level}</h2>
           <DesignSystemSelect aria-label="Classe ou groupe" value={group} onChange={event => navigate({ group: event.target.value })}>
             {(groups.length ? groups : ['']).map(value => <option key={value} value={value}>{value || 'Sans groupe'}</option>)}
           </DesignSystemSelect>
           <div className="gb-switch">
-            <Button variant={marks ? 'quiet' : 'primary'} aria-pressed={!marks} onClick={() => choose({ marks: false, page })}>Corrections</Button>
-            <Button variant={marks ? 'primary' : 'quiet'} aria-pressed={marks} onClick={() => choose({ marks: true, page })}>Tableau des notes</Button>
+            <Button variant={marks ? 'quiet' : 'primary'} aria-pressed={!marks} onClick={() => choose({ marks: false, offset })}>Corrections</Button>
+            <Button variant={marks ? 'primary' : 'quiet'} aria-pressed={marks} onClick={() => choose({ marks: true, offset })}>Tableau des notes</Button>
           </div>
           <Button disabled={disabled} onClick={() => setCreating(true)}>＋ Nouvelle correction</Button>
         </header>
@@ -172,10 +185,10 @@ export function Gradebook({ onToggleGradebook, selection, onSelect, assignments,
             {unique([...categories, category]).map(value => <button key={value} aria-pressed={category === value}
               onClick={() => { setQuery(''); setFilter(''); choose({ category: value }); }}>{value} <b>{cohort.filter(item => item.category === value).length}</b></button>)}
           </nav>
-          {cards.length > 5 && <div className="ds-action-group">
-            <Button variant="quiet" disabled={!page} aria-label="Page précédente" onClick={() => choose({ page: page - 1 })}>←</Button>
-            <span>{page * 5 + 1} à {page * 5 + visible.length} sur {cards.length}</span>
-            <Button variant="quiet" disabled={(page + 1) * 5 >= cards.length} aria-label="Page suivante" onClick={() => choose({ page: page + 1 })}>→</Button>
+          {cards.length > size && <div className="ds-action-group">
+            <Button variant="quiet" disabled={!start} aria-label="Page précédente" onClick={() => choose({ offset: start - size })}>←</Button>
+            <span role="status">{start + 1}{visible.length > 1 && ' à ' + (start + visible.length)} sur {cards.length}</span>
+            <Button variant="quiet" disabled={start + size >= cards.length} aria-label="Page suivante" onClick={() => choose({ offset: start + size })}>→</Button>
           </div>}
         </div>
         <div className="gb-tools">
@@ -208,7 +221,7 @@ export function Gradebook({ onToggleGradebook, selection, onSelect, assignments,
                     <progress max={book.count} value={book.completed} aria-label="Copies entièrement notées" /></> : '—'}</td>
                   <td><strong>{average(book)}</strong></td>
                   <td>{buttons(card)}<CorrectionActions title={profile.title} disabled={disabled} canDelete={assignments.length > 1}
-                    onRubric={() => onOpen(profile)} onDuplicate={() => onDuplicate(profile)} onDelete={() => onDelete(profile)} /></td>
+                    onRubric={() => { onSelect(cursor); onOpen(profile, 'rubric'); }} onDuplicate={() => onDuplicate(profile)} onDelete={() => onDelete(profile)} /></td>
                 </tr>;
               })}</tbody>
             </table>}
@@ -218,7 +231,7 @@ export function Gradebook({ onToggleGradebook, selection, onSelect, assignments,
     </div>
     {onToggleGradebook && <Button variant="quiet" onClick={onToggleGradebook}>Retour à la liste avancée</Button>}
     {creating && <GradebookForm today={today} selection={cursor} onClose={() => setCreating(false)} onCreate={details => {
-      onSelect({ ...locationOf(details), page: 0, marks: false });
+      onSelect({ ...locationOf(details), offset: 0, marks: false });
       onCreate(details);
     }} />}
   </section>;
