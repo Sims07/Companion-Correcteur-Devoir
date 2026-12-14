@@ -51,7 +51,15 @@ for (const viewport of viewports) {
         const navigation = page.getByRole('navigation', { name: 'Navigation principale' });
 
         async function capture(screen: string) {
-          await expectLightShell(page);
+          if (screen === 'mes-devoirs') {
+            await expect(page.locator('html')).toHaveCSS('color-scheme', lightOnly);
+            await expect(page.locator('body')).toHaveCSS('background-color', lightPalette.canvas);
+            await expect(page.locator('.topbar')).toHaveCount(0);
+            await expect(page.getByRole('group', { name: 'Outils du carnet' }).getByRole('button',
+              { name: 'Paramètres généraux' })).toBeVisible();
+          } else {
+            await expectLightShell(page);
+          }
           await page.screenshot({ path: testInfo.outputPath(`${screen}-${viewport.name}-${colorScheme}.png`), fullPage: true, animations: 'disabled' });
         }
 

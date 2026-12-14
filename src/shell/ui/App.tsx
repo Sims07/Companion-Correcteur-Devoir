@@ -5714,13 +5714,33 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
 
   </>;
 
+  const compactNotebook = !visibility.laboratory && interfaceMode === 'teacher' && !showAiSettings
+    && (showAssignmentsHome || assistedRubric);
+  const notifications = <NotificationCenter onNavigate={openNotification}
+    showEvaluation={visibility.laboratory} showDiagnostic={visibility.observability} />;
+  const stopCorrections = hasRunningCorrections && <button type="button" className="context-stop-button topbar-stop-button"
+    aria-label="Arrêter les corrections en cours" title="Interrompre les corrections en cours" disabled={isStoppingOperation}
+    onClick={() => { void stopCurrentOperations(); }}>{isStoppingOperation ? 'Arrêt en cours…' : 'Arrêter'}</button>;
+  const notebookActions = compactNotebook ? <div className="gb-notebook-actions" role="group" aria-label="Outils du carnet">
+    {stopCorrections}
+    <Button variant="quiet" className="gb-settings-button" aria-label="Paramètres généraux" title="Paramètres généraux"
+      onClick={() => setShowWorkspaceSettings(true)}>
+      <svg aria-hidden="true" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+        strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M10 3h4l.5 2.5 1.8 1 2.4-.8 2 3.4-1.9 1.7v2.4l1.9 1.7-2 3.4-2.4-.8-1.8 1-.5 2.5h-4l-.5-2.5-1.8-1-2.4.8-2-3.4 1.9-1.7v-2.4L3.3 9.1l2-3.4 2.4.8 1.8-1z" />
+        <circle cx="12" cy="12" r="3" />
+      </svg>
+    </Button>
+    {notifications}
+  </div> : undefined;
+
   return (
     <main className={showAiSettings ? 'app-shell global-ai-settings-shell' : interfaceMode === 'teacher' ? `app-shell teacher-flow-shell${showAssignmentsHome ? ' teacher-assignments-home' : ''}` : interfaceMode === 'diagnostic' ? 'app-shell evaluation-workspace-shell ai-tools-view' : 'app-shell ai-tools-view'}>
-      <header className="topbar">
+      {!compactNotebook && <header className="topbar">
         <div className="brand-mark" aria-hidden="true">CC</div>
         <div><p className="eyebrow">ASSISTANT PÉDAGOGIQUE</p><h1>Compagnon Correcteur de Devoirs</h1></div>
         <AppVersionBadge />
-        <div className="topbar-actions"><NotificationCenter onNavigate={openNotification} showEvaluation={visibility.laboratory} showDiagnostic={visibility.observability} />{hasRunningCorrections && <button type="button" className="context-stop-button topbar-stop-button" aria-label="Arrêter les corrections en cours" title="Interrompre les corrections en cours" disabled={isStoppingOperation} onClick={() => { void stopCurrentOperations(); }}>{isStoppingOperation ? 'Arrêt en cours…' : 'Arrêter'}</button>}{interfaceMode === 'teacher' && (activeQueueCopy || isAnalyzing) && <button type="button" className="teacher-processing-copy-link" onClick={() => { setShowAssignmentsHome(false); setShowAiSettings(false); if (activeQueueCopy) void loadNextQueuedCopy(activeQueueCopy.id); else setTeacherStep(proposal ? 'review' : 'copy'); }}><span aria-hidden="true">◌</span> {activeQueueCopy ? (processingCopy ? 'Copie en cours' : 'Préparation de la copie') : 'Copie en cours'} : {activeQueueCopy?.label || studentLabel || images[0]?.fileName || 'Copie sans nom'} <span aria-hidden="true">→</span></button>}<nav className="view-switch" aria-label="Navigation principale">
+        <div className="topbar-actions">{notifications}{stopCorrections}{interfaceMode === 'teacher' && (activeQueueCopy || isAnalyzing) && <button type="button" className="teacher-processing-copy-link" onClick={() => { setShowAssignmentsHome(false); setShowAiSettings(false); if (activeQueueCopy) void loadNextQueuedCopy(activeQueueCopy.id); else setTeacherStep(proposal ? 'review' : 'copy'); }}><span aria-hidden="true">◌</span> {activeQueueCopy ? (processingCopy ? 'Copie en cours' : 'Préparation de la copie') : 'Copie en cours'} : {activeQueueCopy?.label || studentLabel || images[0]?.fileName || 'Copie sans nom'} <span aria-hidden="true">→</span></button>}<nav className="view-switch" aria-label="Navigation principale">
           <button type="button" className={interfaceMode === 'teacher' && !showAiSettings ? 'view-switch-button active' : 'view-switch-button'}
             aria-current={interfaceMode === 'teacher' && !showAiSettings ? 'page' : undefined}
             onClick={() => { setVoiceNotebookAssignmentId(null); setShowAiSettings(false); setShowAssignmentsHome(true); setInterfaceMode('teacher'); }}>{visibility.laboratory ? 'Mes devoirs' : 'Mon carnet de notes'}</button>
@@ -5740,7 +5760,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
           <button type="button" className="view-switch-button" onClick={() => setShowWorkspaceSettings(true)}>Paramètres généraux</button>
         </nav>
         </div>
-      </header>
+      </header>}
 
       {!showAiSettings && interfaceMode !== 'teacher' && <DeveloperToolsNavigation activeTool={interfaceMode} traces={observabilityRecords} onNavigate={(tool: DeveloperTool) => { setShowAiSettings(false); setShowAssignmentsHome(false); if (tool === 'debug') setNetworkInitialFilter('all'); setInterfaceMode(tool); }} />}
       {!showAiSettings && interfaceMode !== 'teacher' && (diagramFixtureReport || diagramProtocolReport || diagramSensitivityReport || diagramBlindGraphReport) && <section className="diagram-protocol-export-strip" aria-label="Rapports des schémas scientifiques">
@@ -5775,6 +5795,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
         }}
         voice={voiceNotebook}
         gradebook={gradebookView}
+        notebookActions={notebookActions}
         onRubric={gradebookView && !isAnalyzing ? () => {
           setVoiceNotebookAssignmentId(null);
           switchAssignment(voiceNotebookProfile);
@@ -5789,6 +5810,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
       />}
       {!showAiSettings && interfaceMode === 'teacher' && showAssignmentsHome && !voiceNotebookVisible && <AssignmentLanding
         onToggleGradebook={visibility.laboratory ? () => setExpertGradebook(value => !value) : undefined}
+        notebookActions={notebookActions}
         selection={gradebookSelection} onSelect={setGradebookSelection} onClassify={classifyAssignment}
         advanced={visibility.laboratory} voice={voiceNotebook} lastNotebookId={lastNotebookId}
         assignments={assignmentProfiles}
@@ -6572,7 +6594,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
       {showSimpleRubric && <SimpleRubricPanel key={`simple-${activeAssignmentId}`} criteria={rubric.criteria}
         notebook={assistedRubric ? {
           context: locationOf({ educationLevel, classLabel, assessmentDate, assessmentType }),
-          onReturn: () => setShowAssignmentsHome(true), identity: rubricIdentity,
+          onReturn: () => setShowAssignmentsHome(true), identity: rubricIdentity, actions: notebookActions,
         } : undefined}
         dictation={voiceNotebook && { voice: voiceNotebook, settings: voiceDictationSettings, onSettings: () => setShowAiSettings(true) }}
         importer={renderRubricDocumentImport()} disabled={rubricActionsBusy} locked={simpleRubricLocked}
@@ -7377,11 +7399,12 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
         rotationDisabled={isPreparingSeriesCopies || rotatingQueuedPage !== null || queuedViewerJob.status === 'completed'}
         rotationDegrees={queuedViewerJob.rotationAngles?.[queuedViewer.pageIndex] ?? 0}
       />}
-      {(interfaceMode === 'diagnostic' || !showAiSettings) && <footer><span>Compagnon Correcteur de Devoirs</span><span>Une suggestion d’IA reste une suggestion. <strong>La décision est humaine.</strong></span></footer>}
+      {!compactNotebook && (interfaceMode === 'diagnostic' || !showAiSettings) && <footer><span>Compagnon Correcteur de Devoirs</span><span>Une suggestion d’IA reste une suggestion. <strong>La décision est humaine.</strong></span></footer>}
       </>}
       </div>
       {showWorkspaceSettings && <WorkspaceSettings preferences={workspacePreferences}
-        onChange={updateWorkspacePreferences} onClose={() => setShowWorkspaceSettings(false)} />}
+        onChange={updateWorkspacePreferences} onClose={() => setShowWorkspaceSettings(false)}
+        onOpenAiSettings={compactNotebook ? () => { setShowWorkspaceSettings(false); setShowAiSettings(true); } : undefined} />}
       {interfaceMode === 'diagnostic' && managingEvaluationProfiles && <EvaluationProfilesDialog
         profiles={aiModelProfiles}
         promotions={radarPromotions}

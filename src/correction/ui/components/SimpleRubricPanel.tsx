@@ -14,7 +14,7 @@ function blankQuestion(): RubricCriterion {
 }
 
 type Props = {
-  notebook?: { context: ReturnType<typeof locationOf>; onReturn: () => void; identity: ReactNode };
+  notebook?: { context: ReturnType<typeof locationOf>; onReturn: () => void; identity: ReactNode; actions?: ReactNode };
   dictation?: RubricVoice;
   criteria: readonly RubricCriterion[];
   importer: ReactNode;
@@ -107,7 +107,7 @@ export function SimpleRubricPanel({ notebook, dictation, roster, onResults, crit
     </Dialog>}
   </section>;
   if (!notebook) return panel;
-  return <NotebookFrame context={notebook.context} onReturn={notebook.onReturn}>
+  return <NotebookFrame context={notebook.context} onReturn={notebook.onReturn} actions={notebook.actions}>
     <div className="gb-rubric">
       <NotebookTabs active="rubric" busy={disabled} onEntry={canOpenNotebook ? onOpenNotebook : undefined}
         onStats={onResults} onRubric={() => document.getElementById(title)?.focus()} />
