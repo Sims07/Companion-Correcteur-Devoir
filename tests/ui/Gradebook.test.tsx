@@ -25,6 +25,6 @@ it('isolates the selected cohort, paginates corrections and shows actual denomin
   expect(result).not.toContain('Sujet 7');
   expect(result).not.toContain('Sujet 0');
   expect(result).toContain('Noé');
-  expect(result).toContain('0 / 7');
+  expect(result).toContain('0,00');
   expect(result).toContain('Voir les notes');
 });

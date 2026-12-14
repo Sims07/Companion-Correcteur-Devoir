@@ -25,7 +25,7 @@ export default defineConfig({
     {
       name: 'webkit',
       testMatch: [
-        '**/voice-notebook.spec.ts',
+        '**/gradebook.spec.ts', '**/voice-notebook.spec.ts',
         '**/application-theme.spec.ts', '**/teacher-navigation-accessibility.spec.ts', '**/subcriterion-review.spec.ts',
         '**/correction-mixed-methods.spec.ts', '**/lab-configuration-promotion.spec.ts', '**/radar-promotion.spec.ts', '**/radar-saved-configuration.spec.ts',
       ],

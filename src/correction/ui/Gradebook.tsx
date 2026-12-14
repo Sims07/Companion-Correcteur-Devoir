@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { Button, DesignSystemSelect, TextInput } from '../../shared/ui/design-system/index.ts';
 import { assessmentTypes, groupRows, levels, locationOf, schoolYear, type GradebookSelection } from '../domain/gradebook.ts';
 import { notebookQuestions } from '../domain/notebookRoster.ts';
@@ -10,6 +10,55 @@ import { GradebookForm } from './GradebookForm.tsx';
 import './gradebook.css';
 
 const number = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
+const gradeNumber = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+function GradeCell({ value, max }: { value: number; max: number }) {
+  return <span className="gb-grade"><span>{gradeNumber.format(value)}</span>{' '}<span>/ {number.format(max)}</span></span>;
+}
+
+function CorrectionActions({ title, disabled, canDelete, onRubric, onDuplicate, onDelete }: {
+  title: string; disabled: boolean; canDelete: boolean;
+  onRubric: () => void; onDuplicate: () => void; onDelete: () => void;
+}) {
+  const id = useId();
+  const panel = useRef<HTMLDivElement>(null);
+  const anchor = useRef<HTMLSpanElement>(null);
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const position = () => {
+      const menu = panel.current;
+      const button = anchor.current?.getBoundingClientRect();
+      if (!button || !menu?.matches(':popover-open')) return;
+      const { width, height } = menu.getBoundingClientRect();
+      const below = button.bottom + 5;
+      menu.style.left = Math.max(8, Math.min(button.right - width, document.documentElement.clientWidth - width - 8)) + 'px';
+      menu.style.top = (below + height <= window.innerHeight - 8 ? below : Math.max(8, button.top - height - 5)) + 'px';
+    };
+    if (!open) return;
+    position();
+    window.addEventListener('resize', position);
+    window.addEventListener('scroll', position, true);
+    return () => {
+      window.removeEventListener('resize', position);
+      window.removeEventListener('scroll', position, true);
+    };
+  }, [open]);
+  function select(action: () => void) {
+    panel.current?.hidePopover();
+    action();
+  }
+  return <span ref={anchor} className="gb-overflow">
+    <Button variant="quiet" className="gb-more" disabled={disabled} aria-label={'Autres actions pour ' + title}
+      popoverTarget={id}><span aria-hidden="true">•••</span></Button>
+    <div ref={panel} id={id} popover="auto" className="gb-overflow-panel"
+      onToggle={event => setOpen(event.currentTarget.matches(':popover-open'))}>
+      <Button variant="quiet" disabled={disabled} onClick={() => select(onRubric)}>Barème</Button>
+      <Button variant="quiet" disabled={disabled} onClick={() => select(onDuplicate)}>Dupliquer sans les copies</Button>
+      <Button variant="quiet" disabled={disabled || !canDelete} onClick={() => select(onDelete)}>Supprimer</Button>
+    </div>
+  </span>;
+}
+
 const actions = { rubric: 'Préparer le barème', empty: 'Saisir les notes', entering: 'Reprendre la saisie', complete: 'Voir les notes' };
 const filters = { rubric: 'Barème à préparer', empty: 'Notes à saisir', entering: 'Saisie en cours', complete: 'Notes complètes' };
 const unique = (values: string[]) => [...new Set(values)];
@@ -102,16 +151,20 @@ export function Gradebook({ onToggleGradebook, selection, onSelect, assignments,
         onClick={() => navigate({ year: value })}>{value}</button>)}
     </nav>
     <div className="gb-book">
-      <nav className="gb-levels" aria-label="Niveau">
-        {unique([...bookmarks, level]).map(value => <button key={value} aria-pressed={value === level}
-          onClick={() => navigate({ level: value })}>{value}</button>)}
-      </nav>
       <div className="gb-sheet">
         <header className="gb-head">
-          <h2>{level === 'Autre' ? 'Mon carnet de notes' : level}</h2>
-          <DesignSystemSelect aria-label="Classe ou groupe" value={group} onChange={event => navigate({ group: event.target.value })}>
-            {(groups.length ? groups : ['']).map(value => <option key={value} value={value}>{value || 'Sans groupe'}</option>)}
-          </DesignSystemSelect>
+          <div className="gb-cohort">
+            <label>Niveau
+              <DesignSystemSelect value={level} onChange={event => navigate({ level: event.target.value })}>
+                {unique([...bookmarks, level]).map(value => <option key={value}>{value}</option>)}
+              </DesignSystemSelect>
+            </label>
+            <label>Classe ou groupe
+              <DesignSystemSelect value={group} onChange={event => navigate({ group: event.target.value })}>
+                {(groups.length ? groups : ['']).map(value => <option key={value} value={value}>{value || 'Sans groupe'}</option>)}
+              </DesignSystemSelect>
+            </label>
+          </div>
           <div className="gb-switch">
             <Button variant={marks ? 'quiet' : 'primary'} aria-pressed={!marks} onClick={() => choose({ marks: false, page })}>Corrections</Button>
             <Button variant={marks ? 'primary' : 'quiet'} aria-pressed={marks} onClick={() => choose({ marks: true, page })}>Tableau des notes</Button>
@@ -145,9 +198,9 @@ export function Gradebook({ onToggleGradebook, selection, onSelect, assignments,
                 {visible.map(({ profile, book }) => {
                   const value = scores.get(profile.id);
                   return <td key={profile.id}>{value === undefined ? 'N/A' : value === null ? '—' :
-                    number.format(value) + ' / ' + number.format(book?.max ?? 0)}</td>;
+                    <GradeCell value={value} max={book?.max ?? 0} />}</td>;
                 })}</tr>)}</tbody>
-              <tfoot><tr><th>Moyenne</th>{visible.map(({ profile, book }) => <td key={profile.id}>{average(book)}</td>)}</tr></tfoot>
+              <tfoot><tr><th>Moyenne</th>{visible.map(({ profile, book }) => <td key={profile.id}>{book?.average == null ? '—' : <GradeCell value={book.average} max={book.max} />}</td>)}</tr></tfoot>
             </table> : <table className="gb-list" aria-label="Corrections">
               <thead><tr>{['Intitulé du devoir', 'Date de l’évaluation', 'Copies corrigées', 'Moyenne', 'Actions'].map(label => <th key={label}>{label}</th>)}</tr></thead>
               <tbody>{visible.map(card => {
@@ -158,11 +211,8 @@ export function Gradebook({ onToggleGradebook, selection, onSelect, assignments,
                   <td>{book?.count ? <><span className="assignment-count">{book.completed}/{book.count} {book.count === 1 ? 'copie notée' : 'copies notées'}</span>
                     <progress max={book.count} value={book.completed} aria-label="Copies entièrement notées" /></> : '—'}</td>
                   <td><strong>{average(book)}</strong></td>
-                  <td>{buttons(card)}<details><summary aria-label={'Autres actions pour ' + profile.title}>•••</summary>
-                    <Button variant="quiet" disabled={disabled} onClick={() => onOpen(profile)}>Barème</Button>
-                    <Button variant="quiet" disabled={disabled} onClick={() => onDuplicate(profile)}>Dupliquer sans les copies</Button>
-                    <Button variant="quiet" disabled={disabled || assignments.length < 2} onClick={() => onDelete(profile)}>Supprimer</Button>
-                  </details></td>
+                  <td>{buttons(card)}<CorrectionActions title={profile.title} disabled={disabled} canDelete={assignments.length > 1}
+                    onRubric={() => onOpen(profile)} onDuplicate={() => onDuplicate(profile)} onDelete={() => onDelete(profile)} /></td>
                 </tr>;
               })}</tbody>
             </table>}
