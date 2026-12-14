@@ -1,102 +1,6 @@
 import { expect, test } from '@playwright/test';
 
 test.use({ storageState: { cookies: [], origins: [] } });
-test('carnet V5 · création contextualisée, notes, statistiques et reprise locale', async ({ page }) => {
-  await page.goto('/');
-  const button = (name: string) => page.getByRole('button', { name, exact: true });
-  const home = page.getByRole('navigation', { name: 'Navigation principale' }).getByText('Mon carnet de notes');
-  await button('L2').click();
-  await page.getByRole('button', { name: /^TP / }).click();
-  await page.getByRole('button', { name: /Nouvelle correction/ }).click();
-  await expect(page.getByRole('dialog').getByLabel('Type d’évaluation')).toHaveValue('TP');
-  const dialog = page.getByRole('dialog');
-  await expect(dialog.getByLabel('Niveau')).toHaveValue('L2');
-  await dialog.getByLabel('Classe ou groupe').fill('Groupe B');
-  await dialog.getByLabel('Date de l’évaluation').fill('2025-11-07');
-  await dialog.getByLabel('Intitulé du devoir').fill('TP de microscopie');
-  await button('Créer la correction').click();
-  await page.getByLabel('Intitulé de la question 1').fill('Observation');
-  await home.click();
-  const row = page.getByRole('row', { name: /TP de microscopie/ });
-  const actions = row.getByRole('group', { name: 'Actions pour TP de microscopie' });
-  await expect(actions.getByRole('button')).toHaveCount(5);
-  for (const label of ['Saisir les notes', 'Statistiques', 'Barème', 'Dupliquer sans les copies', 'Supprimer']) {
-    const action = actions.getByRole('button', { name: label, exact: true });
-    await expect(action).toHaveAttribute('title', label);
-    await expect(action.locator('svg')).toBeVisible();
-  }
-  await actions.getByRole('button', { name: 'Barème' }).press('Enter');
-  await expect(page.getByLabel('Intitulé de la question 1')).toHaveValue('Observation');
-  await home.click();
-  await button('Saisir les notes').click();
-  await expect(page.locator('.voice-shortcut')).toContainText('Espace');
-  const context = page.getByRole('navigation', { name: 'Fil d’Ariane' });
-  await expect(context).toContainText('2025 – 2026');
-  await expect(context).toContainText('L2 · Groupe B');
-  await expect(context).toContainText('TP');
-  await expect(page.locator('.gb-title time')).toHaveText('7 novembre 2025');
-  await expect(button('Saisie des notes')).toHaveCSS('writing-mode', 'vertical-rl');
-  const name = page.getByLabel('Nom de la copie');
-  await name.fill('Mia');
-  await name.press('Enter');
-  await page.getByLabel(/1\. Observation/).fill('0');
-  await page.getByLabel(/1\. Observation/).press('Enter');
-  await button('Statistiques').click();
-  await expect(context).toContainText('L2 · Groupe B');
-  await expect(button('Statistiques')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.locator('.voice-results-kpis')).toContainText('1 / 1');
-  await expect(page.getByRole('heading', { name: 'Résultats par question' })).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Résultats par question' }).getByRole('row', { name: /Observation/ })).toContainText('0 / 1');
-  await expect(page.getByRole('region', { name: 'Résultats par question' }).getByRole('row', { name: /Observation/ })).toContainText('0 %');
-  await button('Saisie des notes').click();
-  await expect(page.getByRole('heading', { name: 'Points · Mia' })).toBeVisible();
-  await page.getByLabel('Nom de la copie').fill('Lina');
-  await page.getByLabel('Nom de la copie').press('Enter');
-  await page.getByLabel(/1\. Observation/).fill('0.5');
-  await page.getByLabel(/1\. Observation/).press('Enter');
-  await home.click();
-  await page.reload();
-  await expect(button('L2')).toHaveAttribute('aria-pressed', 'true');
-  await expect(page.getByLabel('Classe ou groupe')).toHaveValue('Groupe B');
-  await expect(button('2025 – 2026')).toHaveAttribute('aria-pressed', 'true');
-  await button('Tableau des notes').click();
-  await expect(page.getByRole('row', { name: /Mia/ })).toContainText('0,00 / 1');
-  await expect(page.getByRole('row', { name: /Lina/ })).toContainText('0,50 / 1');
-  await expect(page.getByRole('row', { name: /Moyenne/ })).toContainText('0,25 / 1');
-  await button('Statistiques').click();
-  await expect(page.locator('.voice-results-kpis')).toContainText('2 / 2');
-  await home.click();
-  await expect(button('Tableau des notes')).toHaveAttribute('aria-pressed', 'true');
-  await button('L3').click();
-  await expect(page.getByText('TP de microscopie')).toHaveCount(0);
-});
-
-test('carnet V5 · la liste avancée et le carnet restent accessibles avec le Laboratoire', async ({ page }) => {
-  await page.addInitScript(() => localStorage.setItem('companion:workspace-visibility:v1',
-    JSON.stringify({ laboratory: true, radar: true, observability: true })));
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Mon carnet de notes' }).click();
-  await expect(page.getByRole('button', { name: 'Tableau des notes' })).toBeVisible();
-  await page.getByRole('button', { name: 'Retour à la liste avancée' }).click();
-  await expect(page.getByRole('heading', { name: 'Mes devoirs' })).toBeVisible();
-});
-
-test('le carnet ouvert conserve ses rubriques sur téléphone et revient au barème du devoir', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('button', { name: 'Saisir les notes', exact: true }).click();
-  const tabs = page.getByRole('navigation', { name: 'Rubriques du devoir' });
-  const roster = page.locator('.voice-notebook-roster');
-  const grading = page.locator('.voice-notebook-grading');
-  const left = await roster.boundingBox();
-  const right = await grading.boundingBox();
-  expect(left!.x + left!.width).toBeLessThanOrEqual(right!.x + 1);
-  await page.setViewportSize({ width: 390, height: 844 });
-  await expect(tabs.getByRole('button', { name: 'Statistiques' })).toHaveCSS('writing-mode', 'horizontal-tb');
-  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
-  await tabs.getByRole('button', { name: 'Barème' }).click();
-  await expect(page.getByRole('tab', { name: 'Barème', selected: true })).toBeVisible();
-  await expect(page.getByRole('navigation', { name: 'Fil d’Ariane' })).toContainText('Devoir de biologie');
-});
 
 test('l’action Barème ignore la dernière page du devoir historique', async ({ page }) => {
   await page.goto('/');
@@ -148,4 +52,153 @@ test('la pagination des notes suit la largeur et conserve la correction visible'
   await page.setViewportSize({ width: 768, height: 900 });
   await expect(columns).toHaveCount(4);
   await fits();
+});
+
+test('carnet V5 · création contextualisée, notes, statistiques et reprise locale', async ({ page }) => {
+  await page.goto('/');
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  const home = page.getByRole('navigation', { name: 'Navigation principale' }).getByText('Mon carnet de notes');
+  await button('L2').click();
+  await page.getByRole('button', { name: /^TP / }).click();
+  await page.getByRole('button', { name: /Nouvelle correction/ }).click();
+  await expect(page.getByRole('dialog').getByLabel('Type d’évaluation')).toHaveValue('TP');
+  const dialog = page.getByRole('dialog');
+  await expect(dialog.getByLabel('Niveau')).toHaveValue('L2');
+  await dialog.getByLabel('Classe ou groupe').fill('Groupe B');
+  await dialog.getByLabel('Date de l’évaluation').fill('2025-11-07');
+  await dialog.getByLabel('Intitulé du devoir').fill('TP de microscopie');
+  await button('Créer la correction').click();
+  const tabs = page.getByRole('navigation', { name: 'Rubriques du devoir' });
+  await expect(tabs.getByRole('button', { name: 'Barème' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(button('Saisie des notes')).toBeDisabled();
+  await expect(button('Statistiques')).toBeDisabled();
+  await expect(page.locator('.gb-context')).toContainText('L2 · Groupe B');
+  await page.getByLabel('Intitulé de la question 1').fill('Observation');
+  await expect(button('Saisie des notes')).toBeEnabled();
+  await home.click();
+  const row = page.getByRole('row', { name: /TP de microscopie/ });
+  const actions = row.getByRole('group', { name: 'Actions pour TP de microscopie' });
+  await expect(actions.getByRole('button')).toHaveCount(5);
+  for (const label of ['Saisir les notes', 'Statistiques', 'Barème', 'Dupliquer sans les copies', 'Supprimer']) {
+    const action = actions.getByRole('button', { name: label, exact: true });
+    await expect(action).toHaveAttribute('title', label);
+    await expect(action.locator('svg')).toBeVisible();
+  }
+  await actions.getByRole('button', { name: 'Barème' }).press('Enter');
+  await expect(page.getByLabel('Intitulé de la question 1')).toHaveValue('Observation');
+  await home.click();
+  await button('Saisir les notes').click();
+  await expect(page.locator('.voice-shortcut')).toContainText('Espace');
+  const context = page.getByRole('navigation', { name: 'Fil d’Ariane' });
+  await expect(context).toContainText('2025 – 2026');
+  await expect(context).toContainText('L2 · Groupe B');
+  await expect(context).toContainText('TP');
+  await expect(page.locator('.gb-title time')).toHaveText('7 novembre 2025');
+  await expect(button('Saisie des notes')).toHaveCSS('writing-mode', 'vertical-rl');
+  const name = page.getByLabel('Nom de la copie');
+  await name.fill('Mia');
+  await name.press('Enter');
+  await page.getByLabel(/1\. Observation/).fill('0');
+  await page.getByLabel(/1\. Observation/).press('Enter');
+  await button('Statistiques').click();
+  await expect(context).toContainText('L2 · Groupe B');
+  await expect(button('Statistiques')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.voice-results-kpis')).toContainText('1 / 1');
+  await expect(page.getByRole('heading', { name: 'Résultats par question' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Résultats par question' }).getByRole('row', { name: /Observation/ })).toContainText('0 / 1');
+  await expect(page.getByRole('region', { name: 'Résultats par question' }).getByRole('row', { name: /Observation/ })).toContainText('0 %');
+  await button('Saisie des notes').click();
+  await expect(page.getByRole('heading', { name: 'Points · Mia' })).toBeVisible();
+  await tabs.getByRole('button', { name: 'Barème' }).click();
+  await expect(page.getByLabel('Intitulé de la question 1')).toBeDisabled();
+  await button('Statistiques').click();
+  await expect(page.locator('.voice-results-kpis')).toContainText('1 / 1');
+  await tabs.getByRole('button', { name: 'Barème' }).click();
+  await button('Saisie des notes').click();
+  await expect(page.getByLabel(/1\. Observation/)).toHaveValue('0');
+  await page.getByLabel('Nom de la copie').fill('Lina');
+  await page.getByLabel('Nom de la copie').press('Enter');
+  await page.getByLabel(/1\. Observation/).fill('0.5');
+  await page.getByLabel(/1\. Observation/).press('Enter');
+  await home.click();
+  const category = row.getByRole('combobox', { name: 'Type d’évaluation de TP de microscopie' });
+  await category.selectOption('À classer');
+  await expect(page.getByRole('button', { name: /^À classer 1/ })).toHaveAttribute('aria-pressed', 'true');
+  await category.selectOption('Examen final');
+  await expect(page.getByRole('button', { name: /^À classer / })).toHaveCount(0);
+  await page.reload();
+  await expect(category).toHaveValue('Examen final');
+  await expect(button('L2')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByLabel('Classe ou groupe')).toHaveValue('Groupe B');
+  await expect(button('2025 – 2026')).toHaveAttribute('aria-pressed', 'true');
+  await button('Tableau des notes').click();
+  await expect(page.getByRole('row', { name: /Mia/ })).toContainText('0,00 / 1');
+  await expect(page.getByRole('row', { name: /Lina/ })).toContainText('0,50 / 1');
+  await expect(page.getByRole('row', { name: /Moyenne/ })).toContainText('0,25 / 1');
+  await button('Statistiques').click();
+  await expect(page.locator('.voice-results-kpis')).toContainText('2 / 2');
+  await home.click();
+  await expect(button('Tableau des notes')).toHaveAttribute('aria-pressed', 'true');
+  await button('L3').click();
+  await expect(page.getByText('TP de microscopie')).toHaveCount(0);
+});
+
+test('carnet V5 · la liste avancée et le carnet restent accessibles avec le Laboratoire', async ({ page }) => {
+  await page.addInitScript(() => localStorage.setItem('companion:workspace-visibility:v1',
+    JSON.stringify({ laboratory: true, radar: true, observability: true })));
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Mon carnet de notes' }).click();
+  await expect(page.getByRole('button', { name: 'Tableau des notes' })).toBeVisible();
+  await page.getByRole('button', { name: 'Retour à la liste avancée' }).click();
+  await expect(page.getByRole('heading', { name: 'Mes devoirs' })).toBeVisible();
+});
+
+test('le carnet ouvert conserve ses rubriques sur téléphone et revient au barème du devoir', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Saisir les notes', exact: true }).click();
+  const tabs = page.getByRole('navigation', { name: 'Rubriques du devoir' });
+  const roster = page.locator('.voice-notebook-roster');
+  const grading = page.locator('.voice-notebook-grading');
+  const left = await roster.boundingBox();
+  const right = await grading.boundingBox();
+  expect(left!.x + left!.width).toBeLessThanOrEqual(right!.x + 1);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(tabs.getByRole('button', { name: 'Statistiques' })).toHaveCSS('writing-mode', 'horizontal-tb');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await tabs.getByRole('button', { name: 'Barème' }).click();
+  await expect(page.getByRole('tab', { name: 'Barème', selected: true })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Fil d’Ariane' })).toContainText('Devoir de biologie');
+});
+
+test('le classement reste intact en cas d’échec et peut être repris sur un autre devoir', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('table', { name: 'Corrections' }).waitFor();
+  await page.evaluate(() => {
+    const key = 'companion-correcteur:assignments:v1';
+    const [active] = JSON.parse(localStorage.getItem(key)!);
+    localStorage.setItem(key, JSON.stringify([active, { ...active, id: 'other', title: 'Histologie' }]));
+  });
+  await page.reload();
+  const select = page.getByRole('combobox', { name: 'Type d’évaluation de Histologie' });
+  await expect(select).toHaveValue('À classer');
+  await page.evaluate(() => {
+    const save = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === 'companion-correcteur:assignments:v1') {
+        Storage.prototype.setItem = save;
+        throw new DOMException('QuotaExceededError');
+      }
+      save.call(this, key, value);
+    };
+  });
+  await select.selectOption('TP');
+  await expect(page.getByRole('alert')).toContainText('Impossible d’enregistrer le classement');
+  await expect(select).toHaveValue('À classer');
+  await select.selectOption('TP');
+  await expect(select).toHaveValue('TP');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole('combobox', { name: 'Type d’évaluation de Devoir de biologie' })).toHaveValue('À classer');
+  await page.getByRole('button', { name: /^TP 1/ }).click();
+  await expect(select).toHaveValue('TP');
 });

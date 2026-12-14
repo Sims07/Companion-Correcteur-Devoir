@@ -31,6 +31,14 @@ export function locationOf(profile: GradebookMetadata) {
     category: assessmentTypes.find(value => value === profile.assessmentType) ?? 'À classer',
   };
 }
+export const gradebookPageSize = 5;
+
+export function categoryOffset(cohort: { profile: { id: string }; category: string }[], id: string, category: string) {
+  const position = cohort.filter(item => item.profile.id === id || item.category === category)
+    .findIndex(item => item.profile.id === id);
+  return Math.max(0, position);
+}
+
 export function groupRows(columns: { id: string; rows: { label: string; total: number | null }[] }[]) {
   // Notebook copy IDs belong to one assignment. Only match exact, unambiguous labels.
   const rows = new Map<string, { label: string; marks: Map<string, number | null> }>();

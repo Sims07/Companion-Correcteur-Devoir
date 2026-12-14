@@ -46,13 +46,13 @@
 }
 .rubric-identity .ds-field { min-width:0; }
 
-.teacher-flow-shell .teacher-content-column:has(> .assisted-breadcrumb) {
+.teacher-flow-shell .teacher-content-column:has(> .gb-open) {
   grid-template-columns:minmax(0,1fr);
-  width:min(100% - 2 * var(--ds-space-4),72rem);
+  width:100%;
   margin-inline:auto;
   padding-block:var(--ds-space-3);
 }
-.teacher-flow-shell .teacher-content-column:has(> .assisted-breadcrumb) > :not(.atelier-assignment-sidebar) { grid-column:1; }
+.teacher-flow-shell .teacher-content-column:has(> .gb-open) > :not(.atelier-assignment-sidebar) { grid-column:1; }
 
 .simple-rubric.panel {
   display:grid;
@@ -92,4 +92,35 @@
 @media (prefers-reduced-motion:no-preference) {
   .simple-rubric tr[data-dictated] { animation:rubric-update 2s ease-out; }
   @keyframes rubric-update { from { background:var(--ds-color-success-surface); } }
+}
+
+.teacher-flow-shell .teacher-content-column:has(> .gb-open) > .gb-open {
+  margin:8px auto 36px;
+  padding-inline:52px;
+}
+.teacher-content-column > .gb-open .gb-context { margin-left:0; }
+.gb-rubric { display:grid; gap:var(--ds-space-4); min-width:0; }
+.gb-rubric::before { pointer-events:none; left:-18px; }
+.gb-rubric .panel:is(.simple-rubric,.rubric-identity) {
+  min-width:0; margin:0; border:0; padding:0; box-shadow:none; background:none;
+}
+.gb-rubric .panel.rubric-identity {
+  grid-template-columns:1.45fr 1fr 1fr .8fr 1.1fr;
+  padding-block-end:var(--ds-space-4); border-bottom:1px solid var(--ds-color-border);
+}
+.gb-rubric .simple-rubric :is(th,td) { border-color:var(--ds-color-progress-border); }
+@media(min-width:961px) and (max-width:1100px) {
+  .gb-open .gb-rubric { padding-inline:32px; }
+  .gb-rubric .panel.rubric-identity { grid-template-columns:repeat(3,minmax(0,1fr)); }
+}
+@media(max-width:960px) {
+  .teacher-flow-shell .teacher-content-column:has(> .gb-open) > .gb-open { padding-inline:0; }
+  .gb-rubric::before { display:none; }
+  .gb-rubric .panel.rubric-identity { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .gb-rubric .rubric-identity > :first-child { grid-column:1/-1; }
+}
+@media(max-width:600px) {
+  .gb-open .gb-rubric .simple-rubric.panel > h2 { grid-row:1; }
+  .gb-open .gb-rubric .simple-rubric.panel > table { grid-row:2; }
+  .gb-rubric .simple-rubric.panel > .rubric-total { grid-row:3; }
 }

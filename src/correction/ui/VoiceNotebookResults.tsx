@@ -56,7 +56,7 @@ export function VoiceNotebookResults({ gradebook, date, onRubric, notebook, titl
     `${number.format(entry.total / entry.completed)} / ${number.format(entry.max ?? result.max)} (${entry.completed} ${entry.completed === 1 ? 'copie' : 'copies'})`;
 
   return <>
-    {gradebook && <NotebookTabs results onEntry={onReturn} onRubric={onRubric} onStats={() => setStatistics(false)} />}
+    {gradebook && <NotebookTabs active="stats" onEntry={onReturn} onRubric={onRubric} onStats={() => setStatistics(false)} />}
     {statistics && <section className="voice-results" aria-label="Statistiques détaillées">
       <div className="ds-action-group">
         <Button variant="quiet" onClick={() => {

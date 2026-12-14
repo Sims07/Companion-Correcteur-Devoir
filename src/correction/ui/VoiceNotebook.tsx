@@ -19,7 +19,7 @@ import { NotebookDictationError } from '../domain/voiceNotebookFeedback.ts';
 import { resolveNotebookDictation, type DictatedPoint } from '../domain/voiceNotebookAutoApply.ts';
 import { readNotebookResults, withNotebookProgress } from '../domain/voiceNotebookResults.ts';
 import { alignEmptyRoster } from '../domain/notebookRoster.ts';
-import { NotebookTabs } from './NotebookTabs.tsx';
+import { NotebookFrame, NotebookTabs } from './NotebookTabs.tsx';
 import type { locationOf } from '../domain/gradebook.ts';
 import { VoiceNotebookOverview } from './VoiceNotebookOverview.tsx';
 import { VoiceNotebookResults } from './VoiceNotebookResults.tsx';
@@ -395,7 +395,7 @@ function OpenNotebook({ gradebook, onRubric, initialResults, assignment, voice, 
   </div>}
 
   {!showResults && <section className="voice-notebook" data-gradebook={gradebook} aria-labelledby="voice-notebook-title">
-    {gradebook && <NotebookTabs results={false} busy={stage !== null} onRubric={onRubric}
+    {gradebook && <NotebookTabs active="entry" busy={stage !== null} onRubric={onRubric}
       onEntry={() => (active ? studentHeading.current : copyNameInput.current)?.focus()}
       onStats={book ? () => { setExcelRequest(false); setResultsOpened(true); setShowResults(true); } : undefined} />}
     <div className="voice-notebook-navigation">
@@ -593,15 +593,5 @@ function OpenNotebook({ gradebook, onRubric, initialResults, assignment, voice, 
   </section>}
   </>;
   if (!gradebook) return pages;
-  return <div className="gb-open">
-    <nav className="gb-context" aria-label="Fil d’Ariane">
-      <Button variant="quiet" onClick={onReturn}><span aria-hidden="true">←</span> Mon carnet de notes</Button>
-      {context && <>
-        <span>{context.year}</span>
-        <span>{[context.level, context.group].filter(Boolean).join(' · ')}</span>
-        <span>{context.category}</span>
-      </>}
-    </nav>
-    {pages}
-  </div>;
+  return <NotebookFrame context={context} onReturn={onReturn}>{pages}</NotebookFrame>;
 }
