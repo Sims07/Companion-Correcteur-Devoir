@@ -6517,7 +6517,11 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
           setShowAssignmentsHome(true);
         } : undefined}
         canOpenNotebook={notebookRubricReady}
-        onAdd={() => addCriterion('')} onEdit={updateCriterion}
+        onEdit={updateCriterion}
+        onReplace={criteria => {
+          setRubric(current => ({ ...current, criteria }));
+          setProposal(null); setReview([]); setScientificDiagramAnalysis(null); setTeacherAnnotations('');
+        }}
         onRemove={id => {
           setRubric(current => ({ ...current, criteria: current.criteria.filter(criterion => criterion.id !== id) }));
           setProposal(null); setReview([]); setScientificDiagramAnalysis(null); setTeacherAnnotations('');

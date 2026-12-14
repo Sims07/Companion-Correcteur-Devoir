@@ -6,13 +6,17 @@ import { notebookQuestions } from '../../domain/notebookRoster.ts';
 import { validQuestionNumbers } from '../../domain/voiceNotebook.ts';
 import './SimpleRubricPanel.css';
 
+function blankQuestion(): RubricCriterion {
+  return { id: `criterion-${crypto.randomUUID()}`, title: '', description: '', maxPoints: 1 };
+}
+
 type Props = {
   criteria: readonly RubricCriterion[];
   importer: ReactNode;
   disabled: boolean;
   locked: boolean;
   canOpenNotebook: boolean;
-  onAdd: () => void;
+  onReplace: (criteria: RubricCriterion[]) => void;
   onEdit: (id: string, patch: Pick<Partial<RubricCriterion>, 'title' | 'maxPoints' | 'questionNumber'>) => void;
   onRemove: (id: string) => void;
   roster?: ReactNode;
@@ -20,8 +24,17 @@ type Props = {
   onOpenNotebook?: () => void;
 };
 
-export function SimpleRubricPanel({ roster, onResults, criteria, importer, disabled, locked, canOpenNotebook, onAdd, onEdit, onRemove, onOpenNotebook }: Props) {
+export function SimpleRubricPanel({ roster, onResults, criteria, importer, disabled, locked, canOpenNotebook, onReplace, onEdit: editExisting, onRemove, onOpenNotebook }: Props) {
   const title = useId();
+  // Keep the same row key when typing the first character, without saving an untouched question.
+  const [draft, setDraft] = useState(blankQuestion);
+  const virtual = !criteria.length && !locked;
+  const rows = virtual ? [draft] : criteria;
+  const onEdit: Props['onEdit'] = (id, patch) => {
+    if (!virtual) return editExisting(id, patch);
+    onReplace([{ ...draft, ...patch }]);
+    setDraft(blankQuestion());
+  };
   const addedIndex = useRef<number | null>(null);
   const [removeId, setRemoveId] = useState<string | null>(null);
   const removing = criteria.find(({ id }) => id === removeId);
@@ -30,20 +43,21 @@ export function SimpleRubricPanel({ roster, onResults, criteria, importer, disab
     <h2 id={title}>Barème</h2>
     {locked ? <p>Des notes sont déjà saisies. Pour modifier les points sans perdre les notes, utilisez « Ajuster le barème » dans les résultats détaillés.</p> : <>
       <div className="ds-action-group simple-rubric-tools">
-        <Button variant={criteria.length ? 'secondary' : 'primary'} disabled={disabled || criteria.length >= 100} onClick={() => {
-          addedIndex.current = criteria.length;
-          onAdd();
+        <Button variant="secondary" disabled={disabled || criteria.length >= 100} onClick={() => {
+          addedIndex.current = rows.length;
+          onReplace([...rows, blankQuestion()]);
+          if (virtual) setDraft(blankQuestion());
         }}>+ Ajouter une question</Button>
       </div>
       {importer}
     </>}
-    {criteria.length ? <table>
+    {rows.length ? <table>
       <thead><tr><th scope="col">N°</th><th scope="col">Intitulé</th><th scope="col">Points max.</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
-      <tbody>{criteria.map((criterion, index) => <tr key={criterion.id}>
+      <tbody>{rows.map((criterion, index) => <tr key={criterion.id}>
         <th scope="row"><TextInput aria-label={`Numéro de la question ${index + 1}`} maxLength={15}
           value={criterion.questionNumber ?? String(index + 1)} disabled={disabled || locked}
           onChange={event => onEdit(criterion.id, { questionNumber: event.currentTarget.value })} /></th>
-        <td><TextInput aria-label={`Intitulé de la question ${index + 1}`} value={criterion.title}
+        <td><TextInput aria-label={`Intitulé de la question ${index + 1}`} autoFocus={virtual} value={criterion.title}
           disabled={disabled || locked} maxLength={320} placeholder="Intitulé de la question"
           ref={node => {
             if (node && addedIndex.current === index) { addedIndex.current = null; node.focus(); }
@@ -52,8 +66,8 @@ export function SimpleRubricPanel({ roster, onResults, criteria, importer, disab
         <td><TextInput aria-label={`Points max. question ${index + 1}`} type="number" min={0} max={10000} step="0.01"
           disabled={disabled || locked} value={Number.isFinite(criterion.maxPoints) ? criterion.maxPoints : ''}
           onChange={event => onEdit(criterion.id, { maxPoints: event.currentTarget.value === '' ? 0 : event.currentTarget.valueAsNumber })} /></td>
-        <td><Button variant="quiet" disabled={disabled || locked} aria-label={`Supprimer la question ${index + 1}`}
-          onClick={() => setRemoveId(criterion.id)}>×</Button></td>
+        <td>{!virtual && <Button variant="quiet" disabled={disabled || locked} aria-label={`Supprimer la question ${index + 1}`}
+          onClick={() => setRemoveId(criterion.id)}>×</Button>}</td>
       </tr>)}</tbody>
     </table> : <p>Aucune question pour l’instant.</p>}
     {criteria.length > 0 && <strong className="rubric-total">Total : {total.toLocaleString('fr-FR')} points</strong>}
