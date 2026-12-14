@@ -13,7 +13,8 @@ import { countAssignmentCopies } from '../domain/copyOverview.ts';
 import { getAssignmentOverview } from '../domain/assignmentOverview.ts';
 import { assignmentKindLabel, type AssignmentKind } from '../domain/assignmentKind.ts';
 
-type AssignmentCardProfile = {
+export type AssignmentCardProfile = {
+  assessmentType?: import("../domain/gradebook.ts").AssessmentType;
   id: string;
   title: string;
   description?: string;
@@ -28,8 +29,9 @@ type AssignmentCardProfile = {
   simpleRubric?: boolean;
 };
 type ArchivedCopy = { assignmentTitle?: string };
-type Props = {
+export type AssignmentHomeProps = {
   advanced?: boolean;
+  onToggleGradebook?: () => void;
   voice?: VoiceNotebookPort;
   lastNotebookId?: string;
   currentCopy: { assignmentId: string; status: 'to-do' | 'processing' | 'to-review' } | null;
@@ -64,7 +66,7 @@ function copyProgress({ completed, count }: ReturnType<typeof notebookSummary>) 
 const format = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
 const pageSize = 5;
 
-export function AssignmentsHome({ advanced, voice, lastNotebookId, assignments, activeAssignmentId, archivedCorrections, backgroundJobs, currentCopy, onCreate, onDuplicate, onOpen, onOpenVoiceNotebook, onDelete, onReturn, disabled }: Props) {
+export function AssignmentsHome({ onToggleGradebook, advanced, voice, lastNotebookId, assignments, activeAssignmentId, archivedCorrections, backgroundJobs, currentCopy, onCreate, onDuplicate, onOpen, onOpenVoiceNotebook, onDelete, onReturn, disabled }: AssignmentHomeProps) {
   const [query, setQuery] = useState('');
   const [creating, setCreating] = useState(false);
   const [filter, setFilter] = useState<Filter>('all');
@@ -101,6 +103,7 @@ export function AssignmentsHome({ advanced, voice, lastNotebookId, assignments, 
   return <section className="assignments-home" data-assisted={!advanced} aria-labelledby="assignments-home-title">
     <div className="assignments-home-heading">
       <h2 id="assignments-home-title">Mes devoirs</h2>
+      {onToggleGradebook && <Button variant="outline" onClick={onToggleGradebook}>Mon carnet de notes</Button>}
     </div>
     {creating && <AssignmentCreationPanel advanced={advanced} onCreate={(details) => { onCreate(details); setCreating(false); }} onCancel={() => setCreating(false)} />}
     {(!creating || !advanced) && <>

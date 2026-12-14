@@ -26,11 +26,12 @@ import { VoiceWaveform } from './VoiceWaveform.tsx';
 import { beginVoiceRecording } from './voiceRecording.ts';
 import './voiceNotebook.css';
 
-type Assignment = { id: string; title: string; questions: NotebookQuestion[] };
+type Assignment = { id: string; title: string; context?: string; questions: NotebookQuestion[] };
 type Props = {
   assignment: Assignment;
   visible: boolean;
   voice: VoiceNotebookPort;
+  gradebook?: boolean;
   initialResults?: boolean;
   onReturn: () => void;
   settings: VoiceDictationSettings;
@@ -77,7 +78,7 @@ export function VoiceNotebook({ visible, ...props }: Props) {
   return visible ? <OpenNotebook key={props.assignment.id} {...props} /> : null;
 }
 
-function OpenNotebook({ initialResults, assignment, voice, onReturn, settings, onOpenSettings }: Omit<Props, 'visible'>) {
+function OpenNotebook({ gradebook, initialResults, assignment, voice, onReturn, settings, onOpenSettings }: Omit<Props, 'visible'>) {
   const [{ notebook: initial, saved, error: loadError }] = useState(() => read(voice, assignment));
   const [book, setBook] = useState(initial);
   const [excelRequest, setExcelRequest] = useState(false);
@@ -101,6 +102,7 @@ function OpenNotebook({ initialResults, assignment, voice, onReturn, settings, o
   const pendingRef = useRef<Pending | null>(null);
   const previousStep = useRef<ReturnType<typeof setTimeout> | null>(null);
   const active = book?.copies.find(({ id }) => id === book.activeCopyId);
+  const nextCopy = book && active ? book.copies[book.copies.indexOf(active) + 1] : undefined;
   const validRubric = !!book && matchesNotebookSource(book, assignment.questions) && book.questions.length > 0;
   const locked = !validRubric || stage !== null;
   const hasModel = !!endpoint.trim() && !!model.trim();
@@ -367,8 +369,8 @@ function OpenNotebook({ initialResults, assignment, voice, onReturn, settings, o
   }
 
   return <>
-  {book && resultsOpened && <div className={showResults ? 'voice-notebook' : undefined} hidden={!showResults}>
-    <VoiceNotebookResults onReturn={() => setShowResults(false)} excelRequest={excelRequest} onSelectCopy={locked ? undefined : id => {
+  {book && resultsOpened && <div data-gradebook={gradebook} className={showResults ? 'voice-notebook' : undefined} hidden={!showResults}>
+    <VoiceNotebookResults gradebook={gradebook} context={assignment.context} onHome={onReturn} onReturn={() => setShowResults(false)} excelRequest={excelRequest} onSelectCopy={locked ? undefined : id => {
       update(current => selectNotebookCopy(current, id), undefined, true);
       setSearch('');
       setShowResults(false);
@@ -384,11 +386,11 @@ function OpenNotebook({ initialResults, assignment, voice, onReturn, settings, o
     } : undefined} />
   </div>}
 
-  {!showResults && <section className="voice-notebook" aria-labelledby="voice-notebook-title">
+  {!showResults && <section className="voice-notebook" data-gradebook={gradebook} aria-labelledby="voice-notebook-title">
     <div className="voice-notebook-navigation">
       <nav className="voice-notebook-breadcrumb" aria-label="Fil d’Ariane">
         <ol>
-          <li><Button variant="quiet" onClick={onReturn}>Mes devoirs</Button></li>
+          <li><Button variant="quiet" onClick={onReturn}>{gradebook ? 'Mon carnet de notes' : 'Mes devoirs'}</Button></li>
           <li aria-current="page">
             <span aria-hidden="true">›</span>
             <h2 id="voice-notebook-title">{assignment.title.trim() || 'Devoir sans titre'}</h2>
@@ -398,10 +400,12 @@ function OpenNotebook({ initialResults, assignment, voice, onReturn, settings, o
       <div className="ds-action-group">
       {book && voice.workbook && <Button variant="outline" disabled={stage !== null}
         onClick={() => { setResultsOpened(true); setShowResults(true); setExcelRequest(true); }}>Exporter vers Excel</Button>}
+      {gradebook && <Button aria-pressed onClick={() => (active ? studentHeading.current : copyNameInput.current)?.focus()}>Saisie des notes</Button>}
       {book && <Button variant="quiet" disabled={stage !== null}
-        onClick={() => { setExcelRequest(false); setResultsOpened(true); setShowResults(true); }}>Résultats détaillés <span aria-hidden="true">→</span></Button>}
+        onClick={() => { setExcelRequest(false); setResultsOpened(true); setShowResults(true); }}>{gradebook ? 'Statistiques' : 'Résultats détaillés'} <span aria-hidden="true">→</span></Button>}
       </div>
     </div>
+    {gradebook && assignment.context && <p className="gb-assessment-context">{assignment.context}</p>}
     {removing && <Dialog title="Supprimer cette copie ?" subtitle={removing.label}
       onClose={() => setCopyToRemove(null)}
       actions={<>
@@ -512,7 +516,7 @@ function OpenNotebook({ initialResults, assignment, voice, onReturn, settings, o
                 {stage ? <Button variant="quiet" className="voice-notebook-cancel" aria-label="Annuler" title="Annuler la dictée" onClick={cancel}>
                   Annuler
                 </Button> : null}
-                <Button variant={stage === 'recording' ? 'primary' : 'outline'} className="voice-notebook-microphone"
+                <Button variant={gradebook || stage === 'recording' ? 'primary' : 'outline'} className="voice-notebook-microphone"
                   aria-label={stage === 'recording' ? 'Terminer la dictée' : 'Dicter'}
                   title={stage === 'recording' ? 'Terminer la dictée' : 'Dicter'}
                   disabled={stage !== 'recording' && (locked || !book.copies.length || !micConfigured)}
@@ -563,6 +567,12 @@ function OpenNotebook({ initialResults, assignment, voice, onReturn, settings, o
                   </div>;
                 })}
               </div>
+              {gradebook && nextCopy && <Button className="gb-next" disabled={locked} onClick={() => {
+                if (update(current => selectNotebookCopy(current, nextCopy.id), undefined, true)) {
+                  setSearch('');
+                  studentHeading.current?.focus();
+                }
+              }}>Copie suivante →</Button>}
             </> : <p>Ajoutez ou sélectionnez une copie.</p>}
           </section>
         </div>

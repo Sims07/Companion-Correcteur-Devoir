@@ -5,6 +5,7 @@ import { DesignSystemSelect } from '../../../shared/ui/components/DesignSystemSe
 import type { AssignmentKind } from '../../domain/assignmentKind.ts';
 
 export interface NewAssignmentDetails {
+  assessmentType?: import("../../domain/gradebook.ts").AssessmentType;
   title: string;
   description: string;
   educationLevel: string;

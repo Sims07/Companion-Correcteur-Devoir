@@ -55,13 +55,13 @@ for (const viewport of viewports) {
           await page.screenshot({ path: testInfo.outputPath(`${screen}-${viewport.name}-${colorScheme}.png`), fullPage: true, animations: 'disabled' });
         }
 
-        await expect(page.getByRole('heading', { name: 'Mes devoirs' })).toBeVisible();
+        await expect(page.getByRole('heading', { name: 'Mon carnet de notes' })).toBeVisible();
         await expect(navigation.getByRole('button', { name: 'Laboratoire' })).toHaveCount(0);
-        const assignment = page.locator('.assignment-overview-card');
+        const assignment = page.locator('.gb-list tbody tr');
         await expect(assignment).toHaveCSS('background-color', lightPalette.surface);
         await capture('mes-devoirs');
 
-        await assignment.getByRole('button', { name: /Reprendre le devoir/ }).click();
+        await assignment.getByRole('button', { name: /Devoir de biologie/ }).click();
         await expect(page.getByRole('heading', { name: 'Suivi des copies' })).toBeVisible();
         await expect(page.locator('.teacher-workspace-navigation')).toHaveCSS('border-bottom-color', lightPalette.border);
         await capture('correction');
@@ -120,7 +120,7 @@ for (const viewport of viewports) {
         await expect(diagram).toBeChecked();
         await expectLightShell(page);
         await navigation.getByRole('button', { name: 'Mes devoirs' }).click();
-        await expect(assignment).toBeVisible();
+        await expect(page.locator('.assignment-overview-card')).toBeVisible();
         await expectLightShell(page);
       });
     });

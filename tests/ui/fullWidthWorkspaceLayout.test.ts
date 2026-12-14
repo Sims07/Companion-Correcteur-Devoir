@@ -14,7 +14,7 @@ describe('full-width consistency across the application workspaces', () => {
     expect(app).toContain('app-shell global-ai-settings-shell');
     expect(app).toContain('app-shell evaluation-workspace-shell ai-tools-view');
     expect(app).toContain("'app-shell ai-tools-view'");
-    expect(app).toContain('>Mes devoirs</button>');
+    expect(app).toContain("visibility.laboratory ? 'Mes devoirs' : 'Mon carnet de notes'");
     expect(app).toContain('>Réglages IA</button>');
     expect(app).toContain('aria-label="Laboratoire"');
     expect(app).toContain('>Suivi & diagnostic</button>');

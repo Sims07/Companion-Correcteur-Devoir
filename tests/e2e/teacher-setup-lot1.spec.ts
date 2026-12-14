@@ -146,25 +146,19 @@ test('Atelier B rubric shows compact numbered criteria and a live synthesis at d
 
 test.describe('Création sans Laboratoire', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
-  test('les trois champs occupent la largeur de la liste et les actions suivent les champs', async ({ page }) => {
+  test('le formulaire de correction reste accessible sur ordinateur, tablette et mobile', async ({ page }) => {
     await page.goto('/');
-    await page.getByRole('button', { name: /Créer un devoir/ }).click();
-    const form = page.locator('.assignment-creation-panel');
-    const table = page.getByRole('table', { name: 'Liste des devoirs' });
-    const title = form.getByLabel(/Nom du devoir/);
-    await expect(title).toBeFocused();
-    await expect(form.locator('input')).toHaveCount(3);
-    await expect(form.locator('details, select, textarea')).toHaveCount(0);
+    await page.getByRole('button', { name: /Nouvelle correction/ }).click();
+    const form = page.getByRole('dialog', { name: 'Nouvelle correction' });
+    await expect(form.getByLabel('Intitulé du devoir')).toBeFocused();
+    await expect(form.getByLabel('Type d’évaluation')).toHaveValue('Contrôle continu');
     for (const width of [1366, 850, 390]) {
       await page.setViewportSize({ width, height: 900 });
       const panel = (await form.boundingBox())!;
-      const list = (await table.boundingBox())!;
-      expect(Math.abs(panel.x - list.x)).toBeLessThan(2);
-      expect(Math.abs(panel.width - list.width)).toBeLessThan(2);
-      const date = (await form.getByLabel('Date du devoir').boundingBox())!;
-      const submit = (await form.getByRole('button', { name: /Préparer le barème/ }).boundingBox())!;
+      expect(panel.x + panel.width).toBeLessThanOrEqual(width + 1);
+      const date = (await form.getByLabel('Date de l’évaluation').boundingBox())!;
+      const submit = (await form.getByRole('button', { name: 'Créer la correction' }).boundingBox())!;
       expect(submit.y).toBeGreaterThanOrEqual(date.y + date.height);
-      expect(Math.abs(submit.x + submit.width - date.x - date.width)).toBeLessThan(2);
       expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
     }
     await form.getByRole('button', { name: 'Annuler' }).click();

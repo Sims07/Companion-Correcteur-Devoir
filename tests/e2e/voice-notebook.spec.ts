@@ -25,15 +25,37 @@ async function addCopy(page: Page, name: string) {
 
 test.describe('assisted assignments without the Laboratory sidebar', () => {
   test.use({ storageState: { cookies: [], origins: [] } });
+  test('carnet V5 · Espace, copie suivante et statistiques utilisent le même carnet', async ({ page }) => {
+    await mockMicrophone(page);
+    await page.route(requestOrigin + '/v1/audio/transcriptions', route =>
+      route.fulfill({ json: { text: '2 points pour la question 1 et 1 point pour la question 2.' } }));
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Saisir les notes' }).click();
+    await addCopy(page, 'Anne');
+    await addCopy(page, 'Noah');
+    await configureVoice(page);
+    await page.getByRole('button', { name: 'Anne', exact: true }).click();
+    await page.getByRole('button', { name: /Copie suivante/ }).click();
+    await expect(page.getByRole('heading', { name: 'Points · Noah' })).toBeFocused();
+    await page.keyboard.down('Space');
+    await expect(page.getByText(/Relâchez Espace/)).toBeVisible();
+    await page.keyboard.up('Space');
+    await expect(page.getByLabel(firstPoint)).toHaveValue('2');
+    await page.getByRole('button', { name: 'Statistiques', exact: true }).click();
+    await page.getByRole('button', { name: 'Saisie des notes' }).click();
+    await expect(page.getByLabel(firstPoint)).toHaveValue('2');
+    await expect(page.getByRole('heading', { name: 'Points · Noah' })).toBeVisible();
+  });
+
   test('assignment filters reflect recorded marks and the assessment date', async ({ page }) => {
     await page.goto('/');
-    await page.getByRole('button', { name: /Créer un devoir/ }).click();
-    await page.getByLabel(/Nom du devoir/).fill('Partiel de mitose');
-    await page.getByLabel('Date du devoir').fill('2026-10-07');
-    await page.getByRole('button', { name: /Préparer le barème/ }).click();
-    const home = page.getByRole('navigation', { name: 'Fil d’Ariane' }).getByText('Mes devoirs');
+    await page.getByRole('button', { name: /Nouvelle correction/ }).click();
+    await page.getByLabel(/Intitulé du devoir/).fill('Partiel de mitose');
+    await page.getByLabel('Date de l’évaluation').fill('2026-10-07');
+    await page.getByRole('button', { name: /Créer la correction/ }).click();
+    const home = page.getByRole('navigation', { name: 'Fil d’Ariane' }).getByText('Mon carnet de notes');
     const row = page.getByRole('row').filter({ hasText: 'Partiel de mitose' });
-    const filter = (name: string) => page.getByRole('button', { name, exact: true }).click();
+    const filter = (name: string) => page.getByLabel('Avancement').selectOption({ label: name });
     await home.click();
     await filter('Barème à préparer');
     await expect(row.getByRole('cell', { name: '07/10/2026' })).toBeVisible();
@@ -55,7 +77,7 @@ test.describe('assisted assignments without the Laboratory sidebar', () => {
     await home.click();
     await filter('Notes complètes');
     await expect(row).toContainText('1/1 copie notée');
-    await page.getByRole('button', { name: /Reprendre la dictée/ }).click();
+    await page.getByRole('button', { name: /Voir les notes/ }).click();
     await expect(copyName).toBeVisible();
     await expect(copyName).not.toBeFocused();
     await addCopy(page, 'Noah');
@@ -79,9 +101,9 @@ test.describe('assisted assignments without the Laboratory sidebar', () => {
     test(`rubric stays centred when adding and removing the first question at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.goto('/');
-      await page.getByRole('button', { name: /Créer un devoir/ }).click();
-      await page.getByLabel(/Nom du devoir/).fill('Mitose');
-      await page.getByRole('button', { name: /Préparer le barème/ }).click();
+      await page.getByRole('button', { name: /Nouvelle correction/ }).click();
+      await page.getByLabel(/Intitulé du devoir/).fill('Mitose');
+      await page.getByRole('button', { name: /Créer la correction/ }).click();
       const panel = page.getByRole('region', { name: 'Questions et points' });
       const breadcrumb = page.getByRole('navigation', { name: 'Fil d’Ariane' });
       const checkLayout = async () => {
@@ -1052,10 +1074,10 @@ test('results show individual scores, filter copies, return to a student and rea
 test('teacher mode keeps a new rubric focused on the class and dictation', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('companion:workspace-visibility:v1', JSON.stringify({ laboratory: false })));
   await page.goto('/');
-  await page.getByRole('button', { name: /Créer un devoir/ }).click();
-  await page.getByLabel('Nom du devoir').fill('Mitose');
-  await page.getByLabel('Classe', { exact: true }).fill('L1');
-  await page.getByRole('button', { name: /Préparer le barème/ }).click();
+  await page.getByRole('button', { name: /Nouvelle correction/ }).click();
+  await page.getByLabel('Intitulé du devoir').fill('Mitose');
+  await page.getByRole('dialog').getByLabel('Classe ou groupe', { exact: true }).fill('L1');
+  await page.getByRole('button', { name: /Créer la correction/ }).click();
   await expect(page.getByLabel('Classe', { exact: true })).toHaveValue('L1');
   await expect(page.getByText('Détails pour la correction IA')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Continuer vers les copies/ })).toHaveCount(0);

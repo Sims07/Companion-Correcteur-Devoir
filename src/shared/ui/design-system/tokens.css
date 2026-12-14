@@ -58,3 +58,13 @@
   --ds-font-body: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --ds-font-editorial: Georgia, "Times New Roman", serif;
 }
+
+:root {
+  --ds-book-teal: #27685f;
+  --ds-book-mint: #d7eae5;
+  --ds-book-gold: #ffebbe;
+  --ds-book-plum: #605082;
+  --ds-book-lilac: #e7dff5;
+  --ds-book-paper: #f2efe9;
+  --ds-book-binding: #726d64;
+}

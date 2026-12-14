@@ -1,3 +1,5 @@
+import { Gradebook } from '../../correction/ui/Gradebook.tsx';
+import { assessmentTypes, levels, schoolYear, type GradebookSelection, type AssessmentType } from '../../correction/domain/gradebook.ts';
 import { VoiceNotebook } from '../../correction/ui/VoiceNotebook.tsx';
 import { VoiceDictationSettingsPanel } from '../../correction/ui/VoiceDictationSettings.tsx';
 import type { VoiceDictationSettings, VoiceNotebookPort } from '../../correction/ports/voiceNotebook.ts';
@@ -227,6 +229,7 @@ type AssignmentProfile = {
   educationLevel?: string;
   classLabel?: string;
   assessmentDate?: string;
+  assessmentType?: AssessmentType;
   simpleRubric?: boolean;
   rubric: Rubric;
   question: string;
@@ -539,6 +542,9 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   const [assignmentDescription, setAssignmentDescription] = useState(() => readActiveAssignmentProfile().description ?? '');
   const [educationLevel, setEducationLevel] = useState(() => readActiveAssignmentProfile().educationLevel ?? '');
   const [classLabel, setClassLabel] = useState(() => readActiveAssignmentProfile().classLabel ?? '');
+  const [expertGradebook, setExpertGradebook] = useState(false);
+  const [gradebookSelection, setGradebookSelection] = useState<GradebookSelection>();
+  const [assessmentType, setAssessmentType] = useState(() => readActiveAssignmentProfile().assessmentType);
   const [assessmentDate, setAssessmentDate] = useState(() => readActiveAssignmentProfile().assessmentDate ?? '');
   const [teacherStep, setTeacherStep] = useState<'details' | 'rubric' | 'overview' | 'copy' | 'progress' | 'review'>(() => {
     const page = parseBrowserPage(window.location.hash);
@@ -1553,7 +1559,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
     // An archived correction displays its historical rubric for review. Never
     // overwrite the assignment's current rubric with that old snapshot.
     if (interfaceMode !== 'teacher' || (isFinalized && currentCorrectionId)) return;
-    const current: AssignmentProfile = { id: activeAssignmentId, title: assignmentTitle, description: assignmentDescription, educationLevel, classLabel, assessmentDate, rubric, question, correctionMode, hasScientificDiagrams, kind: assignmentKind, simpleRubric };
+    const current: AssignmentProfile = { id: activeAssignmentId, title: assignmentTitle, description: assignmentDescription, educationLevel, classLabel, assessmentDate, assessmentType, rubric, question, correctionMode, hasScientificDiagrams, kind: assignmentKind, simpleRubric };
     setAssignmentProfiles((profiles) => {
       const next = profiles.some((profile) => profile.id === activeAssignmentId)
         ? profiles.map((profile) => profile.id === activeAssignmentId ? { ...profile, ...current } : profile)
@@ -1563,11 +1569,11 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
         window.localStorage.setItem(activeAssignmentKey, activeAssignmentId);
         window.localStorage.setItem(assignmentTitleKey, assignmentTitle);
         window.localStorage.setItem(LOCAL_MEMORY_RUBRIC_FINGERPRINT_KEY, fingerprintRubric(rubric.title, rubricAsJson(rubric)));
-        window.dispatchEvent(new Event(LOCAL_MEMORY_RUBRIC_UPDATED_EVENT));
+        queueMicrotask(() => window.dispatchEvent(new Event(LOCAL_MEMORY_RUBRIC_UPDATED_EVENT)));
       } catch { /* Keep the current assignment usable when browser storage is unavailable. */ }
       return next;
     });
-  }, [activeAssignmentId, assignmentTitle, assignmentDescription, educationLevel, classLabel, assessmentDate, rubric, question, correctionMode, hasScientificDiagrams, assignmentKind, simpleRubric, isFinalized, currentCorrectionId, interfaceMode]);
+  }, [activeAssignmentId, assignmentTitle, assignmentDescription, educationLevel, classLabel, assessmentDate, assessmentType, rubric, question, correctionMode, hasScientificDiagrams, assignmentKind, simpleRubric, isFinalized, currentCorrectionId, interfaceMode]);
 
   useEffect(() => {
     let active = true;
@@ -4187,6 +4193,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
     setAssignmentDescription(profile.description ?? '');
     setEducationLevel(profile.educationLevel ?? '');
     setClassLabel(profile.classLabel ?? '');
+    setAssessmentType(profile.assessmentType);
     setAssessmentDate(profile.assessmentDate ?? '');
     setRubric(profile.rubric);
     setExpandedCriterionId(profile.rubric.criteria[0]?.id ?? null);
@@ -4270,6 +4277,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
       educationLevel: details.educationLevel,
       classLabel: details.classLabel,
       assessmentDate: details.assessmentDate,
+      assessmentType: details.assessmentType,
       simpleRubric: details.kind !== 'scientific-diagram',
       rubric: initialAssignmentRubric(details.kind ?? 'standard', details.title),
       question: details.description.trim() || (details.kind === 'scientific-diagram'
@@ -5081,6 +5089,8 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
     setActiveAssignmentId(matchingAssignment.id);
     setSimpleRubric(matchingAssignment.simpleRubric === true);
     setClassLabel(matchingAssignment.classLabel ?? '');
+    setGradebookSelection(undefined);
+    setAssessmentType(matchingAssignment.assessmentType);
     setAssessmentDate(matchingAssignment.assessmentDate ?? '');
     setAssignmentTitle(archivedTitle);
     setStudentLabel(correction.label);
@@ -5196,7 +5206,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   }, [visibleBrowserHash, browserNavigationRequest]);
 
   function resumeAssignment(profile: AssignmentProfile) {
-    if (profile.simpleRubric && !visibility.laboratory) {
+    if (profile.simpleRubric && gradebookView) {
       switchAssignment(profile);
       setTeacherStep('rubric');
       setShowAssignmentsHome(false);
@@ -5237,6 +5247,8 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
       ? { endpoint: teacherConnection.endpoint, model: teacherGenerationModel, token: teacherConnection.apiKey }
       : { endpoint: '', model: '', token: '' },
   };
+  const gradebookView = !visibility.laboratory || expertGradebook;
+  const AssignmentLanding = gradebookView ? Gradebook : AssignmentsHome;
   const voiceNotebookProfile = assignmentProfiles.find(profile => profile.id === voiceNotebookAssignmentId);
   const voiceNotebookVisible = !showAiSettings && interfaceMode === 'teacher' && showAssignmentsHome && Boolean(voiceNotebookProfile);
   const showingWorkspaceContent = !showAiSettings && interfaceMode !== 'debug' && !(interfaceMode === 'teacher' && showAssignmentsHome);
@@ -5502,7 +5514,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   const notebookRubricReady = !hasUntitledTeacherCriteria && validNotebookQuestions(
     notebookQuestions(rubric.criteria),
   );
-  const assistedRubric = showSimpleRubric && teacherStep === 'rubric' && !visibility.laboratory && Boolean(voiceNotebook) && !copyNavigation.copies.length;
+  const assistedRubric = showSimpleRubric && teacherStep === 'rubric' && gradebookView && Boolean(voiceNotebook) && !copyNavigation.copies.length;
   let simpleRubricLocked = false;
   let rosterCount = 0;
   if (showSimpleRubric && teacherStep === 'rubric' && voiceNotebook) {
@@ -5662,7 +5674,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
         <div className="topbar-actions"><NotificationCenter onNavigate={openNotification} showEvaluation={visibility.laboratory} showDiagnostic={visibility.observability} />{hasRunningCorrections && <button type="button" className="context-stop-button topbar-stop-button" aria-label="Arrêter les corrections en cours" title="Interrompre les corrections en cours" disabled={isStoppingOperation} onClick={() => { void stopCurrentOperations(); }}>{isStoppingOperation ? 'Arrêt en cours…' : 'Arrêter'}</button>}{interfaceMode === 'teacher' && (activeQueueCopy || isAnalyzing) && <button type="button" className="teacher-processing-copy-link" onClick={() => { setShowAssignmentsHome(false); setShowAiSettings(false); if (activeQueueCopy) void loadNextQueuedCopy(activeQueueCopy.id); else setTeacherStep(proposal ? 'review' : 'copy'); }}><span aria-hidden="true">◌</span> {activeQueueCopy ? (processingCopy ? 'Copie en cours' : 'Préparation de la copie') : 'Copie en cours'} : {activeQueueCopy?.label || studentLabel || images[0]?.fileName || 'Copie sans nom'} <span aria-hidden="true">→</span></button>}<nav className="view-switch" aria-label="Navigation principale">
           <button type="button" className={interfaceMode === 'teacher' && !showAiSettings ? 'view-switch-button active' : 'view-switch-button'}
             aria-current={interfaceMode === 'teacher' && !showAiSettings ? 'page' : undefined}
-            onClick={() => { setVoiceNotebookAssignmentId(null); setShowAiSettings(false); setShowAssignmentsHome(true); setInterfaceMode('teacher'); }}>Mes devoirs</button>
+            onClick={() => { setVoiceNotebookAssignmentId(null); setShowAiSettings(false); setShowAssignmentsHome(true); setInterfaceMode('teacher'); }}>{visibility.laboratory ? 'Mes devoirs' : 'Mon carnet de notes'}</button>
           <button type="button" className={showAiSettings ? 'view-switch-button active' : 'view-switch-button'}
             aria-current={showAiSettings ? 'page' : undefined}
             onClick={() => setShowAiSettings(true)}>Réglages IA</button>
@@ -5708,16 +5720,23 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
         assignment={{
           id: voiceNotebookProfile.id,
           title: voiceNotebookProfile.title,
+          context: [voiceNotebookProfile.educationLevel, voiceNotebookProfile.classLabel,
+            voiceNotebookProfile.assessmentDate && schoolYear(voiceNotebookProfile.assessmentDate),
+            voiceNotebookProfile.assessmentType,
+            voiceNotebookProfile.assessmentDate?.split('-').reverse().join('/')].filter(Boolean).join(' · '),
           questions: notebookQuestions(voiceNotebookProfile.rubric.criteria),
         }}
         voice={voiceNotebook}
+        gradebook={gradebookView}
         initialResults={startWithResults}
         visible={voiceNotebookVisible}
         settings={voiceDictationSettings}
         onOpenSettings={() => setShowAiSettings(true)}
         onReturn={() => setVoiceNotebookAssignmentId(null)}
       />}
-      {!showAiSettings && interfaceMode === 'teacher' && showAssignmentsHome && !voiceNotebookVisible && <AssignmentsHome
+      {!showAiSettings && interfaceMode === 'teacher' && showAssignmentsHome && !voiceNotebookVisible && <AssignmentLanding
+        onToggleGradebook={visibility.laboratory ? () => setExpertGradebook(value => !value) : undefined}
+        selection={gradebookSelection} onSelect={setGradebookSelection}
         advanced={visibility.laboratory} voice={voiceNotebook} lastNotebookId={lastNotebookId}
         assignments={assignmentProfiles}
         activeAssignmentId={activeAssignmentId}
@@ -5755,7 +5774,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
       <div hidden={!showingWorkspaceContent} className={interfaceMode === 'teacher' ? 'teacher-content-column' + (compactReview ? ' compact-review' : '') : 'diagnostic-content-column'}>
       {showingWorkspaceContent && <>
       {assistedRubric && <nav className="ds-action-group assisted-breadcrumb" aria-label="Fil d’Ariane">
-        <Button variant="quiet" onClick={() => setShowAssignmentsHome(true)}>Mes devoirs</Button>
+        <Button variant="quiet" onClick={() => setShowAssignmentsHome(true)}>Mon carnet de notes</Button>
         <span>› {assignmentTitle} › Barème</span>
       </nav>}
       {interfaceMode === 'teacher' && !assistedRubric && <TeacherWorkspaceNavigation
@@ -6467,13 +6486,23 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
           <Button variant="secondary" onClick={() => { setShowCopyIntake(false); setTeacherStep('overview'); }}>Retourner au suivi des copies</Button>
         </section>}
         {showSimpleRubric && <section className="panel rubric-identity" aria-label="Devoir et classe">
-          <Field label="Nom du devoir" htmlFor="rubric-name"><TextInput id="rubric-name" value={assignmentTitle}
+          <Field label={assistedRubric ? "Intitulé du devoir" : "Nom du devoir"} htmlFor="rubric-name"><TextInput id="rubric-name" value={assignmentTitle}
             onChange={event => setAssignmentTitle(event.currentTarget.value)} /></Field>
           <Field label="Classe" htmlFor="rubric-class"><TextInput id="rubric-class" value={classLabel} maxLength={100}
-            onChange={event => setClassLabel(event.currentTarget.value)} /></Field>
-          <Field label="Date du devoir" htmlFor="rubric-date"><TextInput id="rubric-date" type="date" value={assessmentDate}
-            onChange={event => setAssessmentDate(event.currentTarget.value)} /></Field>
+            onChange={event => { setGradebookSelection(undefined); setClassLabel(event.currentTarget.value); }} /></Field>
+          <Field label={assistedRubric ? "Date de l’évaluation" : "Date du devoir"} htmlFor="rubric-date"><TextInput id="rubric-date" type="date" value={assessmentDate}
+            onChange={event => { setGradebookSelection(undefined); setAssessmentDate(event.currentTarget.value); }} /></Field>
+          {assistedRubric && <Field label="Niveau" htmlFor="rubric-level">
+            <DesignSystemSelect id="rubric-level" value={educationLevel} onChange={event => { setGradebookSelection(undefined); setEducationLevel(event.target.value); }}>
+              {[...new Set([...levels, 'Autre', educationLevel])].map(value => <option key={value} value={value}>{value || 'Non renseigné'}</option>)}
+            </DesignSystemSelect>
+          </Field>}
         </section>}
+        {gradebookView && <Field label="Type d’évaluation" htmlFor="rubric-category">
+          <DesignSystemSelect id="rubric-category" value={assessmentType ?? ''} onChange={event => { setGradebookSelection(undefined); setAssessmentType(assessmentTypes.find(t => t === event.target.value)); }}>
+            <option value="">À classer</option>{assessmentTypes.map(value => <option key={value}>{value}</option>)}
+          </DesignSystemSelect>
+        </Field>}
         {!assistedRubric && <details className="assignment-details-collapsible">
           <summary><span><strong>Devoir</strong><small>{validation.maximumPoints} points · {rubric.criteria.length} critères</small></span><span className="assignment-details-edit">Modifier</span></summary>
         <section className="panel assignment-details-panel" aria-labelledby="assignment-details-title">
@@ -6483,16 +6512,16 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
           <input id="assignment-title-main" value={assignmentTitle} onChange={(event) => setAssignmentTitle(event.target.value)} placeholder="Ex. Contrôle de biologie cellulaire — chapitre 3" />
           <div className="assignment-creation-metadata">
             <Field label="Classe" htmlFor="assignment-class-main"><TextInput id="assignment-class-main" value={classLabel}
-              onChange={event => setClassLabel(event.currentTarget.value)} maxLength={100} /></Field>
+              onChange={event => { setGradebookSelection(undefined); setClassLabel(event.currentTarget.value); }} maxLength={100} /></Field>
             <Field label="Date du devoir" htmlFor="assignment-date-main"><TextInput id="assignment-date-main" type="date" value={assessmentDate}
-              onChange={event => setAssessmentDate(event.currentTarget.value)} /></Field>
+              onChange={event => { setGradebookSelection(undefined); setAssessmentDate(event.currentTarget.value); }} /></Field>
           </div>
           </>}
           <label className="field-label" htmlFor="assignment-description">Description et objectifs pédagogiques</label>
           <textarea id="assignment-description" rows={3} value={assignmentDescription} onChange={(event) => { const value = event.target.value; setAssignmentDescription(value); if (!question.trim() || question === defaultQuestion) setQuestion(value); }} placeholder="Ex. Vérifier la compréhension de la mitose, la capacité à interpréter un schéma et à utiliser le vocabulaire scientifique." />
           <label className="field-label" htmlFor="assignment-education-level">Niveau scolaire / universitaire</label>
-          <DesignSystemSelect id="assignment-education-level" value={educationLevel} onChange={(event) => setEducationLevel(event.target.value)}>
-            <option value="">Choisir un niveau (facultatif)</option>
+          <DesignSystemSelect id="assignment-education-level" value={educationLevel} onChange={(event) => { setGradebookSelection(undefined); setEducationLevel(event.target.value); }}>
+            <option value="">Choisir un niveau (facultatif)</option>{levels.includes(educationLevel) && <option>{educationLevel}</option>}
             <option value="Lycée — Seconde">Lycée — Seconde</option><option value="Lycée — Première">Lycée — Première</option><option value="Lycée — Terminale">Lycée — Terminale</option>
             <option value="Université — Licence 1">Université — Licence 1</option><option value="Université — Licence 2">Université — Licence 2</option><option value="Université — Licence 3">Université — Licence 3</option>
             <option value="Université — Master 1">Université — Master 1</option><option value="Université — Master 2">Université — Master 2</option><option value="Université — Doctorat">Université — Doctorat</option>

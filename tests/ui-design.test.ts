@@ -243,7 +243,7 @@ describe('UI design system', () => {
 
   it('provides a full-width searchable assignment library with responsive cards', () => {
     expect(appComponent).toContain('showAssignmentsHome');
-    expect(appComponent).toContain('<AssignmentsHome');
+    expect(appComponent).toContain('gradebookView ? Gradebook : AssignmentsHome');
     expect(appComponent).toContain('onBackToAssignments={() => { setShowAiSettings(false); setShowAssignmentsHome(true); }}');
     expect(correctionFlowStylesheet).toContain('.teacher-flow-shell.teacher-assignments-home');
     expect(correctionFlowStylesheet).toContain('.assignments-card-grid');
