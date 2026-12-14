@@ -64,3 +64,16 @@ it('labels the group and assessment type without showing fallback levels or date
   expect(html).not.toContain('aria-label="Modifier le type d’évaluation"');
   expect(html).not.toMatch(/Autre|Sans date|<dt>Niveau|<dt>Année/);
 });
+
+it('identifies a single-letter class in the same year tab on both pages', () => {
+  const context = { year: '2026 – 2027', level: 'L1', group: 'F', category: 'TP' as const };
+  const detail = renderToStaticMarkup(<NotebookFrame context={context} onReturn={vi.fn()}><main /></NotebookFrame>);
+  expect(detail).toMatch(/class="gb-index".*2026 – 2027.*Classe F.*<\/dl>.*class="gb-meta".*L1/);
+  const home = renderToStaticMarkup(<Gradebook activeAssignmentId="a" assignments={[{ id: 'a', educationLevel: 'L1', classLabel: 'F',
+    assessmentDate: '2026-10-10', title: 'ADN', assessmentType: 'TP' } as AssignmentCardProfile]}
+    selection={{ ...context, marks: false, offset: 0 }} onSelect={vi.fn()} archivedCorrections={[]}
+    backgroundJobs={[]} currentCopy={null} disabled={false} onCreate={vi.fn()} onDuplicate={vi.fn()}
+    onOpen={vi.fn()} onDelete={vi.fn()} onReturn={vi.fn()} />);
+  expect(home).toMatch(/class="gb-index".*2026 – 2027.*value="F".*Classe F<\/option>/);
+  expect(home.match(/>L1</g)).toHaveLength(1);
+});

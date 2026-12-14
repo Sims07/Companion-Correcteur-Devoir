@@ -450,3 +450,13 @@ dialog.ds-dialog--viewer { width: min(96vw, 1200px); height: min(94dvh, 950px); 
 .ds-status-notice--info { --ds-status-accent: var(--ds-color-text-muted); }
 .ds-status-notice--warning { --ds-status-accent: var(--ds-color-warning); }
 .ds-status-notice--error { --ds-status-accent: var(--ds-color-danger); }
+
+/* Embedded in an existing surface with its own boundary. Keep the native focus indicator. */
+select.design-system-select.ds-select-inline { font: inherit; font-weight: 600; }
+select.design-system-select.ds-select-inline:not(:focus-visible):not(:hover) {
+  border-color: transparent;
+  border-inline-start-color: var(--ds-color-border-strong);
+  border-radius: 0;
+  background-color: transparent;
+  box-shadow: none;
+}

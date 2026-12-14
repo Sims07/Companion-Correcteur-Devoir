@@ -1,4 +1,5 @@
 import { useId, useState, type ReactNode } from 'react';
+import { notebookGroupLabel } from './notebookGroup.ts';
 import { assessmentTypes, type AssessmentType, type locationOf } from '../domain/gradebook.ts';
 import { Button, DesignSystemSelect, Dialog, Field } from '../../shared/ui/design-system/index.ts';
 
@@ -18,21 +19,25 @@ export function NotebookFrame({ context, onReturn, actions, onChangeCategory, ch
     <div className="gb-notebook-heading">
     <nav className="gb-context" aria-label="Fil d’Ariane">
       <Button variant="quiet" onClick={onReturn}><span aria-hidden="true">←</span> Mon carnet de notes</Button>
-      {context && <dl>
-        {context.year !== 'Sans date' && <div><dt>Année</dt><dd>{context.year}</dd></div>}
-        {context.level !== 'Autre' && <div><dt>Niveau</dt><dd>{context.level}</dd></div>}
-        {context.group && <div><dt>Classe ou groupe</dt><dd>{context.group}</dd></div>}
-        <div><dt>Type d’évaluation</dt><dd className="gb-assessment-type">
-          {context.category}
-          {onChangeCategory && <Button variant="quiet" title="Modifier le type d’évaluation"
-            aria-label="Modifier le type d’évaluation" onClick={() => { setSaveError(false); setCategoryDraft(context.category); }}>
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
-              strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="m14 6 4 4M4 20l5-.9L20 8l-4-4L5 15z" />
-            </svg>
-          </Button>}
-        </dd></div>
-      </dl>}
+      {context && <div className="gb-detail-row">
+        {(context.year !== 'Sans date' || context.group) && <dl className="gb-index">
+          {context.year !== 'Sans date' && <div><dt>Année</dt><dd>{context.year}</dd></div>}
+          {context.group && <div><dt>Classe ou groupe</dt><dd>{notebookGroupLabel(context.group)}</dd></div>}
+        </dl>}
+        <dl className="gb-meta">
+          {context.level !== 'Autre' && <div><dt>Niveau</dt><dd>{context.level}</dd></div>}
+          <div><dt>Type d’évaluation</dt><dd className="gb-assessment-type">
+            {context.category}
+            {onChangeCategory && <Button variant="quiet" title="Modifier le type d’évaluation"
+              aria-label="Modifier le type d’évaluation" onClick={() => { setSaveError(false); setCategoryDraft(context.category); }}>
+              <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor"
+                strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <path d="m14 6 4 4M4 20l5-.9L20 8l-4-4L5 15z" />
+              </svg>
+            </Button>}
+          </dd></div>
+        </dl>
+      </div>}
     </nav>
     {actions}
     </div>
