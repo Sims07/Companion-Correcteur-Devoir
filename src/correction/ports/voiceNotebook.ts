@@ -24,6 +24,8 @@ export interface VoiceNotebookPort {
   load(assignmentId: string): Notebook | null;
   save(next: Notebook, expectedRevision: number | null): void;
   remove(assignmentId: string): void;
+  /** Best effort. Resolves even if the server refuses the warm-up. */
+  prepareModel?(connection: VoiceNotebookConnection): Promise<void>;
   listModels(connection: Pick<VoiceNotebookConnection, 'endpoint' | 'token'>, signal: AbortSignal): Promise<string[]>;
   transcribe(audio: Blob, endpoint: string, token: string, signal: AbortSignal): Promise<string>;
   interpretRubric?(criteria: readonly RubricCriterion[], text: string, connection: VoiceNotebookConnection, signal: AbortSignal): Promise<unknown>;

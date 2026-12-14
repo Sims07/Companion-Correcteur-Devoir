@@ -202,8 +202,51 @@ async function interpretLocal(fetcher: typeof fetch, connection: VoiceNotebookCo
   catch { throw new Error('LM Studio n’a pas renvoyé les commandes attendues.'); }
 }
 
-export function createVoiceNotebookTransport(fetcher = currentFetch): Required<Pick<VoiceNotebookPort, 'transcribe' | 'interpret' | 'interpretRubric' | 'listModels'>> {
+export function createVoiceNotebookTransport(fetcher = currentFetch): Required<Pick<VoiceNotebookPort, 'transcribe' | 'interpret' | 'interpretRubric' | 'listModels' | 'prepareModel'>> {
+  let latest: { connection: VoiceNotebookConnection; task: Promise<void>; readyUntil: number } | undefined;
+
+  function matches({ endpoint, model, token }: VoiceNotebookConnection) {
+    const saved = latest?.connection;
+    return saved && saved.endpoint === endpoint && saved.model === model && saved.token === token;
+  }
+
+  async function warm({ endpoint, model, token }: VoiceNotebookConnection) {
+    const headers = { 'Content-Type': 'application/json', ...(token.trim() ? { Authorization: 'Bearer ' + token.trim() } : {}) };
+    const body = JSON.stringify({
+      model: model.trim(), stream: false, max_tokens: 1, temperature: 0,
+      messages: [{ role: 'user', content: 'OK' }],
+    });
+    await requestJson(fetcher, localEndpoint(endpoint, '/v1/chat/completions'), { headers, body },
+      new AbortController().signal, 'LM Studio', 'Dictée · Préparer le modèle local', 180_000);
+  }
+
+  async function waitForModel(connection: VoiceNotebookConnection, signal: AbortSignal) {
+    signal.throwIfAborted();
+    if (!latest || !matches(connection)) return;
+    // Cancelling a dictation stops its wait, without cancelling another consumer's preparation.
+    const { task } = latest;
+    let abort: () => void;
+    const cancelled = new Promise<never>((_, reject) => {
+      abort = () => reject(signal.reason);
+      signal.addEventListener('abort', abort, { once: true });
+    });
+    try { await Promise.race([task, cancelled]); }
+    finally { signal.removeEventListener('abort', abort!); }
+    signal.throwIfAborted();
+  }
+
   return {
+    prepareModel(connection) {
+      if (latest && matches(connection) && Date.now() < latest.readyUntil) return latest.task;
+      const task = warm(connection).then(() => {
+        if (latest?.task === task) latest.readyUntil = Date.now() + 120_000;
+      }, () => {
+        // A failed probe must never discard a transcript or prevent the normal request.
+        if (latest?.task === task) latest = undefined;
+      });
+      latest = { connection: { ...connection }, task, readyUntil: Infinity };
+      return task;
+    },
     async listModels(connection, signal) {
       const headers = connection.token.trim() ? { Authorization: 'Bearer ' + connection.token.trim() } : undefined;
       const result = jsonObject(await requestJson(fetcher, localEndpoint(connection.endpoint, '/v1/models'),
@@ -258,6 +301,7 @@ export function createVoiceNotebookTransport(fetcher = currentFetch): Required<P
       const revision = readExplicitNotebookRevision(notebook, text);
       if (revision) return { needsClarification: false, commands: revision };
       rejectExplicitNotebookOverflow(notebook, text);
+      await waitForModel(connection, signal);
       return interpretLocal(fetcher, connection, signal, instructions, notebookPrompt(notebook, text.trim()),
         'voice_notebook_commands', schema, 'Dictée · Interpréter les notes avec LM Studio');
     },
@@ -266,6 +310,7 @@ export function createVoiceNotebookTransport(fetcher = currentFetch): Required<P
       const questions = criteria.map((q, i) => ({
         numero: q.questionNumber ?? String(i + 1), title: q.title, points: q.pointsPending ? null : q.maxPoints,
       }));
+      await waitForModel(connection, signal);
       return interpretLocal(fetcher, connection, signal, rubricInstructions, JSON.stringify({ questions, dictee: text.trim() }),
         'rubric_changes', rubricSchema, 'Dictée · Interpréter le barème avec LM Studio');
     },

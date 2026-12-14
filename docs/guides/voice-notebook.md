@@ -97,7 +97,7 @@ des corrections assistées.
 L'extrait audio, la langue et un exemple de notation sans données de copies sont
 envoyés au relais Whisper configuré, pas à LM Studio. Une liste
 de points chiffrés et de numéros de questions peut être interprétée directement
-sur la copie sélectionnée, sans redire son nom ni appeler LM Studio. Pour les autres formulations, LM Studio reçoit la transcription, les
+sur la copie sélectionnée, sans redire son nom ni envoyer la transcription à LM Studio. Pour les autres formulations, LM Studio reçoit la transcription, les
 libellés et identifiants des copies et des questions ainsi que les limites du barème. N'utilisez que des serveurs locaux que
 vous contrôlez. Il n'y a pas de fournisseur de secours automatique. Une sauvegarde de
 Companion contient les notes et les libellés de leurs copies : ne la partagez pas sans les protéger.
@@ -131,7 +131,14 @@ ou **Repérer le tableau de notes** pour retrouver l’opération.
 - **Response** : réponse du serveur ou aperçu de l’erreur. **Message** affiche
   le texte de la réponse LM Studio sans l’enveloppe HTTP. Un statut HTTP 200 ne
   garantit pas que Companion a accepté les notes ou le plan Excel.
-- Si Companion traite la dictée localement, aucune ligne LM Studio n’apparaît.
+- Si Companion reconnaît les notes seul, aucune requête **Interpréter les notes** n’apparaît.
+- Lorsque la dictée est configurée, ouvrir le barème ou la saisie des notes lance **Préparer le modèle local**.
+  Companion envoie uniquement « OK » à LM Studio et demande un seul jeton de réponse.
+  Vous pouvez dicter immédiatement. Si la transcription nécessite le modèle, elle attend la fin
+  de la préparation (jusqu’à trois minutes) avant le délai habituel de 60 secondes.
+  En cas d’échec de la préparation, Companion tente quand même de lire la dictée.
+  Après deux minutes, une nouvelle dictée ou une réouverture peut relancer la préparation.
+  Aucune requête périodique ne maintient le modèle chargé.
   Le Carnet affiche le résultat de la validation et de l’enregistrement.
 
 Ces échanges peuvent montrer des noms, notes et transcriptions. Ils restent
