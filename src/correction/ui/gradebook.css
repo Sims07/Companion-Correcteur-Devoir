@@ -132,13 +132,11 @@ dialog.gradebook-dialog { margin:0 0 0 auto; height:100dvh; max-height:100dvh; }
 /* Le carnet ouvert réserve une marge aux intercalaires. */
 .gb-open { width:min(94%, 87rem); margin:20px auto 36px; padding-right:52px; }
 .gb-context, .gb-title, .gb-sections { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
-.gb-context { align-items:end; margin-left:28px; }
-.gb-context > span {
-  padding:12px 20px; font-weight:650; overflow-wrap:anywhere; border-radius:12px 12px 0 0;
-  background:var(--ds-color-surface); box-shadow:inset 0 4px var(--ds-color-brand-700);
-}
-.gb-context > span:nth-of-type(2) { background:var(--ds-book-gold); box-shadow:inset 0 4px var(--ds-color-warning); }
-.gb-context > span:last-child { background:var(--ds-book-teal); color:var(--ds-color-text-on-brand); box-shadow:none; }
+.gb-context { margin:0 0 8px 28px; column-gap:20px; }
+.gb-context dl { display:flex; flex-wrap:wrap; gap:8px 24px; margin:0; min-width:0; }
+.gb-context dl div { min-width:0; overflow-wrap:anywhere; }
+.gb-context dt { color:var(--ds-color-text-muted); font-size:.875rem; }
+.gb-context dd { margin:0; font-weight:600; color:var(--ds-color-text); }
 .gb-open :is(.voice-notebook,.gb-rubric) {
   position:relative; margin:0; inline-size:100%; min-height:34rem; padding:22px 30px 34px;
   grid-template-columns:minmax(0,1fr); align-content:start;
@@ -174,7 +172,6 @@ dialog.gradebook-dialog { margin:0 0 0 auto; height:100dvh; max-height:100dvh; }
 @media (max-width:960px) {
   .gb-open { padding:0; }
   .gb-context { margin-left:0; }
-  .gb-context > span { padding:8px; font-size:.875rem; }
   .gb-sections { position:static; flex-direction:row; gap:4px; }
   .gb-sections button { flex:auto; writing-mode:horizontal-tb; width:auto; padding:6px; border-radius:8px; font-size:.85rem; }
   .gb-open .voice-notebook-grid { grid-template-columns:minmax(0,1fr); gap:var(--ds-space-4); }

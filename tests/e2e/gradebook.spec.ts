@@ -19,7 +19,7 @@ test('carnet V5 · création contextualisée, notes, statistiques et reprise loc
   await expect(tabs.getByRole('button', { name: 'Barème' })).toHaveAttribute('aria-pressed', 'true');
   await expect(button('Saisie des notes')).toBeDisabled();
   await expect(button('Statistiques')).toBeDisabled();
-  await expect(page.locator('.gb-context')).toContainText('L2 · Groupe B');
+  await expect(page.locator('.gb-context dd')).toHaveText(['2025 – 2026', 'L2', 'Groupe B', 'TP']);
   await page.getByLabel('Intitulé de la question 1').fill('Observation');
   await expect(button('Saisie des notes')).toBeEnabled();
   await home.click();
@@ -37,9 +37,9 @@ test('carnet V5 · création contextualisée, notes, statistiques et reprise loc
   await button('Saisir les notes').click();
   await expect(page.locator('.voice-shortcut')).toContainText('Espace');
   const context = page.getByRole('navigation', { name: 'Fil d’Ariane' });
-  await expect(context).toContainText('2025 – 2026');
-  await expect(context).toContainText('L2 · Groupe B');
-  await expect(context).toContainText('TP');
+  await expect(context.getByRole('button')).toHaveCount(1);
+  await expect(context.locator('dt')).toHaveText(['Année', 'Niveau', 'Classe ou groupe', 'Type d’évaluation']);
+  await expect(context.locator('dd')).toHaveText(['2025 – 2026', 'L2', 'Groupe B', 'TP']);
   await expect(page.locator('.gb-title time')).toHaveText('7 novembre 2025');
   await expect(button('Saisie des notes')).toHaveCSS('writing-mode', 'vertical-rl');
   const name = page.getByLabel('Nom de la copie');
@@ -48,7 +48,7 @@ test('carnet V5 · création contextualisée, notes, statistiques et reprise loc
   await page.getByLabel(/1\. Observation/).fill('0');
   await page.getByLabel(/1\. Observation/).press('Enter');
   await button('Statistiques').click();
-  await expect(context).toContainText('L2 · Groupe B');
+  await expect(context.locator('dd')).toHaveText(['2025 – 2026', 'L2', 'Groupe B', 'TP']);
   await expect(button('Statistiques')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.voice-results-kpis')).toContainText('1 / 1');
   await expect(page.getByRole('heading', { name: 'Résultats par question' })).toBeVisible();
