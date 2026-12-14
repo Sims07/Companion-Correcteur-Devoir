@@ -46,6 +46,9 @@ def verify_registry(tracked, owners):
 
 
 def path_context(path, owners):
+    # The root component wires every context, including the gradebook.
+    if path == 'src/shell/ui/App.tsx':
+        return None
     if path in owners:
         return owners[path]
     for name in CONTEXTS:

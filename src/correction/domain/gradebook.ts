@@ -13,7 +13,8 @@ export interface GradebookSelection {
   group: string;
   category: string;
   marks: boolean;
-  page: number;
+  /** Index of the correction to keep visible across resizes and view changes. */
+  offset: number;
 }
 export function schoolYear(date?: string) {
   if (!date || !/^\d{4}-\d{2}-\d{2}$/.test(date)) return 'Sans date';
@@ -32,10 +33,10 @@ export function locationOf(profile: GradebookMetadata) {
 }
 export const gradebookPageSize = 5;
 
-export function categoryPage(cohort: { profile: { id: string }; category: string }[], id: string, category: string) {
+export function categoryOffset(cohort: { profile: { id: string }; category: string }[], id: string, category: string) {
   const position = cohort.filter(item => item.profile.id === id || item.category === category)
     .findIndex(item => item.profile.id === id);
-  return Math.max(0, Math.floor(position / gradebookPageSize));
+  return Math.max(0, position);
 }
 
 export function groupRows(columns: { id: string; rows: { label: string; total: number | null }[] }[]) {

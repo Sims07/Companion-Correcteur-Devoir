@@ -5232,9 +5232,11 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
     if (page?.kind === 'teacher') lastTeacherPages.current.set(page.assignmentId, page);
   }, [visibleBrowserHash, browserNavigationRequest]);
 
-  function resumeAssignment(profile: AssignmentProfile) {
-    if (profile.simpleRubric && gradebookView) {
-      switchAssignment(profile);
+  function resumeAssignment(profile: AssignmentProfile, destination?: 'rubric') {
+    if (destination === 'rubric' || (profile.simpleRubric && gradebookView)) {
+      if (profile.id === activeAssignmentId) restoreCurrentAssignmentSettings();
+      else switchAssignment(profile);
+      setShowCopyIntake(false);
       setTeacherStep('rubric');
       setShowAssignmentsHome(false);
       return;

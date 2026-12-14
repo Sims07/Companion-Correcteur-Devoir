@@ -1,6 +1,59 @@
 import { expect, test } from '@playwright/test';
 
 test.use({ storageState: { cookies: [], origins: [] } });
+
+test('l’action Barème ignore la dernière page du devoir historique', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('rowheader').getByRole('button', { name: 'Devoir de biologie' }).click();
+  await expect(page.getByRole('heading', { name: 'Suivi des copies' })).toBeVisible();
+  await page.getByRole('navigation', { name: 'Navigation principale' }).getByText('Mon carnet de notes').click();
+  await page.getByRole('button', { name: 'Barème', exact: true }).click();
+  await expect(page.getByRole('tab', { name: 'Barème' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('heading', { name: 'Devoir et barème' })).toBeVisible();
+});
+
+test('la pagination des notes suit la largeur et conserve la correction visible', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await expect(page.locator('.gb-list')).toBeVisible();
+  await page.evaluate(() => {
+    const key = 'companion-correcteur:assignments:v1';
+    const [source] = JSON.parse(localStorage.getItem(key)!);
+    localStorage.setItem(key, JSON.stringify(Array.from({ length: 7 }, (_, i) => ({
+      ...source, id: i ? 'test-' + i : source.id, title: 'Évaluation ' + (7 - i),
+      assessmentDate: '2026-10-0' + (i + 1), assessmentType: 'TP',
+    }))));
+  });
+  await page.reload();
+  await page.getByRole('button', { name: 'Tableau des notes' }).click();
+  const next = page.getByRole('button', { name: 'Page suivante' });
+  const back = page.getByRole('button', { name: 'Page précédente' });
+  const columns = page.locator('.gb-marks thead th');
+  const fits = async () => {
+    await expect.poll(() => page.locator('.gb-scroll').evaluate(el => el.scrollWidth - el.clientWidth)).toBe(0);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  };
+  await expect(columns).toHaveCount(2);
+  await expect(back).toBeDisabled();
+  for (let i = 1; i <= 7; i++) {
+    await expect(columns.last()).toContainText('Évaluation ' + i);
+    await fits();
+    if (i < 7) await next.click();
+  }
+  await expect(next).toBeDisabled();
+  await back.click();
+  await expect(columns.last()).toContainText('Évaluation 6');
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await expect(columns).toHaveCount(3);
+  await expect(columns.nth(1)).toContainText('Évaluation 6');
+  await back.click();
+  await expect(columns).toHaveCount(6);
+  await fits();
+  await page.setViewportSize({ width: 768, height: 900 });
+  await expect(columns).toHaveCount(4);
+  await fits();
+});
+
 test('carnet V5 · création contextualisée, notes, statistiques et reprise locale', async ({ page }) => {
   await page.goto('/');
   const button = (name: string) => page.getByRole('button', { name, exact: true });

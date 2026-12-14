@@ -26,6 +26,9 @@ commun, sans ajouter de parallélisme. Un test de contrat peut avoir plusieurs
 appartenances. Une modification exclusivement partagée ne sélectionne que le
 socle. Conserver les vérifications globales non fonctionnelles.
 
+Toute modification de `src/shell/ui/App.tsx` déclenche la suite complète,
+car ce composant orchestre tous les contextes, notamment le carnet et la dictée.
+
 ## Conséquences positives
 
 Une modification du carnet n’exécute plus les campagnes Radar. Le workflow
