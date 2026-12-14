@@ -4,6 +4,8 @@ import { sumGradeScores } from '../../../shared/domain/scorePrecision.ts';
 import type { RubricCriterion } from '../../domain/rubric.ts';
 import { notebookQuestions } from '../../domain/notebookRoster.ts';
 import { validQuestionNumbers } from '../../domain/voiceNotebook.ts';
+import { NotebookFrame, NotebookTabs } from '../NotebookTabs.tsx';
+import type { locationOf } from '../../domain/gradebook.ts';
 import { RubricDictation, type RubricVoice } from './RubricDictation.tsx';
 import './SimpleRubricPanel.css';
 
@@ -12,6 +14,7 @@ function blankQuestion(): RubricCriterion {
 }
 
 type Props = {
+  notebook?: { context: ReturnType<typeof locationOf>; onReturn: () => void; identity: ReactNode };
   dictation?: RubricVoice;
   criteria: readonly RubricCriterion[];
   importer: ReactNode;
@@ -26,7 +29,7 @@ type Props = {
   onOpenNotebook?: () => void;
 };
 
-export function SimpleRubricPanel({ dictation, roster, onResults, criteria, importer, disabled: externalBusy, locked, canOpenNotebook, onReplace, onEdit: editExisting, onRemove, onOpenNotebook }: Props) {
+export function SimpleRubricPanel({ notebook, dictation, roster, onResults, criteria, importer, disabled: externalBusy, locked, canOpenNotebook, onReplace, onEdit: editExisting, onRemove, onOpenNotebook }: Props) {
   const title = useId();
   const [dictating, setDictating] = useState(false);
   const [changed, setChanged] = useState<readonly RubricCriterion[]>([]);
@@ -45,8 +48,8 @@ export function SimpleRubricPanel({ dictation, roster, onResults, criteria, impo
   const removing = criteria.find(({ id }) => id === removeId);
   const incomplete = criteria.some(q => q.pointsPending);
   const total = sumGradeScores(criteria.map(({ maxPoints }) => maxPoints));
-  return <section className="panel simple-rubric" aria-label="Questions et points">
-    <h2 id={title}>Barème</h2>
+  const panel = <section className="panel simple-rubric" aria-label="Questions et points">
+    <h2 id={title} tabIndex={-1}>Barème</h2>
     {locked ? <p>Des notes sont déjà saisies. Pour modifier les points sans perdre les notes, utilisez « Ajuster le barème » dans les résultats détaillés.</p> : <>
       <div className="ds-action-group simple-rubric-tools">
         <Button variant="secondary" disabled={disabled || criteria.length >= 100} onClick={() => {
@@ -103,4 +106,13 @@ export function SimpleRubricPanel({ dictation, roster, onResults, criteria, impo
       <p>« {removing.title.trim() || 'Question sans intitulé'} » et ses éventuels détails IA seront retirés du barème.</p>
     </Dialog>}
   </section>;
+  if (!notebook) return panel;
+  return <NotebookFrame context={notebook.context} onReturn={notebook.onReturn}>
+    <div className="gb-rubric">
+      <NotebookTabs active="rubric" busy={disabled} onEntry={canOpenNotebook ? onOpenNotebook : undefined}
+        onStats={onResults} onRubric={() => document.getElementById(title)?.focus()} />
+      {notebook.identity}
+      {panel}
+    </div>
+  </NotebookFrame>;
 }
