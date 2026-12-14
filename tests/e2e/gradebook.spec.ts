@@ -55,7 +55,13 @@ test('carnet V5 · création contextualisée, notes, statistiques et reprise loc
   await page.getByLabel(/1\. Observation/).fill('0.5');
   await page.getByLabel(/1\. Observation/).press('Enter');
   await home.click();
+  const category = row.getByRole('combobox', { name: 'Type d’évaluation de TP de microscopie' });
+  await category.selectOption('À classer');
+  await expect(page.getByRole('button', { name: /^À classer 1/ })).toHaveAttribute('aria-pressed', 'true');
+  await category.selectOption('Examen final');
+  await expect(page.getByRole('button', { name: /^À classer / })).toHaveCount(0);
   await page.reload();
+  await expect(category).toHaveValue('Examen final');
   await expect(button('L2')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByLabel('Classe ou groupe')).toHaveValue('Groupe B');
   await expect(button('2025 – 2026')).toHaveAttribute('aria-pressed', 'true');
@@ -96,4 +102,37 @@ test('le carnet ouvert conserve ses rubriques sur téléphone et revient au bar�
   await tabs.getByRole('button', { name: 'Barème' }).click();
   await expect(page.getByRole('tab', { name: 'Barème', selected: true })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Fil d’Ariane' })).toContainText('Devoir de biologie');
+});
+
+test('le classement reste intact en cas d’échec et peut être repris sur un autre devoir', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('table', { name: 'Corrections' }).waitFor();
+  await page.evaluate(() => {
+    const key = 'companion-correcteur:assignments:v1';
+    const [active] = JSON.parse(localStorage.getItem(key)!);
+    localStorage.setItem(key, JSON.stringify([active, { ...active, id: 'other', title: 'Histologie' }]));
+  });
+  await page.reload();
+  const select = page.getByRole('combobox', { name: 'Type d’évaluation de Histologie' });
+  await expect(select).toHaveValue('À classer');
+  await page.evaluate(() => {
+    const save = Storage.prototype.setItem;
+    Storage.prototype.setItem = function (key, value) {
+      if (key === 'companion-correcteur:assignments:v1') {
+        Storage.prototype.setItem = save;
+        throw new DOMException('QuotaExceededError');
+      }
+      save.call(this, key, value);
+    };
+  });
+  await select.selectOption('TP');
+  await expect(page.getByRole('alert')).toContainText('Impossible d’enregistrer le classement');
+  await expect(select).toHaveValue('À classer');
+  await select.selectOption('TP');
+  await expect(select).toHaveValue('TP');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await page.reload();
+  await expect(page.getByRole('combobox', { name: 'Type d’évaluation de Devoir de biologie' })).toHaveValue('À classer');
+  await page.getByRole('button', { name: /^TP 1/ }).click();
+  await expect(select).toHaveValue('TP');
 });

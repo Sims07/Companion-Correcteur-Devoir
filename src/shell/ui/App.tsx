@@ -4240,6 +4240,18 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
     applyAssignment(profile);
   }
 
+  function classifyAssignment(id: string, type: AssessmentType | undefined) {
+    const next = assignmentProfiles.map(profile => profile.id === id ? { ...profile, assessmentType: type } : profile);
+    try {
+      window.localStorage.setItem(assignmentProfilesKey, JSON.stringify(next));
+    } catch {
+      return false;
+    }
+    setAssignmentProfiles(next);
+    if (id === activeAssignmentId) setAssessmentType(type);
+    return true;
+  }
+
   function deleteAssignment(profile: AssignmentProfile) {
     if (isAnalyzing || assignmentProfiles.length <= 1) return;
 
@@ -5740,7 +5752,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
       />}
       {!showAiSettings && interfaceMode === 'teacher' && showAssignmentsHome && !voiceNotebookVisible && <AssignmentLanding
         onToggleGradebook={visibility.laboratory ? () => setExpertGradebook(value => !value) : undefined}
-        selection={gradebookSelection} onSelect={setGradebookSelection}
+        selection={gradebookSelection} onSelect={setGradebookSelection} onClassify={classifyAssignment}
         advanced={visibility.laboratory} voice={voiceNotebook} lastNotebookId={lastNotebookId}
         assignments={assignmentProfiles}
         activeAssignmentId={activeAssignmentId}

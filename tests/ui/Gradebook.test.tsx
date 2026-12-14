@@ -14,7 +14,7 @@ it('isolates the selected cohort, paginates corrections and shows actual denomin
     rubric: { criteria: [{ id: 'q', title: 'Mitose', maxPoints: 7 }] },
   })) as AssignmentCardProfile[];
   const load = vi.fn((id: string) => id === '6' ? notebook : null);
-  const result = renderToStaticMarkup(<Gradebook assignments={assignments} activeAssignmentId="6" onSelect={vi.fn()}
+  const result = renderToStaticMarkup(<Gradebook onClassify={vi.fn()} assignments={assignments} activeAssignmentId="6" onSelect={vi.fn()}
     selection={{ year: '2026 – 2027', level: 'L1', group: 'A', category: 'TP', marks: true, page: 0 }}
     voice={{ load } as unknown as VoiceNotebookPort}
     archivedCorrections={[]} backgroundJobs={[]} currentCopy={null} disabled={false} onCreate={vi.fn()}
@@ -31,9 +31,11 @@ it('isolates the selected cohort, paginates corrections and shows actual denomin
 
 it('offers a single rubric action before grading and protects the last assignment', () => {
   const profile = { id: '1', title: 'Mitose', rubric: { criteria: [] } } as unknown as AssignmentCardProfile;
-  const html = renderToStaticMarkup(<Gradebook assignments={[profile]} activeAssignmentId="1" onSelect={vi.fn()}
+  const html = renderToStaticMarkup(<Gradebook onClassify={vi.fn()} assignments={[profile]} activeAssignmentId="1" onSelect={vi.fn()}
     archivedCorrections={[]} backgroundJobs={[]} currentCopy={null} disabled={false} onCreate={vi.fn()}
     onDuplicate={vi.fn()} onOpen={vi.fn()} onDelete={vi.fn()} onReturn={vi.fn()} onOpenVoiceNotebook={vi.fn()} />);
+  expect(html).toContain('aria-label="Type d’évaluation de Mitose"');
+  expect(html).toContain('<option selected="">À classer</option>');
   expect(html).toContain('aria-label="Préparer le barème"');
   expect(html).not.toContain('aria-label="Barème"');
   expect(html).not.toContain('aria-label="Statistiques"');
