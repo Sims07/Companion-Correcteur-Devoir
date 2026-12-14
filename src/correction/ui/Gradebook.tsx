@@ -151,20 +151,16 @@ export function Gradebook({ onToggleGradebook, selection, onSelect, assignments,
         onClick={() => navigate({ year: value })}>{value}</button>)}
     </nav>
     <div className="gb-book">
+      <nav className="gb-levels" aria-label="Niveau">
+        {unique([...bookmarks, level]).map(value => <button key={value} aria-pressed={value === level}
+          onClick={() => navigate({ level: value })}>{value}</button>)}
+      </nav>
       <div className="gb-sheet">
         <header className="gb-head">
-          <div className="gb-cohort">
-            <label>Niveau
-              <DesignSystemSelect value={level} onChange={event => navigate({ level: event.target.value })}>
-                {unique([...bookmarks, level]).map(value => <option key={value}>{value}</option>)}
-              </DesignSystemSelect>
-            </label>
-            <label>Classe ou groupe
-              <DesignSystemSelect value={group} onChange={event => navigate({ group: event.target.value })}>
-                {(groups.length ? groups : ['']).map(value => <option key={value} value={value}>{value || 'Sans groupe'}</option>)}
-              </DesignSystemSelect>
-            </label>
-          </div>
+          <h2>{level === 'Autre' ? 'Mon carnet de notes' : level}</h2>
+          <DesignSystemSelect aria-label="Classe ou groupe" value={group} onChange={event => navigate({ group: event.target.value })}>
+            {(groups.length ? groups : ['']).map(value => <option key={value} value={value}>{value || 'Sans groupe'}</option>)}
+          </DesignSystemSelect>
           <div className="gb-switch">
             <Button variant={marks ? 'quiet' : 'primary'} aria-pressed={!marks} onClick={() => choose({ marks: false, page })}>Corrections</Button>
             <Button variant={marks ? 'primary' : 'quiet'} aria-pressed={marks} onClick={() => choose({ marks: true, page })}>Tableau des notes</Button>

@@ -5,7 +5,7 @@ test('carnet V5 · création contextualisée, notes, statistiques et reprise loc
   await page.goto('/');
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   const home = page.getByRole('navigation', { name: 'Navigation principale' }).getByText('Mon carnet de notes');
-  await page.getByRole('combobox', { name: 'Niveau', exact: true }).selectOption('L2');
+  await button('L2').click();
   await page.getByRole('button', { name: /^TP / }).click();
   await page.getByRole('button', { name: /Nouvelle correction/ }).click();
   await expect(page.getByRole('dialog').getByLabel('Type d’évaluation')).toHaveValue('TP');
@@ -48,8 +48,8 @@ test('carnet V5 · création contextualisée, notes, statistiques et reprise loc
   await page.getByLabel(/1\. Observation/).press('Enter');
   await home.click();
   await page.reload();
-  await expect(page.getByRole('combobox', { name: 'Niveau', exact: true })).toHaveValue('L2');
-  await expect(page.getByRole('combobox', { name: 'Classe ou groupe' })).toHaveValue('Groupe B');
+  await expect(button('L2')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByLabel('Classe ou groupe')).toHaveValue('Groupe B');
   await expect(button('2025 – 2026')).toHaveAttribute('aria-pressed', 'true');
   await button('Tableau des notes').click();
   await expect(page.getByRole('row', { name: /Mia/ })).toContainText('0,00 / 1');
@@ -59,7 +59,7 @@ test('carnet V5 · création contextualisée, notes, statistiques et reprise loc
   await expect(page.locator('.voice-results-kpis')).toContainText('2 / 2');
   await home.click();
   await expect(button('Tableau des notes')).toHaveAttribute('aria-pressed', 'true');
-  await page.getByRole('combobox', { name: 'Niveau', exact: true }).selectOption('L3');
+  await button('L3').click();
   await expect(page.getByText('TP de microscopie')).toHaveCount(0);
 });
 

@@ -5,9 +5,9 @@
 }
 .gb-years,.gb-tabs { align-items:end; gap:6px; }
 .gb-years { margin-left:44px; }
-.gb-book { min-inline-size:0; }
+.gb-book { display:flex; align-items:start; flex-direction:row-reverse; }
 .gb-sheet {
-  min-width:0; position:relative; padding:24px 28px 30px 54px;
+  flex:1; min-width:0; position:relative; padding:24px 28px 30px 54px;
   min-height:calc(100vh - 210px); background:var(--ds-color-surface); border-radius:16px 8px 8px 16px;
   box-shadow:0 2px var(--ds-color-border-strong),0 6px var(--ds-color-surface),0 7px var(--ds-color-border-strong),var(--ds-shadow-panel);
 }
@@ -26,9 +26,15 @@
 .gb-years button[aria-pressed=true] {
   background:var(--ds-color-surface); color:var(--ds-color-brand-700); box-shadow:inset 0 4px var(--ds-color-brand-700);
 }
-.gb-head { align-items:end; }
-.gb-cohort { display:flex; flex-wrap:wrap; gap:var(--ds-space-3); align-items:end; }
-.gb-cohort label { display:grid; gap:var(--ds-space-1); font-size:.875rem; font-weight:600; }
+.gb-levels { width:82px; margin-top:24px; }
+.gradebook .gb-levels button { display:block; width:88%; padding:19px 4px; margin:6px 0; border-radius:0 10px 10px 0; overflow-wrap:anywhere; }
+.gb-levels button:nth-child(5n+1) { background:var(--ds-color-brand-100); }
+.gb-levels button:nth-child(5n+2) { background:var(--ds-book-mint); }
+.gb-levels button:nth-child(5n+3) { background:var(--ds-book-gold); }
+.gb-levels button:nth-child(5n+4) { background:var(--ds-color-progress-border); }
+.gb-levels button:nth-child(5n) { background:var(--ds-book-lilac); }
+.gradebook .gb-levels button[aria-pressed=true] { width:100%; color:var(--ds-color-text-on-brand); background:var(--ds-color-brand-700); }
+.gb-head h2 { font:normal 1.9rem var(--ds-font-editorial); margin:0; overflow-wrap:anywhere; }
 .gb-head select { width:auto; max-width:min(100%,20rem); }
 .gb-switch { margin-left:auto; background:var(--ds-color-surface-rail); border-radius:10px; padding:4px; gap:4px; }
 .gb-ribbon { justify-content:space-between; margin-top:18px; border-bottom:2px solid var(--ds-color-border-strong); align-items:end; }
@@ -79,12 +85,16 @@ dialog.gradebook-dialog { margin:0 0 0 auto; height:100dvh; max-height:100dvh; }
 @media(max-width:1100px) {
   .gb-sheet { padding:18px 14px 24px 32px; }
   .gb-list .gb-actions { flex-direction:column; }
+  .gb-levels { width:64px; }
   .gb-switch { margin-left:0; }
 }
 @media(max-width:800px) {
   .gb-years { margin:0; flex-wrap:nowrap; overflow:auto; }
   .gradebook nav button { padding:12px 6px; font-size:.84rem; }
   .gb-years button { white-space:nowrap; }
+  .gb-book { flex-direction:column; }
+  .gb-levels { width:100%; display:flex; margin:0; overflow:auto; }
+  .gradebook .gb-levels button { margin:4px 1px; border-radius:6px; min-width:48px; padding:10px 2px; }
   .gb-sheet { width:100%; padding:16px 12px; }
   .gb-sheet::before { display:none; }
   .gb-tabs { display:grid; width:100%; grid-template-columns:repeat(3,1fr); gap:3px; align-items:stretch; }
