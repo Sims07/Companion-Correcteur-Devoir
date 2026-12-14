@@ -27,3 +27,4 @@ Les ADR documentent le pourquoi des décisions durables. La date de formalisatio
 | [ADR-0019](0019-voice-notebook-workbook-plan.md) | Remplissage du classeur professeur piloté par un plan IA | Accepté |
 | [ADR-0020](0020-unified-network-inspector.md) | Fil HTTP unique pour le Carnet, Excel et les autres outils | Accepté |
 | [ADR-0021](0021-target-average.md) | Recherche locale de pondérations du carnet | Proposé |
+| [ADR-0022](0022-ci-tests-par-contexte.md) | Sélection des tests CI par contexte | Accepté |
