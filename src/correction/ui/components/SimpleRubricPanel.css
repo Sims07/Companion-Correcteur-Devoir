@@ -120,7 +120,7 @@
   .gb-rubric .rubric-identity > :first-child { grid-column:1/-1; }
 }
 @media(max-width:600px) {
-  .gb-rubric .simple-rubric.panel > h2 { grid-row:1; }
-  .gb-rubric .simple-rubric.panel > table { grid-row:2; }
+  .gb-open .gb-rubric .simple-rubric.panel > h2 { grid-row:1; }
+  .gb-open .gb-rubric .simple-rubric.panel > table { grid-row:2; }
   .gb-rubric .simple-rubric.panel > .rubric-total { grid-row:3; }
 }
