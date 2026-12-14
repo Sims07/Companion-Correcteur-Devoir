@@ -8,7 +8,6 @@ test('a teacher prepares numbered questions and pastes a class without opening a
   await page.getByRole('button', { name: /Créer un devoir/ }).click();
   await page.getByLabel('Nom du devoir').fill('Observation');
   await page.getByRole('button', { name: /Préparer le barème/ }).first().click();
-  await page.getByRole('button', { name: /Ajouter une question/ }).click();
   await page.getByLabel('Numéro de la question 1').fill('2.1');
   await page.getByLabel('Intitulé de la question 1').fill('Légende');
   await page.getByRole('button', { name: 'Ajouter des élèves' }).click();

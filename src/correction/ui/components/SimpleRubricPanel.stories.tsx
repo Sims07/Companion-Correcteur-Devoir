@@ -22,7 +22,7 @@ function Preview() {
     <SimpleRubricPanel criteria={criteria} disabled={false} locked={false}
       canOpenNotebook={validNotebookQuestions(criteria.map(({ id, title, maxPoints }) => ({ id, label: title, maxPoints })))}
       importer={<details><summary>Importer un barème depuis un document</summary><p>Le fichier préremplit les questions et les points.</p></details>}
-      onAdd={() => setCriteria(items => [...items, { id: crypto.randomUUID(), title: '', description: '', maxPoints: 1 }])}
+      onReplace={setCriteria}
       onEdit={(id, patch) => setCriteria(items => items.map(item => item.id === id ? { ...item, ...patch } : item))}
       onRemove={id => setCriteria(items => items.filter(item => item.id !== id))}
       onOpenNotebook={() => setOpened(true)} />

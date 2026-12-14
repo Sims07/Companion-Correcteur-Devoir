@@ -38,8 +38,8 @@ test.describe('assisted assignments without the Laboratory sidebar', () => {
     await filter('Barème à préparer');
     await expect(row.getByRole('cell', { name: '07/10/2026' })).toBeVisible();
     await row.getByRole('button', { name: /Préparer le barème/ }).click();
-    await page.getByRole('button', { name: /Ajouter une question/ }).click();
-    await page.getByLabel('Intitulé de la question 1').fill('Prophase');
+    await expect(page.getByLabel('Intitulé de la question 1')).toBeFocused();
+    await page.keyboard.type('Prophase');
     await home.click();
     await filter('Notes à saisir');
     await row.getByRole('button', { name: 'Saisir les notes' }).click();
@@ -91,14 +91,18 @@ test.describe('assisted assignments without the Laboratory sidebar', () => {
           expect(Math.abs(2 * x + contentWidth - width)).toBeLessThan(2);
         }
       };
-      await expect(panel.getByText(/Aucune question/)).toBeVisible();
+      const first = panel.getByLabel('Intitulé de la question 1');
+      await expect(first).toBeFocused();
+      await expect(panel.getByText(/Total :/)).toHaveCount(0);
       await checkLayout();
-      await panel.getByRole('button', { name: /Ajouter une question/ }).click();
+      await page.keyboard.type('Mitose');
+      await expect(first).toHaveValue('Mitose');
       await expect(panel.getByLabel('Intitulé de la question 1')).toBeFocused();
       await checkLayout();
       await panel.getByRole('button', { name: 'Supprimer la question 1' }).click();
       await page.getByRole('dialog').getByRole('button', { name: 'Supprimer la question' }).click();
-      await expect(panel.getByText(/Aucune question/)).toBeVisible();
+      await expect(first).toHaveValue('');
+      await expect(first).toBeFocused();
       await checkLayout();
     });
   }
@@ -123,8 +127,11 @@ test('a new devoir opens the simple rubric and the same questions feed the noteb
   expect(await add.evaluate((button) => Boolean(button.compareDocumentPosition(
     button.closest('section')!.querySelector('summary')!,
   ) & Node.DOCUMENT_POSITION_FOLLOWING))).toBe(true);
-  await add.click();
   await expect(panel.getByLabel('Intitulé de la question 1')).toBeFocused();
+  await add.click();
+  await expect(panel.getByLabel('Intitulé de la question 2')).toBeFocused();
+  await panel.getByRole('button', { name: 'Supprimer la question 2' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Supprimer la question' }).click();
   await panel.getByRole('button', { name: 'Supprimer la question 1' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Supprimer la question' }).click();
   await expect(panel).toContainText('au clavier ou à la voix');
@@ -1045,7 +1052,7 @@ test('teacher mode keeps a new rubric focused on the class and dictation', async
   await expect(page.getByLabel('Classe', { exact: true })).toHaveValue('L1');
   await expect(page.getByText('Détails pour la correction IA')).toHaveCount(0);
   await expect(page.getByRole('button', { name: /Continuer vers les copies/ })).toHaveCount(0);
-  await page.getByRole('button', { name: /Ajouter une question/ }).click();
+  await expect(page.getByLabel('Intitulé de la question 1')).toBeFocused();
   await page.getByLabel('Intitulé de la question 1').fill('Identification');
   await page.getByLabel('Points max. question 1').fill('4');
   await page.getByRole('button', { name: 'Saisir les notes' }).click();
