@@ -26,6 +26,9 @@ test('carnet V5 · création contextualisée, notes, statistiques et reprise loc
   await page.getByLabel(/1\. Observation/).press('Enter');
   await button('Statistiques').click();
   await expect(page.locator('.voice-results-kpis')).toContainText('1 / 1');
+  await expect(page.getByRole('heading', { name: 'Résultats par question' })).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Résultats par question' }).getByRole('row', { name: /Observation/ })).toContainText('0 / 1');
+  await expect(page.getByRole('region', { name: 'Résultats par question' }).getByRole('row', { name: /Observation/ })).toContainText('0 %');
   await button('Saisie des notes').click();
   await expect(page.getByRole('heading', { name: 'Points · Mia' })).toBeVisible();
   await home.click();

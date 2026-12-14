@@ -26,7 +26,7 @@ import { VoiceWaveform } from './VoiceWaveform.tsx';
 import { beginVoiceRecording } from './voiceRecording.ts';
 import './voiceNotebook.css';
 
-type Assignment = { id: string; title: string; questions: NotebookQuestion[] };
+type Assignment = { id: string; title: string; context?: string; questions: NotebookQuestion[] };
 type Props = {
   assignment: Assignment;
   visible: boolean;
@@ -370,7 +370,7 @@ function OpenNotebook({ gradebook, initialResults, assignment, voice, onReturn, 
 
   return <>
   {book && resultsOpened && <div data-gradebook={gradebook} className={showResults ? 'voice-notebook' : undefined} hidden={!showResults}>
-    <VoiceNotebookResults gradebook={gradebook} onHome={onReturn} onReturn={() => setShowResults(false)} excelRequest={excelRequest} onSelectCopy={locked ? undefined : id => {
+    <VoiceNotebookResults gradebook={gradebook} context={assignment.context} onHome={onReturn} onReturn={() => setShowResults(false)} excelRequest={excelRequest} onSelectCopy={locked ? undefined : id => {
       update(current => selectNotebookCopy(current, id), undefined, true);
       setSearch('');
       setShowResults(false);
@@ -405,6 +405,7 @@ function OpenNotebook({ gradebook, initialResults, assignment, voice, onReturn, 
         onClick={() => { setExcelRequest(false); setResultsOpened(true); setShowResults(true); }}>{gradebook ? 'Statistiques' : 'Résultats détaillés'} <span aria-hidden="true">→</span></Button>}
       </div>
     </div>
+    {gradebook && assignment.context && <p className="gb-assessment-context">{assignment.context}</p>}
     {removing && <Dialog title="Supprimer cette copie ?" subtitle={removing.label}
       onClose={() => setCopyToRemove(null)}
       actions={<>

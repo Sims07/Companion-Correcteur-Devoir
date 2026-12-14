@@ -112,3 +112,19 @@ dialog.gradebook-dialog { margin:0 0 0 auto; height:100dvh; max-height:100dvh; }
   .voice-notebook[data-gradebook=true] .voice-notebook-desk-title { grid-area:1 / 2; }
   .voice-notebook[data-gradebook=true] .voice-notebook-desk-secondary { grid-area:1 / 3; }
 }
+
+.gb-assessment-context { margin:0 0 var(--ds-space-3); color:var(--ds-color-text-muted); }
+.voice-notebook[data-gradebook=true] .gb-results-nav { margin-block-end:var(--ds-space-3); }
+.gb-results-nav button:first-child { margin-inline-end:auto; }
+.voice-notebook[data-gradebook=true] .voice-results-toolbar h2 { font:normal 1.65rem var(--ds-font-editorial); }
+.voice-notebook[data-gradebook=true] .voice-results-kpis.gb-stat-cards { gap:var(--ds-space-3); border:0; background:none; padding:0; }
+.voice-notebook[data-gradebook=true] .voice-results-kpis.gb-stat-cards > div {
+  padding:var(--ds-space-4); border:1px solid var(--ds-color-border); background:var(--ds-color-surface-subtle);
+  border-radius:var(--ds-radius-lg); text-align:start;
+}
+.voice-notebook[data-gradebook=true] .gb-stat-cards dd,
+.gb-question-results td:last-child strong { color:var(--ds-book-teal); }
+.gb-question-results .voice-results-distribution-track { display:block; min-inline-size:4rem; }
+.gb-question-results .voice-results-distribution-track > span { background:var(--ds-book-teal); }
+.gb-question-results th:nth-child(2) { inline-size:35%; }
+.voice-notebook[data-gradebook=true] .voice-chart-pair { grid-template-columns:minmax(0,1fr); }
