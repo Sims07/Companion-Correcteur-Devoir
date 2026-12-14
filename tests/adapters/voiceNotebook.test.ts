@@ -159,3 +159,18 @@ describe('LM Studio catalogue for dictation', () => {
     expect(fetcher).toHaveBeenCalledTimes(2);
   });
 });
+
+it('uses local structured dictation for the rubric with only numbers, titles and known maxima', async () => {
+  const change = { ambiguous: false, count: null, changes: [{ numero: '3', title: null, points: 2 }] };
+  const fetcher = stub({ choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(change) } }] });
+  const transport = createVoiceNotebookTransport(fetcher);
+  expect(await transport.interpretRubric([{ id: 'private', title: 'Mitose', description: 'private', questionNumber: '3',
+    pointsPending: true, maxPoints: 0 }], 'Question 3, deux points', connection, signal())).toEqual(change);
+  const [url, options] = fetcher.mock.calls[0];
+  expect(String(url)).toBe('https://mac-mini.example/v1/chat/completions');
+  const body = JSON.parse(String(options?.body));
+  expect(body.response_format.json_schema.name).toBe('rubric_changes');
+  expect(JSON.parse(body.messages[1].content)).toEqual({
+    questions: [{ numero: '3', title: 'Mitose', points: null }], dictee: 'Question 3, deux points',
+  });
+});

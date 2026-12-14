@@ -4,6 +4,7 @@ import { sumGradeScores } from '../../../shared/domain/scorePrecision.ts';
 import type { RubricCriterion } from '../../domain/rubric.ts';
 import { notebookQuestions } from '../../domain/notebookRoster.ts';
 import { validQuestionNumbers } from '../../domain/voiceNotebook.ts';
+import { RubricDictation, type RubricVoice } from './RubricDictation.tsx';
 import './SimpleRubricPanel.css';
 
 function blankQuestion(): RubricCriterion {
@@ -11,6 +12,7 @@ function blankQuestion(): RubricCriterion {
 }
 
 type Props = {
+  dictation?: RubricVoice;
   criteria: readonly RubricCriterion[];
   importer: ReactNode;
   disabled: boolean;
@@ -24,8 +26,11 @@ type Props = {
   onOpenNotebook?: () => void;
 };
 
-export function SimpleRubricPanel({ roster, onResults, criteria, importer, disabled, locked, canOpenNotebook, onReplace, onEdit: editExisting, onRemove, onOpenNotebook }: Props) {
+export function SimpleRubricPanel({ dictation, roster, onResults, criteria, importer, disabled: externalBusy, locked, canOpenNotebook, onReplace, onEdit: editExisting, onRemove, onOpenNotebook }: Props) {
   const title = useId();
+  const [dictating, setDictating] = useState(false);
+  const [changed, setChanged] = useState<readonly RubricCriterion[]>([]);
+  const disabled = externalBusy || dictating;
   // Keep the same row key when typing the first character, without saving an untouched question.
   const [draft, setDraft] = useState(blankQuestion);
   const virtual = !criteria.length && !locked;
@@ -38,6 +43,7 @@ export function SimpleRubricPanel({ roster, onResults, criteria, importer, disab
   const addedIndex = useRef<number | null>(null);
   const [removeId, setRemoveId] = useState<string | null>(null);
   const removing = criteria.find(({ id }) => id === removeId);
+  const incomplete = criteria.some(q => q.pointsPending);
   const total = sumGradeScores(criteria.map(({ maxPoints }) => maxPoints));
   return <section className="panel simple-rubric" aria-label="Questions et points">
     <h2 id={title}>Barème</h2>
@@ -49,33 +55,41 @@ export function SimpleRubricPanel({ roster, onResults, criteria, importer, disab
           if (virtual) setDraft(blankQuestion());
         }}>+ Ajouter une question</Button>
       </div>
-      {importer}
+      <div className="ds-action-group simple-rubric-dictation">
+        <RubricDictation config={dictation} criteria={criteria} disabled={externalBusy || !!removeId}
+          onBusy={setDictating} onReplace={next => {
+            setChanged(next.filter((row, i) => row !== criteria[i]));
+            onReplace(next);
+          }} />
+      </div>
+      {!dictating && importer}
     </>}
     {rows.length ? <table>
       <thead><tr><th scope="col">N°</th><th scope="col">Intitulé</th><th scope="col">Points max.</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
-      <tbody>{rows.map((criterion, index) => <tr key={criterion.id}>
+      <tbody>{rows.map((criterion, index) => <tr key={criterion.id} data-dictated={changed.includes(criterion) || undefined}>
         <th scope="row"><TextInput aria-label={`Numéro de la question ${index + 1}`} maxLength={15}
           value={criterion.questionNumber ?? String(index + 1)} disabled={disabled || locked}
           onChange={event => onEdit(criterion.id, { questionNumber: event.currentTarget.value })} /></th>
-        <td><TextInput aria-label={`Intitulé de la question ${index + 1}`} autoFocus={virtual} value={criterion.title}
+        <td><TextInput aria-label={`Intitulé de la question ${index + 1}`} data-empty-rubric={virtual ? '' : undefined}
+          aria-invalid={changed.includes(criterion) && !criterion.title.trim()} autoFocus={virtual} value={criterion.title}
           disabled={disabled || locked} maxLength={320} placeholder="Intitulé de la question"
           ref={node => {
             if (node && addedIndex.current === index) { addedIndex.current = null; node.focus(); }
           }}
           onChange={event => onEdit(criterion.id, { title: event.currentTarget.value })} /></td>
         <td><TextInput aria-label={`Points max. question ${index + 1}`} type="number" min={0} max={10000} step="0.01"
-          disabled={disabled || locked} value={Number.isFinite(criterion.maxPoints) ? criterion.maxPoints : ''}
+          disabled={disabled || locked} aria-invalid={criterion.pointsPending} value={!criterion.pointsPending && Number.isFinite(criterion.maxPoints) ? criterion.maxPoints : ''}
           onChange={event => onEdit(criterion.id, { maxPoints: event.currentTarget.value === '' ? 0 : event.currentTarget.valueAsNumber })} /></td>
         <td>{!virtual && <Button variant="quiet" disabled={disabled || locked} aria-label={`Supprimer la question ${index + 1}`}
           onClick={() => setRemoveId(criterion.id)}>×</Button>}</td>
       </tr>)}</tbody>
     </table> : <p>Aucune question pour l’instant.</p>}
-    {criteria.length > 0 && <strong className="rubric-total">Total : {total.toLocaleString('fr-FR')} points</strong>}
+    {criteria.length > 0 && <strong className="rubric-total">{incomplete ? 'Total provisoire' : 'Total'} : {total.toLocaleString('fr-FR')} points</strong>}
     {onOpenNotebook && criteria.length > 0 && !canOpenNotebook && <p role="status">
       {validQuestionNumbers(notebookQuestions(criteria)) ? 'Vérifiez les intitulés et les points de chaque question.' :
         'Utilisez des numéros distincts, par exemple 1.1, 1.2 et 2.'}
     </p>}
-    {roster}
+    {roster && <div inert={dictating}>{roster}</div>}
     {onOpenNotebook && <div className="ds-action-group simple-rubric-notebook">
       <p>Saisie au clavier ou à la voix</p>
       {onResults && <Button variant="outline" disabled={disabled} onClick={onResults}>Résultats et ajustement du barème</Button>}

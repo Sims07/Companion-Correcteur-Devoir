@@ -2,8 +2,8 @@ import { addNotebookCopy, createNotebook, matchesNotebookSource, type Notebook, 
 import type { RubricCriterion } from './rubric.ts';
 
 export function notebookQuestions(criteria: readonly RubricCriterion[]): NotebookQuestion[] {
-  return criteria.map(({ id, title, maxPoints, questionNumber }) =>
-    ({ id, label: title, maxPoints, ...(questionNumber !== undefined ? { numero: questionNumber } : {}) }));
+  return criteria.map(({ id, title, maxPoints, questionNumber, pointsPending }) =>
+    ({ id, label: title, maxPoints, ...(pointsPending ? { pointsPending } : {}), ...(questionNumber !== undefined ? { numero: questionNumber } : {}) }));
 }
 
 /** A roster with no recorded marks can follow the draft rubric without reassigning scores. */

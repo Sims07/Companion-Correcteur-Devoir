@@ -2,7 +2,7 @@ import { normalizeGradeScore, sumGradeScores } from '../../shared/domain/scorePr
 import { NotebookDictationError, notebookClarificationError } from './voiceNotebookFeedback.ts';
 import { parseNotebookProgress, type NotebookAverageObservation } from './voiceNotebookResults.ts';
 
-export interface NotebookQuestion { numero?: string; id: string; label: string; maxPoints: number }
+export interface NotebookQuestion { pointsPending?: boolean; numero?: string; id: string; label: string; maxPoints: number }
 type ScoreAnchor = { points: number; maxPoints: number };
 export interface NotebookCopy {
   id: string;
@@ -67,7 +67,7 @@ export function validQuestionNumbers(questions: readonly NotebookQuestion[]): bo
 export function validNotebookQuestions(questions: readonly NotebookQuestion[]): boolean {
   return questions.length > 0 && questions.length <= 100 && validQuestionNumbers(questions) &&
     new Set(questions.map(({ id }) => id)).size === questions.length &&
-    questions.every(q => boundedText(q.id, 240) && boundedText(q.label, 320) &&
+    questions.every(q => !q.pointsPending && boundedText(q.id, 240) && boundedText(q.label, 320) &&
       finiteNumber(q.maxPoints) && q.maxPoints >= 0 && q.maxPoints <= 10000);
 }
 

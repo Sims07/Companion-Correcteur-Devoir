@@ -216,3 +216,13 @@ Le calcul local explore un ou deux transferts par scénario, sans neutraliser de
 Les scénarios apparaissent automatiquement à l’ouverture et après chaque modification. Les boutons − et + changent la moyenne souhaitée de 0,25 sur 20. La cible initiale proposée est 11 sur 20 ou, si la moyenne atteint déjà 11, un demi-point de plus que la moyenne actuelle dans la limite de 20.
 
 « Garder le devoir sur 21 points », par exemple, redistribue les points entre questions. Le choix « Ajuster les questions par tranches de » règle la taille de chaque changement du barème. Par quarts de point, une question sur 5 peut passer à 5,25 ou 5,50. La variation de la moyenne dépend des notes obtenues à chaque question.
+
+## Dicter le barème
+
+Dans **Préparer le barème**, le curseur est déjà dans le premier intitulé. Vous pouvez écrire, importer un document ou utiliser la connexion de dictée des notes.
+
+- Sur un barème vierge, maintenez **Espace**, parlez puis relâchez. Pendant la saisie d’un intitulé, la touche conserve son rôle habituel. Sur écran tactile ou en cours de saisie, utilisez **Dicter le barème** puis **Terminer la dictée**.
+- Dites par exemple « Mon barème comporte trois questions. Question 1, mitose, deux points. Question 2, méiose, quatre points. » Puis « Question 3, schéma, quatre virgule cinq points ». Chaque enregistrement dure au maximum 25 secondes.
+- Pour corriger une valeur, dites « Finalement, la question 2 vaut trois points ». Pour ajouter une question, dites « Ajoute une question sur la fécondation à deux points ». Précisez l’unité « points ». Les intitulés et maxima manquants restent à compléter avant la saisie des notes.
+- **Échap** ou **Arrêter** interrompt la dictée. **Annuler la dernière dictée** restaure le barème précédent jusqu’à la prochaine modification ou sortie de l’écran. Vérifiez le résultat, notamment les numéros et les décimales.
+- Le modèle reçoit la transcription et les numéros, intitulés et points du barème courant. Les copies et leurs notes restent hors de cette demande. Dès que des notes ont été saisies, utilisez l’ajustement du barème dans les résultats détaillés.
