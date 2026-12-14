@@ -1,4 +1,4 @@
-import { useEffect, useId, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Button, DesignSystemSelect, TextInput } from '../../shared/ui/design-system/index.ts';
 import { assessmentTypes, groupRows, levels, locationOf, schoolYear, type GradebookSelection } from '../domain/gradebook.ts';
 import { notebookQuestions } from '../domain/notebookRoster.ts';
@@ -16,47 +16,25 @@ function GradeCell({ value, max }: { value: number; max: number }) {
   return <span className="gb-grade"><span>{gradeNumber.format(value)}</span>{' '}<span>/ {number.format(max)}</span></span>;
 }
 
-function CorrectionActions({ title, disabled, canDelete, onRubric, onDuplicate, onDelete }: {
-  title: string; disabled: boolean; canDelete: boolean;
-  onRubric: () => void; onDuplicate: () => void; onDelete: () => void;
+const icons = {
+  rubric: 'M5 4h14v17H5z M9 2v4h6V2z M8 11l1 1 2-2 M14 11h2 M8 16l1 1 2-2 M14 16h2',
+  edit: 'M4 16 17 3l4 4L8 20l-5 1z M14 6l4 4',
+  view: 'M2 12Q12 -4 22 12Q12 28 2 12Z M15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+  stats: 'M3 3v18h18 M8 16v-5 M13 16V5 M18 16V9',
+  duplicate: 'M9 9h12v12H9z M15 6V3H3v12h3',
+  remove: 'M3 6h18 M9 6V3h6v3 M5 6l1 15h12l1-15 M10 10v7 M14 10v7',
+};
+
+function Action({ icon, label, disabled, onClick, primary }: {
+  icon: keyof typeof icons; label: string; disabled: boolean; onClick: () => void; primary?: boolean;
 }) {
-  const id = useId();
-  const panel = useRef<HTMLDivElement>(null);
-  const anchor = useRef<HTMLSpanElement>(null);
-  const [open, setOpen] = useState(false);
-  useEffect(() => {
-    const position = () => {
-      const menu = panel.current;
-      const button = anchor.current?.getBoundingClientRect();
-      if (!button || !menu?.matches(':popover-open')) return;
-      const { width, height } = menu.getBoundingClientRect();
-      const below = button.bottom + 5;
-      menu.style.left = Math.max(8, Math.min(button.right - width, document.documentElement.clientWidth - width - 8)) + 'px';
-      menu.style.top = (below + height <= window.innerHeight - 8 ? below : Math.max(8, button.top - height - 5)) + 'px';
-    };
-    if (!open) return;
-    position();
-    window.addEventListener('resize', position);
-    window.addEventListener('scroll', position, true);
-    return () => {
-      window.removeEventListener('resize', position);
-      window.removeEventListener('scroll', position, true);
-    };
-  }, [open]);
-  function select(action: () => void) {
-    panel.current?.hidePopover();
-    action();
-  }
-  return <span ref={anchor} className="gb-overflow">
-    <Button variant="quiet" className="gb-more" disabled={disabled} aria-label={'Autres actions pour ' + title}
-      popoverTarget={id}><span aria-hidden="true">•••</span></Button>
-    <div ref={panel} id={id} popover="auto" className="gb-overflow-panel"
-      onToggle={event => setOpen(event.currentTarget.matches(':popover-open'))}>
-      <Button variant="quiet" disabled={disabled} onClick={() => select(onRubric)}>Barème</Button>
-      <Button variant="quiet" disabled={disabled} onClick={() => select(onDuplicate)}>Dupliquer sans les copies</Button>
-      <Button variant="quiet" disabled={disabled || !canDelete} onClick={() => select(onDelete)}>Supprimer</Button>
-    </div>
-  </span>;
+  return <Button variant={primary ? 'outline' : 'quiet'} disabled={disabled} onClick={onClick}
+    title={label} aria-label={label} className={icon === 'remove' ? 'gb-remove' : undefined}>
+    <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24" fill="none"
+      stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">
+      <path d={icons[icon]} />
+    </svg>
+  </Button>;
 }
 
 const actions = { rubric: 'Préparer le barème', empty: 'Saisir les notes', entering: 'Reprendre la saisie', complete: 'Voir les notes' };
@@ -150,9 +128,18 @@ export function Gradebook({ onToggleGradebook, selection, onSelect, assignments,
       if (ready && onOpenVoiceNotebook) onOpenVoiceNotebook(profile);
       else onOpen(profile, 'rubric');
     };
+    const stats = () => { onSelect(cursor); onOpenVoiceNotebook?.(profile, true); };
+    if (!marks) return <div className="gb-actions" role="group" aria-label={'Actions pour ' + profile.title}>
+      <Action primary icon={progress === 'rubric' ? 'rubric' : progress === 'complete' ? 'view' : 'edit'}
+        label={actions[progress]} disabled={disabled} onClick={open} />
+      {(ready || book) && <Action icon="stats" label="Statistiques" disabled={disabled} onClick={stats} />}
+      {progress !== 'rubric' && <Action icon="rubric" label="Barème" disabled={disabled} onClick={() => { onSelect(cursor); onOpen(profile, 'rubric'); }} />}
+      <Action icon="duplicate" label="Dupliquer sans les copies" disabled={disabled} onClick={() => onDuplicate(profile)} />
+      <Action icon="remove" label="Supprimer" disabled={disabled || assignments.length <= 1} onClick={() => onDelete(profile)} />
+    </div>;
     return <div className="gb-actions">
       <Button variant="outline" disabled={disabled} onClick={open}>{actions[progress]} <span aria-hidden="true">→</span></Button>
-      {(ready || book) && <Button variant="quiet" disabled={disabled} onClick={() => { onSelect(cursor); onOpenVoiceNotebook?.(profile, true); }}>Statistiques</Button>}
+      {(ready || book) && <Button variant="quiet" disabled={disabled} onClick={stats}>Statistiques</Button>}
     </div>;
   }
   const students = marks ? groupRows(cards.map(({ profile, book }) => ({ id: profile.id, rows: book?.rows ?? [] }))) : [];
@@ -220,8 +207,7 @@ export function Gradebook({ onToggleGradebook, selection, onSelect, assignments,
                   <td>{book?.count ? <><span className="assignment-count">{book.completed}/{book.count} {book.count === 1 ? 'copie notée' : 'copies notées'}</span>
                     <progress max={book.count} value={book.completed} aria-label="Copies entièrement notées" /></> : '—'}</td>
                   <td><strong>{average(book)}</strong></td>
-                  <td>{buttons(card)}<CorrectionActions title={profile.title} disabled={disabled} canDelete={assignments.length > 1}
-                    onRubric={() => { onSelect(cursor); onOpen(profile, 'rubric'); }} onDuplicate={() => onDuplicate(profile)} onDelete={() => onDelete(profile)} /></td>
+                  <td>{buttons(card)}</td>
                 </tr>;
               })}</tbody>
             </table>}

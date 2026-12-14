@@ -18,16 +18,16 @@ test('carnet V5 · création contextualisée, notes, statistiques et reprise loc
   await page.getByLabel('Intitulé de la question 1').fill('Observation');
   await home.click();
   const row = page.getByRole('row', { name: /TP de microscopie/ });
-  const more = row.getByRole('button', { name: 'Autres actions pour TP de microscopie' });
-  const height = await row.evaluate(element => element.getBoundingClientRect().height);
-  await more.focus();
-  await more.press('Enter');
-  const options = row.getByRole('button', { name: 'Dupliquer sans les copies' });
-  await expect(options).toBeVisible();
-  expect(await row.evaluate(element => element.getBoundingClientRect().height)).toBe(height);
-  await page.keyboard.press('Escape');
-  await expect(options).toBeHidden();
-  await expect(more).toBeFocused();
+  const actions = row.getByRole('group', { name: 'Actions pour TP de microscopie' });
+  await expect(actions.getByRole('button')).toHaveCount(5);
+  for (const label of ['Saisir les notes', 'Statistiques', 'Barème', 'Dupliquer sans les copies', 'Supprimer']) {
+    const action = actions.getByRole('button', { name: label, exact: true });
+    await expect(action).toHaveAttribute('title', label);
+    await expect(action.locator('svg')).toBeVisible();
+  }
+  await actions.getByRole('button', { name: 'Barème' }).press('Enter');
+  await expect(page.getByLabel('Intitulé de la question 1')).toHaveValue('Observation');
+  await home.click();
   await button('Saisir les notes').click();
   await expect(page.locator('.voice-shortcut')).toContainText('Espace');
   const name = page.getByLabel('Nom de la copie');
@@ -73,12 +73,11 @@ test('carnet V5 · la liste avancée et le carnet restent accessibles avec le La
   await expect(page.getByRole('heading', { name: 'Mes devoirs' })).toBeVisible();
 });
 
-test('le menu Barème ignore la dernière page du devoir historique', async ({ page }) => {
+test('l’action Barème ignore la dernière page du devoir historique', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('rowheader').getByRole('button', { name: 'Devoir de biologie' }).click();
   await expect(page.getByRole('heading', { name: 'Suivi des copies' })).toBeVisible();
   await page.getByRole('navigation', { name: 'Navigation principale' }).getByText('Mon carnet de notes').click();
-  await page.getByRole('button', { name: /Autres actions pour/ }).click();
   await page.getByRole('button', { name: 'Barème', exact: true }).click();
   await expect(page.getByRole('tab', { name: 'Barème' })).toHaveAttribute('aria-selected', 'true');
   await expect(page.getByRole('heading', { name: 'Devoir et barème' })).toBeVisible();

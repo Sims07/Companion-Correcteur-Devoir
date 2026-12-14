@@ -58,17 +58,8 @@
 .gb-list strong { color:var(--ds-book-teal); }
 .gb-list .assignment-count { font-size:1rem; }
 .gb-list progress { display:block; height:7px; width:100px; accent-color:var(--ds-book-teal); }
-.gb-list td:last-child { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
-.gb-overflow { display:inline-flex; }
-.gb-overflow .gb-more { min-inline-size:40px; }
-.gb-overflow-panel {
-  position:fixed; inset:auto; margin:0; padding:var(--ds-space-2);
-  max-inline-size:calc(100vw - 16px); min-inline-size:min(12rem, calc(100vw - 16px));
-  border:1px solid var(--ds-color-border); background:var(--ds-color-surface);
-  border-radius:var(--ds-radius-lg); box-shadow:var(--ds-shadow-panel);
-}
-.gb-overflow-panel:popover-open { display:grid; gap:var(--ds-space-1); }
-.gb-overflow-panel button { justify-content:start; text-align:start; white-space:normal; }
+.gb-list .gb-actions button { inline-size:40px; min-block-size:40px; padding:0; }
+.gb-list .gb-remove { margin-inline-start:8px; }
 .gb-grade { display:inline-grid; grid-template-columns:7ch max-content; column-gap:.35em; white-space:nowrap; }
 .gb-grade > :first-child { text-align:end; }
 .gb-grade > :last-child { text-align:start; }
@@ -87,7 +78,7 @@ dialog.gradebook-dialog { margin:0 0 0 auto; height:100dvh; max-height:100dvh; }
 .gradebook-dialog .ds-dialog__surface { height:100%; }
 @media(max-width:1100px) {
   .gb-sheet { padding:18px 14px 24px 32px; }
-  .gb-list .gb-actions { flex-direction:column; }
+  .gb-list .gb-actions { min-width:136px; }
   .gb-levels { width:64px; }
   .gb-switch { margin-left:0; }
 }
@@ -109,7 +100,6 @@ dialog.gradebook-dialog { margin:0 0 0 auto; height:100dvh; max-height:100dvh; }
   .gb-list tbody tr { display:grid; grid-template-columns:1fr 1fr; border-bottom:1px solid var(--ds-color-border-strong); }
   .gradebook .gb-list tbody :is(th,td) { padding:6px 2px; border:0; }
   .gb-list tbody th,.gb-list tbody td:last-child { grid-column:1/-1; }
-  .gb-list .gb-actions { flex-direction:row; }
   .gb-marks thead th:first-child { width:30%; }
 }
 .teacher-assignments-home .gradebook .gb-tools :is(input,select) { inline-size:11rem; }

@@ -28,3 +28,14 @@ it('isolates the selected cohort, paginates corrections and shows actual denomin
   expect(result).toContain('0,00');
   expect(result).toContain('Voir les notes');
 });
+
+it('offers a single rubric action before grading and protects the last assignment', () => {
+  const profile = { id: '1', title: 'Mitose', rubric: { criteria: [] } } as unknown as AssignmentCardProfile;
+  const html = renderToStaticMarkup(<Gradebook assignments={[profile]} activeAssignmentId="1" onSelect={vi.fn()}
+    archivedCorrections={[]} backgroundJobs={[]} currentCopy={null} disabled={false} onCreate={vi.fn()}
+    onDuplicate={vi.fn()} onOpen={vi.fn()} onDelete={vi.fn()} onReturn={vi.fn()} onOpenVoiceNotebook={vi.fn()} />);
+  expect(html).toContain('aria-label="Préparer le barème"');
+  expect(html).not.toContain('aria-label="Barème"');
+  expect(html).not.toContain('aria-label="Statistiques"');
+  expect(html).toMatch(/<button[^>]*disabled[^>]*aria-label="Supprimer"/);
+});
