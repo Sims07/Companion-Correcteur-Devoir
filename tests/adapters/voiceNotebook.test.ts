@@ -174,3 +174,56 @@ it('uses local structured dictation for the rubric with only numbers, titles and
     questions: [{ numero: '3', title: 'Mitose', points: null }], dictee: 'Question 3, deux points',
   });
 });
+
+describe('dictation model preparation', () => {
+  const reply = () => Response.json({ choices: [{ finish_reason: 'stop', message: { content: '{}' } }] });
+
+  it('shares one anonymous request and starts the interpretation timeout only after loading', async () => {
+    const timeout = vi.spyOn(AbortSignal, 'timeout');
+    try {
+      let release!: (response: Response) => void;
+      const loading = new Promise<Response>(resolve => { release = resolve; });
+      const fetcher = vi.fn<typeof fetch>(async () => reply()).mockReturnValueOnce(loading);
+      const port = createVoiceNotebookTransport(fetcher);
+      const first = port.prepareModel(connection);
+      expect(port.prepareModel({ ...connection })).toBe(first);
+      expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body))).toEqual({
+        model: connection.model, stream: false, max_tokens: 1, temperature: 0, messages: [{ role: 'user', content: 'OK' }],
+      });
+      const pending = port.interpret(notebook, 'Deux points', connection, signal());
+      await expect(port.interpret(notebook, '2 points pour la question 1', connection, signal())).resolves.toMatchObject({ needsClarification: false });
+      expect(timeout.mock.calls).toEqual([[180_000]]);
+      expect(fetcher).toHaveBeenCalledTimes(1);
+      release(reply());
+      await pending;
+      expect(timeout).toHaveBeenLastCalledWith(60_000);
+      await port.prepareModel(connection);
+      expect(fetcher).toHaveBeenCalledTimes(2);
+      await port.prepareModel({ ...connection, model: 'autre' });
+      expect(fetcher).toHaveBeenCalledTimes(3);
+    } finally { timeout.mockRestore(); }
+  });
+
+  it('cancels the waiting dictation without sending it after loading', async () => {
+    let release!: (response: Response) => void;
+    const fetcher = vi.fn<typeof fetch>(() => new Promise<Response>(resolve => { release = resolve; }));
+    const port = createVoiceNotebookTransport(fetcher);
+    const task = port.prepareModel(connection);
+    const controller = new AbortController();
+    const pending = port.interpretRubric([], 'Deux questions', connection, controller.signal);
+    controller.abort();
+    await expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    release(reply());
+    await task;
+    expect(fetcher).toHaveBeenCalledTimes(1);
+  });
+
+  it('retains the transcript after a failed preparation and retries on the next start', async () => {
+    const fetcher = vi.fn<typeof fetch>(async () => reply()).mockRejectedValueOnce(new TypeError());
+    const port = createVoiceNotebookTransport(fetcher);
+    void port.prepareModel(connection);
+    await expect(port.interpret(notebook, 'Deux points', connection, signal())).resolves.toEqual({});
+    await port.prepareModel(connection);
+    expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+});

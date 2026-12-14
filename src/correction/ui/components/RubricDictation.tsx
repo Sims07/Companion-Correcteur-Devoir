@@ -1,3 +1,4 @@
+import { useVoiceWarmup } from '../useVoiceWarmup.ts';
 import { useLayoutEffect, useEffect, useEffectEvent, useRef, useState } from 'react';
 import { Button } from '../../../shared/ui/design-system/index.ts';
 import type { RubricCriterion } from '../../domain/rubric.ts';
@@ -40,6 +41,7 @@ export function RubricDictation({ config, criteria, disabled, onReplace, onBusy 
   const settings = config?.settings;
   const ready = settings?.relay.trim() && settings.relayToken.trim() && settings.connection.endpoint.trim() &&
     settings.connection.model.trim() && config?.voice.interpretRubric;
+  const warmup = useVoiceWarmup(config?.voice, ready && !disabled ? settings?.connection : undefined);
   const busy = stage !== null;
 
   useLayoutEffect(() => () => {
@@ -98,6 +100,7 @@ export function RubricDictation({ config, criteria, disabled, onReplace, onBusy 
 
   async function start(keyboard: boolean) {
     if (!ready || active.current || disabled) return;
+    warmup.start();
     const attempt: Attempt = { controller: new AbortController(), before: criteria, keyboard };
     active.current = attempt;
     setError('');
@@ -158,7 +161,7 @@ export function RubricDictation({ config, criteria, disabled, onReplace, onBusy 
         else void start(false);
       }}>
       {stage === 'micro' ? 'Ouverture du micro…' : recording ? 'Terminer la dictée' :
-        stage === 'transcribing' ? 'Transcription…' : stage === 'interpreting' ? 'Lecture du barème…' : 'Dicter le barème'}
+        stage === 'transcribing' ? 'Transcription…' : stage === 'interpreting' ? (warmup.loading ? 'Préparation du modèle…' : 'Lecture du barème…') : 'Dicter le barème'}
     </Button>
     {busy ? <>
       {recording && <VoiceWaveform stream={recording.stream} />}

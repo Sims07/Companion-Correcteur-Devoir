@@ -188,7 +188,14 @@ async function speak(page: Page) {
   await page.getByRole('button', { name: 'Terminer la dictée', exact: true }).click();
 }
 
-async function configureVoice(page: Page) {
+async function configureVoice(page: Page, onPrepare?: () => Promise<void>) {
+  await page.route(requestOrigin + '/v1/chat/completions', async route => {
+    const body = route.request().postDataJSON();
+    if (body.max_tokens !== 1) return route.fallback();
+    expect(body.messages).toEqual([{ role: 'user', content: 'OK' }]);
+    await onPrepare?.();
+    await route.fulfill({ json: { choices: [{ finish_reason: 'length' }] } });
+  });
   await page.route(requestOrigin + '/v1/models', async (route) => {
     expect(route.request().method()).toBe('GET');
     expect(route.request().postData()).toBeNull();
@@ -279,7 +286,7 @@ test('Whisper, LM Studio and version checks share the network inspector without 
   await expect(lines).not.toContainText('/test-voice/');
 });
 
-test('a local dictation appears as Whisper only and applies the notes', async ({ page }) => {
+test('a local dictation applies the notes without sending the transcript to LM Studio', async ({ page }) => {
   const spoken = '2 points pour la question 1';
   await mockMicrophone(page);
   await page.route(requestOrigin + '/v1/audio/transcriptions', route => route.fulfill({ json: { text: spoken } }));
@@ -309,7 +316,7 @@ test('a local dictation appears as Whisper only and applies the notes', async ({
   await navigation.getByRole('button', { name: 'Suivi & diagnostic' }).click();
   const lines = page.getByRole('list', { name: 'Requêtes HTTP' });
   await expect(lines).toContainText('/test-voice/v1/audio/transcriptions');
-  await expect(lines).not.toContainText('/test-voice/v1/chat/completions');
+  await expect(lines).not.toContainText('Interpréter les notes avec LM Studio');
   expect(modelCalls).toBe(0);
   await page.getByRole('button', { name: 'Effacer l’historique' }).click();
   await expect(lines).not.toContainText('/test-voice/');
@@ -1217,4 +1224,36 @@ test('leaving a rubric during interpretation discards the delayed change', async
   await expect(panel.getByLabel('Intitulé de la question 1')).toHaveValue('');
   await expect(panel.getByRole('button', { name: 'Saisir les notes' })).toBeDisabled();
   expect(calls).toBe(1);
+});
+
+test('Space records immediately while the model loads and sends the transcript once ready', async ({ page }) => {
+  await mockMicrophone(page);
+  let preparations = 0, interpretations = 0;
+  let release!: () => void;
+  const loading = new Promise<void>(resolve => { release = resolve; });
+  await page.route(requestOrigin + '/v1/audio/transcriptions', route =>
+    route.fulfill({ json: { text: 'Mia, deux points à la première.' } }));
+  await page.route(requestOrigin + '/v1/chat/completions', async route => {
+    interpretations++;
+    const data = JSON.parse(route.request().postDataJSON().messages[1].content);
+    await route.fulfill({ json: { choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({
+      needsClarification: false, commands: [{ type: 'score', copyId: data.copieActive, questionId: 'knowledge', points: 2 }],
+    }) } }] } });
+  });
+  await page.goto('/');
+  await openNotebook(page);
+  await configureVoice(page, () => { preparations++; return loading; });
+  await expect.poll(() => preparations).toBe(1);
+  await page.getByLabel('Nom de la copie').fill('Mia');
+  await page.getByLabel('Nom de la copie').press('Enter');
+  await expect(page.getByRole('heading', { name: 'Points · Mia' })).toBeFocused();
+  await page.keyboard.down('Space');
+  await expect(page.getByText('Micro ouvert')).toBeAttached();
+  await page.keyboard.up('Space');
+  await expect(page.getByText('Préparation du modèle…')).toBeVisible();
+  expect(interpretations).toBe(0);
+  release();
+  await expect(page.getByLabel(firstPoint)).toHaveValue('2');
+  expect(preparations).toBe(1);
+  expect(interpretations).toBe(1);
 });

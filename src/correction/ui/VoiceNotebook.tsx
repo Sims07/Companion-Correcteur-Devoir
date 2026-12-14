@@ -1,3 +1,4 @@
+import { useVoiceWarmup } from './useVoiceWarmup.ts';
 import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from 'react';
 import { Button, Dialog, Field, StatusNotice, TextInput } from '../../shared/ui/design-system/index.ts';
 import {
@@ -104,6 +105,7 @@ function OpenNotebook({ initialResults, assignment, voice, onReturn, settings, o
   const locked = !validRubric || stage !== null;
   const hasModel = !!endpoint.trim() && !!model.trim();
   const micConfigured = hasModel && !!relay.trim() && !!relayToken.trim();
+  const warmup = useVoiceWarmup(voice, micConfigured && validRubric && !showResults ? connection : undefined);
   const results = book ? readNotebookResults(book) : null;
   const removing = book?.copies.find(({ id }) => id === copyToRemove);
   const removingNotes = removing ? Object.keys(removing.points).length : 0;
@@ -302,6 +304,7 @@ function OpenNotebook({ initialResults, assignment, voice, onReturn, settings, o
     const pending = begin();
     if (!pending) return;
     try {
+      warmup.start();
       const recording = await beginVoiceRecording(
         pending.controller.signal,
         () => { void finishRecording(pending); },
@@ -492,7 +495,7 @@ function OpenNotebook({ initialResults, assignment, voice, onReturn, settings, o
                   <div className="voice-notebook-title-line" data-busy={stage !== null}>
                     <h3 id="voice-notebook-dictation">Dictée des points</h3>
                     {stage && <div className="voice-notebook-live" data-recording={stage === 'recording'} role="status">
-                      <span className={stage === 'recording' ? 'voice-notebook-live-announcement' : undefined}>{stageLabel[stage]}</span>
+                      <span className={stage === 'recording' ? 'voice-notebook-live-announcement' : undefined}>{stage === 'interpreting' && warmup.loading ? 'Préparation du modèle…' : stageLabel[stage]}</span>
                       {stage === 'recording' && pendingRef.current?.recording && <VoiceWaveform stream={pendingRef.current.recording.stream} />}
                       <span className="voice-notebook-timer" aria-hidden="true">{elapsed} s</span>
                     </div>}
