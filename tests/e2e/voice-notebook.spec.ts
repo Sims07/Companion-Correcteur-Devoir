@@ -229,6 +229,10 @@ async function configureVoice(page: Page, onPrepare?: () => Promise<void>) {
     expect(route.request().postData()).toBeNull();
     await route.fulfill({ json: { data: [{ id: 'test-llm' }] } });
   });
+  const tools = page.getByRole('group', { name: 'Outils du carnet' });
+  if (await tools.isVisible()) {
+    await tools.getByRole('button', { name: 'Paramètres généraux' }).click();
+  }
   await page.getByRole('button', { name: 'Réglages IA', exact: true }).click();
   await page.getByLabel('Adresse du relais Whisper').fill(requestOrigin);
   await page.getByLabel('Jeton du relais Whisper').fill('faux-jeton-test');

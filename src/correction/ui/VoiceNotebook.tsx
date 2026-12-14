@@ -1,5 +1,5 @@
 import { useVoiceWarmup } from './useVoiceWarmup.ts';
-import { useEffect, useEffectEvent, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useEffectEvent, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Button, Dialog, Field, StatusNotice, TextInput } from '../../shared/ui/design-system/index.ts';
 import {
   addNotebookCopy,
@@ -37,6 +37,7 @@ type Props = {
   visible: boolean;
   voice: VoiceNotebookPort;
   gradebook?: boolean;
+  notebookActions?: ReactNode;
   onRubric?: () => void;
   initialResults?: boolean;
   onReturn: () => void;
@@ -84,7 +85,7 @@ export function VoiceNotebook({ visible, ...props }: Props) {
   return visible ? <OpenNotebook key={props.assignment.id} {...props} /> : null;
 }
 
-function OpenNotebook({ gradebook, onRubric, initialResults, assignment, voice, onReturn, settings, onOpenSettings }: Omit<Props, 'visible'>) {
+function OpenNotebook({ gradebook, notebookActions, onRubric, initialResults, assignment, voice, onReturn, settings, onOpenSettings }: Omit<Props, 'visible'>) {
   const [{ notebook: initial, saved, error: loadError }] = useState(() => read(voice, assignment));
   const [book, setBook] = useState(initial);
   const [excelRequest, setExcelRequest] = useState(false);
@@ -639,5 +640,5 @@ function OpenNotebook({ gradebook, onRubric, initialResults, assignment, voice, 
   </section>}
   </>;
   if (!gradebook) return pages;
-  return <NotebookFrame context={context} onReturn={onReturn}>{pages}</NotebookFrame>;
+  return <NotebookFrame context={context} onReturn={onReturn} actions={notebookActions}>{pages}</NotebookFrame>;
 }
