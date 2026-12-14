@@ -61,6 +61,9 @@ test('carnet V5 · création contextualisée, notes, statistiques et reprise loc
   await expect(page.getByRole('heading', { name: 'Mon carnet de notes', exact: true })).toBeVisible();
   await expect(page.locator('.gb-cover').getByText('Compagnon', { exact: true })).toHaveCount(0);
   await expect(page.locator('.topbar')).toHaveCount(0);
+  await expect(page.locator('.gb-cover').getByRole('button', { name: 'Tableau des notes' })).toBeVisible();
+  await expect(page.locator('.gb-head').getByRole('button', { name: /Nouvelle correction/ })).toBeVisible();
+  await expect(page.locator('.gb-sheet h2')).toHaveCount(0);
   await button('L2').click();
   await page.getByRole('button', { name: /^TP / }).click();
   await page.getByRole('button', { name: /Nouvelle correction/ }).click();
@@ -77,7 +80,7 @@ test('carnet V5 · création contextualisée, notes, statistiques et reprise loc
   await expect(tabs.getByRole('button', { name: 'Barème' })).toHaveAttribute('aria-pressed', 'true');
   await expect(button('Saisie des notes')).toBeDisabled();
   await expect(button('Statistiques')).toBeDisabled();
-  await expect(page.locator('.gb-context dd')).toHaveText(['2025 – 2026', 'L2', 'Groupe B', 'TP']);
+  await expect(page.locator('.gb-context dd')).toHaveText(['2025 – 2026', 'Groupe B', 'L2', 'TP']);
   await page.getByLabel('Intitulé de la question 1').fill('Observation');
   await expect(button('Saisie des notes')).toBeEnabled();
   await home.click();
@@ -98,14 +101,11 @@ test('carnet V5 · création contextualisée, notes, statistiques et reprise loc
   const context = page.getByRole('navigation', { name: 'Fil d’Ariane' });
   await expect(context.getByRole('button')).toHaveCount(2);
   await expect(context.getByRole('button', { name: 'Modifier le type d’évaluation' })).toBeVisible();
-  await expect(context.locator('dt')).toHaveText(['Année', 'Niveau', 'Classe ou groupe', 'Type d’évaluation']);
-  await expect(context.locator('dd')).toHaveText(['2025 – 2026', 'L2', 'Groupe B', 'TP']);
-  const labels = context.locator('dl > div');
-  await expect(labels).toHaveCount(4);
-  for (const label of await labels.all()) {
-    await expect(label).toHaveCSS('border-top-style', 'solid');
-    await expect(label).toHaveCSS('border-top-width', '1px');
-  }
+  await expect(context.locator('dt')).toHaveText(['Année', 'Classe ou groupe', 'Niveau', 'Type d’évaluation']);
+  await expect(context.locator('dd')).toHaveText(['2025 – 2026', 'Groupe B', 'L2', 'TP']);
+  await expect(context.locator('.gb-index dd')).toHaveText(['2025 – 2026', 'Groupe B']);
+  await expect(context.locator('.gb-meta dd')).toHaveText(['L2', 'TP']);
+  await expect(context.locator('.gb-meta > div').first()).toHaveCSS('border-top-width', '0px');
   await expect(page.locator('.gb-title time')).toHaveText('7 novembre 2025');
   await expect(button('Saisie des notes')).toHaveCSS('writing-mode', 'vertical-rl');
   const name = page.getByLabel('Nom de la copie');
@@ -114,7 +114,7 @@ test('carnet V5 · création contextualisée, notes, statistiques et reprise loc
   await page.getByLabel(/1\. Observation/).fill('0');
   await page.getByLabel(/1\. Observation/).press('Enter');
   await button('Statistiques').click();
-  await expect(context.locator('dd')).toHaveText(['2025 – 2026', 'L2', 'Groupe B', 'TP']);
+  await expect(context.locator('dd')).toHaveText(['2025 – 2026', 'Groupe B', 'L2', 'TP']);
   await expect(button('Statistiques')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.topbar')).toHaveCount(0);
   await expect(page.getByRole('group', { name: 'Outils du carnet' }).getByRole('button', { name: /^Notifications/ })).toBeVisible();
@@ -327,4 +327,32 @@ test('le dernier devoir entièrement noté peut être supprimé sans recréer le
   await page.reload();
   await expect(page.getByRole('row', { name: /Nouveau départ/ })).toHaveCount(1);
   await expect(row).toHaveCount(0);
+});
+
+test('l’intercalaire suit la classe de chaque année sans modifier les noms enregistrés', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.gb-list')).toBeVisible();
+  await page.evaluate(() => {
+    const key = 'companion-correcteur:assignments:v1';
+    const [source] = JSON.parse(localStorage.getItem(key)!);
+    const common = { ...source, educationLevel: 'L1', assessmentType: 'TP' };
+    localStorage.setItem(key, JSON.stringify([
+      { ...common, title: 'ADN', classLabel: 'F', assessmentDate: '2026-12-14' },
+      { ...common, id: 'next-year', title: 'Génétique', classLabel: 'Groupe B', assessmentDate: '2027-09-15' },
+    ]));
+  });
+  await page.reload();
+  const years = page.getByRole('navigation', { name: 'Année universitaire' });
+  const group = years.getByRole('combobox', { name: 'Classe ou groupe' });
+  for (const [year, value, label, title] of [
+    ['2027 – 2028', 'Groupe B', 'Groupe B', 'Génétique'],
+    ['2026 – 2027', 'F', 'Classe F', 'ADN'],
+  ]) {
+    const tab = years.getByRole('button', { name: year, exact: true });
+    await tab.click();
+    await expect(tab).toHaveAttribute('aria-pressed', 'true');
+    await expect(group).toHaveValue(value);
+    await expect(group.locator('option:checked')).toHaveText(label);
+    await expect(page.getByRole('rowheader').getByRole('button', { name: title })).toBeVisible();
+  }
 });

@@ -7,6 +7,7 @@ import { validNotebookQuestions } from '../domain/voiceNotebook.ts';
 import { readNotebookResults } from '../domain/voiceNotebookResults.ts';
 import type { AssignmentHomeProps } from './AssignmentsHome.tsx';
 import { GradebookForm } from './GradebookForm.tsx';
+import { notebookGroupLabel } from './notebookGroup.ts';
 import './gradebook.css';
 
 const number = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
@@ -146,31 +147,33 @@ export function Gradebook({ notebookActions, onToggleGradebook, selection, onSel
   const average = (book: typeof cards[number]['book']) => book?.average == null ? '—' :
     number.format(book.average) + ' / ' + number.format(book.max);
   return <section className="gradebook" aria-label="Carnet de notes">
-    {notebookActions && <header className="gb-cover">
-      <h1>Mon carnet de notes</h1>
+    <header className="gb-cover">
+      {notebookActions ? <h1>Mon carnet de notes</h1> : <h2>Mon carnet de notes</h2>}
+      <div className="gb-switch" role="group" aria-label="Vue du carnet">
+        <Button variant="quiet" aria-pressed={!marks} onClick={() => choose({ marks: false, offset })}>Corrections</Button>
+        <Button variant="quiet" aria-pressed={marks} onClick={() => choose({ marks: true, offset })}>Tableau des notes</Button>
+      </div>
       {notebookActions}
-    </header>}
-    <nav className="gb-years" aria-label="Année universitaire">
-      {unique([...years, year]).map(value => <button key={value} aria-pressed={year === value}
-        onClick={() => navigate({ year: value })}>{value}</button>)}
-    </nav>
+    </header>
+    <div className="gb-head">
+      <nav className="gb-years" aria-label="Année universitaire">
+        <div className="gb-index">
+          <button type="button" aria-pressed="true" onClick={() => navigate({ year })}>{year}</button>
+          <DesignSystemSelect className="ds-select-inline" aria-label="Classe ou groupe" value={group} onChange={event => navigate({ group: event.target.value })}>
+            {(groups.length ? groups : ['']).map(value => <option key={value} value={value}>{notebookGroupLabel(value)}</option>)}
+          </DesignSystemSelect>
+        </div>
+        {years.filter(value => value !== year).map(value => <button key={value} type="button" aria-pressed="false"
+          onClick={() => navigate({ year: value })}>{value}</button>)}
+      </nav>
+      <Button variant="outline" disabled={disabled} onClick={() => setCreating(true)}>＋ Nouvelle correction</Button>
+    </div>
     <div className="gb-book">
       <nav className="gb-levels" aria-label="Niveau">
         {unique([...bookmarks, level]).map(value => <button key={value} aria-pressed={value === level}
           onClick={() => navigate({ level: value })}>{value}</button>)}
       </nav>
       <div ref={sheet} className="gb-sheet">
-        <header className="gb-head">
-          {(level !== 'Autre' || !notebookActions) && <h2>{level === 'Autre' ? 'Mon carnet de notes' : level}</h2>}
-          <DesignSystemSelect aria-label="Classe ou groupe" value={group} onChange={event => navigate({ group: event.target.value })}>
-            {(groups.length ? groups : ['']).map(value => <option key={value} value={value}>{value || 'Sans groupe'}</option>)}
-          </DesignSystemSelect>
-          <div className="gb-switch">
-            <Button variant={marks ? 'quiet' : 'primary'} aria-pressed={!marks} onClick={() => choose({ marks: false, offset })}>Corrections</Button>
-            <Button variant={marks ? 'primary' : 'quiet'} aria-pressed={marks} onClick={() => choose({ marks: true, offset })}>Tableau des notes</Button>
-          </div>
-          <Button disabled={disabled} onClick={() => setCreating(true)}>＋ Nouvelle correction</Button>
-        </header>
         <div className="gb-ribbon">
           <nav className="gb-tabs" aria-label="Type d’évaluation">
             {unique([...categories, category]).map(value => <button key={value} aria-pressed={category === value}
