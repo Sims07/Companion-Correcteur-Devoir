@@ -128,7 +128,8 @@ test('le vrai bouton exécute les huit cas en hybride ×8 avec contexte mère, z
   const report = page.getByRole('region', { name: 'Batterie de la configuration enregistrée' });
   await expect(report.getByRole('button', { name: 'Arrêter la batterie' })).toBeVisible();
   await expect(button).toBeDisabled();
-  await expect.poll(() => parents).toBe(1);
+  // Preparing the first image can take longer than the default 5 s on WebKit CI.
+  await expect.poll(() => parents, { timeout: 20_000 }).toBe(1);
   await page.getByRole('navigation', { name: 'Espaces de l’évaluation' }).getByRole('button', { name: 'Tests', exact: true }).click();
   await expect(report.getByRole('button', { name: 'Arrêter la batterie' })).toBeVisible();
   release();

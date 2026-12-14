@@ -61,7 +61,7 @@ for (const viewport of viewports) {
         await expect(assignment).toHaveCSS('background-color', lightPalette.surface);
         await capture('mes-devoirs');
 
-        await assignment.getByRole('button', { name: /Devoir de biologie/ }).click();
+        await assignment.getByRole('rowheader').getByRole('button', { name: 'Devoir de biologie', exact: true }).click();
         await expect(page.getByRole('heading', { name: 'Suivi des copies' })).toBeVisible();
         await expect(page.locator('.teacher-workspace-navigation')).toHaveCSS('border-bottom-color', lightPalette.border);
         await capture('correction');
