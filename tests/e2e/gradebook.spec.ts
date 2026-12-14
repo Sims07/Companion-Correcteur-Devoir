@@ -15,7 +15,13 @@ test('carnet V5 · création contextualisée, notes, statistiques et reprise loc
   await dialog.getByLabel('Date de l’évaluation').fill('2025-11-07');
   await dialog.getByLabel('Intitulé du devoir').fill('TP de microscopie');
   await button('Créer la correction').click();
+  const tabs = page.getByRole('navigation', { name: 'Rubriques du devoir' });
+  await expect(tabs.getByRole('button', { name: 'Barème' })).toHaveAttribute('aria-pressed', 'true');
+  await expect(button('Saisie des notes')).toBeDisabled();
+  await expect(button('Statistiques')).toBeDisabled();
+  await expect(page.locator('.gb-context')).toContainText('L2 · Groupe B');
   await page.getByLabel('Intitulé de la question 1').fill('Observation');
+  await expect(button('Saisie des notes')).toBeEnabled();
   await home.click();
   const row = page.getByRole('row', { name: /TP de microscopie/ });
   const actions = row.getByRole('group', { name: 'Actions pour TP de microscopie' });
@@ -50,6 +56,13 @@ test('carnet V5 · création contextualisée, notes, statistiques et reprise loc
   await expect(page.getByRole('region', { name: 'Résultats par question' }).getByRole('row', { name: /Observation/ })).toContainText('0 %');
   await button('Saisie des notes').click();
   await expect(page.getByRole('heading', { name: 'Points · Mia' })).toBeVisible();
+  await tabs.getByRole('button', { name: 'Barème' }).click();
+  await expect(page.getByLabel('Intitulé de la question 1')).toBeDisabled();
+  await button('Statistiques').click();
+  await expect(page.locator('.voice-results-kpis')).toContainText('1 / 1');
+  await tabs.getByRole('button', { name: 'Barème' }).click();
+  await button('Saisie des notes').click();
+  await expect(page.getByLabel(/1\. Observation/)).toHaveValue('0');
   await page.getByLabel('Nom de la copie').fill('Lina');
   await page.getByLabel('Nom de la copie').press('Enter');
   await page.getByLabel(/1\. Observation/).fill('0.5');

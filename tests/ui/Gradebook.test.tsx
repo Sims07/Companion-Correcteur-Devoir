@@ -1,5 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
+import { NotebookTabs } from '../../src/correction/ui/NotebookTabs.tsx';
 import { Gradebook } from '../../src/correction/ui/Gradebook.tsx';
 import { createNotebook } from '../../src/correction/domain/voiceNotebook.ts';
 import type { AssignmentCardProfile } from '../../src/correction/ui/AssignmentsHome.tsx';
@@ -38,4 +39,12 @@ it('offers a single rubric action before grading and protects the last assignmen
   expect(html).not.toContain('aria-label="Barème"');
   expect(html).not.toContain('aria-label="Statistiques"');
   expect(html).toMatch(/<button[^>]*disabled[^>]*aria-label="Supprimer"/);
+});
+
+it('keeps the active rubric visible and blocks navigation during dictation or import', () => {
+  const html = renderToStaticMarkup(<NotebookTabs active="rubric" busy
+    onEntry={vi.fn()} onStats={vi.fn()} onRubric={vi.fn()} />);
+  expect(html).toMatch(/aria-pressed="true"[^>]*>Barème</);
+  expect(html).toMatch(/<button[^>]*disabled[^>]*>Saisie des notes</);
+  expect(html).toMatch(/<button[^>]*disabled[^>]*>Statistiques</);
 });

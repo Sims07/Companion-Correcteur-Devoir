@@ -5525,6 +5525,26 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
     } catch { simpleRubricLocked = true; }
   }
 
+  const rubricCategory = <Field label="Type d’évaluation" htmlFor="rubric-category">
+    <DesignSystemSelect id="rubric-category" value={assessmentType ?? ''} onChange={event => { setGradebookSelection(undefined); setAssessmentType(assessmentTypes.find(t => t === event.target.value)); }}>
+      <option value="">À classer</option>{assessmentTypes.map(value => <option key={value}>{value}</option>)}
+    </DesignSystemSelect>
+  </Field>;
+  const rubricIdentity = <section className="panel rubric-identity" aria-label="Devoir et classe">
+    <Field label={assistedRubric ? "Intitulé du devoir" : "Nom du devoir"} htmlFor="rubric-name"><TextInput id="rubric-name" value={assignmentTitle}
+      onChange={event => setAssignmentTitle(event.currentTarget.value)} /></Field>
+    <Field label="Classe" htmlFor="rubric-class"><TextInput id="rubric-class" value={classLabel} maxLength={100}
+      onChange={event => { setGradebookSelection(undefined); setClassLabel(event.currentTarget.value); }} /></Field>
+    <Field label={assistedRubric ? "Date de l’évaluation" : "Date du devoir"} htmlFor="rubric-date"><TextInput id="rubric-date" type="date" value={assessmentDate}
+      onChange={event => { setGradebookSelection(undefined); setAssessmentDate(event.currentTarget.value); }} /></Field>
+    {assistedRubric && <Field label="Niveau" htmlFor="rubric-level">
+      <DesignSystemSelect id="rubric-level" value={educationLevel} onChange={event => { setGradebookSelection(undefined); setEducationLevel(event.target.value); }}>
+        {[...new Set([...levels, 'Autre', educationLevel])].map(value => <option key={value} value={value}>{value || 'Non renseigné'}</option>)}
+      </DesignSystemSelect>
+    </Field>}
+    {assistedRubric && rubricCategory}
+  </section>;
+
   const renderRubricDocumentImport = () => (<details className="rubric-import rubric-document-import"><summary>Importer un barème depuis un document</summary><div className="rubric-document-import-content">
           <label className="field-label" htmlFor="rubric-file">Importer un barème existant (PDF, Excel (.xlsx), CSV, TXT, Markdown ou JSON)</label>
           <FilePicker id="rubric-file" accept=".pdf,.xlsx,.csv,.txt,.md,.json" disabled={rubricFileImporting} onFilesSelected={(files) => { void importRubricFileFromInput(files?.[0]); }} title="Importer un document de barème" description={rubricFileImporting ? "Lecture par l’IA de vision locale en cours…" : "PDF, Excel, CSV, TXT, Markdown ou JSON"} actionLabel={rubricFileImporting ? "Analyse en cours…" : "Parcourir les fichiers"} />
@@ -5777,10 +5797,6 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
 
       <div hidden={!showingWorkspaceContent} className={interfaceMode === 'teacher' ? 'teacher-content-column' + (compactReview ? ' compact-review' : '') : 'diagnostic-content-column'}>
       {showingWorkspaceContent && <>
-      {assistedRubric && <nav className="ds-action-group assisted-breadcrumb" aria-label="Fil d’Ariane">
-        <Button variant="quiet" onClick={() => setShowAssignmentsHome(true)}>Mon carnet de notes</Button>
-        <span>› {assignmentTitle} › Barème</span>
-      </nav>}
       {interfaceMode === 'teacher' && !assistedRubric && <TeacherWorkspaceNavigation
         assignmentTitle={assignmentTitle}
         studentLabel={studentLabel}
@@ -6489,24 +6505,8 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
             <p>Le barème des copies en cours ou déjà corrigées ne change pas automatiquement. Pour appliquer les nouvelles règles, retournez au suivi et recorrigez les copies concernées.</p></div>
           <Button variant="secondary" onClick={() => { setShowCopyIntake(false); setTeacherStep('overview'); }}>Retourner au suivi des copies</Button>
         </section>}
-        {showSimpleRubric && <section className="panel rubric-identity" aria-label="Devoir et classe">
-          <Field label={assistedRubric ? "Intitulé du devoir" : "Nom du devoir"} htmlFor="rubric-name"><TextInput id="rubric-name" value={assignmentTitle}
-            onChange={event => setAssignmentTitle(event.currentTarget.value)} /></Field>
-          <Field label="Classe" htmlFor="rubric-class"><TextInput id="rubric-class" value={classLabel} maxLength={100}
-            onChange={event => { setGradebookSelection(undefined); setClassLabel(event.currentTarget.value); }} /></Field>
-          <Field label={assistedRubric ? "Date de l’évaluation" : "Date du devoir"} htmlFor="rubric-date"><TextInput id="rubric-date" type="date" value={assessmentDate}
-            onChange={event => { setGradebookSelection(undefined); setAssessmentDate(event.currentTarget.value); }} /></Field>
-          {assistedRubric && <Field label="Niveau" htmlFor="rubric-level">
-            <DesignSystemSelect id="rubric-level" value={educationLevel} onChange={event => { setGradebookSelection(undefined); setEducationLevel(event.target.value); }}>
-              {[...new Set([...levels, 'Autre', educationLevel])].map(value => <option key={value} value={value}>{value || 'Non renseigné'}</option>)}
-            </DesignSystemSelect>
-          </Field>}
-        </section>}
-        {gradebookView && <Field label="Type d’évaluation" htmlFor="rubric-category">
-          <DesignSystemSelect id="rubric-category" value={assessmentType ?? ''} onChange={event => { setGradebookSelection(undefined); setAssessmentType(assessmentTypes.find(t => t === event.target.value)); }}>
-            <option value="">À classer</option>{assessmentTypes.map(value => <option key={value}>{value}</option>)}
-          </DesignSystemSelect>
-        </Field>}
+        {!assistedRubric && showSimpleRubric && rubricIdentity}
+        {!assistedRubric && gradebookView && rubricCategory}
         {!assistedRubric && <details className="assignment-details-collapsible">
           <summary><span><strong>Devoir</strong><small>{validation.maximumPoints} points · {rubric.criteria.length} critères</small></span><span className="assignment-details-edit">Modifier</span></summary>
         <section className="panel assignment-details-panel" aria-labelledby="assignment-details-title">
@@ -6541,6 +6541,10 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
       <div id={interfaceMode === 'diagnostic' ? 'evaluation-rubric' : undefined} className="workspace-heading diagnostic-setup-heading"><div><p className="eyebrow">{interfaceMode === 'teacher' ? 'ÉTAPE 1 · DEVOIR' : 'JEU D’ESSAI · BARÈME'}</p><h2>{interfaceMode === 'teacher' ? 'Devoir et barème' : 'Préparer le barème de correction'}</h2>{!showSimpleRubric && <p className="workspace-description">Le devoir identifie votre sujet ; le barème décrit comment noter les réponses.</p>}</div><span className="step-count">{validation.maximumPoints} POINTS AU TOTAL</span></div>}
 
       {showSimpleRubric && <SimpleRubricPanel key={`simple-${activeAssignmentId}`} criteria={rubric.criteria}
+        notebook={assistedRubric ? {
+          context: locationOf({ educationLevel, classLabel, assessmentDate, assessmentType }),
+          onReturn: () => setShowAssignmentsHome(true), identity: rubricIdentity,
+        } : undefined}
         dictation={voiceNotebook && { voice: voiceNotebook, settings: voiceDictationSettings, onSettings: () => setShowAiSettings(true) }}
         importer={renderRubricDocumentImport()} disabled={rubricActionsBusy} locked={simpleRubricLocked}
         roster={voiceNotebook && <RosterEditor voice={voiceNotebook} assignmentId={activeAssignmentId} questions={notebookQuestions(rubric.criteria)}

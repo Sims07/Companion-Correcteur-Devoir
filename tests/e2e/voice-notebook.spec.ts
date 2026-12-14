@@ -116,6 +116,12 @@ test.describe('assisted assignments without the Laboratory sidebar', () => {
       const first = panel.getByLabel('Intitulé de la question 1');
       await expect(first).toBeFocused();
       await expect(panel.getByText(/Total :/)).toHaveCount(0);
+      const tabs = page.getByRole('navigation', { name: 'Rubriques du devoir' });
+      await expect(tabs.getByRole('button', { name: 'Barème' })).toHaveCSS('writing-mode', width === 390 ? 'horizontal-tb' : 'vertical-rl');
+      if (width === 390) {
+        const add = panel.getByRole('button', { name: /Ajouter une question/ });
+        expect((await first.boundingBox())!.y).toBeLessThan((await add.boundingBox())!.y);
+      }
       await checkLayout();
       await page.keyboard.type('Mitose');
       await expect(first).toHaveValue('Mitose');
