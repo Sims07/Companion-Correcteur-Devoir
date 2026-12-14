@@ -30,12 +30,20 @@ test('carnet V5 · création contextualisée, notes, statistiques et reprise loc
   await home.click();
   await button('Saisir les notes').click();
   await expect(page.locator('.voice-shortcut')).toContainText('Espace');
+  const context = page.getByRole('navigation', { name: 'Fil d’Ariane' });
+  await expect(context).toContainText('2025 – 2026');
+  await expect(context).toContainText('L2 · Groupe B');
+  await expect(context).toContainText('TP');
+  await expect(page.locator('.gb-title time')).toHaveText('7 novembre 2025');
+  await expect(button('Saisie des notes')).toHaveCSS('writing-mode', 'vertical-rl');
   const name = page.getByLabel('Nom de la copie');
   await name.fill('Mia');
   await name.press('Enter');
   await page.getByLabel(/1\. Observation/).fill('0');
   await page.getByLabel(/1\. Observation/).press('Enter');
   await button('Statistiques').click();
+  await expect(context).toContainText('L2 · Groupe B');
+  await expect(button('Statistiques')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.locator('.voice-results-kpis')).toContainText('1 / 1');
   await expect(page.getByRole('heading', { name: 'Résultats par question' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Résultats par question' }).getByRole('row', { name: /Observation/ })).toContainText('0 / 1');
@@ -71,4 +79,21 @@ test('carnet V5 · la liste avancée et le carnet restent accessibles avec le La
   await expect(page.getByRole('button', { name: 'Tableau des notes' })).toBeVisible();
   await page.getByRole('button', { name: 'Retour à la liste avancée' }).click();
   await expect(page.getByRole('heading', { name: 'Mes devoirs' })).toBeVisible();
+});
+
+test('le carnet ouvert conserve ses rubriques sur téléphone et revient au barème du devoir', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Saisir les notes', exact: true }).click();
+  const tabs = page.getByRole('navigation', { name: 'Rubriques du devoir' });
+  const roster = page.locator('.voice-notebook-roster');
+  const grading = page.locator('.voice-notebook-grading');
+  const left = await roster.boundingBox();
+  const right = await grading.boundingBox();
+  expect(left!.x + left!.width).toBeLessThanOrEqual(right!.x + 1);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(tabs.getByRole('button', { name: 'Statistiques' })).toHaveCSS('writing-mode', 'horizontal-tb');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await tabs.getByRole('button', { name: 'Barème' }).click();
+  await expect(page.getByRole('tab', { name: 'Barème', selected: true })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Fil d’Ariane' })).toContainText('Devoir de biologie');
 });

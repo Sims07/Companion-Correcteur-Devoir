@@ -1,5 +1,5 @@
 import { Gradebook } from '../../correction/ui/Gradebook.tsx';
-import { assessmentTypes, levels, schoolYear, type GradebookSelection, type AssessmentType } from '../../correction/domain/gradebook.ts';
+import { assessmentTypes, levels, locationOf, type GradebookSelection, type AssessmentType } from '../../correction/domain/gradebook.ts';
 import { VoiceNotebook } from '../../correction/ui/VoiceNotebook.tsx';
 import { VoiceDictationSettingsPanel } from '../../correction/ui/VoiceDictationSettings.tsx';
 import type { VoiceDictationSettings, VoiceNotebookPort } from '../../correction/ports/voiceNotebook.ts';
@@ -5720,14 +5720,18 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
         assignment={{
           id: voiceNotebookProfile.id,
           title: voiceNotebookProfile.title,
-          context: [voiceNotebookProfile.educationLevel, voiceNotebookProfile.classLabel,
-            voiceNotebookProfile.assessmentDate && schoolYear(voiceNotebookProfile.assessmentDate),
-            voiceNotebookProfile.assessmentType,
-            voiceNotebookProfile.assessmentDate?.split('-').reverse().join('/')].filter(Boolean).join(' · '),
+          context: locationOf(voiceNotebookProfile),
+          date: voiceNotebookProfile.assessmentDate,
           questions: notebookQuestions(voiceNotebookProfile.rubric.criteria),
         }}
         voice={voiceNotebook}
         gradebook={gradebookView}
+        onRubric={gradebookView && !isAnalyzing ? () => {
+          setVoiceNotebookAssignmentId(null);
+          switchAssignment(voiceNotebookProfile);
+          setTeacherStep('rubric');
+          setShowAssignmentsHome(false);
+        } : undefined}
         initialResults={startWithResults}
         visible={voiceNotebookVisible}
         settings={voiceDictationSettings}
