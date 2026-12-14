@@ -1105,3 +1105,116 @@ test('target average previews a local scenario and leaves grades untouched on ca
   await dialog.getByRole('button',{name:'Annuler'}).click();
   await expect(page.getByRole('row',{name:/Mia/})).toContainText('10 / 20');
 });
+
+test('dictate a rubric in stages, edit, undo and cancel without affecting typed text', async ({ page }) => {
+  await mockMicrophone(page);
+  await page.goto('/');
+  await openNotebook(page);
+  await configureVoice(page);
+  await page.getByRole('button', { name: 'Mes devoirs', exact: true }).last().click();
+  await page.getByRole('button', { name: /Créer un devoir/ }).click();
+  await page.getByLabel('Nom du devoir').fill('Biologie cellulaire');
+  await page.getByRole('button', { name: /Préparer le barème/ }).click();
+  const panel = page.getByRole('region', { name: 'Questions et points' });
+  const first = panel.getByLabel('Intitulé de la question 1');
+  const second = panel.getByLabel('Points max. question 2');
+  const open = panel.getByRole('button', { name: 'Saisir les notes' });
+  await expect(first).toBeFocused();
+  let calls = 0;
+  let spoken = 'Deux questions. Question 1, Mitose, trois points. Question 2, Méiose.';
+  await page.route(requestOrigin + '/v1/audio/transcriptions', route => route.fulfill({ json: { text: spoken } }));
+  await page.route(requestOrigin + '/v1/chat/completions', async route => {
+    const body = route.request().postDataJSON();
+    expect(body.response_format.json_schema.name).toBe('rubric_changes');
+    const prompt = JSON.parse(body.messages[1].content);
+    expect(prompt.dictee).toBe(spoken);
+    expect(prompt.questions).toHaveLength(calls === 0 ? 0 : 2);
+    const patch = [
+      { ambiguous: false, count: 2, changes: [
+        { numero: '1', title: 'Mitose', points: 3 }, { numero: '2', title: 'Méiose', points: null },
+      ] },
+      { ambiguous: false, count: null, changes: [{ numero: '2', title: null, points: 4.5 }] },
+      { ambiguous: true, count: null, changes: [] },
+    ][calls++];
+    await route.fulfill({ json: { choices: [{ finish_reason: 'stop', message: { content: JSON.stringify(patch) } }] } });
+  });
+  const dictate = async () => {
+    await page.keyboard.down('Space');
+    await expect(panel.getByText(/Relâchez Espace/)).toBeVisible();
+    await page.keyboard.down('Space');
+    await page.keyboard.up('Space');
+  };
+  await dictate();
+  await expect(first).toHaveValue('Mitose');
+  await expect(second).toHaveValue('');
+  await expect(open).toBeDisabled();
+  await expect(panel.getByText('Total provisoire : 3 points')).toBeVisible();
+  spoken = 'La question 2 vaut 4,5 points.';
+  await dictate();
+  await expect(second).toHaveValue('4.5');
+  await expect(panel.getByText('Total : 7,5 points')).toBeVisible();
+  await expect(open).toBeEnabled();
+  await panel.getByRole('button', { name: 'Annuler la dernière dictée' }).click();
+  await expect(second).toHaveValue('');
+  await second.fill('5');
+  await expect(open).toBeEnabled();
+  await first.press('End');
+  await page.keyboard.type(' et cycle');
+  await expect(first).toHaveValue('Mitose et cycle');
+  spoken = 'Je ne sais plus laquelle.';
+  await panel.getByRole('button', { name: 'Dicter le barème' }).click();
+  await panel.getByRole('button', { name: 'Terminer la dictée' }).click();
+  await expect(panel.getByRole('alert')).toContainText('Barème inchangé');
+  await panel.getByRole('button', { name: 'Dicter le barème' }).click();
+  await expect(panel.getByRole('button', { name: 'Terminer la dictée' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(panel.getByText(/Dictée annulée/)).toBeVisible();
+  await expect(first).toHaveValue('Mitose et cycle');
+  await expect(second).toHaveValue('5');
+  expect(calls).toBe(3);
+  await open.click();
+  await expect(page.getByLabel('Nom de la copie')).toBeFocused();
+  await page.keyboard.type('Anne');
+  await page.keyboard.press('Enter');
+  await expect(page.getByRole('heading', { name: 'Points · Anne' })).toBeFocused();
+  await expect(page.getByLabel(/2\. Méiose/)).toBeVisible();
+});
+
+test('leaving a rubric during interpretation discards the delayed change', async ({ page }) => {
+  await mockMicrophone(page);
+  await page.goto('/');
+  await openNotebook(page);
+  await configureVoice(page);
+  const home = page.getByRole('button', { name: 'Mes devoirs', exact: true }).last();
+  await home.click();
+  await page.getByRole('button', { name: /Créer un devoir/ }).click();
+  await page.getByLabel('Nom du devoir').fill('Barème interrompu');
+  await page.getByRole('button', { name: /Préparer le barème/ }).click();
+  const panel = page.getByRole('region', { name: 'Questions et points' });
+  await page.route(requestOrigin + '/v1/audio/transcriptions', route =>
+    route.fulfill({ json: { text: 'Question 1, Mitose, trois points.' } }));
+  let release = () => {};
+  const wait = new Promise<void>(resolve => { release = resolve; });
+  let calls = 0;
+  await page.route(requestOrigin + '/v1/chat/completions', async route => {
+    calls++;
+    await wait;
+    await route.fulfill({ json: { choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({
+      count: null, ambiguous: false, changes: [{ numero: '1', title: 'Mitose', points: 3 }],
+    }) } }] } }).catch(() => undefined);
+  });
+  await panel.getByRole('button', { name: 'Dicter le barème' }).click();
+  await panel.getByRole('button', { name: 'Terminer la dictée' }).click();
+  try {
+    await expect.poll(() => calls).toBe(1);
+    await expect(panel.getByLabel('Intitulé de la question 1')).toBeDisabled();
+    await expect(panel.getByRole('button', { name: /Lecture du barème/ })).toBeDisabled();
+    await page.keyboard.press('Space');
+    await home.click();
+    await expect(page.getByRole('heading', { name: 'Mes devoirs' })).toBeVisible();
+  } finally { release(); }
+  await page.getByRole('row').filter({ hasText: 'Barème interrompu' }).getByRole('button', { name: /Préparer le barème/ }).click();
+  await expect(panel.getByLabel('Intitulé de la question 1')).toHaveValue('');
+  await expect(panel.getByRole('button', { name: 'Saisir les notes' })).toBeDisabled();
+  expect(calls).toBe(1);
+});

@@ -1602,6 +1602,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   }
 
   function updateCriterion(id: string, patch: Partial<RubricCriterion>) {
+    if (patch.maxPoints !== undefined) patch = { ...patch, pointsPending: undefined };
     setRubric((current) => ({ ...current, criteria: current.criteria.map((criterion) => criterion.id === id ? { ...criterion, ...patch } : criterion) }));
     setProposal(null);
     setScientificDiagramAnalysis(null);
@@ -6507,6 +6508,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
       <div id={interfaceMode === 'diagnostic' ? 'evaluation-rubric' : undefined} className="workspace-heading diagnostic-setup-heading"><div><p className="eyebrow">{interfaceMode === 'teacher' ? 'ÉTAPE 1 · DEVOIR' : 'JEU D’ESSAI · BARÈME'}</p><h2>{interfaceMode === 'teacher' ? 'Devoir et barème' : 'Préparer le barème de correction'}</h2>{!showSimpleRubric && <p className="workspace-description">Le devoir identifie votre sujet ; le barème décrit comment noter les réponses.</p>}</div><span className="step-count">{validation.maximumPoints} POINTS AU TOTAL</span></div>}
 
       {showSimpleRubric && <SimpleRubricPanel key={`simple-${activeAssignmentId}`} criteria={rubric.criteria}
+        dictation={voiceNotebook && { voice: voiceNotebook, settings: voiceDictationSettings, onSettings: () => setShowAiSettings(true) }}
         importer={renderRubricDocumentImport()} disabled={rubricActionsBusy} locked={simpleRubricLocked}
         roster={voiceNotebook && <RosterEditor voice={voiceNotebook} assignmentId={activeAssignmentId} questions={notebookQuestions(rubric.criteria)}
           count={rosterCount} disabled={rubricActionsBusy || !notebookRubricReady} />}

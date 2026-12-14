@@ -85,3 +85,11 @@
   .simple-rubric.panel th:nth-child(3) { width:4.2rem; }
   .simple-rubric.panel input { padding-inline:var(--ds-space-1); }
 }
+
+.simple-rubric-dictation { flex-wrap:wrap; align-items:center; }
+.simple-rubric-dictation:empty { display:none; }
+.simple-rubric-dictation .voice-notebook-waveform { max-inline-size:10rem; }
+@media (prefers-reduced-motion:no-preference) {
+  .simple-rubric tr[data-dictated] { animation:rubric-update 2s ease-out; }
+  @keyframes rubric-update { from { background:var(--ds-color-success-surface); } }
+}

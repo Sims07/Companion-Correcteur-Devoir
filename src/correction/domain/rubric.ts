@@ -13,6 +13,7 @@ export interface RubricSubcriterion {
 }
 
 export interface RubricCriterion {
+  pointsPending?: boolean;
   questionNumber?: string;
   correctionContract?: CorrectionContract;
   id: string;
@@ -82,6 +83,7 @@ export function validateRubric(rubric: Rubric): RubricValidation {
     else if (ids.has(criterion.id)) errors.push(`Identifiant de critère dupliqué : ${criterion.id}`);
     ids.add(criterion.id);
     if (!criterion.title.trim()) errors.push(`Le critère ${criterion.id || '(sans identifiant)'} doit avoir un titre.`);
+    if (criterion.pointsPending) errors.push("Indiquez les points de chaque question.");
     if (!Number.isFinite(criterion.maxPoints)) errors.push(`Le maximum de points du critère ${criterion.id || '(sans identifiant)'} doit être un nombre fini (un malus peut être négatif).`);
     const subcriteria = getRubricSubcriteria(criterion);
     if (subcriteria.length > 0) {

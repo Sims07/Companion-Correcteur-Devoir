@@ -1,3 +1,4 @@
+import type { RubricCriterion } from '../domain/rubric.ts';
 import type { VoiceNotebookWorkbookPort } from './voiceNotebookWorkbook.ts';
 import type { Notebook } from '../domain/voiceNotebook.ts';
 
@@ -25,5 +26,6 @@ export interface VoiceNotebookPort {
   remove(assignmentId: string): void;
   listModels(connection: Pick<VoiceNotebookConnection, 'endpoint' | 'token'>, signal: AbortSignal): Promise<string[]>;
   transcribe(audio: Blob, endpoint: string, token: string, signal: AbortSignal): Promise<string>;
+  interpretRubric?(criteria: readonly RubricCriterion[], text: string, connection: VoiceNotebookConnection, signal: AbortSignal): Promise<unknown>;
   interpret(notebook: Notebook, text: string, connection: VoiceNotebookConnection, signal: AbortSignal): Promise<unknown>;
 }
