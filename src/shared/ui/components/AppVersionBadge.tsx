@@ -11,7 +11,7 @@ const installedBuild: AppBuildVersion = {
 
 const installedReleaseTag: string | null = import.meta.env.VITE_APP_RELEASE_TAG || null;
 
-export function AppVersionBadge({ releaseTag = installedReleaseTag }: { releaseTag?: string | null } = {}) {
+export function AppVersionBadge({ releaseTag = installedReleaseTag, inline = false }: { releaseTag?: string | null; inline?: boolean } = {}) {
   const [open, setOpen] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement>(null);
@@ -23,6 +23,7 @@ export function AppVersionBadge({ releaseTag = installedReleaseTag }: { releaseT
     };
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
+        if (inline) event.preventDefault();
         setOpen(false);
         triggerRef.current?.focus();
       }
@@ -33,7 +34,7 @@ export function AppVersionBadge({ releaseTag = installedReleaseTag }: { releaseT
       document.removeEventListener('pointerdown', onOutsidePointer);
       document.removeEventListener('keydown', onKeyDown);
     };
-  }, [open]);
+  }, [inline, open]);
   const [checking, setChecking] = useState(true);
   const [status, setStatus] = useState<AppVersionStatus>('unverified');
   const [notesState, setNotesState] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -89,7 +90,7 @@ export function AppVersionBadge({ releaseTag = installedReleaseTag }: { releaseT
     ? installedBuild.revision : null;
 
   return (
-    <div className="app-version-wrap" ref={rootRef}>
+    <div className={inline ? 'app-version-wrap is-inline' : 'app-version-wrap'} ref={rootRef}>
       <button type="button" className="app-version-trigger"
         aria-label={`Version de l’application : v${installedBuild.version}`}
         ref={triggerRef} aria-expanded={open} aria-controls="app-version-panel" onClick={() => setOpen((value) => !value)}>

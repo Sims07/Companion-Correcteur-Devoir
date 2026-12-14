@@ -1,13 +1,15 @@
 import { useState } from 'react';
 import type { WorkspacePreferences } from '../domain/workspaceVisibility.ts';
 import { ConfigurationToggle } from '../../shared/ui/components/ConfigurationToggle.tsx';
-import { Dialog } from '../../shared/ui/design-system/components/Dialog.tsx';
+import { Button, Dialog } from '../../shared/ui/design-system/index.ts';
+import { AppVersionBadge } from '../../shared/ui/components/AppVersionBadge.tsx';
 import { BackupRestorePanel } from './BackupRestorePanel.tsx';
 
-export function WorkspaceSettings({ preferences, onChange, onClose }: {
+export function WorkspaceSettings({ preferences, onChange, onClose, onOpenAiSettings }: {
   preferences: WorkspacePreferences;
   onChange: (preferences: WorkspacePreferences) => boolean;
   onClose: () => void;
+  onOpenAiSettings?: () => void;
 }) {
   const [saved, setSaved] = useState(true);
   function update(change: Partial<WorkspacePreferences>) {
@@ -16,6 +18,9 @@ export function WorkspaceSettings({ preferences, onChange, onClose }: {
 
   return <Dialog title="Paramètres généraux" onClose={onClose} size="wide">
     <div className="ai-config">
+      {onOpenAiSettings && <section className="ai-config-section" aria-label="Intelligence artificielle">
+        <Button variant="secondary" onClick={onOpenAiSettings}>Réglages IA</Button>
+      </section>}
       <section className="ai-config-section" aria-labelledby="advanced-features-title">
         <h3 id="advanced-features-title">Fonctionnalités avancées</h3>
         <p className="hint" role="status">Mode actuel · {preferences.laboratory ? 'Laboratoire' : 'Professeur'}</p>
@@ -33,5 +38,9 @@ export function WorkspaceSettings({ preferences, onChange, onClose }: {
       </section>
     </div>
     <BackupRestorePanel idPrefix="general-backup-restore" />
+    {onOpenAiSettings && <section className="ai-config-section" aria-labelledby="app-about-title">
+      <h3 id="app-about-title">À propos</h3>
+      <AppVersionBadge inline />
+    </section>}
   </Dialog>;
 }

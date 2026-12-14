@@ -2,12 +2,14 @@ import type { ReactNode } from 'react';
 import type { locationOf } from '../domain/gradebook.ts';
 import { Button } from '../../shared/ui/design-system/index.ts';
 
-export function NotebookFrame({ context, onReturn, children }: {
+export function NotebookFrame({ context, onReturn, actions, children }: {
   context?: ReturnType<typeof locationOf>;
   onReturn: () => void;
+  actions?: ReactNode;
   children: ReactNode;
 }) {
   return <div className="gb-open">
+    <div className="gb-notebook-heading">
     <nav className="gb-context" aria-label="Fil d’Ariane">
       <Button variant="quiet" onClick={onReturn}><span aria-hidden="true">←</span> Mon carnet de notes</Button>
       {context && <>
@@ -16,6 +18,8 @@ export function NotebookFrame({ context, onReturn, children }: {
         <span>{context.category}</span>
       </>}
     </nav>
+    {actions}
+    </div>
     {children}
   </div>;
 }

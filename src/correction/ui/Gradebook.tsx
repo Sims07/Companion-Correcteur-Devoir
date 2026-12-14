@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { Button, DesignSystemSelect, TextInput } from '../../shared/ui/design-system/index.ts';
 import { assessmentTypes, categoryPage, gradebookPageSize, type AssessmentType, groupRows, levels, locationOf, schoolYear, type GradebookSelection } from '../domain/gradebook.ts';
 import { notebookQuestions } from '../domain/notebookRoster.ts';
@@ -42,11 +42,12 @@ const filters = { rubric: 'Barème à préparer', empty: 'Notes à saisir', ente
 const unique = (values: string[]) => [...new Set(values)];
 type Props = AssignmentHomeProps & {
   onClassify: (id: string, type: AssessmentType | undefined) => boolean;
+  notebookActions?: ReactNode;
   selection?: GradebookSelection;
   onSelect: (value: GradebookSelection) => void;
 };
 
-export function Gradebook({ onClassify, onToggleGradebook, selection, onSelect, assignments, lastNotebookId, activeAssignmentId, voice,
+export function Gradebook({ notebookActions, onClassify, onToggleGradebook, selection, onSelect, assignments, lastNotebookId, activeAssignmentId, voice,
   onOpenVoiceNotebook, onCreate, onDelete, onDuplicate, onOpen, disabled }: Props) {
   const [saveError, setSaveError] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -135,6 +136,10 @@ export function Gradebook({ onClassify, onToggleGradebook, selection, onSelect, 
   const average = (book: typeof cards[number]['book']) => book?.average == null ? '—' :
     number.format(book.average) + ' / ' + number.format(book.max);
   return <section className="gradebook" aria-label="Carnet de notes">
+    {notebookActions && <header className="gb-cover">
+      <div><h1>Mon carnet de notes</h1><span>Compagnon</span></div>
+      {notebookActions}
+    </header>}
     <nav className="gb-years" aria-label="Année universitaire">
       {unique([...years, year]).map(value => <button key={value} aria-pressed={year === value}
         onClick={() => navigate({ year: value })}>{value}</button>)}
@@ -146,7 +151,7 @@ export function Gradebook({ onClassify, onToggleGradebook, selection, onSelect, 
       </nav>
       <div className="gb-sheet">
         <header className="gb-head">
-          <h2>{level === 'Autre' ? 'Mon carnet de notes' : level}</h2>
+          {(level !== 'Autre' || !notebookActions) && <h2>{level === 'Autre' ? 'Mon carnet de notes' : level}</h2>}
           <DesignSystemSelect aria-label="Classe ou groupe" value={group} onChange={event => navigate({ group: event.target.value })}>
             {(groups.length ? groups : ['']).map(value => <option key={value} value={value}>{value || 'Sans groupe'}</option>)}
           </DesignSystemSelect>
