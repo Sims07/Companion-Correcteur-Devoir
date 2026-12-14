@@ -50,3 +50,13 @@ it('shows small losses hidden by rounding a grade out of 21', async () => {
   expect(html).toContain('13,095');
   expect(html).toContain('−0,010');
 });
+
+it('identifies the active notebook section and keeps the assessment date on the statistics page', () => {
+  const notebook = createNotebook('ds', [{ id: 'q', label: 'Mitose', maxPoints: 5 }]);
+  const html = renderToStaticMarkup(<VoiceNotebookResults gradebook notebook={notebook} title="DS"
+    date={<time dateTime="2026-12-14">14 décembre 2026</time>} onRubric={() => {}} />);
+  expect(html).toContain('14 décembre 2026');
+  expect(html).toMatch(/aria-pressed="true"[^>]*>Statistiques</);
+  expect(html).toMatch(/aria-pressed="false"[^>]*>Saisie des notes</);
+  expect(html).toContain('>Barème</button>');
+});
