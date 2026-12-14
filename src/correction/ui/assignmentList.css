@@ -37,7 +37,7 @@
 .assignments-home[data-assisted=true] .assignment-overview-card {
   border:0; border-top:1px solid var(--ds-color-border); box-shadow:none; transform:none;
 }
-main:has(.assignments-home[data-assisted=true],.simple-rubric) ~ :is(.memory-fab,.memory-panel) { display:none; }
+main:has(.assignments-home[data-assisted=true],.gradebook,.simple-rubric) ~ :is(.memory-fab,.memory-panel) { display:none; }
 .assignment-list .assignment-status, .assignment-list .assignment-count {
   display:block; font-size:1rem; line-height:1.4; white-space:normal; padding:0;
 }

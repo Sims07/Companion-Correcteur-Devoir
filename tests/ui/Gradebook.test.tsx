@@ -1,0 +1,28 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { expect, it, vi } from 'vitest';
+import { Gradebook } from '../../src/correction/ui/Gradebook.tsx';
+import { createNotebook } from '../../src/correction/domain/voiceNotebook.ts';
+import type { AssignmentCardProfile } from '../../src/correction/ui/AssignmentsHome.tsx';
+import type { VoiceNotebookPort } from '../../src/correction/ports/voiceNotebook.ts';
+
+it('isolates the selected cohort, paginates corrections and shows actual denominators from the notebook', () => {
+  const notebook = createNotebook('6', [{ id: 'q', label: 'Mitose', maxPoints: 7 }]);
+  notebook.copies = [{ id: 'a', label: 'Noé', points: { q: 0 } }];
+  const assignments = Array.from({ length: 8 }, (_, index) => ({
+    id: String(index), title: 'Sujet ' + index, educationLevel: 'L1', assessmentDate: '2026-10-10',
+    classLabel: index === 7 ? 'B' : 'A', assessmentType: 'TP',
+    rubric: { criteria: [{ id: 'q', title: 'Mitose', maxPoints: 7 }] },
+  })) as AssignmentCardProfile[];
+  const result = renderToStaticMarkup(<Gradebook assignments={assignments} activeAssignmentId="6" onSelect={vi.fn()}
+    selection={{ year: '2026 – 2027', level: 'L1', group: 'A', category: 'TP', marks: true, page: 0 }}
+    voice={{ load: (id: string) => id === '6' ? notebook : null } as VoiceNotebookPort}
+    archivedCorrections={[]} backgroundJobs={[]} currentCopy={null} disabled={false} onCreate={vi.fn()}
+    onDuplicate={vi.fn()} onOpen={vi.fn()} onDelete={vi.fn()} onReturn={vi.fn()} onOpenVoiceNotebook={vi.fn()} />);
+  expect(result).toContain('1 à 5 sur 7');
+  expect(result).toContain('Sujet 6');
+  expect(result).not.toContain('Sujet 7');
+  expect(result).not.toContain('Sujet 0');
+  expect(result).toContain('Noé');
+  expect(result).toContain('0 / 7');
+  expect(result).toContain('Voir les notes');
+});
