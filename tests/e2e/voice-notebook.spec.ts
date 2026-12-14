@@ -98,7 +98,7 @@ test.describe('assisted assignments without the Laboratory sidebar', () => {
 
 
   for (const width of [1440, 390]) {
-    test(`rubric stays centred when adding and removing the first question at ${width}px`, async ({ page }) => {
+    test(`rubric stays aligned when adding and removing the first question at ${width}px`, async ({ page }) => {
       await page.setViewportSize({ width, height: 900 });
       await page.goto('/');
       await page.getByRole('button', { name: /Nouvelle correction/ }).click();
@@ -107,10 +107,12 @@ test.describe('assisted assignments without the Laboratory sidebar', () => {
       const panel = page.getByRole('region', { name: 'Questions et points' });
       const breadcrumb = page.getByRole('navigation', { name: 'Fil d’Ariane' });
       const checkLayout = async () => {
+        // On desktop the vertical section tabs occupy the right-hand rail.
+        const rail = await page.locator('.gb-open').evaluate(node => parseFloat(getComputedStyle(node).paddingInlineEnd));
         for (const element of [breadcrumb, panel]) {
           const { x, width: contentWidth } = await element.evaluate(node => node.getBoundingClientRect().toJSON());
           expect(contentWidth).toBeGreaterThan(width * 0.75);
-          expect(Math.abs(2 * x + contentWidth - width)).toBeLessThan(2);
+          expect(Math.abs(2 * x + contentWidth + rail - width)).toBeLessThan(2);
         }
       };
       const first = panel.getByLabel('Intitulé de la question 1');

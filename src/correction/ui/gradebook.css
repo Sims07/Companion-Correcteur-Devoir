@@ -136,8 +136,15 @@ dialog.gradebook-dialog { margin:0 0 0 auto; height:100dvh; max-height:100dvh; }
 .gb-open { padding-inline-end:52px; }
 .gb-context, .gb-title, .gb-sections { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
 .gb-context { margin:0 0 8px 28px; column-gap:20px; }
-.gb-context dl { display:flex; flex-wrap:wrap; gap:8px 24px; margin:0; min-width:0; }
-.gb-context dl div { min-width:0; overflow-wrap:anywhere; }
+.gb-context dl { display:flex; flex-wrap:wrap; gap:var(--ds-space-2); margin:0; min-width:0; }
+.gb-context dl > div {
+  min-width:0;
+  overflow-wrap:anywhere;
+  padding:var(--ds-space-1) var(--ds-space-3);
+  border:1px solid var(--ds-color-border);
+  border-radius:var(--ds-radius-sm);
+  background:var(--ds-color-surface-subtle);
+}
 .gb-context dt { color:var(--ds-color-text-muted); font-size:.875rem; }
 .gb-context dd { margin:0; font-weight:600; color:var(--ds-color-text); }
 .gb-open :is(.voice-notebook,.gb-rubric) {
@@ -192,7 +199,6 @@ dialog.gradebook-dialog { margin:0 0 0 auto; height:100dvh; max-height:100dvh; }
 .gb-cover { display:flex; align-items:center; gap:var(--ds-space-3); }
 .gb-cover { margin-block-end:var(--ds-space-3); }
 .gb-cover h1 { margin:0; font-size:clamp(1.375rem,4vw,1.75rem); line-height:1.2; }
-.gb-cover span { color:var(--ds-color-text-muted); }
 .gb-notebook-heading { position:relative; }
 .gb-notebook-heading:has(> .gb-notebook-actions) > .gb-context { min-block-size:36px; padding-inline-end:calc(72px + 2 * var(--ds-space-2)); }
 .gb-notebook-heading > .gb-notebook-actions { position:absolute; inset-block-start:0; inset-inline-end:0; }

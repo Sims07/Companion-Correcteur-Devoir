@@ -142,7 +142,7 @@ export function AssignmentsHome({ onToggleGradebook, advanced, voice, lastNotebo
       const points = book?.max ?? maximumPoints;
       const management = <>
         <button type="button" className="secondary-button" onClick={() => onDuplicate(profile)} disabled={disabled} aria-label="Dupliquer sans les copies" title="Dupliquer sans les copies"><CopyActionIcon name="duplicate" /></button>
-        <button type="button" className="secondary-button" onClick={() => onDelete(profile)} disabled={disabled || assignments.length <= 1} aria-label="Supprimer" title="Supprimer le devoir"><CopyActionIcon name="remove" /></button>
+        <button type="button" className="secondary-button" onClick={() => onDelete(profile)} disabled={disabled} aria-label="Supprimer" title="Supprimer le devoir"><CopyActionIcon name="remove" /></button>
       </>;
       return <article role="row" className={active ? 'assignment-overview-card is-active' : 'assignment-overview-card'} key={profile.id}>
         <div role="rowheader" className="assignment-overview-title">
@@ -181,7 +181,7 @@ export function AssignmentsHome({ onToggleGradebook, advanced, voice, lastNotebo
       <span role="status">{start + 1} à {Math.min(start + pageSize, filtered.length)} sur {filtered.length} devoirs</span>
       <Button variant="quiet" disabled={page >= last} onClick={() => setPage(page + 1)}>Suivant</Button>
     </nav>}
-    {advanced && <div className="assignments-home-footer"><button type="button" className="text-button" onClick={onReturn} disabled={disabled}><CopyActionIcon name="back" />Retour au devoir actif</button></div>}
+    {advanced && activeAssignmentId && <div className="assignments-home-footer"><button type="button" className="text-button" onClick={onReturn} disabled={disabled}><CopyActionIcon name="back" />Retour au devoir actif</button></div>}
     </>}
   </section>;
 }
