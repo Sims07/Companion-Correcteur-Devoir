@@ -53,8 +53,12 @@ main:has(.assignments-home[data-assisted=true],.simple-rubric) ~ :is(.memory-fab
   .assignment-row-actions { flex-wrap:wrap; justify-content:flex-start; }
   .assignment-row-actions details > div { inset-inline-end:-1rem; }
 }
-.assignments-home[data-assisted=true] .assignment-creation-panel { margin-bottom:var(--ds-space-4); padding:var(--ds-space-4); }
+.assignments-home[data-assisted=true] .assignment-creation-panel { width:100%; max-width:none; margin-bottom:var(--ds-space-4); padding:var(--ds-space-4); }
 .assignments-home[data-assisted=true] .assignment-creation-heading { display:none; }
+.assignments-home[data-assisted=true] .assignment-creation-actions { grid-column:1/-1; }
+@media(max-width:550px) {
+  .assignments-home[data-assisted=true] .assignment-creation-metadata { grid-template-columns:minmax(0,1fr); }
+}
 @media(min-width:850px) {
   .assignments-home[data-assisted=true] .assignment-creation-form {
     display:grid; grid-template-columns:1fr 1.5fr; align-items:start; gap:var(--ds-space-3);

@@ -102,7 +102,7 @@ export function AssignmentsHome({ advanced, voice, lastNotebookId, assignments, 
     <div className="assignments-home-heading">
       <h2 id="assignments-home-title">Mes devoirs</h2>
     </div>
-    {creating && <AssignmentCreationPanel onCreate={(details) => { onCreate(details); setCreating(false); }} onCancel={() => setCreating(false)} />}
+    {creating && <AssignmentCreationPanel advanced={advanced} onCreate={(details) => { onCreate(details); setCreating(false); }} onCancel={() => setCreating(false)} />}
     {(!creating || !advanced) && <>
     {recent && summary && summary.count > 0 && onOpenVoiceNotebook && <section className="panel recent-notebook">
       <div><p className="eyebrow">Dernière session</p><h3>{recent.title}</h3>
@@ -113,7 +113,7 @@ export function AssignmentsHome({ advanced, voice, lastNotebookId, assignments, 
         {summary.active && <small>Dernière copie ouverte · {summary.active}</small>}</div>
     </section>}
     <div className="assignments-home-toolbar">
-      <label className="assignments-search"><span aria-hidden="true">⌕</span><input type="search" aria-label="Rechercher un devoir" placeholder="Rechercher par nom, formation…" value={query} onChange={(event) => { setPage(0); setQuery(event.target.value); }} /></label>
+      <label className="assignments-search"><span aria-hidden="true">⌕</span><input type="search" aria-label="Rechercher un devoir" placeholder="Rechercher par nom ou classe…" value={query} onChange={(event) => { setPage(0); setQuery(event.target.value); }} /></label>
       <div className="assignments-filters" role="group" aria-label="Filtrer les devoirs">
         {filters.map(key =>
           <button type="button" key={key} className={filter === key ? 'active' : ''} aria-pressed={filter === key}
