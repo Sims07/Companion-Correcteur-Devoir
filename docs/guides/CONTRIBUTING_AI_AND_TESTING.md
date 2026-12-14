@@ -108,3 +108,29 @@ Ne jamais utiliser « terminé », « validé » ou « tout est bon » tant que 
 - Un ADR accepté est historique : pour changer la décision, créer un nouvel ADR, relier les deux et marquer le précédent comme remplacé. Ne pas inventer les alternatives ni les dates historiques ; indiquer les informations non établies.
 - La documentation vivante décrit le fonctionnement courant et référence les ADR ; ne pas recopier une décision intégralement. Conserver les mesures et protocoles historiques.
 - Exécuter `python3 scripts/check_documentation.py` et les tests Python. La CI vérifie les liens Markdown relatifs (y compris les ancres de titres), la structure, les identifiants et l’index des ADR. La revue humaine vérifie la pertinence et les sources des décisions ; les tests d’architecture contrôlent les règles exécutables.
+
+## Tests CI par contexte
+
+Les modifications de Correction, du Laboratoire (`evaluation`) et du moteur IA
+(`ai-engine`) font tourner les tests des seuls contextes modifiés et du socle
+commun, sur les PR comme sur `main`. Une modification exclusivement partagée
+lance les tests du socle. Le registre [test-scopes.json](../../scripts/test-scopes.json)
+attribue chaque test à son contexte ; un test de contrat peut appartenir à deux
+contextes. Ajouter ou retirer l’entrée en même temps que le fichier de test.
+La collecte et les contrôles de lint, de types, de documentation et de build
+restent globaux.
+
+L’onglet de synthèse du workflow affiche les contextes et le nombre de fichiers.
+Un changement sans périmètre métier fiable (par exemple dépendances, configuration
+de CI ou aide de test commune non rattachée) exécute la suite complète, comme
+le bouton manuel **Run workflow** de **Tests**. La couverture globale et son
+badge sont calculés uniquement sur une suite complète, sans interpréter une
+couverture partielle comme couverture de l’application.
+
+Pour simuler le périmètre local avant la PR, après avoir commité sur la branche :
+
+```sh
+python3 scripts/ci_scope.py plan --base "$(git merge-base HEAD origin/main)" --output /tmp/companion-test-plan.json
+python3 scripts/ci_scope.py run unit --plan /tmp/companion-test-plan.json
+python3 scripts/ci_scope.py run e2e --plan /tmp/companion-test-plan.json
+```
