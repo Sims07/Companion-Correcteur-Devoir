@@ -1,5 +1,6 @@
 .teacher-assignments-home:has(.gradebook, .gb-open) { background:var(--ds-book-paper); }
-.gradebook { width:95%; margin:20px auto 36px; font-size:1rem; color:var(--ds-color-text); }
+.gradebook, .gb-open { inline-size:95%; margin:20px auto 36px; }
+.gradebook { font-size:1rem; color:var(--ds-color-text); }
 .gb-years,.gb-head,.gb-switch,.gb-ribbon,.gb-tabs,.gb-tools,.gb-actions {
   display:flex; gap:var(--ds-space-3); align-items:center; flex-wrap:wrap;
 }
@@ -131,7 +132,7 @@ dialog.gradebook-dialog { margin:0 0 0 auto; height:100dvh; max-height:100dvh; }
 .voice-notebook[data-gradebook=true] .voice-chart-pair { grid-template-columns:minmax(0,1fr); }
 
 /* Le carnet ouvert réserve une marge aux intercalaires. */
-.gb-open { width:min(94%, 87rem); margin:20px auto 36px; padding-right:52px; }
+.gb-open { padding-inline-end:52px; }
 .gb-context, .gb-title, .gb-sections { display:flex; flex-wrap:wrap; gap:6px; align-items:center; }
 .gb-context { margin:0 0 8px 28px; column-gap:20px; }
 .gb-context dl { display:flex; flex-wrap:wrap; gap:var(--ds-space-2); margin:0; min-width:0; }

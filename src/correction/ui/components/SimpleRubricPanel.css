@@ -96,7 +96,6 @@
 
 .teacher-flow-shell .teacher-content-column:has(> .gb-open) > .gb-open {
   margin:8px auto 36px;
-  padding-inline:52px;
 }
 .teacher-content-column > .gb-open .gb-context { margin-left:0; }
 .gb-rubric { display:grid; gap:var(--ds-space-4); min-width:0; }
@@ -114,7 +113,6 @@
   .gb-rubric .panel.rubric-identity { grid-template-columns:repeat(3,minmax(0,1fr)); }
 }
 @media(max-width:960px) {
-  .teacher-flow-shell .teacher-content-column:has(> .gb-open) > .gb-open { padding-inline:0; }
   .gb-rubric::before { display:none; }
   .gb-rubric .panel.rubric-identity { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .gb-rubric .rubric-identity > :first-child { grid-column:1/-1; }

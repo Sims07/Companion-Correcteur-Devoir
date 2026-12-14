@@ -179,6 +179,33 @@ test('carnet V5 · la liste avancée et le carnet restent accessibles avec le La
   await expect(page.getByRole('heading', { name: 'Mes devoirs' })).toBeVisible();
 });
 
+test('les pages du devoir utilisent la largeur du carnet, sans perdre les intercalaires', async ({ page }) => {
+  await page.setViewportSize({ width: 1920, height: 1000 });
+  await page.goto('/');
+  const home = page.locator('.gradebook');
+  await expect(home).toBeVisible();
+  const bounds = (await home.boundingBox())!;
+  const opened = page.locator('.gb-open');
+  const sameWidth = async () => {
+    await expect(opened).toBeVisible();
+    const detail = (await opened.boundingBox())!;
+    expect(Math.abs(detail.x - bounds.x)).toBeLessThan(3);
+    expect(detail.width).toBeGreaterThanOrEqual(bounds.width - 3);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(1920);
+  };
+  await page.getByRole('button', { name: 'Saisir les notes', exact: true }).click();
+  await sameWidth();
+  const rubriques = page.getByRole('navigation', { name: 'Rubriques du devoir' });
+  await rubriques.getByRole('button', { name: 'Statistiques' }).click();
+  await sameWidth();
+  await page.getByRole('navigation', { name: 'Fil d’Ariane' }).getByRole('button', { name: 'Mon carnet de notes' }).click();
+  await page.getByRole('button', { name: /Nouvelle correction/ }).click();
+  await page.getByRole('dialog').getByLabel('Intitulé du devoir').fill('Devoir de démonstration');
+  await page.getByRole('button', { name: 'Créer la correction', exact: true }).click();
+  await sameWidth();
+  await expect(rubriques.getByRole('button', { name: 'Barème' })).toBeVisible();
+});
+
 test('le carnet ouvert conserve ses rubriques sur téléphone et revient au barème du devoir', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('button', { name: 'Saisir les notes', exact: true }).click();
