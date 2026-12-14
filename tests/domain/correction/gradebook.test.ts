@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { categoryPage, groupRows, locationOf, schoolYear } from '../../../src/correction/domain/gradebook.ts';
+import { categoryOffset, groupRows, locationOf, schoolYear } from '../../../src/correction/domain/gradebook.ts';
 
 it('groups September to August without converting local dates to UTC', () => {
   expect(schoolYear('2026-08-31')).toBe('2025 – 2026');
@@ -23,6 +23,6 @@ it('matches students by exact label, independently of order, keeping zero, parti
 it('locates the moved assignment in the ordered destination, ignoring other categories', () => {
   const cohort = ['TP', 'TP', 'TP', 'TP', 'Examen final', 'À classer', 'TP', 'À classer']
     .map((category, i) => ({ profile: { id: String(i) }, category }));
-  expect(categoryPage(cohort, '5', 'TP')).toBe(0);
-  expect(categoryPage(cohort, '7', 'TP')).toBe(1);
+  expect(categoryOffset(cohort, '5', 'TP')).toBe(4);
+  expect(categoryOffset(cohort, '7', 'TP')).toBe(5);
 });

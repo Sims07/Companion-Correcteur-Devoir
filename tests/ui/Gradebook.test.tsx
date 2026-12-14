@@ -16,7 +16,7 @@ it('isolates the selected cohort, paginates corrections and shows actual denomin
   })) as AssignmentCardProfile[];
   const load = vi.fn((id: string) => id === '6' ? notebook : null);
   const result = renderToStaticMarkup(<Gradebook onClassify={vi.fn()} assignments={assignments} activeAssignmentId="6" onSelect={vi.fn()}
-    selection={{ year: '2026 – 2027', level: 'L1', group: 'A', category: 'TP', marks: true, page: 0 }}
+    selection={{ year: '2026 – 2027', level: 'L1', group: 'A', category: 'TP', marks: true, offset: 0 }}
     voice={{ load } as unknown as VoiceNotebookPort}
     archivedCorrections={[]} backgroundJobs={[]} currentCopy={null} disabled={false} onCreate={vi.fn()}
     onDuplicate={vi.fn()} onOpen={vi.fn()} onDelete={vi.fn()} onReturn={vi.fn()} onOpenVoiceNotebook={vi.fn()} />);
