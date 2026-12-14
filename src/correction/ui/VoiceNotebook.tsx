@@ -438,6 +438,7 @@ function OpenNotebook({ gradebook, notebookActions, onChangeCategory, onRubric, 
           </li>
         </ol>
       </nav>}
+      {gradebook && book && results && <VoiceNotebookOverview compact notebook={book} results={results} />}
       <div className="ds-action-group">
       {book && voice.workbook && <Button variant="outline" disabled={stage !== null}
         onClick={() => { setResultsOpened(true); setShowResults(true); setExcelRequest(true); }}>Exporter vers Excel</Button>}
@@ -471,7 +472,7 @@ function OpenNotebook({ gradebook, notebookActions, onChangeCategory, onRubric, 
     {book && !validRubric && <StatusNotice tone="warning">Le barème ne correspond plus au carnet. Les notes sont conservées en lecture seule ; aucune réaffectation automatique ne sera effectuée.</StatusNotice>}
     {book && <>
       {message?.manual && <StatusNotice tone={message.tone}>{message.text}</StatusNotice>}
-      {results && <VoiceNotebookOverview notebook={book} results={results} />}
+      {!gradebook && results && <VoiceNotebookOverview notebook={book} results={results} />}
       {results && <div className="voice-notebook-grid">
         <section className="voice-notebook-panel voice-notebook-roster" aria-labelledby="voice-notebook-copies">
           <h3 id="voice-notebook-copies" aria-label="Copies du devoir">Copies</h3>
@@ -610,7 +611,7 @@ function OpenNotebook({ gradebook, notebookActions, onChangeCategory, onRubric, 
                     state === 'missing' ? 'À compléter' : state === 'written' ? 'Saisi par dictée' : undefined;
                   const statusId = statusLabel ? `${inputId}-dictation-status` : undefined;
                   return <div key={`${active.id}/${index}/${value}`} className="voice-notebook-score" data-voice-score={state}>
-                    <Field label={`${question.numero ?? index + 1}. ${question.label}`} htmlFor={inputId} hint={`Sur ${number.format(question.maxPoints)} points`}>
+                    <Field label={`${question.numero ?? index + 1}. ${question.label}`} htmlFor={inputId} hint={`Sur ${number.format(question.maxPoints)} ${question.maxPoints === 1 ? 'point' : 'points'}`}>
                       <TextInput id={inputId} inputMode="decimal" defaultValue={value} maxLength={14} disabled={locked} aria-describedby={statusId}
                         onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); studentHeading.current?.focus({ preventScroll: true }); } }}
                         onBlur={(event) => {
