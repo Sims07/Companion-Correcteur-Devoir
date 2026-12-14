@@ -57,7 +57,9 @@ test('la pagination des notes suit la largeur et conserve la correction visible'
 test('carnet V5 · création contextualisée, notes, statistiques et reprise locale', async ({ page }) => {
   await page.goto('/');
   const button = (name: string) => page.getByRole('button', { name, exact: true });
-  const home = page.getByRole('navigation', { name: 'Navigation principale' }).getByText('Mon carnet de notes');
+  const home = page.getByRole('navigation', { name: 'Fil d’Ariane' }).getByRole('button', { name: 'Mon carnet de notes' });
+  await expect(page.getByRole('heading', { name: 'Mon carnet de notes', exact: true })).toBeVisible();
+  await expect(page.locator('.topbar')).toHaveCount(0);
   await button('L2').click();
   await page.getByRole('button', { name: /^TP / }).click();
   await page.getByRole('button', { name: /Nouvelle correction/ }).click();
@@ -68,6 +70,8 @@ test('carnet V5 · création contextualisée, notes, statistiques et reprise loc
   await dialog.getByLabel('Date de l’évaluation').fill('2025-11-07');
   await dialog.getByLabel('Intitulé du devoir').fill('TP de microscopie');
   await button('Créer la correction').click();
+  await expect(page.locator('.topbar')).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Outils du carnet' }).getByRole('button', { name: 'Paramètres généraux' })).toBeVisible();
   const tabs = page.getByRole('navigation', { name: 'Rubriques du devoir' });
   await expect(tabs.getByRole('button', { name: 'Barème' })).toHaveAttribute('aria-pressed', 'true');
   await expect(button('Saisie des notes')).toBeDisabled();
@@ -89,6 +93,7 @@ test('carnet V5 · création contextualisée, notes, statistiques et reprise loc
   await home.click();
   await button('Saisir les notes').click();
   await expect(page.locator('.voice-shortcut')).toContainText('Espace');
+  await expect(page.locator('.topbar')).toHaveCount(0);
   const context = page.getByRole('navigation', { name: 'Fil d’Ariane' });
   await expect(context.getByRole('button')).toHaveCount(1);
   await expect(context.locator('dt')).toHaveText(['Année', 'Niveau', 'Classe ou groupe', 'Type d’évaluation']);
@@ -103,6 +108,8 @@ test('carnet V5 · création contextualisée, notes, statistiques et reprise loc
   await button('Statistiques').click();
   await expect(context.locator('dd')).toHaveText(['2025 – 2026', 'L2', 'Groupe B', 'TP']);
   await expect(button('Statistiques')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.locator('.topbar')).toHaveCount(0);
+  await expect(page.getByRole('group', { name: 'Outils du carnet' }).getByRole('button', { name: /^Notifications/ })).toBeVisible();
   await expect(page.locator('.voice-results-kpis')).toContainText('1 / 1');
   await expect(page.getByRole('heading', { name: 'Résultats par question' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Résultats par question' }).getByRole('row', { name: /Observation/ })).toContainText('0 / 1');
@@ -236,7 +243,11 @@ test('le dernier devoir entièrement noté peut être supprimé sans recréer le
   expect(await page.evaluate(({ profilesKey, activeKey, bookKey }) => [
     localStorage.getItem(profilesKey), localStorage.getItem(activeKey), localStorage.getItem(bookKey),
   ], { profilesKey, activeKey, bookKey })).toEqual(['[]', null, null]);
-  await page.getByRole('button', { name: 'Réglages IA', exact: true }).click();
+  const tools = page.getByRole('group', { name: 'Outils du carnet' });
+  await expect(page.locator('.topbar')).toHaveCount(0);
+  await expect(tools.getByRole('button', { name: /^Notifications/ })).toBeVisible();
+  await tools.getByRole('button', { name: 'Paramètres généraux' }).click();
+  await page.getByRole('dialog', { name: 'Paramètres généraux' }).getByRole('button', { name: 'Réglages IA' }).click();
   await expect(page.getByRole('heading', { name: 'Réglages de l’intelligence artificielle' })).toBeVisible();
   await page.getByRole('navigation', { name: 'Navigation principale' }).getByText('Mon carnet de notes').click();
   await expect(empty).toBeVisible();
@@ -244,13 +255,14 @@ test('le dernier devoir entièrement noté peut être supprimé sans recréer le
   await page.reload();
   await expect(empty).toBeVisible();
   await expect(page).toHaveURL(/#\/devoirs$/);
+  await expect(tools.getByRole('button', { name: 'Paramètres généraux' })).toBeVisible();
   expect(await page.evaluate(key => localStorage.getItem(key), profilesKey)).toBe('[]');
 
   await page.getByRole('button', { name: /Nouvelle correction/ }).click();
   await page.getByLabel('Intitulé du devoir').fill('Nouveau départ');
   await page.getByRole('button', { name: 'Créer la correction', exact: true }).click();
   await expect(page.getByLabel('Intitulé de la question 1')).toBeVisible();
-  await page.getByRole('navigation', { name: 'Navigation principale' }).getByText('Mon carnet de notes').click();
+  await page.getByRole('navigation', { name: 'Fil d’Ariane' }).getByRole('button', { name: 'Mon carnet de notes' }).click();
   await expect(page.getByRole('row', { name: /Nouveau départ/ })).toHaveCount(1);
   await page.reload();
   await expect(page.getByRole('row', { name: /Nouveau départ/ })).toHaveCount(1);

@@ -3,6 +3,10 @@
 Le pilote est destiné aux **données fictives**. Le professeur lit la copie sur papier et
 décide des points. La dictée en facilite la saisie ; elle ne corrige jamais à sa place.
 
+En mode Professeur, la roue dentée du carnet ouvre les **Paramètres généraux**.
+Vous y retrouvez les **Réglages IA** ainsi que la version et les mises à jour dans **À propos**.
+La cloche du carnet affiche les notifications.
+
 1. Créez un devoir et choisissez **Préparer le barème**, puis **Saisir les notes**.
    Pour reprendre un devoir déjà préparé, le bouton **Saisir les notes**
    est aussi disponible dans **Mes devoirs**.

@@ -5,7 +5,10 @@ export async function openActiveAssignment(page: Page, gradebookTitle?: string):
   // A refresh now restores the previously visited route. Tests that explicitly
   // restart the teacher flow must return to the assignment library themselves.
   if (gradebookTitle) {
-    await page.getByRole('navigation', { name: 'Navigation principale' }).getByText('Mon carnet de notes').click();
+    const book = page.getByRole('region', { name: 'Carnet de notes' });
+    if (!await book.isVisible()) {
+      await page.getByRole('button', { name: 'Mon carnet de notes', exact: true }).click();
+    }
     await page.getByRole('table', { name: 'Corrections' }).getByRole('rowheader').getByRole('button', { name: gradebookTitle, exact: true }).click();
   } else {
     await page.getByRole('navigation', { name: 'Navigation principale' })

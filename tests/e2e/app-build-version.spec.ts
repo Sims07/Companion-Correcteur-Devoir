@@ -62,3 +62,30 @@ test('dismisses the version panel outside or with Escape without closing on inte
   await version.click();
   await expect(panel).toBeHidden();
 });
+
+test.describe('teacher notebook without the Laboratory', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  test('keeps the bell at hand and moves update controls into About', async ({ page }) => {
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.route('**/version.json', route => route.fulfill({ json: { version: '99.0.0', revision: 'f'.repeat(40) } }));
+    await page.goto('/');
+    await expect(page.locator('.topbar')).toHaveCount(0);
+    const actions = page.getByRole('group', { name: 'Outils du carnet' });
+    await actions.getByRole('button', { name: /^Notifications/ }).click();
+    await expect(page.getByRole('region', { name: 'Historique des notifications' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('button', { name: /Version de l’application/ })).toHaveCount(0);
+    await actions.getByRole('button', { name: 'Paramètres généraux' }).click();
+    const settings = page.getByRole('dialog', { name: 'Paramètres généraux' });
+    await expect(settings.getByRole('heading', { name: 'À propos' })).toBeVisible();
+    await settings.getByRole('button', { name: /Version de l’application/ }).click();
+    await expect(settings.getByRole('button', { name: 'Recharger la dernière version' })).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(settings).toBeVisible();
+    await settings.getByRole('button', { name: 'Réglages IA' }).click();
+    await expect(page).toHaveURL(/#\/reglages-ia$/);
+    await page.getByRole('button', { name: 'Terminé', exact: true }).click();
+    await expect(actions).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  });
+});

@@ -39,7 +39,7 @@ test('legacy settings keep all tools, Teacher mode redirects old links and resto
   await expect(settings.getByRole('status').filter({ hasText: 'Mode actuel' })).toHaveText('Mode actuel · Professeur');
   await expect(settings.getByRole('heading', { name: 'Sauvegarde et transfert' })).toBeVisible();
   await settings.getByRole('button', { name: 'Fermer la fenêtre' }).click();
-  await expect(nav.getByRole('button')).toHaveCount(3);
+  await expect(nav).toHaveCount(0);
   await expect(page).toHaveURL(/#\/devoirs$/);
 
   await page.setViewportSize({ width: 390, height: 844 });
@@ -133,10 +133,11 @@ for (const withDecision of [false, true]) {
     });
     await page.goto('/');
     const nav = page.getByRole('navigation', { name: 'Navigation principale' });
-    await expect(nav.getByRole('button')).toHaveCount(3);
+    await expect(nav).toHaveCount(0);
     await page.reload();
-    await expect(nav.getByRole('button')).toHaveCount(3);
-    await nav.getByRole('button', { name: 'Réglages IA' }).click();
+    await expect(nav).toHaveCount(0);
+    const initialSettings = await openSettings(page);
+    await initialSettings.getByRole('button', { name: 'Réglages IA' }).click();
     const panel = page.getByRole('region', { name: 'Réglages de l’intelligence artificielle' });
     const connect = panel.getByRole('button', { name: 'Tester la connexion' });
     await connect.dblclick();

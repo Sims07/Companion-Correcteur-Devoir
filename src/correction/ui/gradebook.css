@@ -186,3 +186,14 @@ dialog.gradebook-dialog { margin:0 0 0 auto; height:100dvh; max-height:100dvh; }
   .gb-context button { flex-basis:100%; justify-content:start; }
   .gb-open .voice-notebook .gb-title h2 { font-size:1.55rem; }
 }
+
+/* Teacher mode keeps only the utilities beside the notebook's own heading. */
+.gb-cover { display:flex; align-items:center; gap:var(--ds-space-3); }
+.gb-cover { margin-block-end:var(--ds-space-3); }
+.gb-cover h1 { margin:0; font-size:clamp(1.375rem,4vw,1.75rem); line-height:1.2; }
+.gb-cover span { color:var(--ds-color-text-muted); }
+.gb-notebook-heading { position:relative; }
+.gb-notebook-heading:has(> .gb-notebook-actions) > .gb-context { min-block-size:36px; padding-inline-end:calc(72px + 2 * var(--ds-space-2)); }
+.gb-notebook-heading > .gb-notebook-actions { position:absolute; inset-block-start:0; inset-inline-end:0; }
+.gb-notebook-actions { display:flex; flex:none; gap:var(--ds-space-2); align-items:center; margin-inline-start:auto; }
+.gb-notebook-actions .gb-settings-button { padding:0; inline-size:36px; block-size:36px; min-block-size:0; flex:none; }
