@@ -135,7 +135,7 @@ export function Gradebook({ notebookActions, onToggleGradebook, selection, onSel
       {(ready || book) && <Action icon="stats" label="Statistiques" disabled={disabled} onClick={stats} />}
       {progress !== 'rubric' && <Action icon="rubric" label="Barème" disabled={disabled} onClick={() => { onSelect(cursor); onOpen(profile, 'rubric'); }} />}
       <Action icon="duplicate" label="Dupliquer sans les copies" disabled={disabled} onClick={() => onDuplicate(profile)} />
-      <Action icon="remove" label="Supprimer" disabled={disabled || assignments.length <= 1} onClick={() => onDelete(profile)} />
+      <Action icon="remove" label="Supprimer" disabled={disabled} onClick={() => onDelete(profile)} />
     </div>;
     return <div className="gb-actions">
       <Button variant="outline" disabled={disabled} onClick={open}>{actions[progress]} <span aria-hidden="true">→</span></Button>
@@ -147,7 +147,7 @@ export function Gradebook({ notebookActions, onToggleGradebook, selection, onSel
     number.format(book.average) + ' / ' + number.format(book.max);
   return <section className="gradebook" aria-label="Carnet de notes">
     {notebookActions && <header className="gb-cover">
-      <div><h1>Mon carnet de notes</h1><span>Compagnon</span></div>
+      <h1>Mon carnet de notes</h1>
       {notebookActions}
     </header>}
     <nav className="gb-years" aria-label="Année universitaire">
@@ -189,7 +189,7 @@ export function Gradebook({ notebookActions, onToggleGradebook, selection, onSel
             <option value="">Tous</option>{Object.entries(filters).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
           </DesignSystemSelect>
         </div>
-        {!visible.length ? <p role="status">{filter || query ? 'Aucune correction ne correspond à ces filtres.' : 'Aucune correction dans cette rubrique.'}</p> :
+        {!visible.length ? <p role="status">{!assignments.length ? 'Aucun devoir pour le moment. Utilisez « Nouvelle correction » pour commencer.' : filter || query ? 'Aucune correction ne correspond à ces filtres.' : 'Aucune correction dans cette rubrique.'}</p> :
           <div className="gb-scroll">
             {marks ? <table className="gb-marks" aria-label="Tableau des notes">
               <thead><tr><th>Étudiant</th>{visible.map(card => <th key={card.profile.id}>{card.profile.title}

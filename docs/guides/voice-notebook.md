@@ -51,7 +51,8 @@ La cloche du carnet affiche les notifications.
    raisonnement, sans changer les réglages de correction du devoir.
 6. Fermez puis rouvrez le Carnet pour vérifier les notes enregistrées. Les sauvegardes Companion
    incluent les points du Carnet. Supprimer le devoir retire ses données du Carnet sans supprimer
-   les corrections assistées déjà archivées.
+   les corrections assistées déjà archivées. Même le dernier devoir ou un devoir entièrement noté
+   peut être supprimé après confirmation. Le carnet reste alors vide, y compris après actualisation.
 
 ## Préparer le barème
 

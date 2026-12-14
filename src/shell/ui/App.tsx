@@ -290,6 +290,11 @@ function readSelectedEvaluationProfileIds(): string[] {
 const assignmentProfilesKey = 'companion-correcteur:assignments:v1';
 const activeAssignmentKey = 'companion-correcteur:active-assignment:v1';
 
+// Blank workspace state, never a stored assignment. Keep the legacy seed only for an uninitialized library.
+const noAssignment: AssignmentProfile = {
+  id: '', title: '', rubric: { title: '', criteria: [] }, question: defaultQuestion, correctionMode: 'integrated',
+};
+
 function readActiveAssignmentProfile(): AssignmentProfile {
   const profiles = readAssignmentProfiles();
   // A deep link is authoritative for the selected devoir, without changing
@@ -304,7 +309,7 @@ function readActiveAssignmentProfile(): AssignmentProfile {
     const savedProfile = profiles.find((profile) => profile.id === savedId);
     if (savedProfile) return savedProfile;
   } catch { /* Use the first available assignment if local storage is unavailable. */ }
-  return profiles[0];
+  return profiles[0] ?? noAssignment;
 }
 
 function readAssignmentProfiles(): AssignmentProfile[] {
@@ -319,7 +324,7 @@ function readAssignmentProfiles(): AssignmentProfile[] {
           (item?.correctionMode === 'integrated' || item?.correctionMode === 'separate') &&
           typeof item?.rubric?.title === 'string' && Array.isArray(item?.rubric?.criteria)
         );
-        if (valid.length) return valid;
+        if (valid.length || parsed.length === 0) return valid;
       }
     }
   } catch { /* Fall back to the single-devoir preference from earlier versions. */ }
@@ -525,7 +530,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   const [assignmentKind, setAssignmentKind] = useState<AssignmentKind>(() => readActiveAssignmentProfile().kind ?? 'standard');
   const isScientificDiagramAssignment = assignmentKind === 'scientific-diagram';
   const [showAssignmentsHome, setShowAssignmentsHome] = useState(
-    () => parseBrowserPage(window.location.hash)?.kind !== 'teacher');
+    () => !activeAssignmentId || parseBrowserPage(window.location.hash)?.kind !== 'teacher');
   const [voiceDictationOverride, setVoiceDictationSettings] = useState<VoiceDictationSettings | null>(
     () => voiceNotebook?.preferences?.load() ?? null,
   );
@@ -988,11 +993,13 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   }, [backgroundService]);
   useEffect(() => {
     let active = true;
+    if (!activeAssignmentId) { setBackgroundJobs([]); return; }
     void loadQueueOverviews(activeAssignmentId).then((jobs) => { if (active) setBackgroundJobs(jobs); });
     return () => { active = false; };
   }, [loadQueueOverviews, activeAssignmentId]);
   // Resume interrupted jobs on initialization, not whenever a model setting changes.
   const resumePendingOnMount = useEffectEvent(() => {
+    if (!activeAssignmentId) return;
     let active = true;
     const settings = { ...teacherRunSettings, autoBackgroundCorrection };
     void loadQueueOverviews().then(async (jobs) => {
@@ -1224,7 +1231,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
       setError('');
       setTeacherStep('overview');
     },
-    interfaceMode === 'teacher' && !currentBackgroundJobId && !isFinalized,
+    Boolean(activeAssignmentId) && interfaceMode === 'teacher' && !currentBackgroundJobId && !isFinalized,
   );
 
   const [networkInitialFilter, setNetworkInitialFilter] = useState<'all' | 'error'>('all');
@@ -1558,7 +1565,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   useEffect(() => {
     // An archived correction displays its historical rubric for review. Never
     // overwrite the assignment's current rubric with that old snapshot.
-    if (interfaceMode !== 'teacher' || (isFinalized && currentCorrectionId)) return;
+    if (!activeAssignmentId || interfaceMode !== 'teacher' || (isFinalized && currentCorrectionId)) return;
     const current: AssignmentProfile = { id: activeAssignmentId, title: assignmentTitle, description: assignmentDescription, educationLevel, classLabel, assessmentDate, assessmentType, rubric, question, correctionMode, hasScientificDiagrams, kind: assignmentKind, simpleRubric };
     setAssignmentProfiles((profiles) => {
       const next = profiles.some((profile) => profile.id === activeAssignmentId)
@@ -4236,7 +4243,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
 
   function switchAssignment(profile: AssignmentProfile) {
     if (isAnalyzing || profile.id === activeAssignmentId) return;
-    setAssignmentDrafts((current) => ({ ...current, [activeAssignmentId]: captureActiveDraft() }));
+    if (activeAssignmentId) setAssignmentDrafts((current) => ({ ...current, [activeAssignmentId]: captureActiveDraft() }));
     applyAssignment(profile);
   }
 
@@ -4263,11 +4270,11 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   }
 
   function deleteAssignment(profile: AssignmentProfile) {
-    if (isAnalyzing || assignmentProfiles.length <= 1) return;
+    if (isAnalyzing || !assignmentProfiles.some(item => item.id === profile.id)) return;
 
     const nextProfiles = assignmentProfiles.filter((item) => item.id !== profile.id);
-    // Deleting another assignment does not change the active assignment and
-    // therefore does not trigger its autosave effect.
+    // The empty array is intentional; only a missing or invalid store seeds the legacy example.
+    // Deleting another assignment does not change the active assignment or trigger its autosave.
     try {
       window.localStorage.setItem(assignmentProfilesKey, JSON.stringify(nextProfiles));
     } catch {
@@ -4293,7 +4300,16 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
       return next;
     });
 
-    if (profile.id === activeAssignmentId) {
+    lastTeacherPages.current.delete(profile.id);
+    if (lastNotebookId === profile.id) setLastNotebookId(undefined);
+    if (voiceNotebookAssignmentId === profile.id) setVoiceNotebookAssignmentId(null);
+    if (!nextProfiles.length) {
+      applyAssignment(noAssignment);
+      setGradebookSelection(undefined);
+      setShowAssignmentsHome(true);
+      // A stale active pointer is harmless (reads only accept an existing profile).
+      try { window.localStorage.removeItem(activeAssignmentKey); } catch { /* The empty list has already been saved. */ }
+    } else if (profile.id === activeAssignmentId) {
       const deletedIndex = assignmentProfiles.findIndex((item) => item.id === profile.id);
       const nextActive = nextProfiles[Math.max(0, deletedIndex - 1)] ?? nextProfiles[0];
       applyAssignment(nextActive);
@@ -4301,12 +4317,12 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   }
 
   function requestDeleteAssignment(profile: AssignmentProfile) {
-    if (!isAnalyzing && assignmentProfiles.length > 1) setPendingRemoval({ kind: 'assignment', profile });
+    if (!isAnalyzing && assignmentProfiles.some(item => item.id === profile.id)) setPendingRemoval({ kind: 'assignment', profile });
   }
 
   function createNewAssignment(details: NewAssignmentDetails) {
     if (isAnalyzing || !details.title.trim()) return;
-    setAssignmentDrafts((current) => ({ ...current, [activeAssignmentId]: captureActiveDraft() }));
+    if (activeAssignmentId) setAssignmentDrafts((current) => ({ ...current, [activeAssignmentId]: captureActiveDraft() }));
     const profile: AssignmentProfile = {
       id: 'assignment-' + crypto.randomUUID(),
       title: details.title.trim(),
@@ -4331,7 +4347,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
 
   function duplicateAssignment(source: AssignmentProfile) {
     if (isAnalyzing) return;
-    setAssignmentDrafts((current) => ({ ...current, [activeAssignmentId]: captureActiveDraft() }));
+    if (activeAssignmentId) setAssignmentDrafts((current) => ({ ...current, [activeAssignmentId]: captureActiveDraft() }));
     const duplicate = duplicateAssignmentProfile(source, 'assignment-' + crypto.randomUUID());
     setAssignmentProfiles((current) => [...current, duplicate]);
     applyAssignment(duplicate);
@@ -5229,8 +5245,9 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
     evaluationJourney === 'biology' && !biologyRadarOpen && pilotBusy && evaluationBiologyScenario !== 'copies';
 
 
+  const showingAssignmentLanding = showAssignmentsHome || !activeAssignmentId;
   const visibleBrowserPage: BrowserPage = showAiSettings ? { kind: 'ai-settings' } : appBrowserPage({
-    interfaceMode, showAssignmentsHome, activeAssignmentId, teacherStep,
+    interfaceMode, showAssignmentsHome: showingAssignmentLanding, activeAssignmentId, teacherStep,
     showCopyIntake, currentCopyId, evaluationWorkspaceStep, evaluationJourney,
     diagramLabView, biologyRadarOpen,
   });
@@ -5289,8 +5306,8 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   const gradebookView = !visibility.laboratory || expertGradebook;
   const AssignmentLanding = gradebookView ? Gradebook : AssignmentsHome;
   const voiceNotebookProfile = assignmentProfiles.find(profile => profile.id === voiceNotebookAssignmentId);
-  const voiceNotebookVisible = !showAiSettings && interfaceMode === 'teacher' && showAssignmentsHome && Boolean(voiceNotebookProfile);
-  const showingWorkspaceContent = !showAiSettings && interfaceMode !== 'debug' && !(interfaceMode === 'teacher' && showAssignmentsHome);
+  const voiceNotebookVisible = !showAiSettings && interfaceMode === 'teacher' && showingAssignmentLanding && Boolean(voiceNotebookProfile);
+  const showingWorkspaceContent = !showAiSettings && interfaceMode !== 'debug' && !(interfaceMode === 'teacher' && showingAssignmentLanding);
 
   useEffect(() => {
     const onLocationChange = () => {
@@ -5725,7 +5742,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   </>;
 
   const compactNotebook = !visibility.laboratory && interfaceMode === 'teacher' && !showAiSettings
-    && (showAssignmentsHome || assistedRubric);
+    && (showingAssignmentLanding || assistedRubric);
   const notifications = <NotificationCenter onNavigate={openNotification}
     showEvaluation={visibility.laboratory} showDiagnostic={visibility.observability} />;
   const stopCorrections = hasRunningCorrections && <button type="button" className="context-stop-button topbar-stop-button"
@@ -5745,7 +5762,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   </div> : undefined;
 
   return (
-    <main className={showAiSettings ? 'app-shell global-ai-settings-shell' : interfaceMode === 'teacher' ? `app-shell teacher-flow-shell${showAssignmentsHome ? ' teacher-assignments-home' : ''}` : interfaceMode === 'diagnostic' ? 'app-shell evaluation-workspace-shell ai-tools-view' : 'app-shell ai-tools-view'}>
+    <main className={showAiSettings ? 'app-shell global-ai-settings-shell' : interfaceMode === 'teacher' ? `app-shell teacher-flow-shell${showingAssignmentLanding ? ' teacher-assignments-home' : ''}` : interfaceMode === 'diagnostic' ? 'app-shell evaluation-workspace-shell ai-tools-view' : 'app-shell ai-tools-view'}>
       {!compactNotebook && <header className="topbar">
         <div className="brand-mark" aria-hidden="true">CC</div>
         <div><p className="eyebrow">ASSISTANT PÉDAGOGIQUE</p><h1>Compagnon Correcteur de Devoirs</h1></div>
@@ -5819,7 +5836,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
         onOpenSettings={() => setShowAiSettings(true)}
         onReturn={() => setVoiceNotebookAssignmentId(null)}
       />}
-      {!showAiSettings && interfaceMode === 'teacher' && showAssignmentsHome && !voiceNotebookVisible && <AssignmentLanding
+      {!showAiSettings && interfaceMode === 'teacher' && showingAssignmentLanding && !voiceNotebookVisible && <AssignmentLanding
         onToggleGradebook={visibility.laboratory ? () => setExpertGradebook(value => !value) : undefined}
         notebookActions={notebookActions}
         selection={gradebookSelection} onSelect={setGradebookSelection}
@@ -5834,7 +5851,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
         onOpen={resumeAssignment}
         onOpenVoiceNotebook={voiceNotebook ? (profile, results) => { setStartWithResults(Boolean(results)); setLastNotebookId(profile.id); setVoiceNotebookAssignmentId(profile.id); } : undefined}
         onDelete={requestDeleteAssignment}
-        onReturn={() => setShowAssignmentsHome(false)}
+        onReturn={() => { if (activeAssignmentId) setShowAssignmentsHome(false); }}
         disabled={isAnalyzing}
       />}
 
@@ -5842,7 +5859,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
 
       <div hidden={!showAiSettings}><section id="teacher-ai-settings-panel" className="global-ai-settings" aria-labelledby="teacher-model-title">
         <header>
-          {!showAssignmentsHome && <Button variant="secondary" onClick={() => setShowAiSettings(false)}><span aria-hidden="true">←</span> Retour à mon travail</Button>}
+          {!showingAssignmentLanding && <Button variant="secondary" onClick={() => setShowAiSettings(false)}><span aria-hidden="true">←</span> Retour à mon travail</Button>}
           <h2 id="teacher-model-title">Réglages de l’intelligence artificielle</h2>
           <p>Configurez les modèles d’intelligence artificielle utilisés pour corriger vos devoirs. Ces réglages s’appliquent à l’ensemble de vos devoirs.</p>
         </header>

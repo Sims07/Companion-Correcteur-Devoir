@@ -30,7 +30,7 @@ it('isolates the selected cohort, paginates corrections and shows actual denomin
   expect(result).toContain('Voir les notes');
 });
 
-it('offers a single rubric action before grading and protects the last assignment', () => {
+it('offers a single rubric action before grading and allows removing the last assignment', () => {
   const profile = { id: '1', title: 'Mitose', rubric: { criteria: [] } } as unknown as AssignmentCardProfile;
   const html = renderToStaticMarkup(<Gradebook assignments={[profile]} activeAssignmentId="1" onSelect={vi.fn()}
     archivedCorrections={[]} backgroundJobs={[]} currentCopy={null} disabled={false} onCreate={vi.fn()}
@@ -41,7 +41,9 @@ it('offers a single rubric action before grading and protects the last assignmen
   expect(html).toContain('aria-label="Préparer le barème"');
   expect(html).not.toContain('aria-label="Barème"');
   expect(html).not.toContain('aria-label="Statistiques"');
-  expect(html).toMatch(/<button[^>]*disabled[^>]*aria-label="Supprimer"/);
+  const deleteButton = html.match(/<button\b[^>]*aria-label="Supprimer"[^>]*>/)?.[0];
+  expect(deleteButton).toBeDefined();
+  expect(deleteButton).not.toMatch(/\bdisabled\b/);
 });
 
 it('keeps the active rubric visible and blocks navigation during dictation or import', () => {
