@@ -6,7 +6,7 @@ export async function openActiveAssignment(page: Page, gradebookTitle?: string):
   // restart the teacher flow must return to the assignment library themselves.
   if (gradebookTitle) {
     await page.getByRole('navigation', { name: 'Navigation principale' }).getByText('Mon carnet de notes').click();
-    await page.getByRole('table', { name: 'Corrections' }).getByRole('button', { name: gradebookTitle }).click();
+    await page.getByRole('table', { name: 'Corrections' }).getByRole('rowheader').getByRole('button', { name: gradebookTitle, exact: true }).click();
   } else {
     await page.getByRole('navigation', { name: 'Navigation principale' })
       .getByRole('button', { name: 'Mes devoirs', exact: true }).click();

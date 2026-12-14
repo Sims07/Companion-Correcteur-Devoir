@@ -59,8 +59,19 @@
 .gb-list .assignment-count { font-size:1rem; }
 .gb-list progress { display:block; height:7px; width:100px; accent-color:var(--ds-book-teal); }
 .gb-list td:last-child { display:flex; flex-wrap:wrap; align-items:center; gap:6px; }
-.gb-list summary { cursor:pointer; list-style:none; padding:8px; }
-.gb-list details[open] { flex-basis:100%; }
+.gb-overflow { display:inline-flex; }
+.gb-overflow .gb-more { min-inline-size:40px; }
+.gb-overflow-panel {
+  position:fixed; inset:auto; margin:0; padding:var(--ds-space-2);
+  max-inline-size:calc(100vw - 16px); min-inline-size:min(12rem, calc(100vw - 16px));
+  border:1px solid var(--ds-color-border); background:var(--ds-color-surface);
+  border-radius:var(--ds-radius-lg); box-shadow:var(--ds-shadow-panel);
+}
+.gb-overflow-panel:popover-open { display:grid; gap:var(--ds-space-1); }
+.gb-overflow-panel button { justify-content:start; text-align:start; white-space:normal; }
+.gb-grade { display:inline-grid; grid-template-columns:7ch max-content; column-gap:.35em; white-space:nowrap; }
+.gb-grade > :first-child { text-align:end; }
+.gb-grade > :last-child { text-align:start; }
 .gb-actions { gap:4px; }
 .gradebook .gb-marks :is(th,td) { text-align:center; border-right:1px solid var(--ds-color-border); padding:10px 6px; }
 .gb-marks thead th { min-width:155px; max-width:250px; overflow-wrap:anywhere; }
