@@ -19,6 +19,8 @@ import { NotebookDictationError } from '../domain/voiceNotebookFeedback.ts';
 import { resolveNotebookDictation, type DictatedPoint } from '../domain/voiceNotebookAutoApply.ts';
 import { readNotebookResults, withNotebookProgress } from '../domain/voiceNotebookResults.ts';
 import { alignEmptyRoster } from '../domain/notebookRoster.ts';
+import { NotebookTabs } from './NotebookTabs.tsx';
+import type { locationOf } from '../domain/gradebook.ts';
 import { VoiceNotebookOverview } from './VoiceNotebookOverview.tsx';
 import { VoiceNotebookResults } from './VoiceNotebookResults.tsx';
 import type { VoiceDictationSettings, VoiceNotebookPort } from '../ports/voiceNotebook.ts';
@@ -26,12 +28,15 @@ import { VoiceWaveform } from './VoiceWaveform.tsx';
 import { beginVoiceRecording } from './voiceRecording.ts';
 import './voiceNotebook.css';
 
-type Assignment = { id: string; title: string; context?: string; questions: NotebookQuestion[] };
+const longDate = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeZone: 'UTC' });
+
+type Assignment = { id: string; title: string; context?: ReturnType<typeof locationOf>; date?: string; questions: NotebookQuestion[] };
 type Props = {
   assignment: Assignment;
   visible: boolean;
   voice: VoiceNotebookPort;
   gradebook?: boolean;
+  onRubric?: () => void;
   initialResults?: boolean;
   onReturn: () => void;
   settings: VoiceDictationSettings;
@@ -78,7 +83,7 @@ export function VoiceNotebook({ visible, ...props }: Props) {
   return visible ? <OpenNotebook key={props.assignment.id} {...props} /> : null;
 }
 
-function OpenNotebook({ gradebook, initialResults, assignment, voice, onReturn, settings, onOpenSettings }: Omit<Props, 'visible'>) {
+function OpenNotebook({ gradebook, onRubric, initialResults, assignment, voice, onReturn, settings, onOpenSettings }: Omit<Props, 'visible'>) {
   const [{ notebook: initial, saved, error: loadError }] = useState(() => read(voice, assignment));
   const [book, setBook] = useState(initial);
   const [excelRequest, setExcelRequest] = useState(false);
@@ -368,9 +373,12 @@ function OpenNotebook({ gradebook, initialResults, assignment, voice, onReturn, 
     }
   }
 
-  return <>
+  const { context, date } = assignment;
+  const assessmentDate = gradebook && date && Number.isFinite(Date.parse(date)) &&
+    <time dateTime={date}>{longDate.format(new Date(date))}</time>;
+  const pages = <>
   {book && resultsOpened && <div data-gradebook={gradebook} className={showResults ? 'voice-notebook' : undefined} hidden={!showResults}>
-    <VoiceNotebookResults gradebook={gradebook} context={assignment.context} onHome={onReturn} onReturn={() => setShowResults(false)} excelRequest={excelRequest} onSelectCopy={locked ? undefined : id => {
+    <VoiceNotebookResults gradebook={gradebook} date={assessmentDate} onRubric={onRubric} onReturn={() => setShowResults(false)} excelRequest={excelRequest} onSelectCopy={locked ? undefined : id => {
       update(current => selectNotebookCopy(current, id), undefined, true);
       setSearch('');
       setShowResults(false);
@@ -387,25 +395,27 @@ function OpenNotebook({ gradebook, initialResults, assignment, voice, onReturn, 
   </div>}
 
   {!showResults && <section className="voice-notebook" data-gradebook={gradebook} aria-labelledby="voice-notebook-title">
+    {gradebook && <NotebookTabs results={false} busy={stage !== null} onRubric={onRubric}
+      onEntry={() => (active ? studentHeading.current : copyNameInput.current)?.focus()}
+      onStats={book ? () => { setExcelRequest(false); setResultsOpened(true); setShowResults(true); } : undefined} />}
     <div className="voice-notebook-navigation">
-      <nav className="voice-notebook-breadcrumb" aria-label="Fil d’Ariane">
+      {gradebook ? <div className="gb-title"><h2 id="voice-notebook-title">{assignment.title.trim() || 'Devoir sans titre'}</h2>
+        {assessmentDate}</div> : <nav className="voice-notebook-breadcrumb" aria-label="Fil d’Ariane">
         <ol>
-          <li><Button variant="quiet" onClick={onReturn}>{gradebook ? 'Mon carnet de notes' : 'Mes devoirs'}</Button></li>
+          <li><Button variant="quiet" onClick={onReturn}>Mes devoirs</Button></li>
           <li aria-current="page">
             <span aria-hidden="true">›</span>
             <h2 id="voice-notebook-title">{assignment.title.trim() || 'Devoir sans titre'}</h2>
           </li>
         </ol>
-      </nav>
+      </nav>}
       <div className="ds-action-group">
       {book && voice.workbook && <Button variant="outline" disabled={stage !== null}
         onClick={() => { setResultsOpened(true); setShowResults(true); setExcelRequest(true); }}>Exporter vers Excel</Button>}
-      {gradebook && <Button aria-pressed onClick={() => (active ? studentHeading.current : copyNameInput.current)?.focus()}>Saisie des notes</Button>}
-      {book && <Button variant="quiet" disabled={stage !== null}
-        onClick={() => { setExcelRequest(false); setResultsOpened(true); setShowResults(true); }}>{gradebook ? 'Statistiques' : 'Résultats détaillés'} <span aria-hidden="true">→</span></Button>}
+      {!gradebook && book && <Button variant="quiet" disabled={stage !== null}
+        onClick={() => { setExcelRequest(false); setResultsOpened(true); setShowResults(true); }}>Résultats détaillés <span aria-hidden="true">→</span></Button>}
       </div>
     </div>
-    {gradebook && assignment.context && <p className="gb-assessment-context">{assignment.context}</p>}
     {removing && <Dialog title="Supprimer cette copie ?" subtitle={removing.label}
       onClose={() => setCopyToRemove(null)}
       actions={<>
@@ -582,4 +592,16 @@ function OpenNotebook({ gradebook, initialResults, assignment, voice, onReturn, 
     </>}
   </section>}
   </>;
+  if (!gradebook) return pages;
+  return <div className="gb-open">
+    <nav className="gb-context" aria-label="Fil d’Ariane">
+      <Button variant="quiet" onClick={onReturn}><span aria-hidden="true">←</span> Mon carnet de notes</Button>
+      {context && <>
+        <span>{context.year}</span>
+        <span>{[context.level, context.group].filter(Boolean).join(' · ')}</span>
+        <span>{context.category}</span>
+      </>}
+    </nav>
+    {pages}
+  </div>;
 }

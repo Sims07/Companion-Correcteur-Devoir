@@ -1,5 +1,6 @@
+import { NotebookTabs } from './NotebookTabs.tsx';
 import { QuestionInsights } from './QuestionInsights.tsx';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Button, TextInput } from '../../shared/ui/design-system/index.ts';
 import type { VoiceNotebookWorkbookPort } from '../ports/voiceNotebookWorkbook.ts';
 import type { VoiceNotebookConnection } from '../ports/voiceNotebook.ts';
@@ -13,10 +14,10 @@ import './voiceNotebookResults.css';
 const number = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
 const boundary = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 4 });
 
-export function VoiceNotebookResults({ gradebook, context, onHome, notebook, title, workbook, connection, onReweight, onSelectCopy, onReturn, excelRequest, visible = true }: {
+export function VoiceNotebookResults({ gradebook, date, onRubric, notebook, title, workbook, connection, onReweight, onSelectCopy, onReturn, excelRequest, visible = true }: {
   gradebook?: boolean;
-  context?: string;
-  onHome?: () => void;
+  date?: ReactNode;
+  onRubric?: () => void;
   notebook: Notebook;
   visible?: boolean;
   onReturn?: () => void;
@@ -55,11 +56,7 @@ export function VoiceNotebookResults({ gradebook, context, onHome, notebook, tit
     `${number.format(entry.total / entry.completed)} / ${number.format(entry.max ?? result.max)} (${entry.completed} ${entry.completed === 1 ? 'copie' : 'copies'})`;
 
   return <>
-    {gradebook && <div className="ds-action-group gb-results-nav">
-      <Button variant="quiet" onClick={onHome}>← Mon carnet de notes</Button>
-      <Button variant="quiet" onClick={onReturn}>Saisie des notes</Button>
-      <Button aria-pressed onClick={() => setStatistics(false)}>Statistiques</Button>
-    </div>}
+    {gradebook && <NotebookTabs results onEntry={onReturn} onRubric={onRubric} onStats={() => setStatistics(false)} />}
     {statistics && <section className="voice-results" aria-label="Statistiques détaillées">
       <div className="ds-action-group">
         <Button variant="quiet" onClick={() => {
@@ -80,8 +77,8 @@ export function VoiceNotebookResults({ gradebook, context, onHome, notebook, tit
     <div hidden={statistics}>
     <section className="voice-results" aria-labelledby={headingId}>
     <header className="voice-results-toolbar">
-      <div><h2 id={headingId} ref={heading} tabIndex={-1}><span>{title}</span>{!gradebook && ' · Résultats du devoir'}</h2>
-        {gradebook && context && <p className="gb-assessment-context">{context}</p>}</div>
+      <div className={gradebook ? 'gb-title' : undefined}><h2 id={headingId} ref={heading} tabIndex={-1}><span>{title}</span>{!gradebook && ' · Résultats du devoir'}</h2>
+        {date}</div>
       {!gradebook && onReturn && <Button variant="quiet" onClick={onReturn}>← Retour au carnet</Button>}
       {workbook && <VoiceNotebookWorkbook excelRequest={excelRequest} visible={visible} key={notebook.scaleRevision ?? 0}
         notebook={notebook} connection={connection} port={workbook} />}
