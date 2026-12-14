@@ -16,3 +16,4 @@ export default meta;
 type Story = StoryObj<typeof meta>;
 
 export const Formulaire: Story = {};
+export const AvecLaboratoire: Story = { args: { advanced: true } };

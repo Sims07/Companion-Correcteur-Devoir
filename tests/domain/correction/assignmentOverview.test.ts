@@ -16,6 +16,12 @@ const draftAssignment: AssignmentOverviewProfile = {
 };
 
 describe('getAssignmentOverview', () => {
+  it('finds the class entered by the teacher even without an education level', () => {
+    const group = { ...draftAssignment, educationLevel: undefined, classLabel: 'L2 Biologie' };
+    const overview = getAssignmentOverview([readyAssignment, group], [], ' l2 BIO ');
+    expect(overview.cards.map(card => card.profile.id)).toEqual([group.id]);
+  });
+
   it('summarizes archived copies and rubric totals without mutating assignments', () => {
     const archived = [{ assignmentTitle: 'Biologie cellulaire' }, { assignmentTitle: 'Biologie cellulaire' }];
     const overview = getAssignmentOverview([readyAssignment, draftAssignment], archived);

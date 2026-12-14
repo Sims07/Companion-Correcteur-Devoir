@@ -7,6 +7,7 @@ export interface AssignmentOverviewProfile {
   title: string;
   description?: string;
   educationLevel?: string;
+  classLabel?: string;
   rubric: { criteria: Array<{ maxPoints: number }> };
 }
 
@@ -65,7 +66,7 @@ export function getAssignmentOverview<T extends AssignmentOverviewProfile>(
     const ready = profile.rubric.criteria.length > 0 && maximumPoints > 0;
     return { profile, archivedCount, maximumPoints, ready };
   }).filter(({ profile, archivedCount, ready }) => {
-    const matchesQuery = [profile.title, profile.description ?? '', profile.educationLevel ?? '']
+    const matchesQuery = [profile.title, profile.classLabel ?? '', profile.description ?? '', profile.educationLevel ?? '']
       .some((value) => value.toLocaleLowerCase('fr-FR').includes(normalizedQuery));
     return matchesQuery && (
       filter === 'all' ||

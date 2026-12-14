@@ -14,11 +14,12 @@ export interface NewAssignmentDetails {
 }
 
 interface Props {
+  advanced?: boolean;
   onCreate: (details: NewAssignmentDetails) => void;
   onCancel: () => void;
 }
 
-export function AssignmentCreationPanel({ onCreate, onCancel }: Props) {
+export function AssignmentCreationPanel({ advanced = false, onCreate, onCancel }: Props) {
   const [title, setTitle] = useState('');
   const [classLabel, setClassLabel] = useState('');
   const [assessmentDate, setAssessmentDate] = useState('');
@@ -31,7 +32,8 @@ export function AssignmentCreationPanel({ onCreate, onCancel }: Props) {
     event.preventDefault();
     setAttempted(true);
     if (!title.trim()) return;
-    onCreate({ title: title.trim(), description: description.trim(), educationLevel, classLabel: classLabel.trim(), assessmentDate, kind });
+    onCreate({ title: title.trim(), classLabel: classLabel.trim(), assessmentDate,
+      description: advanced ? description.trim() : '', educationLevel: advanced ? educationLevel : '', kind: advanced ? kind : 'standard' });
   }
 
   return <section className="assignment-creation-panel panel" aria-labelledby="assignment-creation-heading">
@@ -44,13 +46,13 @@ export function AssignmentCreationPanel({ onCreate, onCancel }: Props) {
       </Field>
       <div className="assignment-creation-metadata">
         <Field label="Classe" htmlFor="new-assignment-class">
-          <TextInput id="new-assignment-class" value={classLabel} maxLength={100} onChange={(event) => setClassLabel(event.target.value)} placeholder="Ex. 4e B" />
+          <TextInput id="new-assignment-class" value={classLabel} maxLength={100} onChange={(event) => setClassLabel(event.target.value)} placeholder="Ex. L2 Biologie" />
         </Field>
         <Field label="Date du devoir" htmlFor="new-assignment-date">
           <TextInput id="new-assignment-date" type="date" value={assessmentDate} onChange={(event) => setAssessmentDate(event.target.value)} />
         </Field>
       </div>
-      <details className="assignment-creation-options">
+      {advanced && <details className="assignment-creation-options">
         <summary>Options du devoir</summary>
       <Field label="Type de devoir" htmlFor="new-assignment-kind">
         <DesignSystemSelect id="new-assignment-kind" value={kind} onChange={(event) => setKind(event.target.value as AssignmentKind)}>
@@ -79,10 +81,10 @@ export function AssignmentCreationPanel({ onCreate, onCancel }: Props) {
       <Field label="Objectif pédagogique" htmlFor="new-assignment-description" hint="Facultatif : précisez ce que les étudiants doivent démontrer.">
         <TextArea id="new-assignment-description" rows={3} value={description} onChange={(event) => setDescription(event.target.value)} placeholder="Ex. Identifier les phases de la mitose et argumenter les mécanismes." />
       </Field>
-      </details>
+      </details>}
       <div className="assignment-creation-actions">
         <Button variant="secondary" onClick={onCancel}><CopyActionIcon name="close" />Annuler</Button>
-        <Button type="submit">{kind === 'scientific-diagram' ? 'Créer le devoir de schéma →' : 'Préparer le barème →'}</Button>
+        <Button type="submit">{advanced && kind === 'scientific-diagram' ? 'Créer le devoir de schéma →' : 'Préparer le barème →'}</Button>
       </div>
     </form>
   </section>;
