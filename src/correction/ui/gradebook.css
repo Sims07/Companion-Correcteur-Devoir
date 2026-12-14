@@ -55,7 +55,6 @@
 .gradebook thead { background:var(--ds-color-surface-rail); font-size:.9rem; }
 .gb-list tbody tr { background:var(--ds-color-surface); }
 .gb-list tbody th button { text-align:left; overflow-wrap:anywhere; white-space:normal; }
-.gb-list .gb-category { display:block; width:13rem; max-width:100%; }
 .gb-list strong { color:var(--ds-book-teal); }
 .gb-list .assignment-count { font-size:1rem; }
 .gb-list progress { display:block; height:7px; width:100px; accent-color:var(--ds-book-teal); }
@@ -146,6 +145,8 @@ dialog.gradebook-dialog { margin:0 0 0 auto; height:100dvh; max-height:100dvh; }
 }
 .gb-context dt { color:var(--ds-color-text-muted); font-size:.875rem; }
 .gb-context dd { margin:0; font-weight:600; color:var(--ds-color-text); }
+.gb-context .gb-assessment-type { display:flex; flex-wrap:wrap; align-items:center; gap:var(--ds-space-1); }
+.gb-context .gb-assessment-type button { flex:0 0 auto; padding:var(--ds-space-1); min-inline-size:28px; min-block-size:24px; }
 .gb-open :is(.voice-notebook,.gb-rubric) {
   position:relative; margin:0; inline-size:100%; min-height:34rem; padding:22px 30px 34px;
   grid-template-columns:minmax(0,1fr); align-content:start;

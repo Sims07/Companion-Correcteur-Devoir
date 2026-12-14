@@ -33,6 +33,10 @@ export function locationOf(profile: GradebookMetadata) {
 }
 export const gradebookPageSize = 5;
 
+export function orderGradebookItems<T extends { profile: { assessmentDate?: string } }>(items: readonly T[]): T[] {
+  return [...items].reverse().sort((a, b) => (b.profile.assessmentDate ?? '').localeCompare(a.profile.assessmentDate ?? ''));
+}
+
 export function categoryOffset(cohort: { profile: { id: string }; category: string }[], id: string, category: string) {
   const position = cohort.filter(item => item.profile.id === id || item.category === category)
     .findIndex(item => item.profile.id === id);

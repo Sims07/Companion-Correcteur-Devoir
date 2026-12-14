@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Button, DesignSystemSelect, TextInput } from '../../shared/ui/design-system/index.ts';
-import { assessmentTypes, categoryOffset, gradebookPageSize, type AssessmentType, groupRows, levels, locationOf, schoolYear, type GradebookSelection } from '../domain/gradebook.ts';
+import { assessmentTypes, gradebookPageSize, groupRows, levels, locationOf, orderGradebookItems, schoolYear, type GradebookSelection } from '../domain/gradebook.ts';
 import { notebookQuestions } from '../domain/notebookRoster.ts';
 import { gradingProgress, notebookSummary } from '../domain/notebookSummary.ts';
 import { validNotebookQuestions } from '../domain/voiceNotebook.ts';
@@ -41,15 +41,13 @@ const actions = { rubric: 'Préparer le barème', empty: 'Saisir les notes', ent
 const filters = { rubric: 'Barème à préparer', empty: 'Notes à saisir', entering: 'Saisie en cours', complete: 'Notes complètes' };
 const unique = (values: string[]) => [...new Set(values)];
 type Props = AssignmentHomeProps & {
-  onClassify: (id: string, type: AssessmentType | undefined) => boolean;
   notebookActions?: ReactNode;
   selection?: GradebookSelection;
   onSelect: (value: GradebookSelection) => void;
 };
 
-export function Gradebook({ notebookActions, onClassify, onToggleGradebook, selection, onSelect, assignments, lastNotebookId, activeAssignmentId, voice,
+export function Gradebook({ notebookActions, onToggleGradebook, selection, onSelect, assignments, lastNotebookId, activeAssignmentId, voice,
   onOpenVoiceNotebook, onCreate, onDelete, onDuplicate, onOpen, disabled }: Props) {
-  const [saveError, setSaveError] = useState(false);
   const [creating, setCreating] = useState(false);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('');
@@ -67,8 +65,7 @@ export function Gradebook({ notebookActions, onClassify, onToggleGradebook, sele
   const groups = unique(course.map(item => item.group));
   const group = selection && groups.includes(selection.group) ? selection.group :
     !selection && initial ? initial.group : groups[0] ?? '';
-  const cohort = course.filter(item => item.group === group)
-    .reverse().sort((a, b) => (b.profile.assessmentDate ?? '').localeCompare(a.profile.assessmentDate ?? ''));
+  const cohort = orderGradebookItems(course.filter(item => item.group === group));
   const categories = unique([...assessmentTypes, ...cohort.map(item => item.category)]);
   const category = selection?.category ?? initial?.category ?? categories[0];
   const marks = selection?.marks ?? false;
@@ -192,7 +189,6 @@ export function Gradebook({ notebookActions, onClassify, onToggleGradebook, sele
             <option value="">Tous</option>{Object.entries(filters).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
           </DesignSystemSelect>
         </div>
-        {saveError && <p role="alert">Impossible d’enregistrer le classement. Vérifiez le stockage local puis réessayez.</p>}
         {!visible.length ? <p role="status">{!assignments.length ? 'Aucun devoir pour le moment. Utilisez « Nouvelle correction » pour commencer.' : filter || query ? 'Aucune correction ne correspond à ces filtres.' : 'Aucune correction dans cette rubrique.'}</p> :
           <div className="gb-scroll">
             {marks ? <table className="gb-marks" aria-label="Tableau des notes">
@@ -211,18 +207,6 @@ export function Gradebook({ notebookActions, onClassify, onToggleGradebook, sele
                 const { profile, book } = card;
                 return <tr key={profile.id}>
                   <th scope="row"><Button variant="quiet" disabled={disabled} onClick={() => onOpen(profile)}>{profile.title}</Button>
-                    <DesignSystemSelect className="gb-category" aria-label={'Type d’évaluation de ' + profile.title}
-                      disabled={disabled} value={category} onChange={event => {
-                        const target = event.currentTarget.value;
-                        const type = assessmentTypes.find(value => value === target);
-                        const saved = onClassify(profile.id, type);
-                        setSaveError(!saved);
-                        if (!saved) return;
-                        setQuery(''); setFilter('');
-                        choose({ category: target, offset: categoryOffset(cohort, profile.id, target) });
-                      }}>
-                      {[...assessmentTypes, 'À classer'].map(value => <option key={value}>{value}</option>)}
-                    </DesignSystemSelect>
                   </th>
                   <td>{profile.assessmentDate ? <time dateTime={profile.assessmentDate}>{profile.assessmentDate.split('-').reverse().join('/')}</time> : 'Sans date'}</td>
                   <td>{book?.count ? <><span className="assignment-count">{book.completed}/{book.count} {book.count === 1 ? 'copie notée' : 'copies notées'}</span>

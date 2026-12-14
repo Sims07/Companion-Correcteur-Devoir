@@ -1,5 +1,5 @@
 import { Gradebook } from '../../correction/ui/Gradebook.tsx';
-import { assessmentTypes, levels, locationOf, type GradebookSelection, type AssessmentType } from '../../correction/domain/gradebook.ts';
+import { assessmentTypes, categoryOffset, levels, locationOf, orderGradebookItems, type GradebookSelection, type AssessmentType } from '../../correction/domain/gradebook.ts';
 import { VoiceNotebook } from '../../correction/ui/VoiceNotebook.tsx';
 import { VoiceDictationSettingsPanel } from '../../correction/ui/VoiceDictationSettings.tsx';
 import type { VoiceDictationSettings, VoiceNotebookPort } from '../../correction/ports/voiceNotebook.ts';
@@ -4248,7 +4248,11 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   }
 
   function classifyAssignment(id: string, type: AssessmentType | undefined) {
-    const next = assignmentProfiles.map(profile => profile.id === id ? { ...profile, assessmentType: type } : profile);
+    if (isAnalyzing) return false;
+    const target = assignmentProfiles.find(profile => profile.id === id);
+    if (!target) return false;
+    const updated = { ...target, assessmentType: type };
+    const next = assignmentProfiles.map(profile => profile.id === id ? updated : profile);
     try {
       window.localStorage.setItem(assignmentProfilesKey, JSON.stringify(next));
     } catch {
@@ -4256,6 +4260,12 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
     }
     setAssignmentProfiles(next);
     if (id === activeAssignmentId) setAssessmentType(type);
+    const location = locationOf(updated);
+    const cohort = orderGradebookItems(next.map(profile => ({ profile, ...locationOf(profile) }))
+      .filter(item => item.year === location.year && item.level === location.level && item.group === location.group));
+    setGradebookSelection(current => ({
+      ...location, marks: current?.marks ?? false, offset: categoryOffset(cohort, id, location.category),
+    }));
     return true;
   }
 
@@ -5813,6 +5823,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
         voice={voiceNotebook}
         gradebook={gradebookView}
         notebookActions={notebookActions}
+        onChangeCategory={gradebookView && !isAnalyzing ? type => classifyAssignment(voiceNotebookProfile.id, type) : undefined}
         onRubric={gradebookView && !isAnalyzing ? () => {
           setVoiceNotebookAssignmentId(null);
           switchAssignment(voiceNotebookProfile);
@@ -5828,7 +5839,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
       {!showAiSettings && interfaceMode === 'teacher' && showingAssignmentLanding && !voiceNotebookVisible && <AssignmentLanding
         onToggleGradebook={visibility.laboratory ? () => setExpertGradebook(value => !value) : undefined}
         notebookActions={notebookActions}
-        selection={gradebookSelection} onSelect={setGradebookSelection} onClassify={classifyAssignment}
+        selection={gradebookSelection} onSelect={setGradebookSelection}
         advanced={visibility.laboratory} voice={voiceNotebook} lastNotebookId={lastNotebookId}
         assignments={assignmentProfiles}
         activeAssignmentId={activeAssignmentId}
@@ -6612,6 +6623,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
         notebook={assistedRubric ? {
           context: locationOf({ educationLevel, classLabel, assessmentDate, assessmentType }),
           onReturn: () => setShowAssignmentsHome(true), identity: rubricIdentity, actions: notebookActions,
+          onChangeCategory: type => classifyAssignment(activeAssignmentId, type),
         } : undefined}
         dictation={voiceNotebook && { voice: voiceNotebook, settings: voiceDictationSettings, onSettings: () => setShowAiSettings(true) }}
         importer={renderRubricDocumentImport()} disabled={rubricActionsBusy} locked={simpleRubricLocked}

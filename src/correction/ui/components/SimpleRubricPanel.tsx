@@ -5,7 +5,7 @@ import type { RubricCriterion } from '../../domain/rubric.ts';
 import { notebookQuestions } from '../../domain/notebookRoster.ts';
 import { validQuestionNumbers } from '../../domain/voiceNotebook.ts';
 import { NotebookFrame, NotebookTabs } from '../NotebookTabs.tsx';
-import type { locationOf } from '../../domain/gradebook.ts';
+import type { AssessmentType, locationOf } from '../../domain/gradebook.ts';
 import { RubricDictation, type RubricVoice } from './RubricDictation.tsx';
 import './SimpleRubricPanel.css';
 
@@ -14,7 +14,8 @@ function blankQuestion(): RubricCriterion {
 }
 
 type Props = {
-  notebook?: { context: ReturnType<typeof locationOf>; onReturn: () => void; identity: ReactNode; actions?: ReactNode };
+  notebook?: { context: ReturnType<typeof locationOf>; onReturn: () => void; identity: ReactNode; actions?: ReactNode;
+    onChangeCategory?: (value: AssessmentType | undefined) => boolean };
   dictation?: RubricVoice;
   criteria: readonly RubricCriterion[];
   importer: ReactNode;
@@ -107,7 +108,8 @@ export function SimpleRubricPanel({ notebook, dictation, roster, onResults, crit
     </Dialog>}
   </section>;
   if (!notebook) return panel;
-  return <NotebookFrame context={notebook.context} onReturn={notebook.onReturn} actions={notebook.actions}>
+  return <NotebookFrame context={notebook.context} onReturn={notebook.onReturn} actions={notebook.actions}
+    onChangeCategory={disabled ? undefined : notebook.onChangeCategory}>
     <div className="gb-rubric">
       <NotebookTabs active="rubric" busy={disabled} onEntry={canOpenNotebook ? onOpenNotebook : undefined}
         onStats={onResults} onRubric={() => document.getElementById(title)?.focus()} />

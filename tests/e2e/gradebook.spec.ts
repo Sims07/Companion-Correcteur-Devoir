@@ -96,7 +96,8 @@ test('carnet V5 · création contextualisée, notes, statistiques et reprise loc
   await expect(page.locator('.voice-shortcut')).toContainText('Espace');
   await expect(page.locator('.topbar')).toHaveCount(0);
   const context = page.getByRole('navigation', { name: 'Fil d’Ariane' });
-  await expect(context.getByRole('button')).toHaveCount(1);
+  await expect(context.getByRole('button')).toHaveCount(2);
+  await expect(context.getByRole('button', { name: 'Modifier le type d’évaluation' })).toBeVisible();
   await expect(context.locator('dt')).toHaveText(['Année', 'Niveau', 'Classe ou groupe', 'Type d’évaluation']);
   await expect(context.locator('dd')).toHaveText(['2025 – 2026', 'L2', 'Groupe B', 'TP']);
   const labels = context.locator('dl > div');
@@ -134,14 +135,25 @@ test('carnet V5 · création contextualisée, notes, statistiques et reprise loc
   await page.getByLabel('Nom de la copie').press('Enter');
   await page.getByLabel(/1\. Observation/).fill('0.5');
   await page.getByLabel(/1\. Observation/).press('Enter');
+  const changeType = async (target: string) => {
+    await button('Modifier le type d’évaluation').click();
+    const editor = page.getByRole('dialog', { name: 'Modifier le type d’évaluation' });
+    await editor.getByLabel('Type d’évaluation').selectOption(target);
+    await editor.getByRole('button', { name: 'Enregistrer' }).click();
+    await expect(editor).toHaveCount(0);
+    await expect(context.locator('.gb-assessment-type')).toHaveText(target);
+  };
+  await changeType('À classer');
   await home.click();
-  const category = row.getByRole('combobox', { name: 'Type d’évaluation de TP de microscopie' });
-  await category.selectOption('À classer');
   await expect(page.getByRole('button', { name: /^À classer 1/ })).toHaveAttribute('aria-pressed', 'true');
-  await category.selectOption('Examen final');
+  await expect(row.getByRole('combobox')).toHaveCount(0);
+  await actions.getByRole('button', { name: 'Voir les notes' }).click();
+  await changeType('Examen final');
+  await home.click();
   await expect(page.getByRole('button', { name: /^À classer / })).toHaveCount(0);
   await page.reload();
-  await expect(category).toHaveValue('Examen final');
+  await expect(page.getByRole('button', { name: /^Examen final 1/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(row.getByRole('combobox')).toHaveCount(0);
   await expect(button('L2')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByLabel('Classe ou groupe')).toHaveValue('Groupe B');
   await expect(button('2025 – 2026')).toHaveAttribute('aria-pressed', 'true');
@@ -193,8 +205,18 @@ test('le classement reste intact en cas d’échec et peut être repris sur un a
     localStorage.setItem(key, JSON.stringify([active, { ...active, id: 'other', title: 'Histologie' }]));
   });
   await page.reload();
-  const select = page.getByRole('combobox', { name: 'Type d’évaluation de Histologie' });
+  const row = page.getByRole('row', { name: /Histologie/ });
+  await expect(row.getByRole('combobox')).toHaveCount(0);
+  await row.getByRole('button', { name: 'Saisir les notes' }).click();
+  await page.getByRole('button', { name: 'Modifier le type d’évaluation' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Modifier le type d’évaluation' });
+  const select = dialog.getByLabel('Type d’évaluation');
   await expect(select).toHaveValue('À classer');
+  await select.selectOption('TP');
+  await dialog.getByRole('button', { name: 'Annuler' }).click();
+  const type = page.locator('.gb-assessment-type');
+  await expect(type).toHaveText('À classer');
+  await page.getByRole('button', { name: 'Modifier le type d’évaluation' }).click();
   await page.evaluate(() => {
     const save = Storage.prototype.setItem;
     Storage.prototype.setItem = function (key, value) {
@@ -206,15 +228,19 @@ test('le classement reste intact en cas d’échec et peut être repris sur un a
     };
   });
   await select.selectOption('TP');
-  await expect(page.getByRole('alert')).toContainText('Impossible d’enregistrer le classement');
-  await expect(select).toHaveValue('À classer');
-  await select.selectOption('TP');
-  await expect(select).toHaveValue('TP');
-  await expect(page.getByRole('alert')).toHaveCount(0);
+  await dialog.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(dialog.getByRole('alert')).toContainText('Impossible d’enregistrer le classement');
+  await expect(type).toHaveText('À classer');
+  await dialog.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(type).toHaveText('TP');
+  await page.getByRole('navigation', { name: 'Fil d’Ariane' }).getByRole('button', { name: 'Mon carnet de notes' }).click();
+  await expect(page.getByRole('button', { name: /^TP 1/ })).toHaveAttribute('aria-pressed', 'true');
+  await expect(row).toBeVisible();
   await page.reload();
-  await expect(page.getByRole('combobox', { name: 'Type d’évaluation de Devoir de biologie' })).toHaveValue('À classer');
   await page.getByRole('button', { name: /^TP 1/ }).click();
-  await expect(select).toHaveValue('TP');
+  await row.getByRole('button', { name: 'Saisir les notes' }).click();
+  await expect(type).toHaveText('TP');
 });
 
 test('le dernier devoir entièrement noté peut être supprimé sans recréer le devoir exemple', async ({ page }) => {
