@@ -1569,7 +1569,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
         window.localStorage.setItem(activeAssignmentKey, activeAssignmentId);
         window.localStorage.setItem(assignmentTitleKey, assignmentTitle);
         window.localStorage.setItem(LOCAL_MEMORY_RUBRIC_FINGERPRINT_KEY, fingerprintRubric(rubric.title, rubricAsJson(rubric)));
-        window.dispatchEvent(new Event(LOCAL_MEMORY_RUBRIC_UPDATED_EVENT));
+        queueMicrotask(() => window.dispatchEvent(new Event(LOCAL_MEMORY_RUBRIC_UPDATED_EVENT)));
       } catch { /* Keep the current assignment usable when browser storage is unavailable. */ }
       return next;
     });
@@ -5206,7 +5206,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   }, [visibleBrowserHash, browserNavigationRequest]);
 
   function resumeAssignment(profile: AssignmentProfile) {
-    if (profile.simpleRubric && !visibility.laboratory) {
+    if (profile.simpleRubric && gradebookView) {
       switchAssignment(profile);
       setTeacherStep('rubric');
       setShowAssignmentsHome(false);
@@ -5514,7 +5514,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   const notebookRubricReady = !hasUntitledTeacherCriteria && validNotebookQuestions(
     notebookQuestions(rubric.criteria),
   );
-  const assistedRubric = showSimpleRubric && teacherStep === 'rubric' && !visibility.laboratory && Boolean(voiceNotebook) && !copyNavigation.copies.length;
+  const assistedRubric = showSimpleRubric && teacherStep === 'rubric' && gradebookView && Boolean(voiceNotebook) && !copyNavigation.copies.length;
   let simpleRubricLocked = false;
   let rosterCount = 0;
   if (showSimpleRubric && teacherStep === 'rubric' && voiceNotebook) {
@@ -6516,7 +6516,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
           <label className="field-label" htmlFor="assignment-description">Description et objectifs pédagogiques</label>
           <textarea id="assignment-description" rows={3} value={assignmentDescription} onChange={(event) => { const value = event.target.value; setAssignmentDescription(value); if (!question.trim() || question === defaultQuestion) setQuestion(value); }} placeholder="Ex. Vérifier la compréhension de la mitose, la capacité à interpréter un schéma et à utiliser le vocabulaire scientifique." />
           <label className="field-label" htmlFor="assignment-education-level">Niveau scolaire / universitaire</label>
-          <DesignSystemSelect id="assignment-education-level" value={educationLevel} onChange={(event) => setEducationLevel(event.target.value)}>
+          <DesignSystemSelect id="assignment-education-level" value={educationLevel} onChange={(event) => { setGradebookSelection(undefined); setEducationLevel(event.target.value); }}>
             <option value="">Choisir un niveau (facultatif)</option>{levels.includes(educationLevel) && <option>{educationLevel}</option>}
             <option value="Lycée — Seconde">Lycée — Seconde</option><option value="Lycée — Première">Lycée — Première</option><option value="Lycée — Terminale">Lycée — Terminale</option>
             <option value="Université — Licence 1">Université — Licence 1</option><option value="Université — Licence 2">Université — Licence 2</option><option value="Université — Licence 3">Université — Licence 3</option>

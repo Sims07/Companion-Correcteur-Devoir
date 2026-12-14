@@ -238,7 +238,7 @@ Dans **Préparer le barème**, le curseur est déjà dans le premier intitulé. 
 
 En mode professeur, choisir l’année universitaire (septembre à août), le niveau puis la classe ou le groupe. Les intercalaires séparent contrôle continu, TP et examen final. Les dossiers sans date restent dans « Sans date ». « À classer » conserve les anciennes évaluations sans type. Le barème permet de préciser leur type.
 
-« Nouvelle correction » reprend la rubrique sélectionnée. Saisir l’intitulé et vérifier la date, le niveau et le groupe, puis préparer le barème. Dans « Corrections », ouvrir la saisie ou les statistiques de l’évaluation. La barre d’espace commande la dictée dans la copie, hors des champs de saisie, une fois le microphone configuré. Le tableau affiche jusqu’à cinq évaluations à la fois, avec leur propre barème. Un zéro est une note, un tiret indique une copie incomplète et un point indique une copie absente de la liste.
+« Nouvelle correction » reprend la rubrique sélectionnée. Saisir l’intitulé et vérifier la date, le niveau et le groupe, puis préparer le barème. Dans « Corrections », ouvrir la saisie ou les statistiques de l’évaluation. La barre d’espace commande la dictée dans la copie, hors des champs de saisie, une fois le microphone configuré. Le tableau affiche jusqu’à cinq évaluations à la fois, avec leur propre barème. Un zéro est une note, un tiret indique une copie incomplète et « N/A » indique une copie absente de la liste.
 
 Les listes d’étudiants sont locales à chaque correction. Utiliser le même libellé distinct pour chaque étudiant dans les différentes évaluations du groupe. Les libellés différents restent séparés. En cas d’homonymie, ajouter un identifiant distinctif. Les données restent dans le stockage local existant.
 

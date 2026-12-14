@@ -25,7 +25,7 @@ export function Gradebook({ onToggleGradebook, selection, onSelect, assignments,
   const [filter, setFilter] = useState('');
   const today = new Date().toLocaleDateString('sv-SE');
   const currentYear = schoolYear(today);
-  const all = assignments.map(profile => ({ profile, ...locationOf(profile) }));
+  const all = useMemo(() => assignments.map(profile => ({ profile, ...locationOf(profile) })), [assignments]);
   const initial = all.find(item => item.profile.id === activeAssignmentId) ??
     all.find(item => item.profile.id === lastNotebookId) ?? all[0];
   const years = unique([currentYear, ...all.map(item => item.year)]).sort();
@@ -43,14 +43,19 @@ export function Gradebook({ onToggleGradebook, selection, onSelect, assignments,
   const marks = selection?.marks ?? false;
   const books = useMemo(() => {
     const result = new Map<string, ReturnType<typeof readNotebookResults> & ReturnType<typeof notebookSummary>>();
-    for (const profile of assignments) {
+    for (const item of all) {
+      if (item.year !== year || item.level !== level || item.group !== group || item.category !== category) continue;
+      const { profile } = item;
       try {
         const book = voice?.load(profile.id);
-        if (book) result.set(profile.id, { ...readNotebookResults(book), ...notebookSummary(book) });
+        if (book) {
+          const results = readNotebookResults(book);
+          result.set(profile.id, { ...results, ...notebookSummary(book, results) });
+        }
       } catch { /* Opening the correction displays its local recovery message. */ }
     }
     return result;
-  }, [assignments, voice]);
+  }, [all, year, level, group, category, voice]);
   const cards = cohort.filter(item => item.category === category).map(({ profile }) => {
     const book = books.get(profile.id);
     const ready = !!onOpenVoiceNotebook && validNotebookQuestions(notebookQuestions(profile.rubric.criteria));
@@ -88,7 +93,7 @@ export function Gradebook({ onToggleGradebook, selection, onSelect, assignments,
       {(ready || book) && <Button variant="quiet" disabled={disabled} onClick={() => { onSelect(cursor); onOpenVoiceNotebook?.(profile, true); }}>Statistiques</Button>}
     </div>;
   }
-  const students = groupRows(cards.map(({ profile, book }) => ({ id: profile.id, rows: book?.rows ?? [] })));
+  const students = marks ? groupRows(cards.map(({ profile, book }) => ({ id: profile.id, rows: book?.rows ?? [] }))) : [];
   const average = (book: typeof cards[number]['book']) => book?.average == null ? '—' :
     number.format(book.average) + ' / ' + number.format(book.max);
   return <section className="gradebook" aria-label="Carnet de notes">
@@ -139,8 +144,8 @@ export function Gradebook({ onToggleGradebook, selection, onSelect, assignments,
               <tbody>{students.map(({ label, marks: scores }, index) => <tr key={index}><th scope="row">{label}</th>
                 {visible.map(({ profile, book }) => {
                   const value = scores.get(profile.id);
-                  return <td key={profile.id}>{value === undefined ? '·' : value === null ? '—' :
-                    number.format(value) + ' / ' + number.format(book!.max)}</td>;
+                  return <td key={profile.id}>{value === undefined ? 'N/A' : value === null ? '—' :
+                    number.format(value) + ' / ' + number.format(book?.max ?? 0)}</td>;
                 })}</tr>)}</tbody>
               <tfoot><tr><th>Moyenne</th>{visible.map(({ profile, book }) => <td key={profile.id}>{average(book)}</td>)}</tr></tfoot>
             </table> : <table className="gb-list" aria-label="Corrections">
@@ -162,7 +167,7 @@ export function Gradebook({ onToggleGradebook, selection, onSelect, assignments,
               })}</tbody>
             </table>}
           </div>}
-        {marks && <p>— Note à saisir · Point seul (·) pour une copie absente de la liste. Seules les copies entièrement notées figurent dans les moyennes.</p>}
+        {marks && <p>— Note à saisir　·　N/A Copie absente de la liste　·　Moyennes calculées sur les copies entièrement notées.</p>}
       </div>
     </div>
     {onToggleGradebook && <Button variant="quiet" onClick={onToggleGradebook}>Retour à la liste avancée</Button>}

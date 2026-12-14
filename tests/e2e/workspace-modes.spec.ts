@@ -166,7 +166,7 @@ for (const withDecision of [false, true]) {
       }] },
     }])));
     await page.reload();
-    await openActiveAssignment(page);
+    await openActiveAssignment(page, 'Biologie cellulaire');
     await page.locator('#copy-files').setInputFiles({
       name: 'copie-test.png', mimeType: 'image/png',
       buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jxioAAAAASUVORK5CYII=', 'base64'),

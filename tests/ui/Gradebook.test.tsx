@@ -13,11 +13,13 @@ it('isolates the selected cohort, paginates corrections and shows actual denomin
     classLabel: index === 7 ? 'B' : 'A', assessmentType: 'TP',
     rubric: { criteria: [{ id: 'q', title: 'Mitose', maxPoints: 7 }] },
   })) as AssignmentCardProfile[];
+  const load = vi.fn((id: string) => id === '6' ? notebook : null);
   const result = renderToStaticMarkup(<Gradebook assignments={assignments} activeAssignmentId="6" onSelect={vi.fn()}
     selection={{ year: '2026 – 2027', level: 'L1', group: 'A', category: 'TP', marks: true, page: 0 }}
-    voice={{ load: (id: string) => id === '6' ? notebook : null } as VoiceNotebookPort}
+    voice={{ load } as unknown as VoiceNotebookPort}
     archivedCorrections={[]} backgroundJobs={[]} currentCopy={null} disabled={false} onCreate={vi.fn()}
     onDuplicate={vi.fn()} onOpen={vi.fn()} onDelete={vi.fn()} onReturn={vi.fn()} onOpenVoiceNotebook={vi.fn()} />);
+  expect(load).not.toHaveBeenCalledWith('7');
   expect(result).toContain('1 à 5 sur 7');
   expect(result).toContain('Sujet 6');
   expect(result).not.toContain('Sujet 7');

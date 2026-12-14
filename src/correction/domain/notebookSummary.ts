@@ -1,8 +1,8 @@
 import type { Notebook } from './voiceNotebook.ts';
 import { readNotebookResults } from './voiceNotebookResults.ts';
 
-export function notebookSummary(book: Notebook) {
-  const { rows, completed, average, max } = readNotebookResults(book);
+export function notebookSummary(book: Notebook, results = readNotebookResults(book)) {
+  const { rows, completed, average, max } = results;
   return {
     completed, average, max, count: rows.length,
     incomplete: rows.filter(row => row.answered > 0 && row.total === null).length,
