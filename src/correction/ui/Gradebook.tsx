@@ -150,7 +150,7 @@ export function Gradebook({ notebookActions, onClassify, onToggleGradebook, sele
     number.format(book.average) + ' / ' + number.format(book.max);
   return <section className="gradebook" aria-label="Carnet de notes">
     {notebookActions && <header className="gb-cover">
-      <div><h1>Mon carnet de notes</h1><span>Compagnon</span></div>
+      <h1>Mon carnet de notes</h1>
       {notebookActions}
     </header>}
     <nav className="gb-years" aria-label="Année universitaire">

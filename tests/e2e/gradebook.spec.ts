@@ -59,6 +59,7 @@ test('carnet V5 · création contextualisée, notes, statistiques et reprise loc
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   const home = page.getByRole('navigation', { name: 'Fil d’Ariane' }).getByRole('button', { name: 'Mon carnet de notes' });
   await expect(page.getByRole('heading', { name: 'Mon carnet de notes', exact: true })).toBeVisible();
+  await expect(page.locator('.gb-cover').getByText('Compagnon', { exact: true })).toHaveCount(0);
   await expect(page.locator('.topbar')).toHaveCount(0);
   await button('L2').click();
   await page.getByRole('button', { name: /^TP / }).click();
@@ -98,6 +99,12 @@ test('carnet V5 · création contextualisée, notes, statistiques et reprise loc
   await expect(context.getByRole('button')).toHaveCount(1);
   await expect(context.locator('dt')).toHaveText(['Année', 'Niveau', 'Classe ou groupe', 'Type d’évaluation']);
   await expect(context.locator('dd')).toHaveText(['2025 – 2026', 'L2', 'Groupe B', 'TP']);
+  const labels = context.locator('dl > div');
+  await expect(labels).toHaveCount(4);
+  for (const label of await labels.all()) {
+    await expect(label).toHaveCSS('border-top-style', 'solid');
+    await expect(label).toHaveCSS('border-top-width', '1px');
+  }
   await expect(page.locator('.gb-title time')).toHaveText('7 novembre 2025');
   await expect(button('Saisie des notes')).toHaveCSS('writing-mode', 'vertical-rl');
   const name = page.getByLabel('Nom de la copie');
