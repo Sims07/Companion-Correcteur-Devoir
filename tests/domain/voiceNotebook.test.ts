@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { addNotebookCopy, applyNotebookCommands, createNotebook, notebookPrompt, notebookTotal,
-  parseStoredNotebook, removeNotebookCopy, selectNotebookCopy } from '../../src/correction/domain/voiceNotebook.ts';
+  parseStoredNotebook, removeNotebookCopy, renameNotebookCopy, selectNotebookCopy } from '../../src/correction/domain/voiceNotebook.ts';
 
 const questions = [{ id: 'q1', label: 'Question 1', maxPoints: 3 }, { id: 'q2', label: 'Question 2', maxPoints: 4 }];
 const setup = () => selectNotebookCopy(addNotebookCopy(addNotebookCopy(createNotebook('test', questions), 'mia', 'Mia'), 'noah', 'Noah'), 'mia');
@@ -57,6 +57,21 @@ describe('teacher notes are atomic and independent from AI correction', () => {
     expect(() => parseStoredNotebook(notebook, 'other')).toThrow();
     expect(() => parseStoredNotebook({ ...notebook, activeCopyId: 'absent' }, 'test')).toThrow();
     expect(() => parseStoredNotebook({ ...notebook, copies: [{ id: 'mia', label: 'Mia', points: { q1: 8 } }] }, 'test')).toThrow();
+  });
+
+  it('renames a copy by its stable id without changing scores, its position or active selection', () => {
+    const before = apply([score('mia', 'q1', 0), score('mia', 'q2', 2.5)]);
+    const after = renameNotebookCopy(before, 'mia', ' Mía Martin ');
+    expect(after.copies).toEqual([{ ...before.copies[0], label: 'Mía Martin' }, before.copies[1]]);
+    expect(before.copies[0].label).toBe('Mia');
+    expect(after.activeCopyId).toBe('mia');
+    expect(after.revision).toBe(before.revision + 1);
+    expect(parseStoredNotebook(after, 'test')).toEqual(after);
+    expect(renameNotebookCopy(after, 'mia', ' Mía Martin ')).toBe(after);
+    expect(renameNotebookCopy(before, 'mia', 'Mía').copies[0].label).toBe('Mía');
+    expect(() => renameNotebookCopy(before, 'mia', ' NOÁH ')).toThrow(/déjà utilisé/);
+    expect(() => renameNotebookCopy(before, 'mia', ' ')).toThrow(/nom/);
+    expect(() => renameNotebookCopy(before, 'unknown', 'Lina')).toThrow(/ne figure pas/);
   });
 
   it('removes just the requested copy and safely reselects or clears the active copy', () => {

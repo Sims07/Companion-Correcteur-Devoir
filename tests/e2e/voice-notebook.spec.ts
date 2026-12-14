@@ -881,6 +881,43 @@ test('copies can be added directly and removed only after confirming the identif
   await expect(page.getByRole('button', { name: 'Dicter', exact: true })).toBeDisabled();
 });
 
+test('renommer un étudiant conserve les points et le nouveau nom après actualisation', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await openNotebook(page);
+  await addCopy(page, 'Mia');
+  await addCopy(page, 'Noah');
+  for (const [label, value] of [[firstPoint, '0'], [secondPoint, '2'], [/3\. /, '1']] as const) {
+    await page.getByLabel(label).fill(value);
+    await page.getByLabel(label).press('Enter');
+  }
+  const action = page.getByRole('button', { name: 'Modifier le nom de l’étudiant' });
+  await action.click();
+  const dialog = page.getByRole('dialog', { name: 'Modifier le nom de l’étudiant' });
+  const name = dialog.getByLabel('Nom de l’étudiant');
+  await expect(name).toBeFocused();
+  await expect(name).toHaveValue('Noah');
+  await name.fill('MÍA');
+  await name.press('Enter');
+  await expect(dialog.getByRole('alert')).toContainText('déjà utilisé');
+  await dialog.getByRole('button', { name: 'Annuler' }).click();
+  await expect(page.getByRole('heading', { name: 'Points · Noah' })).toBeVisible();
+
+  await action.click();
+  await name.fill('Noa Dupont');
+  await dialog.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Points · Noa Dupont' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  await page.reload();
+  await openNotebook(page);
+  await expect(page.getByRole('heading', { name: 'Points · Noa Dupont' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Noah', exact: true })).toHaveCount(0);
+  await expect(page.getByLabel(firstPoint)).toHaveValue('0');
+  await expect(page.getByLabel(secondPoint)).toHaveValue('2');
+  await expect(page.getByLabel(/3\. /)).toHaveValue('1');
+});
+
 test('automatically fills both a roster and a blank Excel template without sending grades', async ({ page }) => {
   const ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
   const rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';

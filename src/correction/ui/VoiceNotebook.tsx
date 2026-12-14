@@ -10,6 +10,7 @@ import {
   reweightNotebook,
   NotebookScoreAboveMaximumError,
   removeNotebookCopy,
+  renameNotebookCopy,
   selectNotebookCopy,
   type Notebook,
   type NotebookQuestion,
@@ -94,6 +95,9 @@ function OpenNotebook({ gradebook, notebookActions, onRubric, initialResults, as
   const [search, setSearch] = useState('');
   const [name, setName] = useState('');
   const [copyToRemove, setCopyToRemove] = useState<string | null>(null);
+  const [renaming, setRenaming] = useState<{ id: string; label: string; error?: string } | null>(null);
+  const renameInput = useRef<HTMLInputElement>(null);
+  const renamingId = renaming?.id;
   const [addedCopy, setAddedCopy] = useState('');
   const copyNameInput = useRef<HTMLInputElement>(null);
   const { relay, relayToken, connection } = settings;
@@ -130,6 +134,13 @@ function OpenNotebook({ gradebook, notebookActions, onRubric, initialResults, as
     const timer = setInterval(() => setElapsed(Math.floor((Date.now() - since) / 1000)), 250);
     return () => clearInterval(timer);
   }, [stage]);
+
+  useEffect(() => {
+    if (!renamingId) return;
+    // The native dialog is opened by the Design System after mounting.
+    const frame = requestAnimationFrame(() => { renameInput.current?.focus(); renameInput.current?.select(); });
+    return () => cancelAnimationFrame(frame);
+  }, [renamingId]);
 
   function changeStage(next: Stage | null) {
     setElapsed(0);
@@ -171,6 +182,22 @@ function OpenNotebook({ gradebook, notebookActions, onRubric, initialResults, as
       setName('');
       if (micConfigured) studentHeading.current?.focus();
       else copyNameInput.current?.focus();
+    }
+  }
+
+  function renameCopy(event: FormEvent) {
+    event.preventDefault();
+    if (!renaming || !book || locked || pendingRef.current) return;
+    try {
+      const next = renameNotebookCopy(book, renaming.id, renaming.label);
+      if (next !== book) {
+        store(next, 'Nom modifié. Les notes sont conservées.', true);
+        // An earlier dictation snapshot includes the old label.
+        setUndo(null);
+      }
+      setRenaming(null);
+    } catch (error) {
+      setRenaming({ ...renaming, error: fault(error) });
     }
   }
 
@@ -417,6 +444,18 @@ function OpenNotebook({ gradebook, notebookActions, onRubric, initialResults, as
         onClick={() => { setExcelRequest(false); setResultsOpened(true); setShowResults(true); }}>Résultats détaillés <span aria-hidden="true">→</span></Button>}
       </div>
     </div>
+    {renaming && <Dialog title="Modifier le nom de l’étudiant" onClose={() => setRenaming(null)}
+      actions={<>
+        <Button variant="secondary" onClick={() => setRenaming(null)}>Annuler</Button>
+        <Button type="submit" form="voice-rename-copy" disabled={locked || !renaming.label.trim()}>Enregistrer</Button>
+      </>}>
+      <form id="voice-rename-copy" onSubmit={renameCopy}>
+        <Field label="Nom de l’étudiant" htmlFor="voice-rename-label" error={renaming.error} required>
+          <TextInput ref={renameInput} id="voice-rename-label" maxLength={120} value={renaming.label}
+            onChange={event => setRenaming({ ...renaming, label: event.target.value, error: undefined })} />
+        </Field>
+      </form>
+    </Dialog>}
     {removing && <Dialog title="Supprimer cette copie ?" subtitle={removing.label}
       onClose={() => setCopyToRemove(null)}
       actions={<>
@@ -495,6 +534,13 @@ function OpenNotebook({ gradebook, notebookActions, onRubric, initialResults, as
                   <strong>{number.format(notebookTotal(active))} / {number.format(results.max)}</strong>
                   <small>{Object.keys(active.points).length < book.questions.length ? 'Total provisoire' : 'Note finale'}</small>
                 </div>
+                <Button variant="quiet" title="Modifier le nom de l’étudiant" aria-label="Modifier le nom de l’étudiant" disabled={locked}
+                  onClick={() => setRenaming({ id: active.id, label: active.label })}>
+                  <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
+                    strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                    <path d="m14 6 4 4M4 20l5-.9L20 8l-4-4L5 15z" />
+                  </svg>
+                </Button>
                 <Button variant="quiet" title="Supprimer la copie" aria-label="Supprimer la copie" disabled={locked}
                   onClick={() => setCopyToRemove(active.id)}>
                   <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
