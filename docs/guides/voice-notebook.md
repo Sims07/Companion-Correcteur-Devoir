@@ -189,7 +189,7 @@ Dans **Résultats détaillés**, la moyenne, la médiane et la réussite par que
 
 ## Préparer une classe
 
-En mode Professeur, dépliez **Créer un devoir** sur l’accueil. Les numéros du barème sont modifiables (par exemple 1.1 et 1.2) et doivent être uniques. La dictée et les en-têtes Excel utilisent ces numéros. Dans **Ajouter des élèves**, collez une colonne de noms, un par ligne. Deux homonymes doivent être distingués. Le carnet garde les notes des élèves déjà saisis quand la liste est réordonnée. Pour supprimer une copie notée, utilisez la confirmation individuelle dans le carnet.
+En mode Professeur, dépliez **Créer un devoir** sur l’accueil. Les numéros du barème sont modifiables (par exemple 1.1 et 1.2) et doivent être uniques. La dictée et les en-têtes Excel utilisent ces numéros. Dans **Ajouter des élèves**, collez une colonne de noms, un par ligne. Deux homonymes doivent être distingués. Pour corriger le nom d’un étudiant, sélectionnez sa copie et utilisez le crayon **Modifier le nom de l’étudiant** à côté de la note. Les points restent attachés à la même copie. Le carnet garde les notes des élèves déjà saisis quand la liste est réordonnée. Pour supprimer une copie notée, utilisez la confirmation individuelle dans le carnet.
 
 ## Lire la progression dans Mes devoirs
 

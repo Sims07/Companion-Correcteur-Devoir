@@ -88,6 +88,22 @@ export function addNotebookCopy(notebook: Notebook, id: string, label: string): 
   return { ...notebook, copies: [...notebook.copies, { id, label: clean, points: {} }], activeCopyId: id, revision: notebook.revision + 1 };
 }
 
+export function renameNotebookCopy(notebook: Notebook, id: string, label: string): Notebook {
+  const clean = label.trim();
+  if (!boundedText(clean, 120)) throw new Error('Indiquez un nom de copie de 120 caractères maximum.');
+  const copy = notebook.copies.find(item => item.id === id);
+  if (!copy) throw new Error('Cette copie ne figure pas dans le Carnet.');
+  if (copy.label === clean) return notebook;
+  if (notebook.copies.some(item => item.id !== id && item.label.localeCompare(clean, 'fr', { sensitivity: 'base' }) === 0)) {
+    throw new Error('Ce nom est déjà utilisé. Indiquez un nom distinct pour éviter de confondre les copies.');
+  }
+  return {
+    ...notebook,
+    copies: notebook.copies.map(item => item.id === id ? { ...item, label: clean } : item),
+    revision: notebook.revision + 1,
+  };
+}
+
 export function removeNotebookCopy(notebook: Notebook, id: string): Notebook {
   const index = notebook.copies.findIndex(copy => copy.id === id);
   if (index < 0) throw new Error('Cette copie ne figure pas dans le Carnet.');
