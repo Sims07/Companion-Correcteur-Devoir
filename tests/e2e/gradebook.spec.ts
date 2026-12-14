@@ -142,10 +142,15 @@ test('carnet V5 · création contextualisée, notes, statistiques et reprise loc
   await expect(toolbar.locator('figure')).toHaveCount(0);
   await expect(toolbar.getByText('Exporter vers Excel')).toBeVisible();
   expect(await toolbar.evaluate(el => el.clientHeight)).toBeLessThan(80);
-  await expect(page.locator('.voice-notebook-list-head')).toHaveText('ÉlèveNote');
+  const columns = page.locator('.voice-notebook-list-head');
+  await expect(columns.locator('span')).toHaveText(['Élève', 'Note']);
+  await expect(columns).toHaveCSS('background-color', 'rgb(240, 238, 236)');
+  const ring = () => page.locator('.voice-notebook-grading').evaluate(el => getComputedStyle(el, '::after').backgroundImage);
+  expect(await ring()).toContain('linear-gradient');
   await expect(page.locator('.voice-student h3')).toHaveCSS('font-size', '24px');
   await page.setViewportSize({ width: 390, height: 844 });
   await expect(toolbar.getByRole('progressbar')).toBeVisible();
+  expect(await ring()).not.toContain('linear-gradient');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await page.setViewportSize({ width: 1280, height: 720 });
   const changeType = async (target: string) => {
