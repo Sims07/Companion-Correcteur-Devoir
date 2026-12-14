@@ -4255,12 +4255,27 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   function deleteAssignment(profile: AssignmentProfile) {
     if (isAnalyzing || assignmentProfiles.length <= 1) return;
 
-    try { voiceNotebook?.remove(profile.id); } catch {
-      setAssignmentRemovalError('Le Carnet vocal n’a pas pu être retiré du stockage local. Le devoir n’a pas été supprimé.');
+    const nextProfiles = assignmentProfiles.filter((item) => item.id !== profile.id);
+    // Deleting another assignment does not change the active assignment and
+    // therefore does not trigger its autosave effect.
+    try {
+      window.localStorage.setItem(assignmentProfilesKey, JSON.stringify(nextProfiles));
+    } catch {
+      setAssignmentRemovalError('Impossible d’enregistrer la suppression. Le devoir n’a pas été supprimé.');
+      return;
+    }
+    try {
+      voiceNotebook?.remove(profile.id);
+    } catch {
+      try {
+        window.localStorage.setItem(assignmentProfilesKey, JSON.stringify(assignmentProfiles));
+        setAssignmentRemovalError('Le Carnet vocal n’a pas pu être retiré du stockage local. Le devoir n’a pas été supprimé.');
+      } catch {
+        setAssignmentRemovalError('Impossible de confirmer la suppression dans le stockage local. Les notes du devoir ont été conservées.');
+      }
       return;
     }
     setAssignmentRemovalError('');
-    const nextProfiles = assignmentProfiles.filter((item) => item.id !== profile.id);
     setAssignmentProfiles(nextProfiles);
     setAssignmentDrafts((current) => {
       const next = { ...current };

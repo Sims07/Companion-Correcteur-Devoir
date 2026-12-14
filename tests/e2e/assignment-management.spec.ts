@@ -83,3 +83,52 @@ test('the assignment library keeps 20 assignments discoverable across pages and 
   await expect(page.locator('.assignments-card-grid')).toBeVisible();
   await expect(page.locator('.assignment-overview-card').first()).toBeVisible();
 });
+
+test.describe('suppression dans le carnet professeur', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+  const profilesKey = 'companion-correcteur:assignments:v1';
+  const activeKey = 'companion-correcteur:active-assignment:v1';
+  const bookKey = 'companion-correcteur:voice-notebook:v1:assignment-default';
+
+  async function prepareNotebook(page: import('@playwright/test').Page) {
+    await page.goto('/');
+    await expect(page.locator('.gb-list')).toBeVisible();
+    await page.evaluate(({ profilesKey, activeKey }) => {
+      const [biology] = JSON.parse(localStorage.getItem(profilesKey)!);
+      const current = { ...biology, id: 'assignment-current', title: 'Devoir à conserver' };
+      localStorage.setItem(profilesKey, JSON.stringify([biology, current]));
+      localStorage.setItem(activeKey, current.id);
+    }, { profilesKey, activeKey });
+    await page.reload();
+    await expect(page.locator('.gb-list')).toContainText('Devoir à conserver');
+    return page.locator('.gb-list tbody tr').filter({ hasText: 'Devoir de biologie' });
+  }
+
+  test('un devoir non actif reste supprimé après actualisation', async ({ page }) => {
+    const biology = await prepareNotebook(page);
+    await biology.getByRole('button', { name: 'Supprimer', exact: true }).click();
+    await page.getByRole('button', { name: 'Supprimer le devoir', exact: true }).click();
+    await expect(biology).toHaveCount(0);
+    await page.reload();
+    await expect(page.locator('.gb-list')).toContainText('Devoir à conserver');
+    await expect(biology).toHaveCount(0);
+  });
+
+  test('un échec du stockage conserve le devoir et ses notes', async ({ page }) => {
+    const biology = await prepareNotebook(page);
+    const originalNotes = '{"fixture":"notes à conserver"}';
+    await page.evaluate(({ profilesKey, bookKey, originalNotes }) => {
+      localStorage.setItem(bookKey, originalNotes);
+      const set = Storage.prototype.setItem;
+      Storage.prototype.setItem = function (key, value) {
+        if (key === profilesKey) throw new DOMException('Stockage indisponible', 'QuotaExceededError');
+        set.call(this, key, value);
+      };
+    }, { profilesKey, bookKey, originalNotes });
+    await biology.getByRole('button', { name: 'Supprimer', exact: true }).click();
+    await page.getByRole('button', { name: 'Supprimer le devoir', exact: true }).click();
+    await expect(page.getByRole('alert').filter({ hasText: 'Le devoir n’a pas été supprimé' })).toBeVisible();
+    await expect(biology).toBeVisible();
+    expect(await page.evaluate(key => localStorage.getItem(key), bookKey)).toBe(originalNotes);
+  });
+});

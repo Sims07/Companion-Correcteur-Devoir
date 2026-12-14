@@ -1,6 +1,6 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { expect, it, vi } from 'vitest';
-import { NotebookTabs } from '../../src/correction/ui/NotebookTabs.tsx';
+import { NotebookFrame, NotebookTabs } from '../../src/correction/ui/NotebookTabs.tsx';
 import { Gradebook } from '../../src/correction/ui/Gradebook.tsx';
 import { createNotebook } from '../../src/correction/domain/voiceNotebook.ts';
 import type { AssignmentCardProfile } from '../../src/correction/ui/AssignmentsHome.tsx';
@@ -49,4 +49,14 @@ it('keeps the active rubric visible and blocks navigation during dictation or im
   expect(html).toMatch(/aria-pressed="true"[^>]*>Barème</);
   expect(html).toMatch(/<button[^>]*disabled[^>]*>Saisie des notes</);
   expect(html).toMatch(/<button[^>]*disabled[^>]*>Statistiques</);
+});
+
+it('labels the group and assessment type without showing fallback levels or dates as tabs', () => {
+  const html = renderToStaticMarkup(<NotebookFrame onReturn={vi.fn()}
+    context={{ year: 'Sans date', level: 'Autre', group: 'Bio A', category: 'Contrôle continu' }}>
+    <main />
+  </NotebookFrame>);
+  expect(html).toContain('<dt>Classe ou groupe</dt><dd>Bio A</dd>');
+  expect(html).toContain('<dt>Type d’évaluation</dt><dd>Contrôle continu</dd>');
+  expect(html).not.toMatch(/Autre|Sans date|<dt>Niveau|<dt>Année/);
 });
