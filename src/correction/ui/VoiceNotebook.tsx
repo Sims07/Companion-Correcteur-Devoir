@@ -21,7 +21,7 @@ import { resolveNotebookDictation, type DictatedPoint } from '../domain/voiceNot
 import { readNotebookResults, withNotebookProgress } from '../domain/voiceNotebookResults.ts';
 import { alignEmptyRoster } from '../domain/notebookRoster.ts';
 import { NotebookFrame, NotebookTabs } from './NotebookTabs.tsx';
-import type { locationOf } from '../domain/gradebook.ts';
+import type { AssessmentType, locationOf } from '../domain/gradebook.ts';
 import { VoiceNotebookOverview } from './VoiceNotebookOverview.tsx';
 import { VoiceNotebookResults } from './VoiceNotebookResults.tsx';
 import type { VoiceDictationSettings, VoiceNotebookPort } from '../ports/voiceNotebook.ts';
@@ -38,6 +38,7 @@ type Props = {
   voice: VoiceNotebookPort;
   gradebook?: boolean;
   notebookActions?: ReactNode;
+  onChangeCategory?: (value: AssessmentType | undefined) => boolean;
   onRubric?: () => void;
   initialResults?: boolean;
   onReturn: () => void;
@@ -85,7 +86,7 @@ export function VoiceNotebook({ visible, ...props }: Props) {
   return visible ? <OpenNotebook key={props.assignment.id} {...props} /> : null;
 }
 
-function OpenNotebook({ gradebook, notebookActions, onRubric, initialResults, assignment, voice, onReturn, settings, onOpenSettings }: Omit<Props, 'visible'>) {
+function OpenNotebook({ gradebook, notebookActions, onChangeCategory, onRubric, initialResults, assignment, voice, onReturn, settings, onOpenSettings }: Omit<Props, 'visible'>) {
   const [{ notebook: initial, saved, error: loadError }] = useState(() => read(voice, assignment));
   const [book, setBook] = useState(initial);
   const [excelRequest, setExcelRequest] = useState(false);
@@ -640,5 +641,6 @@ function OpenNotebook({ gradebook, notebookActions, onRubric, initialResults, as
   </section>}
   </>;
   if (!gradebook) return pages;
-  return <NotebookFrame context={context} onReturn={onReturn} actions={notebookActions}>{pages}</NotebookFrame>;
+  return <NotebookFrame context={context} onReturn={onReturn} actions={notebookActions}
+    onChangeCategory={stage === null ? onChangeCategory : undefined}>{pages}</NotebookFrame>;
 }
