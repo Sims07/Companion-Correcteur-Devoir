@@ -328,3 +328,31 @@ test('le dernier devoir entièrement noté peut être supprimé sans recréer le
   await expect(page.getByRole('row', { name: /Nouveau départ/ })).toHaveCount(1);
   await expect(row).toHaveCount(0);
 });
+
+test('l’intercalaire suit la classe de chaque année sans modifier les noms enregistrés', async ({ page }) => {
+  await page.goto('/');
+  await expect(page.locator('.gb-list')).toBeVisible();
+  await page.evaluate(() => {
+    const key = 'companion-correcteur:assignments:v1';
+    const [source] = JSON.parse(localStorage.getItem(key)!);
+    const common = { ...source, educationLevel: 'L1', assessmentType: 'TP' };
+    localStorage.setItem(key, JSON.stringify([
+      { ...common, title: 'ADN', classLabel: 'F', assessmentDate: '2026-12-14' },
+      { ...common, id: 'next-year', title: 'Génétique', classLabel: 'Groupe B', assessmentDate: '2027-09-15' },
+    ]));
+  });
+  await page.reload();
+  const years = page.getByRole('navigation', { name: 'Année universitaire' });
+  const group = years.getByRole('combobox', { name: 'Classe ou groupe' });
+  for (const [year, value, label, title] of [
+    ['2027 – 2028', 'Groupe B', 'Groupe B', 'Génétique'],
+    ['2026 – 2027', 'F', 'Classe F', 'ADN'],
+  ]) {
+    const tab = years.getByRole('button', { name: year, exact: true });
+    await tab.click();
+    await expect(tab).toHaveAttribute('aria-pressed', 'true');
+    await expect(group).toHaveValue(value);
+    await expect(group.locator('option:checked')).toHaveText(label);
+    await expect(page.getByRole('rowheader').getByRole('button', { name: title })).toBeVisible();
+  }
+});
