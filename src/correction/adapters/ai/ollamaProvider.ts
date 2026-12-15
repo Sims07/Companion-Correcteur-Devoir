@@ -1864,7 +1864,7 @@ function rubricSlug(value: string, index: number): string {
   return slug || `critere-${index + 1}`;
 }
 
-/** One local Ollama vision request with a constrained JSON schema; no cloud fallback. */
+/** Read each page, then structure the transcriptions with a JSON schema; no provider fallback. */
 export async function importRubricImageWithOllama(
   inputImages: ImageInput[] | ImageInput,
   settings: OllamaSettings,
@@ -1990,7 +1990,7 @@ export async function importRubricImageWithOllama(
   };
   let analysisRequestCount = 0;
   const recoveryWarnings: string[] = [];
-  const runStructuringRequest = async (mode: 'extract' | 'merge', source: string, outputTokens: number): Promise<string> => {
+  const runStructuringRequest = async (mode: 'extract' | 'merge', source: string, ollamaOutputTokens: number): Promise<string> => {
     if (signal?.aborted) throw new Error('Import du barème interrompu par l’enseignant.');
     analysisRequestCount += 1;
     const requestNumber = analysisRequestCount;
@@ -2013,8 +2013,9 @@ export async function importRubricImageWithOllama(
           model: analysisModel,
           stream: false,
           think: settings.thinking ? (settings.thinkingLevel ?? true) : false,
-          options: { temperature: 0, num_predict: outputTokens },
-          ...(settings.apiCompatible ? { generation_token_parameter: 'max_completion_tokens' as const } : {}),
+          // The old compact budgets protect native Ollama configurations with small
+          // context windows. Compatible servers (e.g. LM Studio) own their budget.
+          options: settings.apiCompatible ? { temperature: 0 } : { temperature: 0, num_predict: ollamaOutputTokens },
           format: schema,
           messages: [{
             role: 'user',
@@ -2074,7 +2075,8 @@ export async function importRubricImageWithOllama(
     };
     if (payload.done_reason === 'length') {
       onProgress?.({ stage: 'response', page: images.length, totalPages: images.length, message: 'Réponse du modèle d’analyse interrompue par la limite de génération.', rawResponse: result, rawResponseStage: 'analysis', diagnosticRun: trace });
-      throw new Error(`La structuration du barème a été interrompue : la limite de génération (${outputTokens} tokens) a été atteinte. Le bloc concerné doit être réduit ou le modèle doit disposer d’une sortie plus longue.`);
+      const limit = settings.apiCompatible ? 'du serveur IA' : `(${ollamaOutputTokens} tokens)`;
+      throw new Error(`La structuration du barème a été interrompue : la limite de génération ${limit} a été atteinte. Réduisez le document à importer ou augmentez la sortie autorisée par le serveur.`);
     }
     onProgress?.({ stage: 'response', page: images.length, totalPages: images.length, message: 'Réponse reçue du modèle d’analyse. Vérification du JSON et des critères…' });
     onProgress?.({

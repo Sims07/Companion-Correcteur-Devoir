@@ -62,6 +62,12 @@ devoir classique. Choisissez **Ajouter une question** pour renseigner un intitul
 et un maximum, ou **Importer un barème depuis un document** si vous en avez déjà un. Le total se met à jour. Sélectionnez
 **Saisir les notes**, puis ajoutez une copie et commencez la saisie ou la dictée.
 
+Avec LM Studio ou une API compatible OpenAI, la structuration du barème
+utilise la limite de génération du serveur, sans plafond fixé par Companion.
+La lecture des pages et les réglages des autres parcours sont inchangés.
+Si le serveur coupe la réponse, l’import le signale sans remplacer le barème
+existant par une liste incomplète.
+
 **Détails pour la correction IA** montre la description, les sous-critères et
 les autres réglages du même barème, sans les modifier en les repliant. Un devoir
 existant peut adopter cette présentation via **Afficher le barème simple**.
