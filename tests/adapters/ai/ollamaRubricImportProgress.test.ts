@@ -241,6 +241,53 @@ describe('rubric import progress', () => {
     expect(progress.some((event) => event.stage === 'parsing')).toBe(false);
   });
 
+  it.each([false, true])('lets a compatible server size long rubric responses and rejects truncation (%s)', async (serverTruncates) => {
+    const criteria = Array.from({ length: 20 }, (_, index) => ({
+      title: `Question ${index + 1}`,
+      description: 'Vérifier la justification et la cohérence du résultat. '.repeat(5),
+      maxPoints: 1,
+    }));
+    const analysisBodies: Array<Record<string, unknown>> = [];
+    let page = 0;
+    const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
+      const body = JSON.parse(String(init?.body)) as Record<string, unknown>;
+      if (body.stream) {
+        const content = `Page ${++page} : ${'Section détaillée avec plusieurs attentes et points. '.repeat(42)}`;
+        const event = (choice: Record<string, unknown>) => `data: ${JSON.stringify({ choices: [choice] })}\n\n`;
+        return new Response(event({ delta: { content }, finish_reason: null }) + event({ delta: {}, finish_reason: 'stop' }) + 'data: [DONE]\n\n',
+          { headers: { 'Content-Type': 'text/event-stream' } });
+      }
+      analysisBodies.push(body);
+      const subset = analysisBodies.length === 1 ? criteria.slice(0, 10)
+        : analysisBodies.length === 2 ? criteria.slice(10) : criteria;
+      const truncated = serverTruncates || 'max_tokens' in body || 'max_completion_tokens' in body;
+      const content = JSON.stringify({ title: 'Barème long', criteria: subset });
+      return Response.json({
+        choices: [{ message: { content: truncated ? content.slice(0, 450) : content }, finish_reason: truncated ? 'length' : 'stop' }],
+        usage: { completion_tokens: truncated ? 768 : 1090 },
+      });
+    });
+    const importRubric = importRubricImageWithOllama(
+      [image('bareme.pdf · page 1'), image('bareme.pdf · page 2')],
+      { endpoint: 'http://localhost:1234', apiCompatible: true, visionModel: 'vision', analysisModel: 'analysis' },
+      fetchMock,
+    );
+    if (serverTruncates) {
+      await expect(importRubric).rejects.toThrow(/limite de génération du serveur IA/);
+      expect(analysisBodies).toHaveLength(1);
+    } else {
+      const result = await importRubric;
+      expect(result.rubric.criteria.map(({ title, maxPoints }) => ({ title, maxPoints })))
+        .toEqual(criteria.map(({ title, maxPoints }) => ({ title, maxPoints })));
+      expect(analysisBodies).toHaveLength(3);
+    }
+    for (const body of analysisBodies) {
+      expect(body).not.toHaveProperty('max_tokens');
+      expect(body).not.toHaveProperty('max_completion_tokens');
+      expect(body).toHaveProperty('response_format.type', 'json_schema');
+    }
+  });
+
   it('preserves the six mitosis rubric criteria and their pedagogical constraints', async () => {
     const pages = [
       `Titre : objectif du TP et méthode ; ne pas reprendre simplement le titre du TP. ${'Attendu complémentaire de la première page. '.repeat(120)}`,
