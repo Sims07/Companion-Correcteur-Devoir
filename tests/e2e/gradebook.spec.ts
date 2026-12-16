@@ -1,6 +1,14 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 
 test.use({ storageState: { cookies: [], origins: [] } });
+
+// The demo is rendered before the local persistence effect can be observed.
+async function waitForSavedDemo(page: Page) {
+  await page.waitForFunction(() => {
+    const saved = localStorage.getItem('companion-correcteur:assignments:v1');
+    return saved !== null && JSON.parse(saved).some((item: { id: string }) => item.id === 'assignment-default');
+  });
+}
 
 test('l’action Barème ignore la dernière page du devoir historique', async ({ page }) => {
   await page.goto('/');
@@ -16,6 +24,7 @@ test('la pagination des notes suit la largeur et conserve la correction visible'
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
   await expect(page.locator('.gb-list')).toBeVisible();
+  await waitForSavedDemo(page);
   await page.evaluate(() => {
     const key = 'companion-correcteur:assignments:v1';
     const [source] = JSON.parse(localStorage.getItem(key)!);
@@ -244,6 +253,7 @@ test('le carnet ouvert conserve ses rubriques sur téléphone et revient au bar�
 test('le classement reste intact en cas d’échec et peut être repris sur un autre devoir', async ({ page }) => {
   await page.goto('/');
   await page.getByRole('table', { name: 'Corrections' }).waitFor();
+  await waitForSavedDemo(page);
   await page.evaluate(() => {
     const key = 'companion-correcteur:assignments:v1';
     const [active] = JSON.parse(localStorage.getItem(key)!);
@@ -294,6 +304,7 @@ test('le dernier devoir entièrement noté peut être supprimé sans recréer le
   const bookKey = 'companion-correcteur:voice-notebook:v1:assignment-default';
   await page.goto('/');
   await expect(page.getByRole('button', { name: 'Devoir de biologie' })).toBeVisible();
+  await waitForSavedDemo(page);
   await page.evaluate(({ profilesKey, bookKey }) => {
     const [profile] = JSON.parse(localStorage.getItem(profilesKey)!);
     const questions = profile.rubric.criteria.map(({ id, title, maxPoints }: { id: string; title: string; maxPoints: number }) => ({ id, label: title, maxPoints }));
@@ -350,6 +361,7 @@ test('le dernier devoir entièrement noté peut être supprimé sans recréer le
 test('l’intercalaire suit la classe de chaque année sans modifier les noms enregistrés', async ({ page }) => {
   await page.goto('/');
   await expect(page.locator('.gb-list')).toBeVisible();
+  await waitForSavedDemo(page);
   await page.evaluate(() => {
     const key = 'companion-correcteur:assignments:v1';
     const [source] = JSON.parse(localStorage.getItem(key)!);
