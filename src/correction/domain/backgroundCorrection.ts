@@ -36,6 +36,7 @@ export interface BackgroundJobSummary {
 }
 
 export interface BackgroundCorrectionJob {
+  notebookTextOnly?: boolean;
   /** Imported without requesting any model work; released only by an explicit launch. */
   holdForTeacher?: boolean;
   executionSnapshot?: import('./operationalConfiguration.ts').CorrectionExecutionSnapshot;

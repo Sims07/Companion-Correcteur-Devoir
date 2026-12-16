@@ -13,6 +13,9 @@ describe('teacher review finalization wiring', () => {
     const save = finalization.indexOf('await archiveService.saveCorrection(correction)');
     const markDone = finalization.indexOf('await backgroundService.markCompleted(');
     expect(validate).toBeGreaterThan(-1);
+    const written = finalization.indexOf('validateReviewedCorrection(writtenRubric, review)');
+    expect(written).toBeGreaterThan(-1);
+    expect(save).toBeGreaterThan(written);
     expect(save).toBeGreaterThan(validate);
     expect(markDone).toBeGreaterThan(save);
     expect(finalization).toContain('setReviewMessage(reviewValidation.errors[0]');

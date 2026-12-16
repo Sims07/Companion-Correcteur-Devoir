@@ -1,3 +1,4 @@
+import { NotebookCopyFrame } from '../../correction/ui/NotebookTabs.tsx';
 import { Gradebook } from '../../correction/ui/Gradebook.tsx';
 import { assessmentTypes, categoryOffset, levels, locationOf, orderGradebookItems, type GradebookSelection, type AssessmentType } from '../../correction/domain/gradebook.ts';
 import { VoiceNotebook } from '../../correction/ui/VoiceNotebook.tsx';
@@ -536,6 +537,9 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
     () => voiceNotebook?.preferences?.load() ?? null,
   );
   const [startWithResults, setStartWithResults] = useState(false);
+  const [savingNotebookDraft, setSavingNotebookDraft] = useState(false);
+  const [notebookSession, setNotebookSession] = useState<string>();
+  const [returnCorrectionId, setReturnCorrectionId] = useState<string>();
   const [lastNotebookId, setLastNotebookId] = useState<string>();
   const [voiceNotebookAssignmentId, setVoiceNotebookAssignmentId] = useState<string | null>(null);
   const [assignmentRemovalError, setAssignmentRemovalError] = useState('');
@@ -1269,6 +1273,13 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
     : null;
   const copyNavigation = getCopyNavigation(activeAssignmentId, currentCopyId, backgroundJobs, archivedCorrectionsForActiveAssignment, currentDraftNavigationItem);
   const activeBackgroundJob = backgroundJobs.find((job) => job.id === currentBackgroundJobId) ?? null;
+  const fromNotebook = Boolean(voiceNotebook && notebookSession && notebookSession === activeAssignmentId && !isScientificDiagramAssignment);
+  const writtenRubric = useMemo(() => ({ ...rubric, criteria: partitionScientificRubric(rubric).textCriteria }), [rubric]);
+  const writtenOnly = activeBackgroundJob?.notebookTextOnly === true;
+  const reviewRubric = writtenOnly ? writtenRubric : rubric;
+  const manualPart = writtenOnly && writtenRubric.criteria.length < rubric.criteria.length;
+  const finishInNotebook = Boolean(voiceNotebook && (fromNotebook || writtenOnly)
+    && (manualPart || !copyNavigation.nextCopyToReview));
   const previousActiveCopyRef = useRef<{ id: string; label: string; identityKey: string } | null>(null);
   const canRetryDiagramCriteria = Boolean(activeBackgroundJob?.gradingFlow === 'scientific-diagram-direct'
     && ['failed', 'needs-review', 'reviewing'].includes(activeBackgroundJob.status)
@@ -4067,7 +4078,13 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
       setReviewMessage('Aucune proposition à archiver. Lancez d’abord l’analyse de la copie.');
       return;
     }
-    const reviewValidation = validateReviewedCorrection(rubric, review);
+    if (writtenOnly && rubricEvaluationSignature(activeBackgroundJob.rubric) !== rubricEvaluationSignature(writtenRubric)) {
+      setReviewMessage('Le barème a changé. Relancez la correction avant de reporter les notes.');
+      return;
+    }
+    const reviewValidation = manualPart
+      ? validateReviewedCorrection(writtenRubric, review)
+      : validateReviewedCorrection(rubric, review);
     if (!reviewValidation.valid) {
       setReviewMessage(reviewValidation.errors[0] ?? 'Vérifiez les notes avant de valider la correction.');
       return;
@@ -4094,6 +4111,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
       rubric: structuredClone(rubric),
       proposal: structuredClone(proposal),
       review: structuredClone(archivedReview),
+      ...(writtenOnly ? { notebookTextOnly: true } : {}),
       copyAnnotations: structuredClone(copyAnnotations),
       teacherQuestions,
       images: structuredClone(images),
@@ -4165,7 +4183,11 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
       setReviewMessage(teacherQuestions.trim()
         ? `Correction enregistrée.${memoryStatus} Relisez les questions ouvertes avant de communiquer la note.`
         : `Correction enregistrée.${memoryStatus} Vous pourrez la retrouver dans « Corrections enregistrées ».`);
-      if (advanceToNextCopy) {
+      if (finishInNotebook) {
+        setCurrentBackgroundJobId(null);
+        setTeacherStep('overview');
+        returnToNotebook(id);
+      } else if (advanceToNextCopy) {
         const nextToReview = copyNavigation.nextCopyToReview;
         if (nextToReview?.kind === 'job') {
           await loadNextQueuedCopy(nextToReview.id);
@@ -4391,7 +4413,8 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
             label,
             ...(start === false ? { holdForTeacher: true } : {}),
             question: buildAssignmentContext({ title: assignmentTitle, description: assignmentDescription, educationLevel, question }),
-            rubric: structuredClone(rubric),
+            rubric: structuredClone(fromNotebook ? writtenRubric : rubric),
+            ...(fromNotebook ? { notebookTextOnly: true } : {}),
             correctionMode,
             ...(isScientificDiagramAssignment ? { gradingFlow: 'scientific-diagram-direct' as const } : {}),
             images: structuredClone(prepared),
@@ -4731,6 +4754,11 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
         const issue = directDiagramAssignmentIssue(profile.rubric, { endpoint, analysisModel, correctionMethod });
         if (issue) throw new Error(issue);
       }
+      const notebookTextOnly = !scientific && (fromNotebook || correction.snapshot?.notebookTextOnly === true);
+      const gradingRubric = notebookTextOnly
+        ? { ...profile.rubric, criteria: partitionScientificRubric(profile.rubric).textCriteria }
+        : profile.rubric;
+      if (!gradingRubric.criteria.length) throw new Error('Ce devoir ne contient aucune question écrite à corriger.');
       // A previous attempt is reusable only if it was made with the current
       // assignment. A changed criterion (even with the same id and points)
       // must trigger a new grading pass, not reopen an outdated proposal.
@@ -4742,7 +4770,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
         educationLevel: profile.educationLevel ?? '', question: profile.question,
       });
       if (existing && existing.status !== 'failed' && existing.status !== 'completed') {
-        const sameRubric = rubricEvaluationSignature(existing.rubric) === rubricEvaluationSignature(profile.rubric);
+        const sameRubric = rubricEvaluationSignature(existing.rubric) === rubricEvaluationSignature(gradingRubric);
         if (!sameRubric || existing.question !== currentQuestion) {
           if (existing.status === 'processing') {
             throw new Error('Cette copie est encore en cours de correction avec l’ancien barème. Arrêtez le traitement avant de la recorriger.');
@@ -4751,7 +4779,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
           await backgroundService.retry(existing.id, {
             ...teacherRunSettings, autoBackgroundCorrection,
           }, scientific ? 'scientific-diagram-direct' : undefined, {
-            rubric: profile.rubric, question: currentQuestion,
+            rubric: gradingRubric, question: currentQuestion,
           });
           restoreCurrentAssignmentSettings();
           await loadNextQueuedCopy(existing.id);
@@ -4773,13 +4801,14 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
       const job = createRegradingJob(archived, {
         id: profile.id,
         question: currentQuestion,
-        rubric: profile.rubric,
+        rubric: gradingRubric,
         correctionMode: profile.correctionMode,
         isScientificDiagram: scientific,
       }, {
         id: existing?.status === 'failed' ? existing.id : `queued-copy-${crypto.randomUUID()}`,
         now, visionModel, analysisModel, thinking: analysisThinking, correctionMethod,
       });
+      if (notebookTextOnly) job.notebookTextOnly = true;
       const settings = {
         ...teacherRunSettings,
         autoBackgroundCorrection,
@@ -4820,7 +4849,9 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
         ...teacherRunSettings, autoBackgroundCorrection,
       }, currentAssignment.kind === 'scientific-diagram' ? 'scientific-diagram-direct' : undefined,
       {
-        rubric: currentAssignment.rubric,
+        rubric: backgroundJobs.find(job => job.id === jobId)?.notebookTextOnly
+          ? { ...currentAssignment.rubric, criteria: partitionScientificRubric(currentAssignment.rubric).textCriteria }
+          : currentAssignment.rubric,
         question: buildAssignmentContext({
           title: currentAssignment.title, description: currentAssignment.description ?? '',
           educationLevel: currentAssignment.educationLevel ?? '', question: currentAssignment.question,
@@ -5264,7 +5295,36 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
     if (page?.kind === 'teacher') lastTeacherPages.current.set(page.assignmentId, page);
   }, [visibleBrowserHash, browserNavigationRequest]);
 
+  async function leaveNotebookReview() {
+    if (savingNotebookDraft) return;
+    if (currentBackgroundJobId && !isFinalized && review.length && teacherStep === 'review') {
+      setSavingNotebookDraft(true);
+      try {
+        await annotationWrite.current;
+        await backgroundService.saveReviewDraft(currentBackgroundJobId, review, teacherQuestions, copyAnnotations);
+        if (currentCopyIdRef.current !== currentBackgroundJobId) return;
+      } catch {
+        setError('Impossible de conserver votre vérification. Vérifiez le stockage local puis réessayez.');
+        return;
+      } finally {
+        setSavingNotebookDraft(false);
+      }
+    }
+    returnToNotebook();
+  }
+
+  function returnToNotebook(correctionId?: string) {
+    setReturnCorrectionId(correctionId);
+    setNotebookSession(undefined);
+    setStartWithResults(false);
+    setLastNotebookId(activeAssignmentId);
+    setVoiceNotebookAssignmentId(activeAssignmentId);
+    setShowCopyIntake(false);
+    setShowAssignmentsHome(true);
+  }
+
   function resumeAssignment(profile: AssignmentProfile, destination?: 'rubric') {
+    setNotebookSession(undefined);
     if (destination === 'rubric' || (profile.simpleRubric && gradebookView)) {
       if (profile.id === activeAssignmentId) restoreCurrentAssignmentSettings();
       else switchAssignment(profile);
@@ -5311,6 +5371,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   const gradebookView = !visibility.laboratory || expertGradebook;
   const AssignmentLanding = gradebookView ? Gradebook : AssignmentsHome;
   const voiceNotebookProfile = assignmentProfiles.find(profile => profile.id === voiceNotebookAssignmentId);
+  const notebookJobs = allBackgroundJobs.filter(job => job.assignmentId === voiceNotebookProfile?.id && job.status !== 'completed');
   const notebookCorrections = useMemo(() => voiceNotebookProfile
     ? getArchivedCorrectionsForAssignment(assignmentProfiles, archivedCorrections, voiceNotebookProfile.id) : [],
   [assignmentProfiles, archivedCorrections, voiceNotebookProfile]);
@@ -5758,8 +5819,10 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
 
   </>;
 
+  const notebookOverview = fromNotebook && gradebookView && interfaceMode === 'teacher'
+    && showingWorkspaceContent && teacherStep === 'overview';
   const compactNotebook = !visibility.laboratory && interfaceMode === 'teacher' && !showAiSettings
-    && (showingAssignmentLanding || assistedRubric);
+    && (showingAssignmentLanding || assistedRubric || notebookOverview);
   const notifications = <NotificationCenter onNavigate={openNotification}
     showEvaluation={visibility.laboratory} showDiagnostic={visibility.observability} />;
   const stopCorrections = hasRunningCorrections && <button type="button" className="context-stop-button topbar-stop-button"
@@ -5779,7 +5842,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   </div> : undefined;
 
   return (
-    <main className={showAiSettings ? 'app-shell global-ai-settings-shell' : interfaceMode === 'teacher' ? `app-shell teacher-flow-shell${showingAssignmentLanding ? ' teacher-assignments-home' : ''}` : interfaceMode === 'diagnostic' ? 'app-shell evaluation-workspace-shell ai-tools-view' : 'app-shell ai-tools-view'}>
+    <main className={showAiSettings ? 'app-shell global-ai-settings-shell' : interfaceMode === 'teacher' ? `app-shell teacher-flow-shell${showingAssignmentLanding || notebookOverview ? ' teacher-assignments-home' : ''}` : interfaceMode === 'diagnostic' ? 'app-shell evaluation-workspace-shell ai-tools-view' : 'app-shell ai-tools-view'}>
       {!compactNotebook && <header className="topbar">
         <div className="brand-mark" aria-hidden="true">CC</div>
         <div><p className="eyebrow">ASSISTANT PÉDAGOGIQUE</p><h1>Compagnon Correcteur de Devoirs</h1></div>
@@ -5839,10 +5902,26 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
         }}
         voice={voiceNotebook}
         validatedCorrections={notebookCorrections}
+        returnCorrectionId={returnCorrectionId}
+        pendingCopies={notebookJobs.length}
+        onCorrectCopies={gradebookView && voiceNotebookProfile.kind !== 'scientific-diagram'
+          && partitionScientificRubric(voiceNotebookProfile.rubric).textCriteria.length > 0 && !isAnalyzing ? () => {
+          if (voiceNotebookProfile.id === activeAssignmentId) restoreCurrentAssignmentSettings();
+          else switchAssignment(voiceNotebookProfile);
+          setNotebookSession(voiceNotebookProfile.id);
+          setVoiceNotebookAssignmentId(null);
+          setTeacherStep('overview');
+          setCopyOverviewQuery('');
+          setCopyOverviewFilter('all');
+          setCopyOverviewFilterTouched(true);
+          setShowCopyIntake(!notebookJobs.length && !(voiceNotebookProfile.id === activeAssignmentId && images.length && !isFinalized));
+          setShowAssignmentsHome(false);
+        } : undefined}
         onOpenCorrection={id => {
           const correction = notebookCorrections.find(item => item.id === id);
           if (!correction) return;
           openArchivedCorrection(correction, () => {
+            if (gradebookView && voiceNotebookProfile.kind !== 'scientific-diagram') setNotebookSession(voiceNotebookProfile.id);
             setStartWithResults(true);
             setShowAssignmentsHome(false);
           });
@@ -5875,7 +5954,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
         onCreate={(details) => { createNewAssignment(details); setShowAssignmentsHome(false); }}
         onDuplicate={duplicateAssignment}
         onOpen={resumeAssignment}
-        onOpenVoiceNotebook={voiceNotebook ? (profile, results) => { setStartWithResults(Boolean(results)); setLastNotebookId(profile.id); setVoiceNotebookAssignmentId(profile.id); } : undefined}
+        onOpenVoiceNotebook={voiceNotebook ? (profile, results) => { setReturnCorrectionId(undefined); setStartWithResults(Boolean(results)); setLastNotebookId(profile.id); setVoiceNotebookAssignmentId(profile.id); } : undefined}
         onDelete={requestDeleteAssignment}
         onReturn={() => { if (activeAssignmentId) setShowAssignmentsHome(false); }}
         disabled={isAnalyzing}
@@ -5900,9 +5979,17 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
         <div className="global-ai-settings-footer"><span>Les modifications sont enregistrées automatiquement sur cet appareil.</span><Button onClick={() => setShowAiSettings(false)}>Terminé</Button></div>
       </section></div>
 
-      <div hidden={!showingWorkspaceContent} className={interfaceMode === 'teacher' ? 'teacher-content-column' + (compactReview ? ' compact-review' : '') : 'diagnostic-content-column'}>
+      <div hidden={!showingWorkspaceContent} className={notebookOverview ? undefined : interfaceMode === 'teacher' ? 'teacher-content-column' + (compactReview ? ' compact-review' : '') : 'diagnostic-content-column'}>
       {showingWorkspaceContent && <>
-      {interfaceMode === 'teacher' && !assistedRubric && <TeacherWorkspaceNavigation
+      {interfaceMode === 'teacher' && (fromNotebook || writtenOnly) && !assistedRubric && !notebookOverview && <div className="ds-action-group">
+        <Button variant="secondary" disabled={isAnalyzing || isPreparingSeriesCopies || savingNotebookDraft} onClick={() => void leaveNotebookReview()}>
+          {savingNotebookDraft ? 'Enregistrement en cours…' : 'Retour à la saisie des notes'}
+        </Button>
+        {writtenRubric.criteria.length < rubric.criteria.length && <StatusNotice tone="info">
+          Seules les réponses écrites sont proposées par l’IA. Complétez les schémas dans le carnet.
+        </StatusNotice>}
+      </div>}
+      {interfaceMode === 'teacher' && !assistedRubric && !notebookOverview && <TeacherWorkspaceNavigation
         assignmentTitle={assignmentTitle}
         studentLabel={studentLabel}
         educationLevel={assignmentProfiles.find((profile) => profile.id === activeAssignmentId)?.educationLevel}
@@ -6540,7 +6627,20 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
 
 
         </details>
-</section> : (interfaceMode === 'diagnostic' || !showAiSettings) && <>      {interfaceMode === 'teacher' && teacherStep === 'overview' && <CorrectionOverview
+</section> : (interfaceMode === 'diagnostic' || !showAiSettings) && <>
+      {interfaceMode === 'teacher' && teacherStep === 'overview' &&
+      <NotebookCopyFrame active={notebookOverview}
+        context={notebookOverview ? locationOf({ assessmentDate, classLabel, educationLevel, assessmentType }) : undefined}
+        actions={notebookActions} title={assignmentTitle} busy={isPreparingSeriesCopies || isAnalyzing}
+        onReturn={() => { setNotebookSession(undefined); setShowCopyIntake(false); setShowAssignmentsHome(true); }}
+        onEntry={() => returnToNotebook()}
+        onStats={() => { returnToNotebook(); setStartWithResults(true); }}
+        onRubric={() => { restoreCurrentAssignmentSettings(); setShowCopyIntake(false); setTeacherStep('rubric'); }}
+        onSettings={() => setShowAiSettings(true)}>
+      {notebookOverview && writtenRubric.criteria.length < rubric.criteria.length && <StatusNotice tone="info">
+        Seules les réponses écrites sont proposées par l’IA. Complétez les schémas dans le carnet.
+      </StatusNotice>}
+      <CorrectionOverview
         jobs={allBackgroundJobs.filter((job) => job.assignmentId === activeAssignmentId)}
         notice={copyOverviewNotice}
         corrections={archivedCorrectionsForActiveAssignment}
@@ -6593,17 +6693,18 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
         onImport={enqueueBackgroundCopy}
         canStart={Boolean(teacherExecution) && !diagramIssue}
         onClose={() => setShowCopyIntake(false)}
-        onOpenDetailedCopy={() => { setShowCopyIntake(false); void startNextCopy({ forceNew: true }); }}
+        onOpenDetailedCopy={fromNotebook ? undefined : () => { setShowCopyIntake(false); void startNextCopy({ forceNew: true }); }}
         busy={isPreparingSeriesCopies || isAnalyzing}
         rubricReady={teacherRubricReady}
         />}
-      </CorrectionOverview>}
+      </CorrectionOverview>
 
       {interfaceMode === 'teacher' && teacherStep === 'overview' && backgroundJobs.some((job) => job.assignmentId === activeAssignmentId && job.status !== 'completed') && <details className="copy-queue copy-overview-queue teacher-copy-pages-details" open={detailsThumbnailsOpen} onToggle={(event) => setDetailsThumbnailsOpen(event.currentTarget.open)}>
         <summary>Vérifier les pages et leur orientation <span>({backgroundJobs.filter((job) => job.assignmentId === activeAssignmentId && job.status !== 'completed').length} copies)</span></summary>
         <ol className="batch-copy-queue-list">{backgroundJobs.filter((job) => job.assignmentId === activeAssignmentId && job.status !== 'completed').map((job, index) => <li key={job.id}><span className="queue-position">{index + 1}</span><div className="queue-copy-content"><span className="queue-copy-label"><strong>Aperçu de la copie {index + 1}</strong><small>{job.images.length} page(s) · {backgroundCorrectionStatusLabel(job.status)}</small></span><div className="batch-copy-page-previews" aria-label={`Pages de ${job.label}`}>{job.images.map((image, pageIndex) => { const preview = detailThumbnails[job.id]?.[pageIndex]; return <figure className="batch-copy-page-preview" key={image.fileName + '-' + pageIndex}><button type="button" className="copy-page-preview-trigger" aria-label={`Agrandir la page ${pageIndex + 1} de ${job.label}`} onClick={() => { void openQueuedCopyViewer(job.id, pageIndex); }}>{preview ? <img loading="lazy" src={`data:${preview.mimeType};base64,${preview.base64}`} alt={`Aperçu de la page ${pageIndex + 1} de ${job.label}`} /> : <span className="copy-page-thumbnail-loading" aria-hidden="true">Aperçu en cours…</span>}<span aria-hidden="true">Agrandir ↗</span></button><figcaption>Page {pageIndex + 1}{job.rotationAngles?.[pageIndex] ? ` · tournée de ${job.rotationAngles[pageIndex]}°` : ''}</figcaption><div className="copy-image-rotation-controls"><button type="button" className="text-button" aria-label={`Tourner la page ${pageIndex + 1} de ${job.label} à gauche de 90 degrés`} disabled={isPreparingSeriesCopies || rotatingQueuedPage !== null} onClick={() => { void rotateQueuedCopyPage(job, pageIndex, 270); }}>↶ 90°</button><button type="button" className="text-button" aria-label={`Tourner la page ${pageIndex + 1} de ${job.label} à droite de 90 degrés`} disabled={isPreparingSeriesCopies || rotatingQueuedPage !== null} onClick={() => { void rotateQueuedCopyPage(job, pageIndex, 90); }}>↷ 90°</button></div></figure>; })}</div></div><div className="batch-copy-actions">{(['needs-review', 'failed'].includes(job.status) || (job.status === 'reviewing' && job.completedCriteria < job.totalCriteria && job.id !== currentBackgroundJobId)) && <button type="button" className="text-button" disabled={isAnalyzing} onClick={() => { void retryQueuedCorrection(job.id); }}>Corriger</button>}<button type="button" className="text-button" disabled={isAnalyzing} onClick={() => { void loadNextQueuedCopy(job.id); }}>Ouvrir</button></div></li>)}</ol>
       </details>}
 
+      </NotebookCopyFrame>}
       {interfaceMode === 'teacher' && teacherStep === 'rubric' && <>
         {copyNavigation.copies.length > 0 && <section className="rubric-existing-copies-warning" role="note" aria-label="Conséquences des modifications du barème">
           <div><strong>Des copies sont déjà enregistrées pour ce devoir.</strong>
@@ -7137,7 +7238,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
       {(proposal || canRetryDiagramCriteria || isAnalyzing || review.length > 0 || Boolean(pageClassifications?.some((page) => page.kind !== 'text')) || (analysisStage === 'grading' && teacherStep === 'review')) && !(currentBackgroundJobId && activeBackgroundJob?.status === 'processing') && activeBackgroundJob?.status !== 'pending' && interfaceMode === 'teacher' && teacherStep === 'review' && <section className="review-section" onKeyDown={(event) => {
         if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && !(event.target instanceof HTMLElement && event.target.closest('.copy-annotation-panel, .copy-annotation-export-dialog'))) {
           event.preventDefault();
-          if (!isAnalyzing && !isFinalized && unassessedCount === 0 && review.length === rubric.criteria.length) void finalizeReview(true);
+          if (!isAnalyzing && !isFinalized && !savingNotebookDraft && unassessedCount === 0 && review.length === reviewRubric.criteria.length) void finalizeReview(true);
         }
       }}>
         {reviewMessage && (showAiSettings || (!currentBackgroundJobId && !currentCorrectionId)) && <p className="copy-review-navigation-message" role="status">{reviewMessage}</p>}
@@ -7394,7 +7495,9 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
                   maximum: validation.maximumPoints, finalized: isFinalized }}
               />}{!isFinalized && !isAnalyzing && flaggedCriteriaIds.size > 0 && <Button variant="primary" onClick={focusFirstReviewPoint}>
                 {flaggedCriteriaIds.size === 1 ? 'Voir le point à vérifier' : 'Voir les points à vérifier'}
-              </Button>}<button type="button" className={flaggedCriteriaIds.size > 0 && !isFinalized ? 'secondary-button' : 'primary-button'} aria-keyshortcuts="Control+Enter Meta+Enter" disabled={isAnalyzing || isFinalized || unassessedCount > 0 || review.length !== rubric.criteria.length} onClick={() => void finalizeReview(true)}>{isFinalized ? 'Correction validée' : 'Valider et passer à la suivante'}</button></div></div>
+              </Button>}<button type="button" className={flaggedCriteriaIds.size > 0 && !isFinalized ? 'secondary-button' : 'primary-button'} aria-keyshortcuts="Control+Enter Meta+Enter" disabled={isAnalyzing || isFinalized || savingNotebookDraft || unassessedCount > 0 || review.length !== reviewRubric.criteria.length} onClick={() => void finalizeReview(true)}>{isFinalized ? 'Correction validée'
+                : finishInNotebook
+                  ? 'Valider et revenir aux notes' : 'Valider et passer à la suivante'}</button></div></div>
           </div>
         </div>
       </section>}

@@ -284,7 +284,10 @@ describe('teacher and AI diagnostic interface modes', () => {
     expect(navigation).toContain('setRailExpanded');
     expect(navigation).toContain('onSelectCopies');
     expect(navigation).toContain('onSelectRubric');
-    expect(text).toContain("teacherStep === 'overview' && <CorrectionOverview");
+    const overview = text.match(/teacherStep === 'overview' &&\s*<NotebookCopyFrame active=\{notebookOverview\}([\s\S]*?)<\/NotebookCopyFrame>/);
+    expect(overview?.[1]).toContain('<CorrectionOverview');
+    expect(overview?.[1]).toContain('onEntry={() => returnToNotebook()}');
+    expect(overview?.[1]).toContain('onSettings={() => setShowAiSettings(true)}');
     expect(text).toContain("setTeacherStep('progress')");
     expect(text).toContain("setTeacherStep('review')");
     expect(text).not.toContain('aria-label="Étapes du devoir"');

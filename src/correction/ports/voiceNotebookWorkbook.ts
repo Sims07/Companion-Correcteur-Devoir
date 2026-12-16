@@ -14,6 +14,7 @@ export type WorkbookSuggestionInput = {
 };
 
 export interface VoiceNotebookWorkbookPort {
+  create?(notebook: import('../domain/voiceNotebook.ts').Notebook): Uint8Array;
   open(bytes: Uint8Array, signal: AbortSignal): Promise<VoiceWorkbook>;
   suggest(connection: VoiceNotebookConnection, input: WorkbookSuggestionInput, signal: AbortSignal): Promise<unknown>;
 }

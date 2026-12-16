@@ -34,3 +34,12 @@ Vérifier la dernière version, le vrai zéro, les notes manuelles conservées, 
 ## Références
 
 [Parcours de correction](../product/correction-experience.md)
+
+## Précision sur les réponses écrites
+
+Le carnet réutilise la file locale du devoir et capture la portée écrite au lancement.
+Une archive issue de ce parcours porte le marqueur facultatif `notebookTextOnly`
+et conserve le barème entier. Toutes les réponses écrites doivent être validées.
+La projection laisse uniquement les critères visuels hors de cette validation.
+Les archives historiques conservent leur exigence de complétude. Un export neuf
+est une lecture du carnet courant et ne fait appel à aucun modèle.

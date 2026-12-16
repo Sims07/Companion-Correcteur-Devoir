@@ -14,7 +14,7 @@ type Props = {
   onImport: (files: File[], start: boolean) => Promise<boolean>;
   canStart: boolean;
   onClose: () => void;
-  onOpenDetailedCopy: () => void;
+  onOpenDetailedCopy?: () => void;
   busy: boolean;
   rubricReady: boolean;
 };
@@ -99,6 +99,6 @@ export function TeacherCopyIntake({
       </div>
       {!canStart && <p className="teacher-copy-intake-footer">Configurez l’IA pour lancer la correction.</p>}
     </div>}
-    <button type="button" className="text-button teacher-copy-intake-detailed" onClick={onOpenDetailedCopy}><CopyActionIcon name="edit" />Préparer manuellement une copie et ses pages</button>
+    {onOpenDetailedCopy && <button type="button" className="text-button teacher-copy-intake-detailed" onClick={onOpenDetailedCopy}><CopyActionIcon name="edit" />Préparer manuellement une copie et ses pages</button>}
   </section>;
 }

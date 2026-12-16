@@ -1,4 +1,5 @@
 import './instrumentation.ts';
+import { createGradebook } from './correction/adapters/workbook/createGradebook.ts';
 import { createVoiceDictationPreferences } from './correction/adapters/storage/voiceDictationPreferences.ts';
 import { createVoiceNotebookStorage } from './correction/adapters/storage/voiceNotebook.ts';
 import { createVoiceNotebookTransport, suggestVoiceWorkbookColumns } from './correction/adapters/ai/voiceNotebook.ts';
@@ -74,6 +75,7 @@ import './evaluation/ui/modelEvaluationWorkspace.css';
 import './correction/ui/atelierBProcessing.css';
 
 const voiceNotebookWorkbook: import('./correction/ports/voiceNotebookWorkbook.ts').VoiceNotebookWorkbookPort = {
+  create: createGradebook,
   async open(bytes, signal) {
     const { openVoiceWorkbook, filterVoiceWorkbookWrites, fillVoiceWorkbook } =
       await import('./correction/adapters/workbook/voiceNotebookXlsx.ts');
