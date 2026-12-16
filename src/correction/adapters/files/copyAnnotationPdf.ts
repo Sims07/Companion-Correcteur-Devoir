@@ -1,6 +1,6 @@
 import { jsPDF } from 'jspdf';
 import type { CopyAnnotationPdfInput } from '../../ports/correctionWorkspace.ts';
-import { isCopyAnnotationPlacement, copyAnnotationToneLabel } from '../../domain/copyAnnotationFeature.ts';
+import { resolveCopyAnnotationDisplay, copyAnnotationToneLabel } from '../../domain/copyAnnotationFeature.ts';
 
 export function createCopyAnnotationPdf(input: CopyAnnotationPdfInput): Blob {
   const pdf = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
@@ -14,8 +14,8 @@ export function createCopyAnnotationPdf(input: CopyAnnotationPdfInput): Blob {
   const noteColor = (tone: string | undefined): [number, number, number] => tone === 'positive' ? [39, 118, 75]
     : tone === 'improvement' ? [179, 49, 54] : [75, 85, 99];
   const notes = input.annotations.flatMap((annotation, index) => !annotation.excludedFromPdf
-    ? [{ ...annotation, number: index + 1, placement: isCopyAnnotationPlacement(annotation.placement)
-      && annotation.placement.pageNumber <= input.images.length ? annotation.placement : undefined }]
+    ? [{ ...annotation, number: index + 1,
+      display: resolveCopyAnnotationDisplay(annotation, input.images.length, input.annotationCriterionPages) }]
     : []);
 
   let y = margin;
@@ -51,15 +51,17 @@ export function createCopyAnnotationPdf(input: CopyAnnotationPdfInput): Blob {
     section('Appréciation générale');
     paragraph(input.appreciation.trim());
   }
-  if (notes.length) {
+  // On scanned copies, the margin is the only place for remarks in the PDF.
+  if (!input.images.length && notes.length) {
     section('Annotations');
-    for (const note of notes) paragraph(`${note.number}. ${note.tone ? copyAnnotationToneLabel(note.tone) + ' · ' : ''}${note.placement ? `Page ${note.placement.pageNumber} · ` : ''}${note.message}`);
+    for (const note of notes) paragraph(`${note.number}. ${note.tone ? copyAnnotationToneLabel(note.tone) + ' · ' : ''}${note.message}`);
   }
 
   input.images.forEach((image, index) => {
     const number = index + 1;
-    const pageNotes = notes.flatMap((note) => note.placement?.pageNumber === number ? [{ ...note, placement: note.placement }] : [])
-      .sort((a, b) => a.placement.y - b.placement.y || a.placement.x - b.placement.x || a.number - b.number);
+    const pageNotes = notes.flatMap((note) => note.display?.pageNumber === number ? [{ ...note, display: note.display }] : [])
+      .sort((a, b) => Number(a.display.general ?? false) - Number(b.display.general ?? false)
+        || (a.display.placement?.y ?? Infinity) - (b.display.placement?.y ?? Infinity) || a.number - b.number);
     // Widen annotated sheets instead of shrinking the original scan.
     if (pageNotes.length) pdf.addPage([pageWidth + annotationMarginWidth, pageHeight], 'portrait');
     else pdf.addPage('a4', 'portrait');
@@ -76,7 +78,8 @@ export function createCopyAnnotationPdf(input: CopyAnnotationPdfInput): Blob {
     pdf.addImage(data, dimensions.fileType, left, imageTop, imageWidth, imageHeight, undefined, 'FAST');
 
     for (const note of pageNotes) {
-      const point = note.placement;
+      const point = note.display.placement;
+      if (!point) continue;
       const x = left + imageWidth * point.x / 1000;
       const pinY = imageTop + imageHeight * point.y / 1000;
       pdf.setFillColor(255, 255, 255);
@@ -92,30 +95,49 @@ export function createCopyAnnotationPdf(input: CopyAnnotationPdfInput): Blob {
     if (pageNotes.length) {
       const noteX = pageWidth - margin + annotationMarginGap;
       const noteWidth = annotationMarginWidth - annotationMarginGap;
-      let noteY = imageTop + 1;
+      const marginHeadingY = imageTop + 1;
+      let noteY = marginHeadingY + 7;
       pdf.setDrawColor(210);
       pdf.setLineWidth(0.2);
       pdf.line(noteX - 4, imageTop - 2, noteX - 4, pageHeight - margin);
       pdf.setTextColor(0);
       pdf.setFont('helvetica', 'bold');
       pdf.setFontSize(10);
-      pdf.text('Annotations', noteX, noteY);
-      noteY += 7;
-      pdf.setFont('helvetica', 'normal');
-      pdf.setFontSize(9);
+      pdf.text('Annotations', noteX, marginHeadingY);
       const noteLineHeight = 4;
+      const bottom = pageHeight - margin;
+      const marginBottom = bottom - 10;
+      let continuation = false;
+      const addContinuation = () => {
+        pdf.addPage('a4', 'portrait');
+        continuation = true;
+        noteY = margin + 9;
+        pdf.setTextColor(0);
+        pdf.setFont('helvetica', 'bold');
+        pdf.setFontSize(11);
+        pdf.text(`Annotations de la page ${number} · suite`, margin, margin);
+      };
       for (const note of pageNotes) {
         const symbol = note.tone === 'positive' ? '+ ' : note.tone === 'improvement' ? '! ' : '';
-        const lines = pdf.splitTextToSize(`${note.number}. ${symbol}${note.message}`, noteWidth) as string[];
-        if (noteY + lines.length * noteLineHeight > pageHeight - margin - 10) {
+        const text = `${note.number}. ${symbol}${note.display.general ? 'Remarque générale : ' : ''}${note.message}`;
+        pdf.setFont('helvetica', 'normal');
+        pdf.setFontSize(9);
+        let lines = pdf.splitTextToSize(text, continuation ? width : noteWidth) as string[];
+        if (!continuation && noteY + (lines.length - 1) * noteLineHeight > marginBottom) {
           pdf.setTextColor(0);
-          pdf.text('Suite : voir les annotations', noteX, noteY);
-          pdf.text('en début de document.', noteX, noteY + noteLineHeight);
-          break;
+          pdf.text('Annotations : suite', noteX, marginBottom + noteLineHeight);
+          pdf.text('sur la page suivante.', noteX, marginBottom + 2 * noteLineHeight);
+          addContinuation();
+          pdf.setFont('helvetica', 'normal');
+          pdf.setFontSize(9);
+          lines = pdf.splitTextToSize(text, width) as string[];
         }
-        pdf.setTextColor(...noteColor(note.tone));
         for (const line of lines) {
-          pdf.text(line, noteX, noteY);
+          if (continuation && noteY > bottom) addContinuation();
+          pdf.setFont('helvetica', 'normal');
+          pdf.setFontSize(9);
+          pdf.setTextColor(...noteColor(note.tone));
+          pdf.text(line, continuation ? margin : noteX, noteY);
           noteY += noteLineHeight;
         }
         noteY += 3;

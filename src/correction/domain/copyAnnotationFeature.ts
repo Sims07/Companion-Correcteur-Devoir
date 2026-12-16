@@ -59,6 +59,19 @@ export interface CopyAnnotation {
   excludedFromPdf?: boolean;
 }
 
+export type CopyAnnotationPage = { criterionId: string; pageNumber?: number };
+
+export function resolveCopyAnnotationDisplay(annotation: CopyAnnotation, pages: number,
+  criterionPages: readonly CopyAnnotationPage[] = []): { pageNumber: number; placement?: CopyAnnotationPlacement; general?: boolean } | undefined {
+  if (pages < 1) return;
+  if (isCopyAnnotationPlacement(annotation.placement) && annotation.placement.pageNumber <= pages) {
+    return { pageNumber: annotation.placement.pageNumber, placement: annotation.placement };
+  }
+  const inferred = criterionPages.find((criterion) => criterion.criterionId === annotation.criterionId)?.pageNumber;
+  if (inferred && Number.isInteger(inferred) && inferred >= 1 && inferred <= pages) return { pageNumber: inferred };
+  return { pageNumber: pages, general: true };
+}
+
 export const MAX_COPY_ANNOTATION_LENGTH = 240;
 
 export function restoreCopyAnnotations(saved: CopyAnnotation[] | undefined, review: readonly ReviewedCriterion[]): CopyAnnotation[] {

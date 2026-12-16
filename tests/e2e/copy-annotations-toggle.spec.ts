@@ -213,7 +213,7 @@ test('generates reviewable suggestions, survives tab navigation and supports can
   await expect.poll(() => calls).toBe(3);
   release();
   await expect(panel.getByText('1. Présente la membrane.')).toBeVisible();
-  await expect(panel.getByText('Sans emplacement · Suggestion IA', { exact: false })).toBeVisible();
+  await expect(panel.getByText('Dans la marge · page 1 · Suggestion IA', { exact: false })).toBeVisible();
   await expect(page.locator('.copy-inline-annotation')).toHaveCount(0);
   await panel.getByRole('button', { name: 'Exclure du PDF', exact: true }).click();
   await expect(panel.getByText('Exclue du PDF', { exact: false })).toBeVisible();
@@ -237,7 +237,8 @@ test('keeps a missed deduction visible when the local model returns no annotatio
   await panel.getByRole('button', { name: 'Générer', exact: true }).click();
   const note = panel.getByRole('listitem').filter({ hasText: 'Membrane : Préciser la membrane.' });
   await expect(note).toContainText('À améliorer');
-  await expect(note).toContainText('Sans emplacement');
+  await expect(note).toContainText('Dans la marge · page 1');
+  await expect(page.getByRole('complementary', { name: 'Annotations de la page 1' })).toContainText('Membrane : Préciser la membrane.');
   await expect(page.locator('.copy-inline-annotation')).toHaveCount(0);
   await expect(page.locator('.review-card-result strong')).toHaveText('1 / 2');
 });

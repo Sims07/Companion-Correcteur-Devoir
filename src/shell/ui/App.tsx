@@ -59,7 +59,7 @@ import { annotationEndpointIsLocal, appendNewCopyAnnotations } from '../../corre
 import { CopyAnnotationLab, prepareCopyAnnotationLabFixture } from '../../correction/ui/components/CopyAnnotationLab.tsx';
 import { CopyAnnotationPdfPanel } from '../../correction/ui/components/CopyAnnotationPdfPanel.tsx';
 import { CopyAnnotationPanel, type CopyAnnotationEdit } from '../../correction/ui/components/CopyAnnotationPanel.tsx';
-import { COPY_ANNOTATIONS_SETTING_KEY, parseCopyAnnotationsEnabled, copyAnnotationMessage, restoreCopyAnnotations, placeAnnotationsAfterRotation, placeAnnotationsAfterPageRemoval, MAX_COPY_ANNOTATION_LENGTH, type CopyAnnotation, type CopyAnnotationPlacement } from '../../correction/domain/copyAnnotationFeature.ts';
+import { COPY_ANNOTATIONS_SETTING_KEY, parseCopyAnnotationsEnabled, copyAnnotationMessage, restoreCopyAnnotations, resolveCopyAnnotationDisplay, placeAnnotationsAfterRotation, placeAnnotationsAfterPageRemoval, MAX_COPY_ANNOTATION_LENGTH, type CopyAnnotation, type CopyAnnotationPlacement } from '../../correction/domain/copyAnnotationFeature.ts';
 import { reviewExplanationContent } from '../../correction/domain/reviewOptionalSections.ts';
 import { teacherReviewStatus } from '../../correction/domain/teacherReviewSummary.ts';
 import type { CorrectionWorkspaceService } from '../../correction/application/correctionWorkspaceService.ts';
@@ -7150,6 +7150,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
                 <span>Annotations</span>
               </label>}
               annotations={copyAnnotations} criteria={rubric.criteria} edit={copyAnnotationEdit}
+              pages={images.length} criterionPages={proposal?.criteria}
               onEdit={setCopyAnnotationEdit} onSelect={selectCopyAnnotation} onSave={saveCopyAnnotation}
               onAdd={() => selectCopyAnnotation({
                 annotation: { id: crypto.randomUUID(), message: '', status: 'accepted' },
@@ -7169,10 +7170,11 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
                   ? <img src={`data:${image.mimeType};base64,${image.base64}`} alt={`Page de travail ${pageNumber} de la copie`} style={{ maxWidth: '100%' }} />
                   : <ZoomableImage src={`data:${image.mimeType};base64,${image.base64}`} alt={`Page de travail ${pageNumber} de la copie`} />;
                 const pageAnnotations = copyAnnotations.flatMap((annotation, number) => {
-                  const placement = annotation.placement;
-                  return placement?.pageNumber === pageNumber ? [{
+                  const display = resolveCopyAnnotationDisplay(annotation, images.length, proposal?.criteria);
+                  return display?.pageNumber === pageNumber ? [{
                     id: annotation.id, number: number + 1, message: annotation.message,
-                    x: placement.x, y: placement.y, tone: annotation.tone, suggested: annotation.status === 'suggested',
+                    x: display.placement?.x, y: display.placement?.y, general: display.general,
+                    tone: annotation.tone, suggested: annotation.status === 'suggested',
                   }] : [];
                 });
                 return <figure id={`review-copy-page-${pageNumber}`} className={focusedEvidencePage === pageNumber ? 'live-copy-page evidence-page-focused' : 'live-copy-page'} key={image.fileName + '-review-' + index}>
@@ -7365,7 +7367,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
               : teacherReviewStatus(unassessedCount, flaggedCriteriaIds.size, pendingSubcriterionCount)}</small></div><div className="copy-review-final-actions">{(isFinalized || copyAnnotationsEnabled) && service.exportCopyAnnotationPdf && !isAnalyzing && images.length > 0 && proposal && unassessedCount === 0 && criterionProgress.isComplete && <CopyAnnotationPdfPanel
                 createPdf={service.exportCopyAnnotationPdf}
                 key={`${activeAssignmentId}-${currentCopyId}`}
-                copy={{ assignmentTitle, studentLabel, images, annotations: copyAnnotations, score: reviewedTotal,
+                copy={{ assignmentTitle, studentLabel, images, annotations: copyAnnotations, annotationCriterionPages: proposal.criteria, score: reviewedTotal,
                   maximum: validation.maximumPoints, finalized: isFinalized }}
               />}{!isFinalized && !isAnalyzing && flaggedCriteriaIds.size > 0 && <Button variant="primary" onClick={focusFirstReviewPoint}>
                 {flaggedCriteriaIds.size === 1 ? 'Voir le point à vérifier' : 'Voir les points à vérifier'}
