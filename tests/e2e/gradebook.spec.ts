@@ -19,7 +19,7 @@ test('l’action Barème ignore la dernière page du devoir historique', async (
   await expect(page.getByRole('heading', { name: 'Suivi des copies' })).toBeVisible();
   await page.getByRole('navigation', { name: 'Fil d’Ariane' }).getByText('Mon carnet de notes').click();
   await page.getByRole('button', { name: 'Barème', exact: true }).click();
-  await expect(page.getByRole('tab', { name: 'Barème' })).toHaveAttribute('aria-selected', 'true');
+  await expect(page.getByRole('navigation', { name: 'Rubriques du devoir' }).getByRole('button', { name: 'Barème', pressed: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Devoir et barème' })).toBeVisible();
 });
 
@@ -249,8 +249,9 @@ test('le carnet ouvert conserve ses rubriques sur téléphone et revient au bar�
   await expect(tabs.getByRole('button', { name: 'Statistiques' })).toHaveCSS('writing-mode', 'horizontal-tb');
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await tabs.getByRole('button', { name: 'Barème' }).click();
-  await expect(page.getByRole('tab', { name: 'Barème', selected: true })).toBeVisible();
-  await expect(page.getByRole('navigation', { name: 'Fil d’Ariane' })).toContainText('Devoir de biologie');
+  await expect(tabs.getByRole('button', { name: 'Barème', pressed: true })).toBeVisible();
+  await expect(page.locator('.gb-open .gb-title')).toContainText('Devoir de biologie');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
 
 test('le classement reste intact en cas d’échec et peut être repris sur un autre devoir', async ({ page }) => {
@@ -449,6 +450,8 @@ test('une correction archivée remonte dans le carnet, suit le barème de travai
   await page.getByRole('navigation', { name: 'Rubriques du devoir' }).getByRole('button', { name: 'Statistiques', exact: true }).click();
   await expect(row).toContainText('8 / 28');
   await row.getByRole('button', { name: 'Ouvrir la copie corrigée de Mia' }).click();
+  await expect(page.locator('.gb-open .copy-review-validation-bar')).toBeVisible();
+  await expect(page.locator('.atelier-assignment-sidebar')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Télécharger la copie corrigée' })).toBeVisible();
   await expect(page.locator('.copy-review-validation-bar')).toContainText('4 / 20');
 });
@@ -480,6 +483,10 @@ test('biologie · importer un lot depuis la saisie et revenir sans changer le mo
   await button('Suivi des copies (2)').click();
   await expect(page.locator('.copy-overview-grid .correction-series-card')).toHaveCount(2);
   await expect(page.locator('#teacher-copy-intake')).toHaveCount(0);
+  await expect(page).toHaveURL(/\/copies\?carnet=1$/);
+  await page.reload();
+  await expect(page.locator('.gb-open .copy-overview-grid .correction-series-card')).toHaveCount(2);
+  await expect(page.locator('.atelier-assignment-sidebar')).toHaveCount(0);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('companion:workspace-visibility:v1') ?? '{}').laboratory)).toBeFalsy();
 
   // Simulate only the local model result, retaining the actual imported job and rubric.
@@ -521,6 +528,8 @@ test('biologie · importer un lot depuis la saisie et revenir sans changer le mo
   await page.evaluate(() => localStorage.setItem('companion:workspace-visibility:v1',
     JSON.stringify({ laboratory: true, radar: true, observability: true })));
   await page.reload();
+  await expect(page.locator('.gb-open .copy-review-validation-bar')).toBeVisible();
+  await expect(page.locator('.atelier-assignment-sidebar')).toHaveCount(0);
   await button('Valider et revenir aux notes').click();
   await expect(page.getByRole('navigation', { name: 'Rubriques du devoir' }).getByRole('button', { name: 'Statistiques', exact: true })).toBeVisible();
   await expect(page.locator('.topbar')).toHaveCount(0);
@@ -536,6 +545,19 @@ test('biologie · importer un lot depuis la saisie et revenir sans changer le mo
   expect(xml).toContain('<c r="B2"><v>3</v></c>');
   expect(xml).toContain('<c r="C2"><v>3</v></c>');
   expect(xml).not.toContain('Paul');
+  await page.getByRole('navigation', { name: 'Rubriques du devoir' }).getByRole('button', { name: 'Barème', exact: true }).click();
+  await expect(page.locator('.gb-open .simple-rubric')).toBeVisible();
+  await expect(page.locator('.teacher-copy-rail')).toHaveCount(0);
+  await expect(page.locator('.simple-rubric input').first()).toBeDisabled();
+  await page.reload();
+  await expect(page.locator('.gb-open .simple-rubric')).toBeVisible();
+  await button('Ajuster le barème').click();
+  const adjust = page.getByRole('dialog', { name: 'Ajuster le barème' });
+  await adjust.getByLabel(/Décrire la prophase : maximum/).fill('8');
+  await adjust.getByRole('button', { name: 'Appliquer et recalculer' }).click();
+  await page.getByRole('navigation', { name: 'Rubriques du devoir' }).getByRole('button', { name: 'Saisie des notes' }).click();
+  await expect(page.locator('#voice-point-0')).toHaveValue('6');
+
 });
 
 test('le titre et l’œil ouvrent la même saisie pour un barème simple déjà noté', async ({ page }) => {

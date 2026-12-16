@@ -14,7 +14,7 @@ import './voiceNotebookResults.css';
 const number = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
 const boundary = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 4 });
 
-export function VoiceNotebookResults({ gradebook, date, onRubric, notebook, title, workbook, connection, onReweight, onSelectCopy, onOpenCorrection, openCorrectionIds, onReturn, excelRequest, visible = true }: {
+export function VoiceNotebookResults({ gradebook, date, onRubric, notebook, title, workbook, connection, onReweight, onSelectCopy, onOpenCorrection, openCorrectionIds, onReturn, excelRequest, initialAdjustment, visible = true }: {
   gradebook?: boolean;
   date?: ReactNode;
   onRubric?: () => void;
@@ -25,6 +25,7 @@ export function VoiceNotebookResults({ gradebook, date, onRubric, notebook, titl
   onOpenCorrection?: (id: string) => void;
   openCorrectionIds?: ReadonlySet<string>;
   excelRequest?: boolean;
+  initialAdjustment?: boolean;
   title: string;
   workbook?: VoiceNotebookWorkbookPort;
   connection?: VoiceNotebookConnection;
@@ -32,7 +33,9 @@ export function VoiceNotebookResults({ gradebook, date, onRubric, notebook, titl
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const headingId = useId();
-  const [statistics, setStatistics] = useState(false);
+  const [statistics, setStatistics] = useState(Boolean(initialAdjustment));
+  const [openAdjustment, setOpenAdjustment] = useState(Boolean(initialAdjustment));
+  function showResults() { setOpenAdjustment(false); setStatistics(false); }
   const statsHeading = useRef<HTMLHeadingElement>(null);
   const statsButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
@@ -58,11 +61,11 @@ export function VoiceNotebookResults({ gradebook, date, onRubric, notebook, titl
     `${number.format(entry.total / entry.completed)} / ${number.format(entry.max ?? result.max)} (${entry.completed} ${entry.completed === 1 ? 'copie' : 'copies'})`;
 
   return <>
-    {gradebook && <NotebookTabs active="stats" onEntry={onReturn} onRubric={onRubric} onStats={() => setStatistics(false)} />}
+    {gradebook && <NotebookTabs active="stats" onEntry={onReturn} onRubric={onRubric} onStats={showResults} />}
     {statistics && <section className="voice-results" aria-label="Statistiques détaillées">
       <div className="ds-action-group">
         <Button variant="quiet" onClick={() => {
-          setStatistics(false);
+          showResults();
           requestAnimationFrame(() => statsButton.current?.focus());
         }}>← Retour aux résultats</Button>
       </div>
@@ -72,7 +75,7 @@ export function VoiceNotebookResults({ gradebook, date, onRubric, notebook, titl
         {boxPlot ? <VoiceNotebookBoxPlot summary={boxPlot} max={result.max} /> :
           <p>La boîte à moustaches nécessite deux copies terminées et un barème positif.</p>}
       </section>
-      {onReweight ? <VoiceNotebookScaleEditor key={notebook.assignmentId} notebook={notebook} onApply={onReweight}
+      {onReweight ? <VoiceNotebookScaleEditor key={notebook.assignmentId} notebook={notebook} onApply={onReweight} initiallyOpen={openAdjustment}
         renderLauncher={simulate => <QuestionInsights notebook={notebook} simulate={simulate} />} /> :
         <QuestionInsights notebook={notebook} />}
     </section>}

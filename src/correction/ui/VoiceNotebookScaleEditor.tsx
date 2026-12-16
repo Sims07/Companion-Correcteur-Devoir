@@ -12,7 +12,8 @@ function readMaximum(text: string) {
   return /^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(clean) ? Number(clean) : NaN;
 }
 
-export function VoiceNotebookScaleEditor({ notebook, onApply, renderLauncher }: {
+export function VoiceNotebookScaleEditor({ notebook, onApply, renderLauncher, initiallyOpen }: {
+  initiallyOpen?: boolean;
   renderLauncher?: (simulate:(values:number[]) => void) => ReactNode;
   notebook: Notebook;
   onApply: (maximums: ReadonlyMap<string, number>) => void;
@@ -23,7 +24,7 @@ export function VoiceNotebookScaleEditor({ notebook, onApply, renderLauncher }: 
   const [selection,setSelection] = useState<number[] | null>(null);
   const manual = useRef<HTMLButtonElement>(null);
   const opener = useRef<HTMLButtonElement>(null);
-  const [values, setValues] = useState<string[] | null>(null);
+  const [values, setValues] = useState<string[] | null>(() => initiallyOpen ? questions.map(q => String(q.maxPoints).replace('.', ',')) : null);
   const [message, setMessage] = useState<{ tone: 'error' | 'success'; text: string } | null>(null);
   const maximums = values?.map((value, i) => value === String(questions[i].maxPoints).replace('.', ',')
     ? questions[i].maxPoints : readMaximum(value)) ?? [];

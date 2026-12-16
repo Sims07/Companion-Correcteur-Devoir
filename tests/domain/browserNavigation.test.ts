@@ -8,6 +8,9 @@ describe('navigateur : destinations de l’application', () => {
     { kind: 'teacher', assignmentId: 'assignment-default', section: 'copies' },
     { kind: 'teacher', assignmentId: 'devoir 2', section: 'add' },
     { kind: 'teacher', assignmentId: 'devoir 2', section: 'new-copy' },
+    { kind: 'teacher', assignmentId: 'devoir 2', section: 'rubric', notebook: true },
+    { kind: 'teacher', assignmentId: 'devoir 2', section: 'copies', notebook: true },
+    { kind: 'teacher', assignmentId: 'devoir 2', section: 'copy', copyId: 'archive-42', notebook: true },
     { kind: 'teacher', assignmentId: 'devoir 2', section: 'copy', copyId: 'queued-copy-123' },
     { kind: 'teacher', assignmentId: 'devoir 2', section: 'copy', copyId: 'correction 42' },
     { kind: 'evaluation', step: 'dashboard', journey: 'diagrams', view: 'protocols' },
@@ -28,7 +31,7 @@ describe('navigateur : destinations de l’application', () => {
 
   it('rejette les routes illisibles, inconnues ou les segments dangereux', () => {
     for (const hash of ['', '#/', '#/inconnue', '#/devoir/x/audit', '#/devoir/a/copie',
-      '#/devoir/%ZZ/copies', '#/devoir/%2Fsecret/copies', '#/devoir/a/copie/%23secret',
+      '#/devoirs?carnet=1', '#/devoir/a/copie/%23secret?carnet=1', '#/devoir/%ZZ/copies', '#/devoir/%2Fsecret/copies', '#/devoir/a/copie/%23secret',
       '#/evaluation/biology/configuration/foobar', '#/evaluation/unknown/results/radar']) {
       expect(parseBrowserPage(hash)).toBeNull();
     }
