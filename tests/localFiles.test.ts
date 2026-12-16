@@ -215,14 +215,14 @@ describe('prepareLocalFiles', () => {
     expect(destroy).toHaveBeenCalledOnce();
   });
 
-  it('rejects PDFs that exceed the ten-page limit and cleans up the loading task', async () => {
+  it('rejects PDFs that exceed the twenty-page limit and cleans up the loading task', async () => {
     const destroy = vi.fn().mockResolvedValue(undefined);
     getDocumentMock.mockReturnValue({
-      promise: Promise.resolve({ numPages: 11 }),
+      promise: Promise.resolve({ numPages: 21 }),
       destroy,
     });
     const file = new File(['fake pdf'], 'exam.pdf', { type: 'application/pdf' });
-    await expect(prepareLocalFiles([file])).rejects.toThrow('contient 11 pages');
+    await expect(prepareLocalFiles([file])).rejects.toThrow('contient 21 pages. La limite locale est de 20 pages');
     expect(destroy).toHaveBeenCalledOnce();
   });
 });

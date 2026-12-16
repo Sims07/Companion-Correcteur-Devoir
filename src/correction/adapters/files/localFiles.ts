@@ -9,7 +9,7 @@ GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 const MAX_IMAGE_MIB = 15;
 const MAX_PDF_MIB = 50;
 const MIB = 1024 * 1024;
-const MAX_PDF_PAGES = 10;
+const MAX_PDF_PAGES = 20;
 // Render vector PDFs at roughly print quality while bounding per-page memory use.
 const MAX_PDF_RENDER_DIMENSION = 2200;
 const MAX_PDF_RENDER_SCALE = 3;

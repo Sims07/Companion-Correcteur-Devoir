@@ -100,9 +100,9 @@ test('teacher can rotate each batch page manually before starting the series', a
   await expect.poll(() => preview.evaluate((image: HTMLImageElement) => [image.naturalWidth, image.naturalHeight])).toEqual([4, 8]);
 });
 
-test('teacher can open all pages of a 23 MiB PDF in individual correction', async ({ page }, testInfo) => {
+test('teacher can open all 20 pages of a 23 MiB PDF in individual correction', async ({ page }, testInfo) => {
   const pdf = new jsPDF();
-  for (let index = 1; index <= 5; index++) {
+  for (let index = 1; index <= 20; index++) {
     if (index > 1) pdf.addPage();
     pdf.text(`Synthetic copy page ${index}`, 15, 20);
   }
@@ -120,6 +120,6 @@ test('teacher can open all pages of a 23 MiB PDF in individual correction', asyn
   await page.goto('/');
   await openActiveAssignment(page);
   await page.locator('#copy-files').setInputFiles(file);
-  await expect(page.getByRole('button', { name: /Agrandir la page \d+/ })).toHaveCount(5, { timeout: 20_000 });
-  await expect(page.getByRole('button', { name: 'Agrandir la page 5' })).toContainText('copie-volumineuse.pdf · page 5');
+  await expect(page.getByRole('button', { name: /Agrandir la page \d+/ })).toHaveCount(20, { timeout: 25_000 });
+  await expect(page.getByRole('button', { name: 'Agrandir la page 20' })).toContainText('copie-volumineuse.pdf · page 20');
 });
