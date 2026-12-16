@@ -234,7 +234,10 @@ describe('UI design system', () => {
     expect(appComponent).toContain('onDuplicate={duplicateAssignment}');
     expect(appComponent).toContain('onOpen={resumeAssignment}');
     expect(appComponent).toContain('lastTeacherPages.current.get(profile.id)');
-    expect(appComponent).toContain('setBrowserNavigationRequest(previous)');
+    // The advanced list resumes the last section without reopening it in the notebook.
+    expect(appComponent).toContain("{ ...previous, notebook: undefined }");
+    expect(appComponent).toContain("window.history.pushState(null, '', browserPageHash(target))");
+    expect(appComponent).toContain('setBrowserNavigationRequest(target)');
     expect(appComponent).toContain('setRubric(profile.rubric)');
     expect(appComponent).toContain('setQuestion(profile.question)');
     expect(correctionFlowStylesheet).toContain('.assignments-card');

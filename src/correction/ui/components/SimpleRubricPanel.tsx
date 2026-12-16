@@ -27,10 +27,12 @@ type Props = {
   onRemove: (id: string) => void;
   roster?: ReactNode;
   onResults?: () => void;
+  onAdjustScale?: () => void;
+  details?: ReactNode;
   onOpenNotebook?: () => void;
 };
 
-export function SimpleRubricPanel({ notebook, dictation, roster, onResults, criteria, importer, disabled: externalBusy, locked, canOpenNotebook, onReplace, onEdit: editExisting, onRemove, onOpenNotebook }: Props) {
+export function SimpleRubricPanel({ notebook, dictation, roster, onResults, onAdjustScale, details, criteria, importer, disabled: externalBusy, locked, canOpenNotebook, onReplace, onEdit: editExisting, onRemove, onOpenNotebook }: Props) {
   const title = useId();
   const [dictating, setDictating] = useState(false);
   const [changed, setChanged] = useState<readonly RubricCriterion[]>([]);
@@ -51,7 +53,10 @@ export function SimpleRubricPanel({ notebook, dictation, roster, onResults, crit
   const total = sumGradeScores(criteria.map(({ maxPoints }) => maxPoints));
   const panel = <section className="panel simple-rubric" aria-label="Questions et points">
     <h2 id={title} tabIndex={-1}>Barème</h2>
-    {locked ? <p>Des notes sont déjà saisies. Pour modifier les points sans perdre les notes, utilisez « Ajuster le barème » dans les résultats détaillés.</p> : <>
+    {locked ? <div className="ds-action-group">
+      <p>Des notes sont déjà saisies. Les questions sont verrouillées pour conserver les notes existantes.{!onAdjustScale && ' Pour modifier les points, utilisez « Ajuster le barème » dans les résultats détaillés.'}</p>
+      {onAdjustScale && <Button variant="outline" disabled={disabled} onClick={onAdjustScale}>Ajuster le barème</Button>}
+    </div> : <>
       <div className="ds-action-group simple-rubric-tools">
         <Button variant="secondary" disabled={disabled || criteria.length >= 100} onClick={() => {
           addedIndex.current = rows.length;
@@ -96,7 +101,7 @@ export function SimpleRubricPanel({ notebook, dictation, roster, onResults, crit
     {roster && <div inert={dictating}>{roster}</div>}
     {onOpenNotebook && <div className="ds-action-group simple-rubric-notebook">
       <p>Saisie au clavier ou à la voix</p>
-      {onResults && <Button variant="outline" disabled={disabled} onClick={onResults}>Résultats et ajustement du barème</Button>}
+      {onResults && <Button variant="outline" disabled={disabled} onClick={onResults}>{onAdjustScale ? 'Résultats du devoir' : 'Résultats et ajustement du barème'}</Button>}
       <Button disabled={disabled || !canOpenNotebook} onClick={onOpenNotebook}>Saisir les notes</Button>
     </div>}
     {removing && <Dialog title="Supprimer cette question ?" onClose={() => setRemoveId(null)}
@@ -115,6 +120,7 @@ export function SimpleRubricPanel({ notebook, dictation, roster, onResults, crit
         onStats={onResults} onRubric={() => document.getElementById(title)?.focus()} />
       {notebook.identity}
       {panel}
+      {details}
     </div>
   </NotebookFrame>;
 }

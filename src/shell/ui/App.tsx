@@ -536,9 +536,12 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   const [voiceDictationOverride, setVoiceDictationSettings] = useState<VoiceDictationSettings | null>(
     () => voiceNotebook?.preferences?.load() ?? null,
   );
-  const [startWithResults, setStartWithResults] = useState(false);
+  const [startWithResults, setStartWithResults] = useState<boolean | 'scale'>(false);
   const [savingNotebookDraft, setSavingNotebookDraft] = useState(false);
-  const [notebookSession, setNotebookSession] = useState<string>();
+  const [notebookSession, setNotebookSession] = useState<string | undefined>(() => {
+    const page = parseBrowserPage(window.location.hash);
+    return page?.kind === 'teacher' && page.notebook ? page.assignmentId : undefined;
+  });
   const [returnCorrectionId, setReturnCorrectionId] = useState<string>();
   const [lastNotebookId, setLastNotebookId] = useState<string>();
   const [voiceNotebookAssignmentId, setVoiceNotebookAssignmentId] = useState<string | null>(null);
@@ -552,7 +555,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   const [assignmentDescription, setAssignmentDescription] = useState(() => readActiveAssignmentProfile().description ?? '');
   const [educationLevel, setEducationLevel] = useState(() => readActiveAssignmentProfile().educationLevel ?? '');
   const [classLabel, setClassLabel] = useState(() => readActiveAssignmentProfile().classLabel ?? '');
-  const [expertGradebook, setExpertGradebook] = useState(false);
+  const [expertGradebook, setExpertGradebook] = useState(Boolean(notebookSession));
   const [gradebookSelection, setGradebookSelection] = useState<GradebookSelection>();
   const [assessmentType, setAssessmentType] = useState(() => readActiveAssignmentProfile().assessmentType);
   const [assessmentDate, setAssessmentDate] = useState(() => readActiveAssignmentProfile().assessmentDate ?? '');
@@ -1275,7 +1278,8 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
     : null;
   const copyNavigation = getCopyNavigation(activeAssignmentId, currentCopyId, backgroundJobs, archivedCorrectionsForActiveAssignment, currentDraftNavigationItem);
   const activeBackgroundJob = backgroundJobs.find((job) => job.id === currentBackgroundJobId) ?? null;
-  const fromNotebook = Boolean(voiceNotebook && notebookSession && notebookSession === activeAssignmentId && !isScientificDiagramAssignment);
+  const inNotebookSession = Boolean(voiceNotebook && notebookSession && notebookSession === activeAssignmentId);
+  const fromNotebook = inNotebookSession && !isScientificDiagramAssignment;
   const writtenRubric = useMemo(() => ({ ...rubric, criteria: partitionScientificRubric(rubric).textCriteria }), [rubric]);
   const writtenOnly = activeBackgroundJob?.notebookTextOnly === true;
   const reviewRubric = writtenOnly ? writtenRubric : rubric;
@@ -5299,7 +5303,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   const showingAssignmentLanding = showAssignmentsHome || !activeAssignmentId;
   const visibleBrowserPage: BrowserPage = showAiSettings ? { kind: 'ai-settings' } : appBrowserPage({
     interfaceMode, showAssignmentsHome: showingAssignmentLanding, activeAssignmentId, teacherStep,
-    showCopyIntake, currentCopyId, evaluationWorkspaceStep, evaluationJourney,
+    showCopyIntake, currentCopyId, notebook: inNotebookSession, evaluationWorkspaceStep, evaluationJourney,
     diagramLabView, biologyRadarOpen,
   });
   const visibleBrowserHash = browserPageHash(visibleBrowserPage);
@@ -5310,7 +5314,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
     if (page?.kind === 'teacher') lastTeacherPages.current.set(page.assignmentId, page);
   }, [visibleBrowserHash, browserNavigationRequest]);
 
-  async function leaveNotebookReview() {
+  async function leaveNotebookReview(destination: boolean | 'rubric' | 'copies' | 'home' = false) {
     if (savingNotebookDraft) return;
     if (currentBackgroundJobId && !isFinalized && review.length && teacherStep === 'review') {
       setSavingNotebookDraft(true);
@@ -5325,7 +5329,17 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
         setSavingNotebookDraft(false);
       }
     }
-    returnToNotebook();
+    if (destination === 'home') {
+      setNotebookSession(undefined);
+      setShowAssignmentsHome(true);
+    } else if (destination === 'rubric' || destination === 'copies') {
+      restoreCurrentAssignmentSettings();
+      setShowCopyIntake(false);
+      setTeacherStep(destination === 'rubric' ? 'rubric' : 'overview');
+    } else {
+      returnToNotebook();
+      setStartWithResults(destination);
+    }
   }
 
   function returnToNotebook(correctionId?: string) {
@@ -5344,6 +5358,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   function resumeAssignment(profile: AssignmentProfile, destination?: 'rubric') {
     setNotebookSession(undefined);
     if (destination === 'rubric' || (profile.simpleRubric && gradebookView)) {
+      if (gradebookView) setNotebookSession(profile.id);
       if (profile.id === activeAssignmentId) restoreCurrentAssignmentSettings();
       else switchAssignment(profile);
       setShowCopyIntake(false);
@@ -5354,8 +5369,9 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
     const previous = lastTeacherPages.current.get(profile.id);
     // Reuse the same route restoration and missing-copy fallback as browser navigation.
     if (previous && (previous.section !== 'new-copy' || profile.id === activeAssignmentId)) {
-      window.history.pushState(null, '', browserPageHash(previous));
-      setBrowserNavigationRequest(previous);
+      const target = previous.kind === 'teacher' ? { ...previous, notebook: undefined } : previous;
+      window.history.pushState(null, '', browserPageHash(target));
+      setBrowserNavigationRequest(target);
     } else if (profile.id !== activeAssignmentId) {
       switchAssignment(profile);
     }
@@ -5410,7 +5426,12 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
       // Direct hash edits and the browser's Previous/Next controls are both supported.
       restoringCopyRef.current = null;
       setVoiceNotebookAssignmentId(null);
-      setBrowserNavigationRequest(parseBrowserPage(window.location.hash) ?? { kind: 'assignments' });
+      const destination = parseBrowserPage(window.location.hash) ?? { kind: 'assignments' };
+      if (destination.kind === 'teacher') {
+        setNotebookSession(destination.notebook ? destination.assignmentId : undefined);
+        if (destination.notebook) setExpertGradebook(true);
+      }
+      setBrowserNavigationRequest(destination);
     };
     // Existing links inside the rubric target headings with #anchor IDs. Do
     // not let these overwrite the app's #/route (and send the teacher home).
@@ -5583,7 +5604,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
             setShowCopyIntake(false);
             setTeacherStep('overview');
             window.history.replaceState(null, '', browserPageHash({
-              kind: 'teacher', assignmentId: destination.assignmentId, section: 'copies',
+              kind: 'teacher', assignmentId: destination.assignmentId, section: 'copies', notebook: destination.notebook,
             }));
             setBrowserNavigationRequest(null);
           }).finally(() => { if (restoringCopyRef.current === copyRoute) restoringCopyRef.current = null; });
@@ -5594,7 +5615,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
       setCopyOverviewNotice('La copie en cours n’a pas pu être retrouvée.');
       setTeacherStep('overview');
       window.history.replaceState(null, '', browserPageHash({
-        kind: 'teacher', assignmentId: destination.assignmentId, section: 'copies',
+        kind: 'teacher', assignmentId: destination.assignmentId, section: 'copies', notebook: destination.notebook,
       }));
       setBrowserNavigationRequest(null);
     }
@@ -5666,17 +5687,25 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   const notebookRubricReady = !hasUntitledTeacherCriteria && validNotebookQuestions(
     notebookQuestions(rubric.criteria),
   );
-  const assistedRubric = showSimpleRubric && teacherStep === 'rubric' && gradebookView && Boolean(voiceNotebook) && !copyNavigation.copies.length;
+  const assistedRubric = showSimpleRubric && teacherStep === 'rubric' && gradebookView && Boolean(voiceNotebook)
+    && (inNotebookSession || !copyNavigation.copies.length);
   let simpleRubricLocked = false;
   let rosterCount = 0;
-  if (showSimpleRubric && teacherStep === 'rubric' && voiceNotebook) {
+  if ((showSimpleRubric || inNotebookSession) && teacherStep === 'rubric' && voiceNotebook) {
     try {
-      const saved = voiceNotebook.load(activeAssignmentId);
+      const profile = assignmentProfiles.find(item => item.id === activeAssignmentId);
+      const saved = profile ? readGradebookNotebook(profile) : voiceNotebook.load(activeAssignmentId);
       rosterCount = saved?.copies.length ?? 0;
       simpleRubricLocked = Boolean(saved?.scaleRevision || saved?.copies.some(copy => Object.keys(copy.points).length > 0));
     } catch { simpleRubricLocked = true; }
   }
 
+  const rubricHasCopies = copyNavigation.copies.length > 0;
+  const rubricCopiesNotice = rubricHasCopies && <section className="rubric-existing-copies-warning" role="note" aria-label="Conséquences des modifications du barème">
+    <div><strong>Des copies sont déjà enregistrées pour ce devoir.</strong>
+      <p>Le barème des copies en cours ou déjà corrigées ne change pas automatiquement. Pour appliquer de nouvelles règles de correction, recorrigez les copies concernées.</p></div>
+    <Button variant="secondary" onClick={() => { setShowCopyIntake(false); setTeacherStep('overview'); }}>Retourner au suivi des copies</Button>
+  </section>;
   const rubricCategory = <Field label="Type d’évaluation" htmlFor="rubric-category">
     <DesignSystemSelect id="rubric-category" value={assessmentType ?? ''} onChange={event => { setGradebookSelection(undefined); setAssessmentType(assessmentTypes.find(t => t === event.target.value)); }}>
       <option value="">À classer</option>{assessmentTypes.map(value => <option key={value}>{value}</option>)}
@@ -5837,11 +5866,12 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
 
   </>;
 
-  const notebookOverview = fromNotebook && gradebookView && interfaceMode === 'teacher'
-    && showingWorkspaceContent && teacherStep === 'overview';
+  const notebookWorkspace = inNotebookSession && interfaceMode === 'teacher' && showingWorkspaceContent;
+  const notebookOverview = notebookWorkspace && teacherStep === 'overview';
+  const notebookDetail = notebookWorkspace && !notebookOverview && !assistedRubric;
   const compactNotebook = interfaceMode === 'teacher' && !showAiSettings
-    && ((voiceNotebookVisible && gradebookView)
-      || (!visibility.laboratory && (showingAssignmentLanding || assistedRubric || notebookOverview)));
+    && ((voiceNotebookVisible && gradebookView) || notebookWorkspace
+      || (!visibility.laboratory && (showingAssignmentLanding || assistedRubric)));
   const notifications = <NotificationCenter onNavigate={openNotification}
     showEvaluation={visibility.laboratory} showDiagnostic={visibility.observability} />;
   const stopCorrections = hasRunningCorrections && <button type="button" className="context-stop-button topbar-stop-button"
@@ -5861,7 +5891,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   </div> : undefined;
 
   return (
-    <main className={showAiSettings ? 'app-shell global-ai-settings-shell' : interfaceMode === 'teacher' ? `app-shell teacher-flow-shell${showingAssignmentLanding || notebookOverview ? ' teacher-assignments-home' : ''}` : interfaceMode === 'diagnostic' ? 'app-shell evaluation-workspace-shell ai-tools-view' : 'app-shell ai-tools-view'}>
+    <main className={showAiSettings ? 'app-shell global-ai-settings-shell' : interfaceMode === 'teacher' ? `app-shell teacher-flow-shell${showingAssignmentLanding || notebookWorkspace ? ' teacher-assignments-home' : ''}` : interfaceMode === 'diagnostic' ? 'app-shell evaluation-workspace-shell ai-tools-view' : 'app-shell ai-tools-view'}>
       {!compactNotebook && <header className="topbar">
         <div className="brand-mark" aria-hidden="true">CC</div>
         <div><p className="eyebrow">ASSISTANT PÉDAGOGIQUE</p><h1>Compagnon Correcteur de Devoirs</h1></div>
@@ -5940,7 +5970,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
           const correction = notebookCorrections.find(item => item.id === id);
           if (!correction) return;
           openArchivedCorrection(correction, () => {
-            if (gradebookView && voiceNotebookProfile.kind !== 'scientific-diagram') setNotebookSession(voiceNotebookProfile.id);
+            if (gradebookView) setNotebookSession(voiceNotebookProfile.id);
             setStartWithResults(true);
             setShowAssignmentsHome(false);
           });
@@ -5951,10 +5981,11 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
         onRubric={gradebookView && !isAnalyzing ? () => {
           setVoiceNotebookAssignmentId(null);
           switchAssignment(voiceNotebookProfile);
+          setNotebookSession(voiceNotebookProfile.id);
           setTeacherStep('rubric');
           setShowAssignmentsHome(false);
         } : undefined}
-        initialResults={startWithResults}
+        initialResults={Boolean(startWithResults)} initialAdjustment={startWithResults === 'scale'}
         visible={voiceNotebookVisible}
         settings={voiceDictationSettings}
         onOpenSettings={() => setShowAiSettings(true)}
@@ -5998,17 +6029,28 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
         <div className="global-ai-settings-footer"><span>Les modifications sont enregistrées automatiquement sur cet appareil.</span><Button onClick={() => setShowAiSettings(false)}>Terminé</Button></div>
       </section></div>
 
-      <div hidden={!showingWorkspaceContent} className={notebookOverview ? undefined : interfaceMode === 'teacher' ? 'teacher-content-column' + (compactReview ? ' compact-review' : '') : 'diagnostic-content-column'}>
+      <div hidden={!showingWorkspaceContent} className={notebookDetail ? (compactReview ? 'compact-review' : undefined) : notebookOverview ? undefined : interfaceMode === 'teacher' ? 'teacher-content-column' + (compactReview ? ' compact-review' : '') : 'diagnostic-content-column'}>
+      <NotebookCopyFrame active={notebookDetail}
+        activeTab={teacherStep === 'rubric' ? 'rubric' : 'entry'}
+        context={notebookDetail ? locationOf({ assessmentDate, classLabel, educationLevel, assessmentType }) : undefined}
+        actions={notebookActions} title={assignmentTitle} busy={isPreparingSeriesCopies || isAnalyzing || savingNotebookDraft}
+        onReturn={() => void leaveNotebookReview('home')}
+        onEntry={() => void leaveNotebookReview()}
+        onStats={() => void leaveNotebookReview(true)}
+        onRubric={() => void leaveNotebookReview('rubric')}
+        onCopies={() => void leaveNotebookReview('copies')}
+        onSettings={() => setShowAiSettings(true)}>
       {showingWorkspaceContent && <>
-      {interfaceMode === 'teacher' && (fromNotebook || writtenOnly) && !assistedRubric && !notebookOverview && <div className="ds-action-group">
+      {interfaceMode === 'teacher' && (fromNotebook || writtenOnly) && !assistedRubric && !notebookOverview && !notebookDetail && <div className="ds-action-group">
         <Button variant="secondary" disabled={isAnalyzing || isPreparingSeriesCopies || savingNotebookDraft} onClick={() => void leaveNotebookReview()}>
           {savingNotebookDraft ? 'Enregistrement en cours…' : 'Retour à la saisie des notes'}
         </Button>
-        {writtenRubric.criteria.length < rubric.criteria.length && <StatusNotice tone="info">
+      </div>}
+      {interfaceMode === 'teacher' && (fromNotebook || writtenOnly) && !assistedRubric && !notebookOverview
+        && teacherStep !== 'rubric' && writtenRubric.criteria.length < rubric.criteria.length && <StatusNotice tone="info">
           Seules les réponses écrites sont proposées par l’IA. Complétez les schémas dans le carnet.
         </StatusNotice>}
-      </div>}
-      {interfaceMode === 'teacher' && !assistedRubric && !notebookOverview && <TeacherWorkspaceNavigation
+      {interfaceMode === 'teacher' && !assistedRubric && !notebookOverview && !notebookDetail && <TeacherWorkspaceNavigation
         assignmentTitle={assignmentTitle}
         studentLabel={studentLabel}
         educationLevel={assignmentProfiles.find((profile) => profile.id === activeAssignmentId)?.educationLevel}
@@ -6730,11 +6772,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
 
       </NotebookCopyFrame>}
       {interfaceMode === 'teacher' && teacherStep === 'rubric' && <>
-        {copyNavigation.copies.length > 0 && <section className="rubric-existing-copies-warning" role="note" aria-label="Conséquences des modifications du barème">
-          <div><strong>Des copies sont déjà enregistrées pour ce devoir.</strong>
-            <p>Le barème des copies en cours ou déjà corrigées ne change pas automatiquement. Pour appliquer les nouvelles règles, retournez au suivi et recorrigez les copies concernées.</p></div>
-          <Button variant="secondary" onClick={() => { setShowCopyIntake(false); setTeacherStep('overview'); }}>Retourner au suivi des copies</Button>
-        </section>}
+        {!assistedRubric && rubricCopiesNotice}
         {!assistedRubric && showSimpleRubric && rubricIdentity}
         {!assistedRubric && gradebookView && rubricCategory}
         {!assistedRubric && <details className="assignment-details-collapsible">
@@ -6773,13 +6811,22 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
       {showSimpleRubric && <SimpleRubricPanel key={`simple-${activeAssignmentId}`} criteria={rubric.criteria}
         notebook={assistedRubric ? {
           context: locationOf({ educationLevel, classLabel, assessmentDate, assessmentType }),
-          onReturn: () => setShowAssignmentsHome(true), identity: rubricIdentity, actions: notebookActions,
+          onReturn: () => { setNotebookSession(undefined); setShowAssignmentsHome(true); }, identity: <>{rubricIdentity}{rubricCopiesNotice}</>, actions: notebookActions,
           onChangeCategory: type => classifyAssignment(activeAssignmentId, type),
         } : undefined}
         dictation={voiceNotebook && { voice: voiceNotebook, settings: voiceDictationSettings, onSettings: () => setShowAiSettings(true) }}
         importer={renderRubricDocumentImport()} disabled={rubricActionsBusy} locked={simpleRubricLocked}
         roster={voiceNotebook && <RosterEditor voice={voiceNotebook} assignmentId={activeAssignmentId} questions={notebookQuestions(rubric.criteria)}
           count={rosterCount} disabled={rubricActionsBusy || !notebookRubricReady} />}
+        details={assistedRubric && rubricHasCopies
+          ? <details key={activeAssignmentId} className="panel simple-rubric-disclosure">
+            <summary>Détails pour la correction IA</summary>
+            <div className="simple-rubric-advanced">{renderAdvancedRubricEditor()}</div>
+          </details> : undefined}
+        onAdjustScale={assistedRubric && simpleRubricLocked && notebookRubricReady ? () => {
+          returnToNotebook();
+          setStartWithResults('scale');
+        } : undefined}
         onResults={voiceNotebook && rosterCount ? () => {
           setStartWithResults(true);
           setLastNotebookId(activeAssignmentId);
@@ -6808,7 +6855,13 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
           <div className="simple-rubric-advanced">{renderAdvancedRubricEditor()}</div>
         </details>
         : <>
-          {interfaceMode === 'teacher' && <Button variant="secondary" onClick={() => setSimpleRubric(true)}>Afficher le barème simple</Button>}
+          {interfaceMode === 'teacher' && <div className="ds-action-group">
+            <Button variant="secondary" onClick={() => setSimpleRubric(true)}>Afficher le barème simple</Button>
+            {notebookDetail && simpleRubricLocked && notebookRubricReady && <Button variant="outline" disabled={rubricActionsBusy} onClick={() => {
+              returnToNotebook();
+              setStartWithResults('scale');
+            }}>Ajuster le barème</Button>}
+          </div>}
           {renderAdvancedRubricEditor()}
         </>}
 
@@ -7585,6 +7638,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
       />}
       {!compactNotebook && (interfaceMode === 'diagnostic' || !showAiSettings) && <footer><span>Compagnon Correcteur de Devoirs</span><span>Une suggestion d’IA reste une suggestion. <strong>La décision est humaine.</strong></span></footer>}
       </>}
+      </NotebookCopyFrame>
       </div>
       {showWorkspaceSettings && <WorkspaceSettings preferences={workspacePreferences}
         onChange={updateWorkspacePreferences} onClose={() => setShowWorkspaceSettings(false)}

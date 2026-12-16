@@ -12,6 +12,10 @@ export async function openActiveAssignment(page: Page, gradebookTitle?: string):
     await page.getByRole('table', { name: 'Corrections' }).getByRole('rowheader').getByRole('button', { name: gradebookTitle, exact: true }).click();
     // The title opens the notebook. This fixture exercises the advanced single-copy editor.
     await page.getByRole('navigation', { name: 'Rubriques du devoir' }).getByRole('button', { name: 'Barème' }).click();
+    await expect(page).toHaveURL(/#\/devoir\/[^/]+\/bareme\?carnet=1$/);
+    // Open the legacy single-copy workspace explicitly rather than expecting the
+    // carnet's rubric tab to leave its own navigation.
+    await page.goto(page.url().replace(/\?carnet=1$/, ''));
   } else {
     await page.getByRole('navigation', { name: 'Navigation principale' })
       .getByRole('button', { name: 'Mes devoirs', exact: true }).click();

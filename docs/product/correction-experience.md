@@ -88,6 +88,8 @@ Après validation, « Télécharger la copie corrigée » est accessible même s
 
 ## Retrouver les corrections dans le carnet
 
+Le barème, le suivi des copies et la vérification d’une copie ouverte depuis le carnet restent dans le même carnet, y compris au rechargement. Quand des notes existent déjà, « Ajuster le barème » depuis l’intercalaire ouvre le recalcul des notes du carnet sans modifier les corrections archivées. La liste avancée conserve son propre parcours.
+
 À la fin d’une correction lancée depuis le carnet, « Valider et revenir aux notes » ouvre la saisie dans le même carnet, sur la copie validée, même après avoir repris la vérification avec le Laboratoire activé.
 
 Après validation, les points par critère apparaissent dans le carnet du même devoir, y compris pour les corrections antérieures. Dans les résultats, « Copie corrigée » rouvre le document historique et son PDF. Ajuster les maxima dans le carnet recalcule les statistiques et les points envoyés au classeur Excel du professeur, sans modifier la correction archivée. Une nouvelle version de correction reste sur la même ligne ; les points saisis ou effacés dans le carnet restent prioritaires. Si les critères ou leurs maxima d’origine ne correspondent pas au carnet, la copie reste dans « Suivi des copies » et aucun point n’est réaffecté automatiquement.

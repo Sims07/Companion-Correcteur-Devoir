@@ -51,7 +51,7 @@ for (const viewport of viewports) {
         const navigation = page.getByRole('navigation', { name: 'Navigation principale' });
 
         async function capture(screen: string) {
-          if (screen === 'mes-devoirs') {
+          if (screen === 'mes-devoirs' || screen === 'correction') {
             await expect(page.locator('html')).toHaveCSS('color-scheme', lightOnly);
             await expect(page.locator('body')).toHaveCSS('background-color', lightPalette.canvas);
             await expect(page.locator('.topbar')).toHaveCount(0);
@@ -72,13 +72,14 @@ for (const viewport of viewports) {
         await assignment.getByRole('rowheader').getByRole('button', { name: 'Devoir de biologie', exact: true }).click();
         await expect(page.getByRole('button', { name: 'Corriger avec l’IA' })).toBeVisible();
         await expect(page.locator('.gb-open .voice-notebook')).toHaveCSS('background-color', lightPalette.surface);
-        await page.getByRole('navigation', { name: 'Rubriques du devoir' }).getByRole('button', { name: 'Barème' }).click();
-        await page.getByRole('tab', { name: 'Copies', exact: true }).click();
+        await page.getByRole('button', { name: 'Corriger avec l’IA' }).click();
         await expect(page.getByRole('heading', { name: 'Suivi des copies' })).toBeVisible();
-        await expect(page.locator('.teacher-workspace-navigation')).toHaveCSS('border-bottom-color', lightPalette.border);
+        const correction = page.locator('.gb-open .voice-notebook');
+        await expect(correction).toHaveCSS('background-color', lightPalette.surface);
+        await expect(correction.getByRole('navigation', { name: 'Rubriques du devoir' })).toBeVisible();
         await capture('correction');
 
-        await navigation.getByRole('button', { name: 'Réglages IA' }).click();
+        await correction.getByRole('button', { name: 'Réglages IA', exact: true }).click();
         const settings = page.getByRole('region', { name: 'Réglages de l’intelligence artificielle' });
         const connection = settings.getByRole('group', { name: 'Connexion IA' });
         await expect(connection).toHaveCSS('background-color', lightPalette.surface);

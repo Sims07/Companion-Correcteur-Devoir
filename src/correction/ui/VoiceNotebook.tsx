@@ -49,6 +49,7 @@ type Props = {
   onChangeCategory?: (value: AssessmentType | undefined) => boolean;
   onRubric?: () => void;
   initialResults?: boolean;
+  initialAdjustment?: boolean;
   onReturn: () => void;
   settings: VoiceDictationSettings;
   onOpenSettings: () => void;
@@ -94,7 +95,7 @@ export function VoiceNotebook({ visible, ...props }: Props) {
   return visible ? <OpenNotebook key={props.assignment.id} {...props} /> : null;
 }
 
-function OpenNotebook({ onCorrectCopies, pendingCopies, returnCorrectionId, gradebook, notebookActions, onChangeCategory, onRubric, initialResults, assignment, voice, validatedCorrections, onOpenCorrection, onReturn, settings, onOpenSettings }: Omit<Props, 'visible'>) {
+function OpenNotebook({ onCorrectCopies, pendingCopies, returnCorrectionId, gradebook, notebookActions, onChangeCategory, onRubric, initialResults, initialAdjustment, assignment, voice, validatedCorrections, onOpenCorrection, onReturn, settings, onOpenSettings }: Omit<Props, 'visible'>) {
   const [{ notebook: initial, saved, error: loadError }] = useState(() => read(voice, assignment));
   const [savedBook, setBook] = useState(initial);
   const projection = useMemo(() => savedBook ? projectNotebookCorrections(savedBook, assignment.questions, validatedCorrections ?? [])
@@ -434,7 +435,7 @@ function OpenNotebook({ onCorrectCopies, pendingCopies, returnCorrectionId, grad
     <time dateTime={date}>{longDate.format(new Date(date))}</time>;
   const pages = <>
   {book && resultsOpened && <div data-gradebook={gradebook} className={showResults ? 'voice-notebook' : undefined} hidden={!showResults}>
-    <VoiceNotebookResults gradebook={gradebook} date={assessmentDate} onRubric={onRubric} onReturn={() => setShowResults(false)} excelRequest={excelRequest} onSelectCopy={locked ? undefined : id => {
+    <VoiceNotebookResults initialAdjustment={initialAdjustment} gradebook={gradebook} date={assessmentDate} onRubric={onRubric} onReturn={() => setShowResults(false)} excelRequest={excelRequest} onSelectCopy={locked ? undefined : id => {
       update(current => selectNotebookCopy(current, id), undefined, true);
       setSearch('');
       setShowResults(false);
