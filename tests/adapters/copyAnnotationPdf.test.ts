@@ -34,3 +34,30 @@ it('exports the score, appreciation, every image page and only accepted remarks'
     await document.destroy();
   }
 });
+
+it('keeps long overflowing notes in the summary and does not widen unannotated sheets', async () => {
+  const blob = createCopyAnnotationPdf({
+    assignmentTitle: 'Exercice', studentLabel: 'Copie fictive', score: 2, maximum: 3, finalized: true,
+    appreciation: '', images: [image, image],
+    annotations: Array.from({ length: 16 }, (_, index) => ({
+      id: String(index),
+      message: `Remarque ${index + 1} : ${'Relier les deux exemples et expliquer les étapes du raisonnement. '.repeat(5)}`,
+      status: 'accepted' as const,
+      placement: { pageNumber: 1, x: 20, y: 20 + index * 6 },
+    })),
+  });
+  const document = getDocument({ data: new Uint8Array(await blob.arrayBuffer()), useSystemFonts: true });
+  try {
+    const loaded = await document.promise;
+    const annotated = await loaded.getPage(loaded.numPages - 1);
+    const blank = await loaded.getPage(loaded.numPages);
+    expect(annotated.view[2]).toBeGreaterThan(blank.view[2]);
+    const text = async (n: number) => (await (await loaded.getPage(n)).getTextContent()).items
+      .flatMap((item) => 'str' in item ? [item.str] : []).join(' ');
+    expect(await text(loaded.numPages - 1)).toContain('Suite : voir les annotations');
+    const summary = await Promise.all(Array.from({ length: loaded.numPages - 2 }, (_, index) => text(index + 1)));
+    expect(summary.join(' ')).toContain('Remarque 16');
+  } finally {
+    await document.destroy();
+  }
+});

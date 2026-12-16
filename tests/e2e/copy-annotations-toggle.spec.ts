@@ -126,17 +126,24 @@ test('teacher can opt in, place, move and hide a synthetic remark without any LL
   })).toBe(1);
 
   const marker = page.getByRole('button', { name: 'Annotation 1 : Préciser la membrane.' });
-  const message = marker.locator('.copy-inline-annotation-message');
+  const margin = page.getByRole('complementary', { name: 'Annotations de la page 1' });
+  const message = margin.getByText('Préciser la membrane.', { exact: true });
   await expect(message).toBeVisible();
-  await expect(message).toHaveText('Préciser la membrane.');
   await expect(message).toHaveCSS('font-family', /Bradley Hand/);
-  await expect(marker).toHaveAttribute('data-horizontal', 'right');
+  await expect(marker).toHaveText('1');
+  const copyImage = page.getByRole('img', { name: 'Page de travail 1 de la copie', exact: true });
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    const copyBounds = await copyImage.boundingBox();
+    const noteBounds = await message.boundingBox();
+    expect(copyBounds && noteBounds && (noteBounds.x >= copyBounds.x + copyBounds.width - 1
+      || noteBounds.y >= copyBounds.y + copyBounds.height - 1)).toBe(true);
+  }
+  await page.setViewportSize({ width: 1440, height: 900 });
   const firstX = await page.locator('.copy-inline-annotation').evaluate((node) => (node as HTMLElement).style.left);
   await annotations.getByRole('button', { name: 'Déplacer sur la copie' }).click();
   await target.click({ position: { x: 200, y: 120 } });
   await expect.poll(() => page.locator('.copy-inline-annotation').evaluate((node) => (node as HTMLElement).style.left)).not.toBe(firstX);
-  await expect(marker).toHaveAttribute('data-horizontal', 'left');
-  await expect(marker).toHaveAttribute('data-vertical', 'above');
   await expect(message).toBeVisible();
 
   await annotations.getByRole('button', { name: 'Ajouter' }).click();
@@ -152,7 +159,7 @@ test('teacher can opt in, place, move and hide a synthetic remark without any LL
   await expect(annotations).toHaveCount(0);
   await toggle.check();
   await expect(page.locator('.copy-inline-annotation')).toHaveCount(2);
-  await page.getByRole('button', { name: 'Annotation 2 : Très bon dessin !' }).getByText('Très bon dessin !', { exact: true }).click();
+  await margin.getByText('Très bon dessin !', { exact: true }).click();
   await expect(annotations.getByRole('listitem').filter({ hasText: 'Très bon dessin !' })).toBeFocused();
   await annotations.getByRole('listitem').filter({ hasText: 'Très bon dessin !' }).getByRole('button', { name: 'Supprimer' }).click();
   await expect(page.locator('.copy-inline-annotation')).toHaveCount(1);

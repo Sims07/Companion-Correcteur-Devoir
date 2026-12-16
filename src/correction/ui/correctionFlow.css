@@ -961,13 +961,7 @@
 /* The image and its annotation overlay must share the same fitted rectangle. */
 .review-source-pages .evidence-image-stage { min-width: 0; max-width: 100%; }
 .review-source-pages .evidence-image-stage > img,
-.review-source-pages .evidence-image-stage > .zoomable-image-trigger,
-.review-source-pages .evidence-image-stage > .copy-annotation-canvas { margin-inline: auto; }
-.review-source-pages .evidence-image-stage > .copy-annotation-canvas {
-  display: block;
-  width: fit-content;
-  max-width: 100%;
-}
+.review-source-pages .evidence-image-stage > .zoomable-image-trigger { margin-inline: auto; }
 .review-source-pages .copy-annotation-canvas > .zoomable-image-trigger { width: auto; max-width: 100%; }
 .review-source-empty { margin: 0; padding: 14px; border: 1px dashed var(--flow-border); border-radius: 10px; color: var(--flow-muted); font-size: 12px; line-height: 1.5; }
 .review-transcription { overflow: hidden; border: 1px solid var(--flow-border); border-radius: 10px; background: #fff; }

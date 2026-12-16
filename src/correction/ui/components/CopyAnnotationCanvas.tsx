@@ -31,30 +31,47 @@ export function CopyAnnotationCanvas({
       : placementFromPageClick(pageNumber, event.clientX, event.clientY, rect);
     if (placement) onPlace(placement);
   };
-  return <div className="copy-annotation-canvas">
-    {children}
-    {annotations.map((annotation) => <button type="button"
-      key={annotation.id}
-      className={annotation.suggested ? 'copy-inline-annotation is-suggested' : 'copy-inline-annotation'}
-      data-tone={annotation.tone}
-      data-horizontal={annotation.x > 500 ? 'left' : 'right'}
-      data-vertical={annotation.y > 500 ? 'above' : 'below'}
-      title={annotation.message}
-      aria-label={`Annotation ${annotation.number} : ${annotation.tone ? copyAnnotationToneLabel(annotation.tone) + " · " : ""}${annotation.message}`}
-      style={{ left: `${annotation.x / 10}%`, top: `${annotation.y / 10}%` }}
-      onClick={() => {
-        if (onAnnotationClick) onAnnotationClick(annotation.id);
-        else document.getElementById(`copy-annotation-${annotation.id}`)?.focus();
-      }}
-    >
-      <span className="copy-inline-annotation-number" aria-hidden="true">{annotation.number}</span>
-      <span className="copy-inline-annotation-message" aria-hidden="true">{annotation.tone === 'positive' && <span className="copy-inline-annotation-symbol">✓ </span>}{annotation.tone === 'improvement' && <span className="copy-inline-annotation-symbol">! </span>}{annotation.message}</span>
-    </button>)}
-    {onPlace && <button type="button"
-      className="copy-annotation-placement-target"
-      aria-label={`Placer l’annotation sur la page ${pageNumber}`}
-      title="Cliquez sur l’emplacement de la remarque. Au clavier, Entrée place le repère au centre."
-      onClick={handlePlace}
-    />}
+  const openAnnotation = (id: string) => {
+    if (onAnnotationClick) onAnnotationClick(id);
+    else document.getElementById(`copy-annotation-${id}`)?.focus();
+  };
+  const pageNotes = [...annotations].sort((a, b) => a.y - b.y || a.x - b.x || a.number - b.number);
+  return <div className="copy-annotation-layout">
+    <div className="copy-annotation-image">
+      <div className="copy-annotation-canvas">
+        {children}
+        {pageNotes.map((annotation) => <button type="button"
+          key={annotation.id}
+          className={annotation.suggested ? 'copy-inline-annotation is-suggested' : 'copy-inline-annotation'}
+          data-tone={annotation.tone}
+          title={annotation.message}
+          aria-label={`Annotation ${annotation.number} : ${annotation.tone ? copyAnnotationToneLabel(annotation.tone) + ' · ' : ''}${annotation.message}`}
+          style={{ left: `${annotation.x / 10}%`, top: `${annotation.y / 10}%` }}
+          onClick={() => openAnnotation(annotation.id)}
+        ><span aria-hidden="true">{annotation.number}</span></button>)}
+        {onPlace && <button type="button"
+          className="copy-annotation-placement-target"
+          aria-label={`Placer l’annotation sur la page ${pageNumber}`}
+          title="Cliquez sur l’emplacement de la remarque. Au clavier, Entrée place le repère au centre."
+          onClick={handlePlace}
+        />}
+      </div>
+    </div>
+    {pageNotes.length > 0 && <aside className="copy-annotation-margin" aria-label={`Annotations de la page ${pageNumber}`}>
+      <p className="copy-annotation-margin-heading">Annotations</p>
+      <ol>
+        {pageNotes.map((annotation) => <li key={annotation.id}>
+          <button type="button" className={annotation.suggested ? 'copy-margin-note is-suggested' : 'copy-margin-note'}
+            data-tone={annotation.tone}
+            onClick={() => openAnnotation(annotation.id)}>
+            <span className="copy-margin-note-number">{annotation.number}</span>
+            <span className="copy-margin-note-message">
+              {annotation.tone && <span className="copy-margin-note-symbol" aria-label={copyAnnotationToneLabel(annotation.tone)}>{annotation.tone === 'positive' ? '✓ ' : annotation.tone === 'improvement' ? '! ' : ''}</span>}
+              {annotation.message}
+            </span>
+          </button>
+        </li>)}
+      </ol>
+    </aside>}
   </div>;
 }
