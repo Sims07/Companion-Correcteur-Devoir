@@ -1,3 +1,4 @@
+import { NotebookCopyFrame } from '../../correction/ui/NotebookTabs.tsx';
 import { Gradebook } from '../../correction/ui/Gradebook.tsx';
 import { assessmentTypes, categoryOffset, levels, locationOf, orderGradebookItems, type GradebookSelection, type AssessmentType } from '../../correction/domain/gradebook.ts';
 import { VoiceNotebook } from '../../correction/ui/VoiceNotebook.tsx';
@@ -5818,8 +5819,10 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
 
   </>;
 
+  const notebookOverview = fromNotebook && gradebookView && interfaceMode === 'teacher'
+    && showingWorkspaceContent && teacherStep === 'overview';
   const compactNotebook = !visibility.laboratory && interfaceMode === 'teacher' && !showAiSettings
-    && (showingAssignmentLanding || assistedRubric);
+    && (showingAssignmentLanding || assistedRubric || notebookOverview);
   const notifications = <NotificationCenter onNavigate={openNotification}
     showEvaluation={visibility.laboratory} showDiagnostic={visibility.observability} />;
   const stopCorrections = hasRunningCorrections && <button type="button" className="context-stop-button topbar-stop-button"
@@ -5839,7 +5842,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   </div> : undefined;
 
   return (
-    <main className={showAiSettings ? 'app-shell global-ai-settings-shell' : interfaceMode === 'teacher' ? `app-shell teacher-flow-shell${showingAssignmentLanding ? ' teacher-assignments-home' : ''}` : interfaceMode === 'diagnostic' ? 'app-shell evaluation-workspace-shell ai-tools-view' : 'app-shell ai-tools-view'}>
+    <main className={showAiSettings ? 'app-shell global-ai-settings-shell' : interfaceMode === 'teacher' ? `app-shell teacher-flow-shell${showingAssignmentLanding || notebookOverview ? ' teacher-assignments-home' : ''}` : interfaceMode === 'diagnostic' ? 'app-shell evaluation-workspace-shell ai-tools-view' : 'app-shell ai-tools-view'}>
       {!compactNotebook && <header className="topbar">
         <div className="brand-mark" aria-hidden="true">CC</div>
         <div><p className="eyebrow">ASSISTANT PÉDAGOGIQUE</p><h1>Compagnon Correcteur de Devoirs</h1></div>
@@ -5976,9 +5979,9 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
         <div className="global-ai-settings-footer"><span>Les modifications sont enregistrées automatiquement sur cet appareil.</span><Button onClick={() => setShowAiSettings(false)}>Terminé</Button></div>
       </section></div>
 
-      <div hidden={!showingWorkspaceContent} className={interfaceMode === 'teacher' ? 'teacher-content-column' + (compactReview ? ' compact-review' : '') : 'diagnostic-content-column'}>
+      <div hidden={!showingWorkspaceContent} className={notebookOverview ? undefined : interfaceMode === 'teacher' ? 'teacher-content-column' + (compactReview ? ' compact-review' : '') : 'diagnostic-content-column'}>
       {showingWorkspaceContent && <>
-      {interfaceMode === 'teacher' && (fromNotebook || writtenOnly) && !assistedRubric && <div className="ds-action-group">
+      {interfaceMode === 'teacher' && (fromNotebook || writtenOnly) && !assistedRubric && !notebookOverview && <div className="ds-action-group">
         <Button variant="secondary" disabled={isAnalyzing || isPreparingSeriesCopies || savingNotebookDraft} onClick={() => void leaveNotebookReview()}>
           {savingNotebookDraft ? 'Enregistrement en cours…' : 'Retour à la saisie des notes'}
         </Button>
@@ -5986,7 +5989,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
           Seules les réponses écrites sont proposées par l’IA. Complétez les schémas dans le carnet.
         </StatusNotice>}
       </div>}
-      {interfaceMode === 'teacher' && !assistedRubric && <TeacherWorkspaceNavigation
+      {interfaceMode === 'teacher' && !assistedRubric && !notebookOverview && <TeacherWorkspaceNavigation
         assignmentTitle={assignmentTitle}
         studentLabel={studentLabel}
         educationLevel={assignmentProfiles.find((profile) => profile.id === activeAssignmentId)?.educationLevel}
@@ -6624,7 +6627,20 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
 
 
         </details>
-</section> : (interfaceMode === 'diagnostic' || !showAiSettings) && <>      {interfaceMode === 'teacher' && teacherStep === 'overview' && <CorrectionOverview
+</section> : (interfaceMode === 'diagnostic' || !showAiSettings) && <>
+      {interfaceMode === 'teacher' && teacherStep === 'overview' &&
+      <NotebookCopyFrame active={notebookOverview}
+        context={notebookOverview ? locationOf({ assessmentDate, classLabel, educationLevel, assessmentType }) : undefined}
+        actions={notebookActions} title={assignmentTitle} busy={isPreparingSeriesCopies || isAnalyzing}
+        onReturn={() => { setNotebookSession(undefined); setShowCopyIntake(false); setShowAssignmentsHome(true); }}
+        onEntry={() => returnToNotebook()}
+        onStats={() => { returnToNotebook(); setStartWithResults(true); }}
+        onRubric={() => { restoreCurrentAssignmentSettings(); setShowCopyIntake(false); setTeacherStep('rubric'); }}
+        onSettings={() => setShowAiSettings(true)}>
+      {notebookOverview && writtenRubric.criteria.length < rubric.criteria.length && <StatusNotice tone="info">
+        Seules les réponses écrites sont proposées par l’IA. Complétez les schémas dans le carnet.
+      </StatusNotice>}
+      <CorrectionOverview
         jobs={allBackgroundJobs.filter((job) => job.assignmentId === activeAssignmentId)}
         notice={copyOverviewNotice}
         corrections={archivedCorrectionsForActiveAssignment}
@@ -6681,13 +6697,14 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
         busy={isPreparingSeriesCopies || isAnalyzing}
         rubricReady={teacherRubricReady}
         />}
-      </CorrectionOverview>}
+      </CorrectionOverview>
 
       {interfaceMode === 'teacher' && teacherStep === 'overview' && backgroundJobs.some((job) => job.assignmentId === activeAssignmentId && job.status !== 'completed') && <details className="copy-queue copy-overview-queue teacher-copy-pages-details" open={detailsThumbnailsOpen} onToggle={(event) => setDetailsThumbnailsOpen(event.currentTarget.open)}>
         <summary>Vérifier les pages et leur orientation <span>({backgroundJobs.filter((job) => job.assignmentId === activeAssignmentId && job.status !== 'completed').length} copies)</span></summary>
         <ol className="batch-copy-queue-list">{backgroundJobs.filter((job) => job.assignmentId === activeAssignmentId && job.status !== 'completed').map((job, index) => <li key={job.id}><span className="queue-position">{index + 1}</span><div className="queue-copy-content"><span className="queue-copy-label"><strong>Aperçu de la copie {index + 1}</strong><small>{job.images.length} page(s) · {backgroundCorrectionStatusLabel(job.status)}</small></span><div className="batch-copy-page-previews" aria-label={`Pages de ${job.label}`}>{job.images.map((image, pageIndex) => { const preview = detailThumbnails[job.id]?.[pageIndex]; return <figure className="batch-copy-page-preview" key={image.fileName + '-' + pageIndex}><button type="button" className="copy-page-preview-trigger" aria-label={`Agrandir la page ${pageIndex + 1} de ${job.label}`} onClick={() => { void openQueuedCopyViewer(job.id, pageIndex); }}>{preview ? <img loading="lazy" src={`data:${preview.mimeType};base64,${preview.base64}`} alt={`Aperçu de la page ${pageIndex + 1} de ${job.label}`} /> : <span className="copy-page-thumbnail-loading" aria-hidden="true">Aperçu en cours…</span>}<span aria-hidden="true">Agrandir ↗</span></button><figcaption>Page {pageIndex + 1}{job.rotationAngles?.[pageIndex] ? ` · tournée de ${job.rotationAngles[pageIndex]}°` : ''}</figcaption><div className="copy-image-rotation-controls"><button type="button" className="text-button" aria-label={`Tourner la page ${pageIndex + 1} de ${job.label} à gauche de 90 degrés`} disabled={isPreparingSeriesCopies || rotatingQueuedPage !== null} onClick={() => { void rotateQueuedCopyPage(job, pageIndex, 270); }}>↶ 90°</button><button type="button" className="text-button" aria-label={`Tourner la page ${pageIndex + 1} de ${job.label} à droite de 90 degrés`} disabled={isPreparingSeriesCopies || rotatingQueuedPage !== null} onClick={() => { void rotateQueuedCopyPage(job, pageIndex, 90); }}>↷ 90°</button></div></figure>; })}</div></div><div className="batch-copy-actions">{(['needs-review', 'failed'].includes(job.status) || (job.status === 'reviewing' && job.completedCriteria < job.totalCriteria && job.id !== currentBackgroundJobId)) && <button type="button" className="text-button" disabled={isAnalyzing} onClick={() => { void retryQueuedCorrection(job.id); }}>Corriger</button>}<button type="button" className="text-button" disabled={isAnalyzing} onClick={() => { void loadNextQueuedCopy(job.id); }}>Ouvrir</button></div></li>)}</ol>
       </details>}
 
+      </NotebookCopyFrame>}
       {interfaceMode === 'teacher' && teacherStep === 'rubric' && <>
         {copyNavigation.copies.length > 0 && <section className="rubric-existing-copies-warning" role="note" aria-label="Conséquences des modifications du barème">
           <div><strong>Des copies sont déjà enregistrées pour ce devoir.</strong>

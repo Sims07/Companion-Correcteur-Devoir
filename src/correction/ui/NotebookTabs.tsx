@@ -81,3 +81,34 @@ export function NotebookTabs({ active, onEntry, onStats, onRubric, busy }: {
       aria-pressed={active === id} disabled={!action || (busy && active !== id)} onClick={action}>{label}</Button>)}
   </nav>;
 }
+
+/** The batch queue is part of grade entry. Keep the existing tabs and settings. */
+export function NotebookCopyFrame({ active, context, actions, title, onReturn, onEntry, onStats, onRubric,
+  onSettings, busy, children }: {
+  active: boolean;
+  context?: ReturnType<typeof locationOf>;
+  actions?: ReactNode;
+  title: string;
+  onReturn: () => void;
+  onEntry: () => void;
+  onStats: () => void;
+  onRubric: () => void;
+  onSettings: () => void;
+  busy: boolean;
+  children: ReactNode;
+}) {
+  if (!active) return <>{children}</>;
+  return <NotebookFrame context={context} onReturn={onReturn} actions={actions}>
+    <section className="voice-notebook" aria-label={title}>
+      <NotebookTabs active="entry" onEntry={busy ? undefined : onEntry} onStats={onStats} onRubric={onRubric} busy={busy} />
+      <div className="voice-notebook-navigation">
+        <div className="gb-title"><h2>{title}</h2></div>
+        <div className="ds-action-group">
+          <Button variant="quiet" disabled={busy} onClick={onSettings}>Réglages IA</Button>
+          <Button variant="outline" disabled={busy} onClick={onEntry}>Retour à la saisie des notes</Button>
+        </div>
+      </div>
+      {children}
+    </section>
+  </NotebookFrame>;
+}

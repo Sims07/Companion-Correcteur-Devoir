@@ -462,7 +462,10 @@ test('biologie · importer un lot depuis la saisie et revenir sans changer le mo
   const button = (name: string) => page.getByRole('button', { name, exact: true });
   await button('Saisir les notes').click();
   await button('Corriger avec l’IA').click();
-  await expect(page.locator('#teacher-copy-intake')).toBeVisible();
+  await expect(page.locator('.gb-open #teacher-copy-intake')).toBeVisible();
+  await expect(page.locator('.topbar')).toHaveCount(0);
+  await expect(page.getByRole('navigation', { name: 'Rubriques du devoir' }).getByRole('button')).toHaveCount(3);
+  await expect(button('Réglages IA')).toBeVisible();
   const buffer = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jxioAAAAASUVORK5CYII=', 'base64');
   await page.locator('#teacher-copy-intake-files').setInputFiles(['Mia', 'Paul'].map(name => ({ name: name + '.png', mimeType: 'image/png', buffer })));
   await button('Ajouter sans corriger').click();
