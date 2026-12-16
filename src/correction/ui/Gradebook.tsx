@@ -123,12 +123,14 @@ export function Gradebook({ notebookActions, onToggleGradebook, selection, onSel
     setQuery(''); setFilter('');
     choose({ ...change, level: nextLevel, group: nextGroup, category: nextCategory });
   }
-  function buttons({ profile, ready, progress, book }: typeof cards[number]) {
-    const open = () => {
-      onSelect(cursor);
-      if (ready && onOpenVoiceNotebook) onOpenVoiceNotebook(profile);
-      else onOpen(profile, 'rubric');
-    };
+  function openCard({ profile, ready }: typeof cards[number]) {
+    onSelect(cursor);
+    if (ready && onOpenVoiceNotebook) onOpenVoiceNotebook(profile);
+    else onOpen(profile, 'rubric');
+  }
+  function buttons(card: typeof cards[number]) {
+    const { profile, ready, progress, book } = card;
+    const open = () => openCard(card);
     const stats = () => { onSelect(cursor); onOpenVoiceNotebook?.(profile, true); };
     if (!marks) return <div className="gb-actions" role="group" aria-label={'Actions pour ' + profile.title}>
       <Action primary icon={progress === 'rubric' ? 'rubric' : progress === 'complete' ? 'view' : 'edit'}
@@ -209,7 +211,7 @@ export function Gradebook({ notebookActions, onToggleGradebook, selection, onSel
               <tbody>{visible.map(card => {
                 const { profile, book } = card;
                 return <tr key={profile.id}>
-                  <th scope="row"><Button variant="quiet" disabled={disabled} onClick={() => onOpen(profile)}>{profile.title}</Button>
+                  <th scope="row"><Button variant="quiet" disabled={disabled} onClick={() => openCard(card)}>{profile.title}</Button>
                   </th>
                   <td>{profile.assessmentDate ? <time dateTime={profile.assessmentDate}>{profile.assessmentDate.split('-').reverse().join('/')}</time> : 'Sans date'}</td>
                   <td>{book?.count ? <><span className="assignment-count">{book.completed}/{book.count} {book.count === 1 ? 'copie notée' : 'copies notées'}</span>

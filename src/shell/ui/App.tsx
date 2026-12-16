@@ -930,6 +930,8 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   const retryDiagramCriterionAction = useRef(createAsyncActionGuard());
   const [backgroundCopyLabel, setBackgroundCopyLabel] = useState('');
   const [seriesPickerVersion, setSeriesPickerVersion] = useState(0);
+  const intakeAssignment = useRef(activeAssignmentId);
+  intakeAssignment.current = activeAssignmentId;
   const [isPreparingSeriesCopies, setIsPreparingSeriesCopies] = useState(false);
   const [isStartingSeriesCorrections, setIsStartingSeriesCorrections] = useState(false);
   const [rotatingQueuedPage, setRotatingQueuedPage] = useState<string | null>(null);
@@ -4381,19 +4383,25 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
     setShowAssignmentsHome(false);
   }
 
-  async function enqueueBackgroundCopy(files: FileList | readonly File[] | null, start?: boolean): Promise<boolean> {
+  async function enqueueBackgroundCopy(files: FileList | readonly File[] | null, start?: boolean, subjectFiles?: File[]): Promise<boolean> {
     const activeSettings = isScientificDiagramAssignment ? teacherDiagramSettings : teacherSettings;
     const { endpoint, apiCompatible, apiKey, visionModel = '', analysisModel = '', thinking: analysisThinking = false,
       correctionMethod = 'generative' } = activeSettings;
     if (!files?.length || isAnalyzing || isPreparingSeriesCopies) return false;
     if (diagramIssue && start !== false) { setError(diagramIssue); return false; }
     if (!teacherRubricReady) { setError(hasUntitledTeacherCriteria ? 'Donnez un intitulé à chaque critère.' : validation.errors.join(' ')); return false; }
-    if (!isScientificDiagramAssignment && correctionMode === 'separate' && !subjectImages.length && !subjectTranscription) { setError('Importez le sujet de référence avant d’ajouter des copies.'); return false; }
+    const separateSubject = !isScientificDiagramAssignment && correctionMode === 'separate';
+    if (separateSubject && !subjectFiles?.length && !subjectImages.length && !subjectTranscription) { setError('Importez le sujet de référence avant d’ajouter des copies.'); return false; }
     if (start === true && !teacherExecution) { setError(teacherConfigurationIssue || 'Choisissez un modèle principal avant de corriger.'); return false; }
     setIsPreparingSeriesCopies(true);
     setCopyOverviewNotice('');
     setError('');
     try {
+      // Prepare the common subject once. Never mix those pages into the student file groups.
+      const replacement = separateSubject && subjectFiles?.length ? await service.prepareFiles(subjectFiles) : undefined;
+      if (replacement && !replacement.length) throw new Error('Le sujet ne contient aucune page lisible. Choisissez un autre fichier.');
+      const reference = replacement ?? (separateSubject || isScientificDiagramAssignment ? subjectImages : []);
+      const referenceText = !replacement && (separateSubject || isScientificDiagramAssignment) ? subjectTranscription : null;
       const selectedFiles = Array.from(files);
       const fileGroups = seriesGroupingMode === 'group-files' ? [selectedFiles] : selectedFiles.map((file) => [file]);
       const now = new Date().toISOString();
@@ -4419,8 +4427,8 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
             ...(isScientificDiagramAssignment ? { gradingFlow: 'scientific-diagram-direct' as const } : {}),
             images: structuredClone(prepared),
             originalImages: structuredClone(prepared),
-            subjectImages: structuredClone(subjectImages),
-            ...(subjectTranscription ? { subjectTranscription } : {}),
+            subjectImages: structuredClone(reference),
+            ...(referenceText ? { subjectTranscription: referenceText } : {}),
             detectTeacherAnnotations: isScientificDiagramAssignment ? false : backgroundCopyDetectTeacherAnnotations,
             annotationInkColor: 'none',
             annotationInkColorApplied: true,
@@ -4457,10 +4465,17 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
         ...teacherRunSettings, autoBackgroundCorrection: start ?? autoBackgroundCorrection,
       };
       for (const job of preparedJobs) await backgroundService.enqueue(job, settings);
+      if (intakeAssignment.current !== activeAssignmentId) return true;
+      if (replacement) {
+        setSubjectImages(replacement);
+        setSubjectTranscription(null);
+      }
       setBackgroundCopyLabel('');
       setSeriesPickerVersion((version) => version + 1);
       setBackgroundCopyDetectTeacherAnnotations(false);
-      setBackgroundJobs(await loadQueueOverviews(activeAssignmentId));
+      const updatedJobs = await loadQueueOverviews(activeAssignmentId);
+      if (intakeAssignment.current !== activeAssignmentId) return true;
+      setBackgroundJobs(updatedJobs);
       const rotationMessage = automaticRotationUnavailable
         ? ' La détection d’orientation a échoué : les images originales sont conservées sans rotation.'
         : automaticRotationCount > 0
@@ -4479,7 +4494,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
       }
       return true;
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : 'Impossible d’ajouter ces copies à la liste des copies à corriger.');
+      if (intakeAssignment.current === activeAssignmentId) setError(cause instanceof Error ? cause.message : 'Impossible d’ajouter ces copies à la liste des copies à corriger.');
       return false;
     } finally {
       setIsPreparingSeriesCopies(false);
@@ -6690,6 +6705,11 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
         onStudentLabelChange={setBackgroundCopyLabel}
         hasTeacherAnnotations={backgroundCopyDetectTeacherAnnotations}
         onTeacherAnnotationsChange={setBackgroundCopyDetectTeacherAnnotations}
+        key={activeAssignmentId}
+        subject={isScientificDiagramAssignment ? undefined : {
+          mode: correctionMode, onChange: setCorrectionMode, ready: subjectReady && correctionMode === 'separate',
+          label: subjectImages[0]?.fileName,
+        }}
         onImport={enqueueBackgroundCopy}
         canStart={Boolean(teacherExecution) && !diagramIssue}
         onClose={() => setShowCopyIntake(false)}

@@ -10,7 +10,11 @@ La cloche du carnet affiche les notifications.
 ## Corriger un devoir de biologie
 
 Dans **Saisie des notes**, choisissez **Corriger avec l’IA**. Importez un fichier
-par étudiant ou regroupez plusieurs pages pour une même copie. Vérifiez le modèle
+par étudiant ou regroupez plusieurs pages pour une même copie. Si les questions
+figurent sur les copies, choisissez **Questions intégrées à la copie**. Sinon,
+choisissez **Sujet fourni séparément** puis **Importer le sujet**. Le PDF ou les
+photos du sujet sont communs au lot. Vous pouvez les choisir après les copies.
+Vérifiez le modèle
 et le serveur dans **Réglages IA** avant le premier envoi de copies. Le mode
 Laboratoire reste facultatif.
 

@@ -70,6 +70,10 @@ for (const viewport of viewports) {
         await capture('mes-devoirs');
 
         await assignment.getByRole('rowheader').getByRole('button', { name: 'Devoir de biologie', exact: true }).click();
+        await expect(page.getByRole('button', { name: 'Corriger avec l’IA' })).toBeVisible();
+        await expect(page.locator('.gb-open .voice-notebook')).toHaveCSS('background-color', lightPalette.surface);
+        await page.getByRole('navigation', { name: 'Rubriques du devoir' }).getByRole('button', { name: 'Barème' }).click();
+        await page.getByRole('tab', { name: 'Copies', exact: true }).click();
         await expect(page.getByRole('heading', { name: 'Suivi des copies' })).toBeVisible();
         await expect(page.locator('.teacher-workspace-navigation')).toHaveCSS('border-bottom-color', lightPalette.border);
         await capture('correction');

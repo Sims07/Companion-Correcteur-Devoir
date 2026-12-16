@@ -42,3 +42,13 @@ describe('ajout de copies pour le professeur', () => {
     expect(html).not.toContain('teacher-copy-intake-files');
   });
 });
+
+it('présente le sélecteur du sujet uniquement en mode séparé et signale le prérequis manquant', () => {
+  const panel = (mode: 'integrated' | 'separate', ready = false) => renderToStaticMarkup(createElement(
+    TeacherCopyIntake, { ...props, subject: { mode, ready, onChange: () => undefined } }));
+  expect(panel('integrated')).not.toContain('teacher-copy-intake-subject');
+  expect(panel('separate')).toContain('Importer le sujet');
+  expect(panel('separate')).toContain('Importez le sujet avant');
+  expect(panel('separate', true)).toContain('Remplacer le sujet');
+  expect(panel('separate', true)).not.toContain('Importez le sujet avant');
+});
