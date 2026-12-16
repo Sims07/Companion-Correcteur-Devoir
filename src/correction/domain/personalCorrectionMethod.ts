@@ -1,4 +1,4 @@
-import { criterionLevels } from '../../ai-engine/api/execution.ts';
+import { criterionLevels, type CriterionLevel } from '../../ai-engine/api/execution.ts';
 import { type ExecutionProfile, type ExecutionStrategy, type InferenceParameters, type PublishedMethod } from '../../ai-engine/api/profile.ts';
 
 export const personalWorkloads = ['standard', 'diagram'] as const;
@@ -7,6 +7,11 @@ export const personalStrategies = {
   standard: ['generative', 'decision', 'visual-decision'],
   diagram: ['generative', 'hybrid-choice', 'hybrid-logprobs'],
 } as const satisfies Record<PersonalWorkload, readonly ExecutionStrategy[]>;
+
+export interface TextCriteriaExecution {
+  concurrency: CriterionLevel;
+  sharedContext: boolean;
+}
 
 export interface PersonalCorrectionMethod {
   enabled: boolean;
@@ -79,18 +84,18 @@ export function personalCandidate(workload: PersonalWorkload, value?: PersonalCo
   const parameters = { ...value.parameters };
   if (workload === 'standard') {
     for (const key of ['smartZoom', 'zoomBudget', 'smartZoomCopyBudget', 'smartZoomRejections',
-      'inspectionConcurrency', 'sharedContext', 'prefixMode', 'historicalZoom',
+      'inspectionConcurrency', 'prefixMode', 'historicalZoom',
       'independentDiagramContext', 'reviewDiagramFacts'] as const) delete parameters[key];
   }
   if (strategy === 'decision' || strategy === 'visual-decision') {
     for (const key of ['thinking', 'reasoningEffort', 'omitReasoningParameter', 'detailedJustifications',
-      'contextLength', 'outputTokens', 'temperature', 'topP', 'topK'] as const) delete parameters[key];
+      'contextLength', 'outputTokens', 'temperature', 'topP', 'topK', 'sharedContext'] as const) delete parameters[key];
   }
   if (!parameters.thinking) delete parameters.reasoningEffort;
   const hybrid = strategy === 'hybrid-choice' || strategy === 'hybrid-logprobs';
   return { revision: 'personal-' + workload + '-v1', label: 'Réglages personnels',
     profile: { version: 1, validatedWorkload: workload, roles: {}, strategy,
-      scheduling: workload === 'diagram' ? scheduling : 'continuous', concurrency: workload === 'diagram' ? concurrency : 1,
+      scheduling: workload === 'diagram' ? scheduling : 'continuous', concurrency: workload === 'diagram' || strategy === 'generative' && concurrency !== 'auto' ? concurrency : 1,
       granularity: workload === 'diagram' ? granularity : 'criterion', parameters,
       fallback: hybrid ? 'generate-on-abstention' : 'none', required: [] } };
 }

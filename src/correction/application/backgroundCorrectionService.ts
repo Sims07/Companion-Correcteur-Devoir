@@ -546,10 +546,12 @@ export function createBackgroundCorrectionService(
             const remaining = remainingRubric(current.rubric, current.partialCriteria);
             if (!remaining.criteria.length) break;
             const criterion = remaining.criteria[0];
-            // Decision mode always uses one native System One request for the
-            // remaining rubric, regardless of model name. Classic grading stays
-            // sequential, with one criterion per request on CPU-only machines.
-            const requestCriteria = (current.correctionMethod ?? 'generative') === 'decision'
+            // Keep the historical single-criterion queue unless the teacher
+            // opted into bounded workers or a shared parent for text.
+            const textExecution = jobSettings.textCriteriaExecution;
+            const method = current.correctionMethod ?? 'generative';
+            const requestCriteria = method === 'decision'
+              || (method === 'generative' && textExecution && (textExecution.concurrency > 1 || textExecution.sharedContext))
               ? remaining.criteria : [criterion];
             // Persist the real work item before inference: slow first responses
             // should not leave the teacher staring at a static 0/N counter.
@@ -615,6 +617,7 @@ export function createBackgroundCorrectionService(
                 },
                 undefined,
                 (update) => {
+                  if (update.status === 'started' || update.status === 'retrying') markModelActivity();
                   if (update.status === 'completed' && update.proposal) {
                     const partialCriteria = mergeCriteria(current.partialCriteria, [update.proposal]);
                     queueProgress({ partialCriteria, completedCriteria: partialCriteria.length, phase: 'grading' });
@@ -638,7 +641,7 @@ export function createBackgroundCorrectionService(
             if (generationError) throw generationError;
             if (raw === null) throw new Error('Le modèle n’a retourné aucun résultat pour ce critère.');
             const parsed = parseGradingProposal(raw, { ...remaining, criteria: requestCriteria },
-              (current.correctionMethod ?? 'generative') === 'generative' ? current.transcription ?? undefined : undefined);
+              method === 'generative' ? current.transcription ?? undefined : undefined);
             current = {
               ...current,
               partialCriteria: mergeCriteria(current.partialCriteria, parsed.criteria),

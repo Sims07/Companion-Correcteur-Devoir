@@ -35,6 +35,15 @@ d’une promotion, un retour au Standard ou au profil précédent désactive l�
 personnel dans la catégorie concernée sans effacer ses valeurs. Un profil mixte
 explicitement publié, activé et compatible garde la priorité pour les devoirs mixtes.
 
+En biologie générative, le professeur peut demander jusqu’à huit critères simultanés
+par copie. Les résultats restent ordonnés par le barème et la file traite toujours
+une copie à la fois. Avec l’option contexte mère et une adresse LM Studio locale
+`/v1/responses`, la transcription et le sujet communs sont stockés côté serveur pour ce traitement, selon sa politique de conservation. Chaque
+critère indépendant part du même contexte ; un contrat avec réponse ciblée conserve
+son propre périmètre et n’utilise pas le contexte commun. Un contexte indisponible
+est signalé dans l’inspecteur réseau et le critère peut être repris sans contexte
+mère sur le même serveur. Ces réglages ne changent pas les méthodes du Radar.
+
 ## Conséquences positives
 
 Le professeur peut modifier et évaluer son propre réglage sans faire une

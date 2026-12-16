@@ -42,6 +42,7 @@ export type OperationalInferenceSettings = Pick<AiModelConfiguration,
   > & Partial<Pick<AiModelConfiguration, 'transcriptionTokenLimit' | 'transcriptionPromptMode'
   | 'transcriptionRepeatPenalty' | 'transcriptionPenaltyParameter' | 'transcriptionFrequencyPenalty'>> & {
   correctionMethod: CorrectionMethod;
+  textCriteriaExecution?: import('./personalCorrectionMethod.ts').TextCriteriaExecution;
   decisionConnection?: ReturnType<typeof operationalTransport>;
   thinking: boolean;
   thinkingLevel?: AiModelConfiguration['analysisReasoningEffort'];
@@ -230,12 +231,13 @@ export function resolveSingleOperationalExecution(configuration: OperationalConf
   }
   const hybrid = profile.strategy === 'hybrid-choice' || profile.strategy === 'hybrid-logprobs';
   const decision = profile.strategy === 'decision' || profile.strategy === 'visual-decision';
+  const personalText = personal && workload === 'standard' && profile.strategy === 'generative';
   const standardProfile: ExecutionProfile = hybrid || (workload === 'mixed' && profile.strategy === 'visual-decision') ? stable : {
     ...profile,
     required: profile.required.filter(capability => capability !== 'zoom' && capability !== 'shared-context'),
-    parameters: { ...profile.parameters, criterionByCriterion: true, smartZoom: undefined, sharedContext: undefined },
+    parameters: { ...profile.parameters, criterionByCriterion: true, smartZoom: undefined, sharedContext: personalText ? profile.parameters?.sharedContext : undefined },
   };
-  const diagramProfile = decision ? stable : { ...profile, ...(hybrid && !profile.roles.decision ?
+  const diagramProfile = decision || personalText ? stable : { ...profile, ...(hybrid && !profile.roles.decision ?
     { roles: { ...profile.roles, decision: profile.roles.diagram } } : {}) };
   const standardBinding = standardProfile.roles.generation!;
   const diagramBinding = diagramProfile.roles.diagram!;
@@ -260,6 +262,13 @@ export function resolveSingleOperationalExecution(configuration: OperationalConf
   if (diagramPlan) checkOperationalAddress(connectionFor(configuration, diagramBinding));
   if (standardPlan.primary.binding.connectionId !== standardBinding.connectionId) checkOperationalAddress(connectionFor(configuration, standardPlan.primary.binding));
   const standardSettings = settingsFor(configuration, standardProfile, standardPlan.primary.binding, transcription.model);
+  if (personalText) {
+    standardSettings.textCriteriaExecution = {
+      concurrency: standardProfile.concurrency === 'auto' ? 1 : standardProfile.concurrency,
+      sharedContext: standardProfile.parameters?.sharedContext === true,
+    };
+    standardSettings.sharedResponsesCorrection = undefined;
+  }
   if (standardProfile.strategy === 'decision') {
     // Read images on the primary server and send only the transcription to System One.
     Object.assign(standardSettings, operationalTransport(connectionFor(configuration, standardBinding)), {
