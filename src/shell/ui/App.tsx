@@ -5329,6 +5329,9 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   }
 
   function returnToNotebook(correctionId?: string) {
+    // A resumed correction can outlive the carnet's in-memory view selection.
+    // Restore the carnet without changing the user's Laboratory preferences.
+    setExpertGradebook(true);
     setReturnCorrectionId(correctionId);
     setNotebookSession(undefined);
     setStartWithResults(false);
@@ -5836,8 +5839,9 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
 
   const notebookOverview = fromNotebook && gradebookView && interfaceMode === 'teacher'
     && showingWorkspaceContent && teacherStep === 'overview';
-  const compactNotebook = !visibility.laboratory && interfaceMode === 'teacher' && !showAiSettings
-    && (showingAssignmentLanding || assistedRubric || notebookOverview);
+  const compactNotebook = interfaceMode === 'teacher' && !showAiSettings
+    && ((voiceNotebookVisible && gradebookView)
+      || (!visibility.laboratory && (showingAssignmentLanding || assistedRubric || notebookOverview)));
   const notifications = <NotificationCenter onNavigate={openNotification}
     showEvaluation={visibility.laboratory} showDiagnostic={visibility.observability} />;
   const stopCorrections = hasRunningCorrections && <button type="button" className="context-stop-button topbar-stop-button"
