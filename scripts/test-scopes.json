@@ -32,6 +32,7 @@
     "tests/adapters/ai/systemOneTransport.test.ts",
     "tests/adapters/ai/systemOneVisualNative.integration.test.ts",
     "tests/adapters/ai/systemOneVisualTransport.test.ts",
+    "tests/adapters/ai/textCriteriaExecution.test.ts",
     "tests/adapters/copyAnnotationGeneration.test.ts",
     "tests/adapters/copyAnnotationPdf.test.ts",
     "tests/adapters/network/gradingDiagnostics.integration.test.ts",
