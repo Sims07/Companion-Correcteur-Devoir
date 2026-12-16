@@ -11,6 +11,8 @@ export interface CopyAnnotationModelSettings {
   model: string;
   apiCompatible: boolean;
   apiKey: string;
+  thinking?: boolean;
+  thinkingLevel?: OllamaSettings['thinkingLevel'];
   omitReasoningParameter?: boolean;
 }
 
