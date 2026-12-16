@@ -8,6 +8,21 @@ Le réglage est disponible dans la configuration IA. Il s’applique à la corre
 
 Sur une route Responses locale compatible, le réglage **Contexte mère en correction de schémas** crée un contexte côté serveur avec l’image originale et `store: true`. Chaque copie a son propre contexte, et les branches d’évaluation initiales référencent leur mère commune. Le contexte est distinct du cache KV. Pour les profils LogProbs, la comparaison utilise les requêtes indépendantes. Les sessions Responses restent soumises à la gestion des données du serveur local.
 
+## Correction de biologie par critères
+
+Dans **Réglages IA → Mode expert → Réglages personnels · Biologie classique**,
+choisissez la méthode générative, activez les réglages personnels et choisissez
+jusqu’à **×8** critères simultanés. La file continue à traiter une copie à la fois.
+Un serveur configuré avec moins de créneaux peut exécuter moins d’appels en parallèle.
+
+**Contexte mère partagé** est optionnel et exige un serveur LM Studio local sur
+`/v1/responses`. Une demande prépare la transcription et le sujet communs ; chaque
+critère compatible repart du même identifiant sans renvoyer le texte intégral.
+Une question avec contrat conserve un contexte indépendant. L’inspecteur réseau
+distingue la préparation, les branches et les analyses sans contexte mère.
+Le partage n’implique pas que le serveur réutilisera son cache ni qu’il atteindra huit
+générations actives. Les réglages du Radar et des schémas ne changent pas.
+
 ## Mesurer sur LM Studio
 
 1. Dans **Laboratoire → Schémas scientifiques → Cache multimodal et contexte partagé**, sélectionner **Comparer les stratégies d’ordonnancement IA**.

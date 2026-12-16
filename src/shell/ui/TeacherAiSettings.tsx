@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Button, DesignSystemSelect, Field, StatusNotice, Switch, TextInput } from '../../shared/ui/design-system/index.ts';
-import { defaultTeacherAddress, standardRevision, type CorrectionWorkload, type OperationalConfiguration, type TeacherConnection, type TeacherModel, type TeacherProvider } from '../../correction/domain/operationalConfiguration.ts';
+import { defaultTeacherAddress, operationalTransport, standardRevision, type CorrectionWorkload, type OperationalConfiguration, type TeacherConnection, type TeacherModel, type TeacherProvider } from '../../correction/domain/operationalConfiguration.ts';
 import type { CorrectionMethodCard } from '../../correction/application/correctionMethodSettings.ts';
 import type { TeacherConnectionFeedback, TeacherConnectionId } from './useTeacherAiConfiguration.ts';
+import { supportsSharedResponsesContext } from '../../shared/domain/sharedResponsesContext.ts';
 import { personalMethodDefaults, personalWorkloads } from '../../correction/domain/personalCorrectionMethod.ts';
 import { methodNames, TeacherPersonalMethodFields } from './TeacherPersonalMethodFields.tsx';
 import './TeacherAiSettings.css';
@@ -163,7 +164,7 @@ export function TeacherAiSettings({ methods, catalogueIssue, configuration, feed
         value => onChange({ ...configuration, transcription: value || undefined }), 'primary')}
     </fieldset>
     {personalWorkloads.map(category => <TeacherPersonalMethodFields key={category} category={category}
-      title={'Réglages personnels · ' + categoryNames[category]}
+      title={'Réglages personnels · ' + categoryNames[category]} canShareTextContext={supportsSharedResponsesContext(operationalTransport(primary))}
       value={configuration.personalMethods?.[category] ?? personalMethodDefaults} disabled={disabled || connecting}
       onChange={value => onChange({ ...configuration, personalMethods: { ...configuration.personalMethods, [category]: value } })} />)}
     <details className="ai-config-section ai-config-experts">

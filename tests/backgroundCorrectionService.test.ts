@@ -731,6 +731,29 @@ describe('background correction service', () => {
     expect(calls).toHaveLength(2);
   });
 
+  it('invokes one provider for all remaining criteria when biology workers are enabled', async () => {
+    const f = fixture();
+    f.setGenerateImplementation(async (request, _chunk, _stage, onTranscription, _diag, onCriterionUpdate) => {
+      const remaining = JSON.parse(request.rubric) as { criteria: Array<{ id: string; maxPoints: number }> };
+      expect(remaining.criteria.map(item => item.id)).toEqual(['c1', 'c2']);
+      onTranscription?.('Texte extrait de la copie', 'copy');
+      const criteria = remaining.criteria.map(item => ({
+        criterionId: item.id, points: item.maxPoints, rationale: '', evidence: 'preuve', confidence: 'high' as const,
+      }));
+      for (const [index, proposal] of [...criteria].reverse().entries()) onCriterionUpdate?.({
+        criterionId: proposal.criterionId, index: 2 - index, total: 2, attempt: 1, status: 'completed', proposal,
+      });
+      return JSON.stringify({ summary: 'OK', criteria, questionsForTeacher: [], finalScore: 4 });
+    });
+    const textCriteriaExecution = { concurrency: 8 as const, sharedContext: false };
+    const service = createBackgroundCorrectionService(f.repository, f.workspace);
+    await service.enqueue(f.job, { endpoint: 'http://localhost:11434', analysisModel: 'analysis', textCriteriaExecution });
+    await vi.waitFor(() => expect(f.jobs.get('copy-1')?.status).toBe('ready'));
+    expect(f.createProvider).toHaveBeenCalledOnce();
+    expect(f.createProvider).toHaveBeenCalledWith(expect.objectContaining({ textCriteriaExecution }));
+    expect(f.jobs.get('copy-1')?.proposal?.criteria.map(item => item.criterionId)).toEqual(['c1', 'c2']);
+  });
+
   it('keeps 30 sequential copies to one shared subject read without any placeholder warmup', async () => {
     const f = fixture();
     const subjectImages = [{ base64: 'c3VqZXQtY29tbXVu', mimeType: 'image/png', fileName: 'sujet.png' }];

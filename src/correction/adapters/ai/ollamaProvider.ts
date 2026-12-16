@@ -1,6 +1,6 @@
 import { GradingResponseFailure, gradingFailureOf } from '../../../shared/domain/gradingDiagnostics.ts';
 import type { AiCallTiming } from '../../../shared/domain/aiCallScheduling.ts';
-import { SharedResponsesContextLost, supportsSharedResponsesContext } from '../../../shared/domain/sharedResponsesContext.ts';
+import { SharedResponsesContextLost, supportsSharedResponsesContext, type SharedResponsesParent } from '../../../shared/domain/sharedResponsesContext.ts';
 import { createDiagramFactReview } from './diagramFactReview.ts';
 import { gradingTarget, publishGradingDiagnostic, type GradingCallDiagnostic, type GradingTarget } from '../../../shared/ports/gradingDiagnostics.ts';
 import { discoverCompatibleModels } from '../../../shared/adapters/ai/compatibleModelDiscovery.ts';
@@ -26,7 +26,8 @@ import { incrementalGenerationTokenLimit, isIncrementalGenerationLimitError } fr
 import { normalizeGradeScore, sumGradeScores } from '../../../shared/domain/scorePrecision.ts';
 import { getRubricSubcriteria, type RubricCriterion } from '../../domain/rubric.ts';
 import { parseStudentIdentityResponse } from '../../domain/studentIdentity.ts';
-import { buildIncrementalCriterionPrompt } from './gradingPrompts.ts';
+import { criterionLevels, runCriterionWorkers } from '../../../ai-engine/api/execution.ts';
+import { buildIncrementalCriterionPrompt, compactCriterionContext } from './gradingPrompts.ts';
 import { SCIENTIFIC_DIAGRAM_MAIN_TITLE_RULE } from '../../domain/scientificDiagramObservation.ts';
 import { resolveCloseDiagnosticCriteria } from '../../domain/diagnosticResolution.ts';
 import { MAX_DIAGRAM_CRITERION_ATTEMPTS } from '../../domain/diagramRetryPolicy.ts';
@@ -409,9 +410,8 @@ export function createOllamaProvider(
   settings: OllamaSettings,
   fetchImpl: typeof fetch = currentFetch,
 ): GradingProvider {
-  let activeRequestPayloads: unknown[] | null = null;
   const requestedModels = new Set<string>();
-  const providerFetch = settings.apiCompatible
+  const createProviderFetch = (activeRequestPayloads: unknown[]) => settings.apiCompatible
     ? createOpenAiCompatibleFetch({
         endpoint: settings.endpoint,
         apiKey: settings.apiKey ?? '',
@@ -693,17 +693,17 @@ export function createOllamaProvider(
       };
       let lastGradingCall: GradingCallDiagnostic | undefined;
       let unverifiedInspection = false;
-      const reportValidation = (valid: boolean, cause?: unknown) => {
-        if (lastGradingCall?.validation !== 'pending') return;
+      const reportValidation = (valid: boolean, cause?: unknown, gradingCall = lastGradingCall) => {
+        if (gradingCall?.validation !== 'pending') return;
         if (!valid) {
           const message = cause instanceof Error ? cause.message : '';
-          lastGradingCall.failure = lastGradingCall.syntax === 'invalid' ? 'syntax'
+          gradingCall.failure = gradingCall.syntax === 'invalid' ? 'syntax'
             : message.includes('[diagram-output:invalid-points]') ? 'rubric'
             : cause instanceof TypeError || cause instanceof ReferenceError || cause instanceof RangeError ? 'engine' : 'structure';
         }
-        lastGradingCall.validation = valid ? 'valid' : !directGenerativeVision && lastGradingCall.syntax !== 'invalid'
-          || lastGradingCall.failure === 'rubric' ? 'invalid' : 'not-run';
-        publishGradingDiagnostic({ type: 'call', call: { ...lastGradingCall } });
+        gradingCall.validation = valid ? 'valid' : !directGenerativeVision && gradingCall.syntax !== 'invalid'
+          || gradingCall.failure === 'rubric' ? 'invalid' : 'not-run';
+        publishGradingDiagnostic({ type: 'call', call: { ...gradingCall } });
       };
       const validateGrading = <T,>(validate: () => T): T => {
         try {
@@ -722,14 +722,21 @@ export function createOllamaProvider(
         streamChunk?: (chunk: string) => void,
         json: boolean | Record<string, unknown> = false,
         think: boolean | string = false,
-        tracking?: Pick<DiagnosticModelResult, 'kind' | 'stage' | 'purpose'> & { deferResult?: boolean; temperature?: number; contextTokenLimit?: number; generationTokenLimit?: number; stop?: string[]; repeatPenalty?: number; allowTruncated?: boolean; intent?: string; context?: string; onDoneReason?: (reason: string) => void; onSuspiciousStop?: () => void; pageIndex?: number; promptId?: PromptId; target?: GradingTarget; attempt?: number; generationRetry?: boolean; repairDiagramOutput?: 'full' | 'points' },
+        tracking?: Pick<DiagnosticModelResult, 'kind' | 'stage' | 'purpose'> & { deferResult?: boolean; temperature?: number; contextTokenLimit?: number; generationTokenLimit?: number; stop?: string[]; repeatPenalty?: number; allowTruncated?: boolean; intent?: string; context?: string; onDoneReason?: (reason: string) => void; onSuspiciousStop?: () => void; pageIndex?: number; promptId?: PromptId; target?: GradingTarget; attempt?: number; generationRetry?: boolean; repairDiagramOutput?: 'full' | 'points';
+          textParent?: SharedResponsesParent;
+          onCallDiagnostic?: (call: GradingCallDiagnostic) => void;
+          onMetrics?: (metrics: Omit<DiagnosticModelResult, 'raw'>) => void;
+        },
         timing?: AiCallTiming,
       ): Promise<string> {
         const independentReview = tracking?.promptId === 'diagram.fact-review';
         const stableTurn = Boolean(stablePrefix && images?.length);
-        const baseConversation = sharedConversation ?? (stableTurn ? stableConversation : chat);
+        const textParent = tracking?.textParent;
+        const textConversation: ZoomConversation | undefined = textParent ? { responseId: textParent.responseId } : undefined;
+        const baseConversation = textConversation ?? sharedConversation ?? (stableTurn ? stableConversation : chat);
+        const turnUsesResponses = usesResponses || Boolean(textConversation);
         const kind = tracking?.generationRetry ? 'retry' : tracking?.promptId?.endsWith('-repair') ? 'repair' : request.aiCallKind ?? 'generation';
-        if (request.scheduleAiCall && !timing && !(usesResponses && (baseConversation || independentReview && chat))) {
+        if (request.scheduleAiCall && !timing && !(turnUsesResponses && (baseConversation || independentReview && chat))) {
           return request.scheduleAiCall({ kind, attempt: request.diagramCriterionAttempt, images: images?.length ?? 0 },
             metrics => sendStream(model, content, images, streamChunk, json, think, tracking, metrics));
         }
@@ -737,7 +744,7 @@ export function createOllamaProvider(
         // A repair after inspection can still see the crop on its own branch.
         if (baseConversation && (sharedParent || stableTurn)) baseConversation.responseId = inspectedResponseId ?? sharedParent?.responseId;
         const turnChat = independentReview && chat && !sharedConversation ? {} : baseConversation;
-        const turnZoom = !independentReview && settings.smartZoom === true
+        const turnZoom = !textConversation && !independentReview && settings.smartZoom === true
           && !(baseConversation?.adaptive && (inspectedResponseId || tracking?.repairDiagramOutput === 'points'));
         if (turnChat?.responseId && !independentReview) images = undefined;
         const startedAt = Date.now();
@@ -753,7 +760,14 @@ export function createOllamaProvider(
               purpose: tracking?.generationRetry ? 'retry' : tracking?.promptId?.endsWith('-repair') ? 'repair' : 'grading',
               validation: 'pending' }
           : undefined;
-        if (call) lastGradingCall = call;
+        if (call) {
+          if (tracking?.onCallDiagnostic) tracking.onCallDiagnostic(call);
+          else lastGradingCall = call;
+        }
+        const setMetrics = (metrics: Omit<DiagnosticModelResult, 'raw'>) => {
+          if (tracking?.onMetrics) tracking.onMetrics(metrics);
+          else lastDiagnosticMetrics = metrics;
+        };
         const recordUnavailable = () => {
           if (!call || call.validation !== 'pending') return;
           call.validation = 'not-run';
@@ -762,10 +776,10 @@ export function createOllamaProvider(
         };
         const temperature = analysisSampling ? settings.analysisTemperature : tracking?.temperature;
         const topP = analysisSampling ? settings.analysisTopP : undefined;
-        const requestTransport = turnChat ? (usesResponses ? 'lmstudio-responses' : 'lmstudio-chat') : (settings.apiCompatible ? 'openai' : 'ollama');
+        const requestTransport = turnChat ? (turnUsesResponses ? 'lmstudio-responses' : 'lmstudio-chat') : (settings.apiCompatible ? 'openai' : 'ollama');
         const reasoningControl = settings.apiCompatible && settings.omitReasoningParameter ? 'default' : think ? 'on' : 'off';
         const topK = analysisSampling && (requestTransport === 'ollama' || requestTransport === 'lmstudio-chat') ? settings.analysisTopK : undefined;
-        activeRequestPayloads = [];
+        const activeRequestPayloads: unknown[] = [];
         // Model metadata probes (/api/tags, /api/show) do not generate answers.
         // Each new correction can also create a fresh provider, resetting its
         // model cache. Apply the same deadline to EVERY local generation call,
@@ -838,7 +852,7 @@ export function createOllamaProvider(
           if (!metrics) return;
           const error = cause instanceof Error ? cause.message : String(cause);
           const failureMetrics = completedRequestMetrics ? { ...metrics, ...completedRequestMetrics } : metrics;
-          lastDiagnosticMetrics = failureMetrics;
+          setMetrics(failureMetrics);
           onDiagnosticResult?.({ ...failureMetrics, raw: failureMetrics.promptId === 'vision.copy-transcription' ? '' : partialContent, error });
           diagnosticResultEmitted = true;
         };
@@ -860,7 +874,7 @@ export function createOllamaProvider(
               },
               ...(json ? { format: json === true ? 'json' : json } : {}),
               ...(stableTurn && settings.apiCompatible ? { multimodalPrefix: stablePrefix } : {}),
-              ...(sharedParent || (stableTurn && chat) ? { store: turnZoom } : {}),
+              ...(textParent ? { store: false } : sharedParent || (stableTurn && chat) ? { store: turnZoom } : {}),
               messages: [...(stableTurn && !settings.apiCompatible ? [{ role: 'system', content: stablePrefix! }] : []), { role: 'user', content, ...(images?.length ? { images } : {}) }],
           };
           if (!settings.apiCompatible && activeRequestPayloads) {
@@ -877,15 +891,15 @@ export function createOllamaProvider(
           const init = annotateNetworkRequest({
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: chat ? undefined : JSON.stringify(requestBody),
+            body: turnChat ? undefined : JSON.stringify(requestBody),
             signal: requestAbortController.signal,
-            ...(settings.hybridVisualChoice || request.syntheticDiagramExperiment || request.localSharedDiagramContext ? { redirect: 'error' as const, credentials: 'omit' as const } : {}),
+            ...(settings.textCriteriaExecution?.sharedContext || settings.hybridVisualChoice || request.syntheticDiagramExperiment || request.localSharedDiagramContext ? { redirect: 'error' as const, credentials: 'omit' as const } : {}),
           }, request.diagramCriterionLabel
             ? (sharedParent ? 'Branche fille · ' : '') + intent + ' · ' + request.diagramCriterionLabel + (request.diagramCriterionAttempt ? ` · tentative ${request.diagramCriterionAttempt}/${MAX_DIAGRAM_CRITERION_ATTEMPTS}` : '')
-            : intent, `Modèle ${model} · ${context}`, call);
-          response = turnChat && usesResponses
+            : (textParent ? 'Branche fille · ' : '') + intent, `Modèle ${model} · ${context}`, call);
+          response = turnChat && turnUsesResponses
             ? await sendLmStudioZoomDiagramTurn(endpoint, settings.apiKey ?? '', turnChat,
-                { ...requestBody, contextRole: sharedParent ? inspectedResponseId ? 'continuation' : 'child' : undefined, onRound: request.onResponsesRound,
+                { ...requestBody, contextRole: textParent ? 'child' : sharedParent ? inspectedResponseId ? 'continuation' : 'child' : undefined, onRound: request.onResponsesRound,
                   onVisualConclusion: outcome => {
                     if (outcome.noCropAfterInspection) unverifiedInspection = true;
                     if (call && outcome.rejected > 0) call.rejectedZooms = outcome.rejected;
@@ -895,7 +909,7 @@ export function createOllamaProvider(
                 originalDiagramImages ?? [], init, fetchImpl, payload => activeRequestPayloads?.push(payload), undefined, turnZoom)
             : turnChat
               ? await sendLmStudioDiagramTurn(endpoint, settings.apiKey ?? '', turnChat, { ...requestBody, omitReasoningParameter: settings.omitReasoningParameter, contextLength: settings.contextLength }, init, fetchImpl, payload => activeRequestPayloads?.push(payload))
-              : await providerFetch(`${endpoint}/api/chat`, init);
+              : await createProviderFetch(activeRequestPayloads)(`${endpoint}/api/chat`, init);
           if (!timing) clearFirstResponseTimeout();
         } catch (cause) {
           finishRequest();
@@ -985,7 +999,7 @@ export function createOllamaProvider(
           if (!result.content.trim()) {
             if (result.doneReason === 'length') {
               emptyResponseError = 'Limite de génération atteinte sans réponse finale.';
-            } else if (usesResponses) {
+            } else if (turnUsesResponses) {
               emptyResponseError = result.thinkingPresent
                 ? 'LM Studio Responses a renvoyé un raisonnement mais aucune réponse finale exploitable. Vérifiez le réglage Thinking du modèle et le budget de génération. Aucune note n’a été attribuée.'
                 : 'LM Studio Responses a renvoyé une réponse vide.';
@@ -1009,7 +1023,7 @@ export function createOllamaProvider(
             : null;
           // Responses reports usage across the entire zoom conversation.
           // Completion of the final turn, rather than cumulative usage, gates repair.
-          const completedGeneration = usesResponses ? result.providerStatus === 'completed' && result.doneReason === 'stop'
+          const completedGeneration = turnUsesResponses ? result.providerStatus === 'completed' && result.doneReason === 'stop'
             : result.doneReason === 'stop' || (chat && result.completed && result.doneReason === undefined &&
               (result.generatedTokens ?? 0) < (tracking?.generationTokenLimit ?? 2048));
           if (call) {
@@ -1079,7 +1093,7 @@ export function createOllamaProvider(
               contextTokens: tracking.contextTokenLimit ?? (tracking.kind === 'vision' ? 4096 : 8192),
               generationTokenLimit: tracking.generationTokenLimit ?? 2048,
             };
-            lastDiagnosticMetrics = metrics;
+            setMetrics(metrics);
             completedRequestMetrics = metrics;
             if (!tracking.deferResult) {
               const error = repetitionError ?? interruptionError ?? emptyResponseError;
@@ -1671,10 +1685,43 @@ export function createOllamaProvider(
           return sendGradingWithRepair(analysisModel, gradingPrompt, undefined, onChunk, { kind: 'model', stage: 'analysis' });
         }
 
-        const completed: Array<Record<string, unknown>> = [];
-        const failed: string[] = [];
+        const textExecution = settings.textCriteriaExecution;
+        const level = criterionLevels.find(level => level === textExecution?.concurrency) ?? 1;
+        const criteriaStartedAt = Date.now();
+        const completed: Array<Record<string, unknown> | undefined> = Array(criteria.length).fill(undefined);
+        const failed: Array<string | undefined> = Array(criteria.length).fill(undefined);
         const criterionDiagnosticMetrics: Array<Omit<DiagnosticModelResult, 'raw'>> = [];
-        for (const [index, criterion] of criteria.entries()) {
+        let textParent: SharedResponsesParent | undefined;
+        let textParentUnavailable = false;
+        // A text parent belongs to one run, one model and one private connection.
+        // Contracted questions keep their own trimmed answer, never the full copy.
+        if (textExecution?.sharedContext && supportsSharedResponsesContext(settings)
+          && criteria.some(criterion => !criterion.correctionContract)) {
+          const conversation: ZoomConversation = {};
+          const deadline = AbortSignal.timeout(120_000);
+          try {
+            const response = await sendLmStudioZoomDiagramTurn(endpoint, settings.apiKey ?? '', conversation, {
+              model: analysisModel, store: true, contextRole: 'parent', onRound: request.onResponsesRound,
+              think: false, options: { num_predict: 16 }, omitReasoningParameter: settings.omitReasoningParameter,
+              messages: [{ content: compactCriterionContext(gradingPrompt)
+                + '\n\nConserve ces données pour la suite. Ne note rien et réponds seulement OK.' }],
+            }, [], annotateNetworkRequest({
+              signal: signal ? AbortSignal.any([signal, deadline]) : deadline, redirect: 'error', credentials: 'omit',
+            }, 'Préparer le contexte mère · Biologie', analysisModel), fetchImpl, () => {}, undefined, false);
+            if (!response.ok) throw new Error('Création du contexte mère · HTTP ' + response.status);
+            const confirmation = await response.json() as OllamaChatResponse;
+            signal?.throwIfAborted();
+            if (confirmation.provider_status !== 'completed' || confirmation.message?.content?.trim() !== 'OK' || !conversation.responseId) {
+              throw new Error('Contexte mère non confirmé par le serveur.');
+            }
+            textParent = { responseId: conversation.responseId, endpoint, model: analysisModel };
+          } catch {
+            signal?.throwIfAborted();
+            textParentUnavailable = true;
+          }
+        }
+        await runCriterionWorkers(criteria.length, level, signal, async (index) => {
+          const criterion = criteria[index];
           const baseUpdate: Omit<CriterionAnalysisUpdate, 'status' | 'attempt' | 'proposal' | 'error'> = {
             criterionId: criterion.id,
             index: index + 1,
@@ -1684,7 +1731,7 @@ export function createOllamaProvider(
           const criterionContext = criterion.correctionContract
             ? buildFullGradingPrompt({ ...request, question: scoped.question, rubric: JSON.stringify({ title: parsedRubric.title, criteria: [criterion] }) }, scoped.transcription, criterion.correctionContract.question ? undefined : subjectTranscription, settings.detailedJustifications)
             : gradingPrompt;
-          const criterionPrompt = buildIncrementalCriterionPrompt(criterionContext, { ...criterion, subcriteria: getRubricSubcriteria(criterion) }, settings.detailedJustifications);
+          const criterionWithSubcriteria = { ...criterion, subcriteria: getRubricSubcriteria(criterion) };
           const expectedSubcriteria = getRubricSubcriteria(criterion);
           const currentCriterionSchema = {
             ...criterionSchema,
@@ -1709,23 +1756,35 @@ export function createOllamaProvider(
           let previousRaw = '';
           let succeeded = false;
           let attempts = 0;
+          let callDiagnostic: GradingCallDiagnostic | undefined;
           const target = gradingTarget(request.gradingTarget!.correctionId, 'criterion', index + 1, criteria.length);
+          let branchFallback = false;
           for (let attempt = 1; attempt <= 2; attempt += 1) {
+            signal?.throwIfAborted();
             attempts = attempt;
+            callDiagnostic = undefined;
             onCriterionUpdate?.({ ...baseUpdate, status: attempt === 1 ? 'started' : 'retrying', attempt });
             onProgress?.({ type: 'criterion', criterionIndex: index + 1, criterionTotal: criteria.length, status: attempt === 1 ? 'started' : 'retrying' });
             try {
+              const parent = criterion.correctionContract || branchFallback || textParentUnavailable ? undefined : textParent;
+              const criterionPrompt = buildIncrementalCriterionPrompt(criterionContext, criterionWithSubcriteria, settings.detailedJustifications, Boolean(parent));
               const generationLimitRetry = attempt > 1 && isIncrementalGenerationLimitError(lastError);
               const raw = await sendStream(
                 analysisModel,
-                attempt === 1 || generationLimitRetry ? criterionPrompt : buildIncrementalGradingRepairPrompt(criterionPrompt, previousRaw, lastError),
+                attempt === 1 || generationLimitRetry || branchFallback ? criterionPrompt : buildIncrementalGradingRepairPrompt(criterionPrompt, previousRaw, lastError),
                 undefined,
                 onChunk,
                 currentCriterionSchema,
                 analysisThink,
-                { kind: 'model', stage: 'analysis', target, attempt, promptId: attempt === 1 || generationLimitRetry ? 'grading.incremental' : 'grading.incremental-repair', generationTokenLimit: incrementalGenerationTokenLimit(analysisThink, attempt > 1 ? lastError : ''), deferResult: diagnosticTracking, intent: `Analyser le critère ${criterion.title}`, context: `Modèle ${analysisModel} · critère ${index + 1}/${criteria.length} · ${request.images?.map((image) => image.fileName).filter(Boolean).join(', ') || 'copie'}` },
+                { kind: 'model', stage: 'analysis', target, attempt, textParent: parent,
+                  onCallDiagnostic: call => { callDiagnostic = call; },
+                  onMetrics: metrics => { criterionDiagnosticMetrics.push(metrics); },
+                  promptId: attempt === 1 || generationLimitRetry || branchFallback ? 'grading.incremental' : 'grading.incremental-repair',
+                  generationTokenLimit: incrementalGenerationTokenLimit(analysisThink, attempt > 1 ? lastError : ''),
+                  deferResult: diagnosticTracking,
+                  intent: `Analyser le critère ${criterion.title}${(textParentUnavailable || branchFallback) && !criterion.correctionContract ? ' · sans contexte mère' : ''}`,
+                  context: `critère ${index + 1}/${criteria.length} · ${request.images?.map((image) => image.fileName).filter(Boolean).join(', ') || 'copie'}` },
               );
-              if (diagnosticTracking && lastDiagnosticMetrics) criterionDiagnosticMetrics.push(lastDiagnosticMetrics);
               previousRaw = raw;
               let parsed: unknown;
               try { parsed = parseModelJson(raw); }
@@ -1755,15 +1814,20 @@ export function createOllamaProvider(
                 ...(typeof candidate.pageNumber === 'number' && Number.isInteger(candidate.pageNumber) && candidate.pageNumber >= 1 ? { pageNumber: candidate.pageNumber } : {}),
                 ...(typeof candidate.questionForTeacher === 'string' && candidate.questionForTeacher.trim() ? { questionForTeacher: candidate.questionForTeacher.trim() } : {}),
               };
-              completed.push(proposal);
-              reportValidation(true);
+              completed[index] = proposal;
+              if (callDiagnostic) reportValidation(true, undefined, callDiagnostic);
               onCriterionUpdate?.({ ...baseUpdate, status: 'completed', attempt, proposal });
               onProgress?.({ type: 'criterion', criterionIndex: index + 1, criterionTotal: criteria.length, status: 'completed' });
               succeeded = true;
               break;
             } catch (cause) {
-              reportValidation(false, cause);
+              if (callDiagnostic) reportValidation(false, cause, callDiagnostic);
+              signal?.throwIfAborted();
               lastError = cause instanceof Error ? cause.message : 'Échec de l’analyse du critère.';
+              if (cause instanceof SharedResponsesContextLost && attempt === 1 && textExecution?.sharedContext) {
+                branchFallback = textParentUnavailable = true;
+                continue;
+              }
               const retryable = /Preuve manquante|JSON invalide|JSON tronquée|réponse JSON|proposition valide|en dehors du barème|limite de génération|done_reason=length|réponse vide|tronqué|incomplet|somme des sous-critères|sous-critère manquant|évaluation invalide pour le sous-critère|preuve manquante pour le sous-critère|ne contient pas tous les sous-critères/i.test(lastError);
               if (attempt === 1 && retryable) continue;
               break;
@@ -1772,20 +1836,22 @@ export function createOllamaProvider(
           publishGradingDiagnostic({ type: 'result', target, attempts,
             result: signal?.aborted ? 'cancelled' : succeeded ? 'validated' : 'failed' });
           if (!succeeded) {
-            failed.push(criterion.title);
+            failed[index] = criterion.title;
             onCriterionUpdate?.({ ...baseUpdate, status: 'failed', attempt: 2, error: lastError });
             onProgress?.({ type: 'criterion', criterionIndex: index + 1, criterionTotal: criteria.length, status: 'failed' });
           }
-        }
+        });
 
-        if (failed.length > 0) {
-          throw new Error(`Analyse incomplète : ${failed.length} critère(s) restent à vérifier (${failed.join(', ')}). Les autres propositions ont été conservées.`);
+        const failures = failed.filter(Boolean);
+        if (failures.length > 0) {
+          throw new Error(`Analyse incomplète : ${failures.length} critère(s) restent à vérifier (${failures.join(', ')}). Les autres propositions ont été conservées.`);
         }
+        const successful = completed.filter((item): item is Record<string, unknown> => item !== undefined);
         const fullProposal = {
           summary: 'Proposition de correction progressive ; vérification enseignante requise.',
-          criteria: completed,
-          questionsForTeacher: completed.flatMap((item) => typeof item.questionForTeacher === 'string' ? [item.questionForTeacher] : []),
-          finalScore: sumGradeScores(completed.map((item) => Number(item.points))),
+          criteria: successful,
+          questionsForTeacher: successful.flatMap((item) => typeof item.questionForTeacher === 'string' ? [item.questionForTeacher] : []),
+          finalScore: sumGradeScores(successful.map((item) => Number(item.points))),
         };
         const fullProposalRaw = JSON.stringify(fullProposal);
         if (diagnosticTracking && criterionDiagnosticMetrics.length > 0) {
@@ -1798,8 +1864,8 @@ export function createOllamaProvider(
           const generatedTokens = sumMetric('generatedTokens');
           onDiagnosticResult?.({
             ...firstMetric,
-            requestPrompt: `Analyse séquentielle : ${criterionDiagnosticMetrics.length} appel(s), un par critère du barème.`,
-            elapsedMs: criterionDiagnosticMetrics.reduce((sum, item) => sum + item.elapsedMs, 0),
+            requestPrompt: `Analyse ${level > 1 ? 'en parallèle (×' + level + ' max.)' : 'séquentielle'} : ${criterionDiagnosticMetrics.length} appel(s), un par critère du barème.`,
+            elapsedMs: level > 1 ? Date.now() - criteriaStartedAt : criterionDiagnosticMetrics.reduce((sum, item) => sum + item.elapsedMs, 0),
             promptTokens: sumMetric('promptTokens'),
             generatedTokens,
             totalTokens: sumMetric('totalTokens'),

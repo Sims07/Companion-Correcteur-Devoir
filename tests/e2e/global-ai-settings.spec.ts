@@ -100,3 +100,27 @@ test('expert visibility never switches the selected correction method', async ({
   await expect(summary).not.toContainText('Réglages personnels');
   await expect(editor.getByLabel('Parallélisme')).toHaveValue('8');
 });
+
+test('offers up to eight biology criteria and a local Responses parent without altering the diagram settings', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: 'Réglages IA' }).click();
+  const settings = page.getByRole('region', { name: settingsTitle });
+  await settings.getByRole('switch', { name: 'Mode expert' }).check();
+  const biology = settings.getByRole('group', { name: 'Réglages personnels · Biologie classique' });
+  const diagram = settings.getByRole('group', { name: 'Réglages personnels · Schémas scientifiques' });
+  const workers = biology.getByLabel('Critères analysés en parallèle');
+  const shared = biology.getByRole('switch', { name: 'Contexte mère partagé (LM Studio Responses local)' });
+  await expect(shared).toBeDisabled();
+  await workers.selectOption('8');
+  await settings.getByRole('group', { name: 'Connexion IA', exact: true }).getByLabel('Fournisseur IA').selectOption('lmstudio');
+  await settings.locator('#ai-endpoint').fill('https://macmini.local/v1/responses');
+  await settings.getByLabel('Modèle principal').fill('analyse-locale');
+  await shared.check();
+  await biology.getByLabel('Utiliser mes réglages pour cette catégorie').check();
+  await expect(diagram.getByLabel('Parallélisme')).toHaveValue('1');
+  await page.reload();
+  await expect(workers).toHaveValue('8');
+  await expect(shared).toBeChecked();
+  await expect(biology.getByLabel('Utiliser mes réglages pour cette catégorie')).toBeChecked();
+  await expect(settings.getByRole('region', { name: 'Méthodes utilisées' })).toContainText('Réglages personnels · Générative · analyse-locale');
+});

@@ -31,11 +31,12 @@ const optionLabels = {
   ocr: 'OCR', general: 'Générale', none: 'Aucune', frequency_penalty: 'Fréquence', repeat_penalty: 'Répétition',
 } as const;
 
-export function TeacherPersonalMethodFields({ category, title, value, disabled, onChange }: {
+export function TeacherPersonalMethodFields({ category, title, value, disabled, onChange, canShareTextContext }: {
   category: PersonalWorkload;
   title: string;
   value: PersonalCorrectionMethod;
   disabled: boolean;
+  canShareTextContext?: boolean;
   onChange(next: PersonalCorrectionMethod): void;
 }) {
   const prefix = 'personal-method-' + category;
@@ -78,10 +79,10 @@ export function TeacherPersonalMethodFields({ category, title, value, disabled, 
 
   function toggle(key: keyof Pick<InferenceParameters, 'thinking' | 'omitReasoningParameter' | 'smartZoom' | 'sharedContext'
     | 'detailedJustifications' | 'criterionByCriterion' | 'historicalZoom' | 'independentDiagramContext' | 'reviewDiagramFacts'>,
-    label: string, initial = false) {
+    label: string, initial = false, unavailable = false) {
     return <label className="teacher-ai-connection-toggle">
       <span>{label}</span>
-      <Switch checked={value.parameters[key] ?? initial} onChange={event => setParameter(key, event.target.checked)} />
+      <Switch disabled={unavailable} checked={value.parameters[key] ?? initial} onChange={event => setParameter(key, event.target.checked)} />
     </label>;
   }
 
@@ -107,6 +108,14 @@ export function TeacherPersonalMethodFields({ category, title, value, disabled, 
       {value.parameters.thinking && option('reasoning', 'Niveau de raisonnement', ['on', 'low', 'medium', 'high'] as const,
         value.parameters.reasoningEffort, next => setParameter('reasoningEffort', next), true)}
       {toggle('detailedJustifications', 'Justifications détaillées')}
+      {!diagram && <>
+        {option('concurrency', 'Critères analysés en parallèle', criterionLevels, value.concurrency === 'auto' ? 1 : value.concurrency,
+          concurrency => { if (concurrency) onChange({ ...value, concurrency }); })}
+        {toggle('sharedContext', 'Contexte mère partagé (LM Studio Responses local)', false, !canShareTextContext && !value.parameters.sharedContext)}
+        <p className="teacher-ai-description">Le nombre est un maximum par copie.
+          {canShareTextContext ? ' Le contexte mère envoie la transcription commune une seule fois.'
+            : ' Pour partager le contexte, configurez l’adresse locale du serveur avec /v1/responses.'}</p>
+      </>}
       {diagram && <>
         {option('concurrency', 'Parallélisme', [...criterionLevels, 'auto'] as const, value.concurrency,
           concurrency => { if (concurrency) onChange({ ...value, concurrency }); })}

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { resolveOperationalExecution, migrateOperationalConfiguration, describeExecution } from '../../../src/correction/domain/operationalConfiguration.ts';
 import { adoptExecutionProfile } from '../../../src/correction/application/adoptExecutionProfile.ts';
+import { personalMethodDefaults } from '../../../src/correction/domain/personalCorrectionMethod.ts';
 import { defaultAiModelConfiguration } from '../../../src/shared/domain/aiModelProfiles.ts';
 import type { ExecutionProfile } from '../../../src/ai-engine/api/profile.ts';
 
@@ -99,4 +100,19 @@ it('uses an explicitly enabled local decision model for text and preserves the p
     .toMatchObject({ correctionMethod: 'generative', analysisModel: primary.model });
   expect(resolveOperationalExecution({ ...configuration, decision: { ...decision, useSeparateConnection: false } }).standard.decisionConnection?.endpoint)
     .toBe(primary.address);
+});
+
+it('applies biology workers only to the enabled generative personal method and requires a local Responses parent', () => {
+  const biology = { ...personalMethodDefaults, enabled: true, concurrency: 8 as const, parameters: { sharedContext: true } };
+  const connection = { ...primary, provider: 'lmstudio' as const, address: 'https://macmini.local/v1/responses' };
+  const configuration = { primary: connection, adopted: [], personalMethods: { standard: biology } };
+  const run = resolveOperationalExecution(configuration, {}, 'standard');
+  expect(run.standard.textCriteriaExecution).toEqual({ concurrency: 8, sharedContext: true });
+  expect(run.diagram.textCriteriaExecution).toBeUndefined();
+  expect(resolveOperationalExecution(configuration, {}, 'mixed').standard.textCriteriaExecution).toEqual(run.standard.textCriteriaExecution);
+  expect(resolveOperationalExecution({ ...configuration, primary }, {}, 'standard').methods?.standard?.fallback).toBeDefined();
+  expect(resolveOperationalExecution({ ...configuration, personalMethods: { standard: { ...biology, enabled: false } } }, {}, 'standard').standard.textCriteriaExecution).toBeUndefined();
+  expect(resolveOperationalExecution({ ...configuration, primary, personalMethods: {
+    standard: { ...biology, parameters: { sharedContext: false } },
+  } }, {}, 'standard').standard.textCriteriaExecution).toEqual({ concurrency: 8, sharedContext: false });
 });

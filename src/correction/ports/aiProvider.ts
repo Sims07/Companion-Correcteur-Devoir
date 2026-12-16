@@ -136,6 +136,7 @@ export interface GradingProvider {
 }
 
 export interface OllamaSettings {
+  textCriteriaExecution?: import('../domain/personalCorrectionMethod.ts').TextCriteriaExecution;
   decisionConnection?: import('../domain/operationalConfiguration.ts').OperationalInferenceSettings['decisionConnection'];
   executionSnapshot?: import('../domain/operationalConfiguration.ts').CorrectionExecutionSnapshot;
   sharedResponsesCorrection?: boolean;
