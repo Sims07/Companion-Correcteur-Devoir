@@ -9,6 +9,7 @@ export interface NotebookCopy {
   label: string;
   points: Record<string, number>;
   scoreAnchors?: Record<string, ScoreAnchor>;
+  archivedCorrection?: { rootId: string; id: string; manualQuestions: string[] };
 }
 export interface Notebook {
   assignmentId: string;
@@ -19,6 +20,7 @@ export interface Notebook {
   averageHistory?: NotebookAverageObservation[];
   sourceQuestions?: NotebookQuestion[];
   scaleRevision?: number;
+  hiddenCorrectionRoots?: string[];
 }
 
 const object = (value: unknown): value is Record<string, unknown> =>
@@ -111,7 +113,9 @@ export function removeNotebookCopy(notebook: Notebook, id: string): Notebook {
   const activeCopyId = id === notebook.activeCopyId
     ? (copies[index] ?? copies[index - 1])?.id ?? null
     : notebook.activeCopyId;
-  return { ...notebook, copies, activeCopyId, revision: notebook.revision + 1 };
+  const rootId = notebook.copies[index].archivedCorrection?.rootId;
+  return { ...notebook, copies, activeCopyId, revision: notebook.revision + 1,
+    ...(rootId ? { hiddenCorrectionRoots: [...new Set([...(notebook.hiddenCorrectionRoots ?? []), rootId])] } : {}) };
 }
 
 export function selectNotebookCopy(notebook: Notebook, id: string): Notebook {
@@ -150,7 +154,13 @@ export function applyNotebookCommands(notebook: Notebook, input: unknown, collec
         if (copy.id !== activeCopyId) throw new NotebookDictationError('La copie doit être ouverte avant de modifier sa note.');
         const question = typeof command.questionId === 'string' ? questions.get(command.questionId) : undefined;
         if (!question) throw new NotebookDictationError('Une question proposée ne figure pas dans le barème.');
+        const markManual = () => {
+          if (copy.archivedCorrection && !copy.archivedCorrection.manualQuestions.includes(question.id)) {
+            copy.archivedCorrection = { ...copy.archivedCorrection, manualQuestions: [...copy.archivedCorrection.manualQuestions, question.id] };
+          }
+        };
         if (command.type === 'clear') {
+          markManual();
           delete copy.points[question.id];
           if (copy.scoreAnchors) delete copy.scoreAnchors[question.id];
           break;
@@ -165,6 +175,7 @@ export function applyNotebookCommands(notebook: Notebook, input: unknown, collec
           throw new NotebookDictationError(`Note invalide pour « ${question.label} » (max. ${question.maxPoints} points, deux décimales).`);
         }
         if (copy.scoreAnchors && copy.points[question.id] !== command.points) delete copy.scoreAnchors[question.id];
+        markManual();
         Object.defineProperty(copy.points, question.id, {
           value: normalizeGradeScore(command.points), enumerable: true, writable: true, configurable: true,
         });
@@ -289,12 +300,26 @@ export function parseStoredNotebook(raw: unknown, assignmentId: string): Noteboo
         return [id, { points: value.points, maxPoints: value.maxPoints }];
       }));
     }
+    const origin = copy.archivedCorrection;
+    let archivedCorrection: NotebookCopy['archivedCorrection'];
+    if (origin !== undefined) {
+      if (!object(origin) || !boundedText(origin.id, 240) || !boundedText(origin.rootId, 240)
+        || !Array.isArray(origin.manualQuestions) || !origin.manualQuestions.every(id => typeof id === 'string' && questions.has(id))) {
+        throw new Error('Le lien vers une correction archivée est illisible.');
+      }
+      archivedCorrection = { id: origin.id, rootId: origin.rootId, manualQuestions: [...new Set<string>(origin.manualQuestions)] };
+    }
     return { id: copy.id, label: copy.label, points: scores,
+      ...(archivedCorrection ? { archivedCorrection } : {}),
       ...(scoreAnchors && Object.keys(scoreAnchors).length ? { scoreAnchors } : {}) };
   });
   const active = raw.activeCopyId;
   if (active !== null && (typeof active !== 'string' || !ids.has(active))) throw new Error('La copie active du Carnet est introuvable.');
   const averageHistory = parseNotebookProgress(raw.averageHistory, raw.revision, sumGradeScores(notebook.questions.map(q => q.maxPoints)), scaleRevision);
-  return { ...notebook, copies, activeCopyId: active, revision: raw.revision, ...(averageHistory ? { averageHistory } : {}),
+  const hidden = raw.hiddenCorrectionRoots;
+  if (hidden !== undefined && (!Array.isArray(hidden) || !hidden.every(id => boundedText(id, 240)))) {
+    throw new Error('La liste des corrections retirées est illisible.');
+  }
+  return { ...notebook, copies, activeCopyId: active, ...(hidden ? { hiddenCorrectionRoots: [...new Set(hidden)] } : {}), revision: raw.revision, ...(averageHistory ? { averageHistory } : {}),
     ...(sourceQuestions ? { sourceQuestions, scaleRevision } : {}) };
 }

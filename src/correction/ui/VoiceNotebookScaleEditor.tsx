@@ -58,15 +58,16 @@ export function VoiceNotebookScaleEditor({ notebook, onApply, renderLauncher }: 
   }
 
   return <>
-    {renderLauncher ? renderLauncher(next => {
-      setValues(next.map(value => String(value).replace('.', ',')));
-      setMessage(null);
-    }) : <Button ref={opener} className="voice-results-scale-toggle" variant="quiet" aria-expanded={values !== null}
+    <Button ref={opener} className="voice-results-scale-toggle" variant="quiet" aria-expanded={values !== null}
       aria-controls={values ? ids + '-form' : undefined} onClick={() => {
         setMessage(null);
         if (values) close();
         else setValues(questions.map(q => String(q.maxPoints).replace('.', ',')));
-      }}>Ajuster le barème</Button>}
+      }}>Ajuster le barème</Button>
+    {renderLauncher?.(next => {
+      setValues(next.map(value => String(value).replace('.', ',')));
+      setMessage(null);
+    })}
     {values && <Dialog title="Ajuster le barème" size="wide" className="notebook-scale-dialog"
       subtitle={assisted ? "Simulez un ajustement du barème pour atteindre une moyenne cible." : "Modifiez les points par question pour voir les effets sur les notes avant de valider."}
       onClose={() => { setMessage(null); close(); }}

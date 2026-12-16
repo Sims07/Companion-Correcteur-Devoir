@@ -47,7 +47,7 @@ type Props = AssignmentHomeProps & {
   onSelect: (value: GradebookSelection) => void;
 };
 
-export function Gradebook({ notebookActions, onToggleGradebook, selection, onSelect, assignments, lastNotebookId, activeAssignmentId, voice,
+export function Gradebook({ notebookActions, onToggleGradebook, selection, onSelect, assignments, lastNotebookId, activeAssignmentId, voice, readNotebook,
   onOpenVoiceNotebook, onCreate, onDelete, onDuplicate, onOpen, disabled }: Props) {
   const [creating, setCreating] = useState(false);
   const [query, setQuery] = useState('');
@@ -76,7 +76,7 @@ export function Gradebook({ notebookActions, onToggleGradebook, selection, onSel
       if (item.year !== year || item.level !== level || item.group !== group || item.category !== category) continue;
       const { profile } = item;
       try {
-        const book = voice?.load(profile.id);
+        const book = readNotebook ? readNotebook(profile) : voice?.load(profile.id);
         if (book) {
           const results = readNotebookResults(book);
           result.set(profile.id, { ...results, ...notebookSummary(book, results) });
@@ -84,7 +84,7 @@ export function Gradebook({ notebookActions, onToggleGradebook, selection, onSel
       } catch { /* Opening the correction displays its local recovery message. */ }
     }
     return result;
-  }, [all, year, level, group, category, voice]);
+  }, [all, year, level, group, category, voice, readNotebook]);
   const cards = cohort.filter(item => item.category === category).map(({ profile }) => {
     const book = books.get(profile.id);
     const ready = !!onOpenVoiceNotebook && validNotebookQuestions(notebookQuestions(profile.rubric.criteria));

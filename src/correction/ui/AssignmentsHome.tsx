@@ -6,7 +6,7 @@ import type { VoiceNotebookPort } from '../ports/voiceNotebook.ts';
 import { Button } from '../../shared/ui/design-system/index.ts';
 import { useMemo, useState } from 'react';
 import { AssignmentCreationPanel, type NewAssignmentDetails } from './components/AssignmentCreationPanel.tsx';
-import { validNotebookQuestions } from '../domain/voiceNotebook.ts';
+import { validNotebookQuestions, type Notebook } from '../domain/voiceNotebook.ts';
 import type { Rubric } from '../domain/rubric.ts';
 import type { BackgroundJobSummary } from '../domain/backgroundCorrection.ts';
 import { countAssignmentCopies } from '../domain/copyOverview.ts';
@@ -33,6 +33,7 @@ export type AssignmentHomeProps = {
   advanced?: boolean;
   onToggleGradebook?: () => void;
   voice?: VoiceNotebookPort;
+  readNotebook?: (profile: AssignmentCardProfile) => Notebook | null;
   lastNotebookId?: string;
   currentCopy: { assignmentId: string; status: 'to-do' | 'processing' | 'to-review' } | null;
   assignments: AssignmentCardProfile[];
@@ -66,21 +67,21 @@ function copyProgress({ completed, count }: ReturnType<typeof notebookSummary>) 
 const format = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
 const pageSize = 5;
 
-export function AssignmentsHome({ onToggleGradebook, advanced, voice, lastNotebookId, assignments, activeAssignmentId, archivedCorrections, backgroundJobs, currentCopy, onCreate, onDuplicate, onOpen, onOpenVoiceNotebook, onDelete, onReturn, disabled }: AssignmentHomeProps) {
+export function AssignmentsHome({ onToggleGradebook, advanced, voice, readNotebook, lastNotebookId, assignments, activeAssignmentId, archivedCorrections, backgroundJobs, currentCopy, onCreate, onDuplicate, onOpen, onOpenVoiceNotebook, onDelete, onReturn, disabled }: AssignmentHomeProps) {
   const [query, setQuery] = useState('');
   const [creating, setCreating] = useState(false);
   const [filter, setFilter] = useState<Filter>('all');
   const [page, setPage] = useState(0);
   const summaries = useMemo(() => {
     const data = new Map<string, ReturnType<typeof notebookSummary>>();
-    for (const { id } of assignments) {
+    for (const profile of assignments) {
       try {
-        const book = voice?.load(id);
-        if (book) data.set(id, notebookSummary(book));
+        const book = readNotebook ? readNotebook(profile) : voice?.load(profile.id);
+        if (book) data.set(profile.id, notebookSummary(book));
       } catch { /* The notebook displays its own recovery message on opening. */ }
     }
     return data;
-  }, [assignments, voice]);
+  }, [assignments, voice, readNotebook]);
   const recent = assignments.find(profile => profile.id === (lastNotebookId ?? activeAssignmentId));
   const summary = recent && summaries.get(recent.id);
   const { cards } = getAssignmentOverview(assignments, archivedCorrections, query);

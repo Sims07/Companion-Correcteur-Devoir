@@ -14,7 +14,7 @@ import './voiceNotebookResults.css';
 const number = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
 const boundary = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 4 });
 
-export function VoiceNotebookResults({ gradebook, date, onRubric, notebook, title, workbook, connection, onReweight, onSelectCopy, onReturn, excelRequest, visible = true }: {
+export function VoiceNotebookResults({ gradebook, date, onRubric, notebook, title, workbook, connection, onReweight, onSelectCopy, onOpenCorrection, openCorrectionIds, onReturn, excelRequest, visible = true }: {
   gradebook?: boolean;
   date?: ReactNode;
   onRubric?: () => void;
@@ -22,6 +22,8 @@ export function VoiceNotebookResults({ gradebook, date, onRubric, notebook, titl
   visible?: boolean;
   onReturn?: () => void;
   onSelectCopy?: (id: string) => void;
+  onOpenCorrection?: (id: string) => void;
+  openCorrectionIds?: ReadonlySet<string>;
   excelRequest?: boolean;
   title: string;
   workbook?: VoiceNotebookWorkbookPort;
@@ -164,7 +166,11 @@ export function VoiceNotebookResults({ gradebook, date, onRubric, notebook, titl
           <tbody>{matching.map(row => {
             const copy = notebook.copies.find(item => item.id === row.id)!;
             return <tr key={row.id}>
-              <th scope="row">{onSelectCopy ? <Button variant="quiet" onClick={() => onSelectCopy(row.id)}>{row.label}</Button> : row.label}</th>
+              <th scope="row">{onSelectCopy ? <Button variant="quiet" onClick={() => onSelectCopy(row.id)}>{row.label}</Button> : row.label}
+                {copy.archivedCorrection && onOpenCorrection && openCorrectionIds?.has(copy.archivedCorrection.id) &&
+                  <Button variant="quiet" aria-label={`Ouvrir la copie corrigée de ${row.label}`}
+                    onClick={() => onOpenCorrection(copy.archivedCorrection!.id)}>Copie corrigée</Button>}
+              </th>
               {notebook.questions.map(({ id }) => <td key={id}>{Object.hasOwn(copy.points, id) ? boundary.format(copy.points[id]) : '—'}</td>)}
               <td>{row.answered} / {notebook.questions.length}</td>
               <td>{row.total === null ? (row.answered ? 'En cours' : 'À corriger') : formatScore(row.total)}</td>

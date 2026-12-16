@@ -156,7 +156,7 @@ import type { WorkspacePreferencesStorage } from '../ports/workspacePreferences.
 import { WorkspaceSettings } from './WorkspaceSettings.tsx';
 import { DeveloperToolsNavigation, type DeveloperTool } from './DeveloperToolsNavigation.tsx';
 import { appBrowserPage, browserPageHash, parseBrowserPage, type BrowserPage } from '../domain/browserNavigation.ts';
-import { AssignmentsHome } from '../../correction/ui/AssignmentsHome.tsx';
+import { AssignmentsHome, type AssignmentCardProfile } from '../../correction/ui/AssignmentsHome.tsx';
 import type { NewAssignmentDetails } from '../../correction/ui/components/AssignmentCreationPanel.tsx';
 import { RubricReusePanel } from '../../correction/ui/components/RubricReusePanel.tsx';
 import { duplicateAssignmentProfile } from '../../correction/domain/teacherWorkflow.ts';
@@ -166,9 +166,10 @@ import { RubricAuditPanel, RubricCriterionEnrichments, RubricCriterionEnrichment
 import { RubricBaselineRestoreControl } from '../../correction/ui/components/RubricBaselineRestoreControl.tsx';
 import { getRubricAuditTask, subscribeRubricAuditTask } from '../../correction/application/rubricAuditTask.ts';
 import { SimpleRubricPanel } from '../../correction/ui/components/SimpleRubricPanel.tsx';
-import { notebookQuestions } from '../../correction/domain/notebookRoster.ts';
+import { projectNotebookCorrections } from '../../correction/domain/notebookArchivedCorrections.ts';
+import { alignEmptyRoster, notebookQuestions } from '../../correction/domain/notebookRoster.ts';
 import { RosterEditor } from '../../correction/ui/components/RosterEditor.tsx';
-import { validNotebookQuestions } from '../../correction/domain/voiceNotebook.ts';
+import { createNotebook, validNotebookQuestions } from '../../correction/domain/voiceNotebook.ts';
 import { RubricImportPanel } from '../../correction/ui/components/RubricImportPanel.tsx';
 import { SubcriteriaSuggestionPanel } from '../../correction/ui/components/SubcriteriaSuggestionPanel.tsx';
 import { CorrectionOverview } from '../../correction/ui/CorrectionOverview.tsx';
@@ -5101,7 +5102,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
     setReviewMessage('La copie courante est déjà affichée.');
   }
 
-  function openArchivedCorrection(correction: LocalCorrection) {
+  function openArchivedCorrection(correction: LocalCorrection, onLoaded?: () => void) {
     if (correction.imagesDeferred) {
       // The overview keeps only small metadata. Fetch the full saved pages
       // when the teacher explicitly opens the archived correction.
@@ -5114,7 +5115,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
           setError('La correction archivée est introuvable sur cet appareil.');
           return;
         }
-        openArchivedCorrection(full);
+        openArchivedCorrection(full, onLoaded);
       }).catch(() => setError('Impossible de charger cette correction archivée depuis le stockage local.'));
       return;
     }
@@ -5180,6 +5181,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
     setArchivedExecution(snapshot.execution ? { id: correction.id, execution: snapshot.execution } : undefined);
     setCurrentTimingRecordId(snapshot.timingTraceId ?? null);
     setIsFinalized(true);
+    onLoaded?.();
     setReviewMessage('Correction enregistrée ouverte en lecture et vérification locale.');
     setShowAiSettings(false);
     setTeacherStep('review');
@@ -5309,6 +5311,18 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   const gradebookView = !visibility.laboratory || expertGradebook;
   const AssignmentLanding = gradebookView ? Gradebook : AssignmentsHome;
   const voiceNotebookProfile = assignmentProfiles.find(profile => profile.id === voiceNotebookAssignmentId);
+  const notebookCorrections = useMemo(() => voiceNotebookProfile
+    ? getArchivedCorrectionsForAssignment(assignmentProfiles, archivedCorrections, voiceNotebookProfile.id) : [],
+  [assignmentProfiles, archivedCorrections, voiceNotebookProfile]);
+  const readGradebookNotebook = useCallback((profile: AssignmentCardProfile) => {
+    const saved = voiceNotebook?.load(profile.id) ?? null;
+    const corrections = getArchivedCorrectionsForAssignment(assignmentProfiles, archivedCorrections, profile.id);
+    if (!corrections.length) return saved;
+    const questions = notebookQuestions(profile.rubric.criteria);
+    if (!validNotebookQuestions(questions)) return saved;
+    const initial = saved ? alignEmptyRoster(saved, questions) : createNotebook(profile.id, questions);
+    return projectNotebookCorrections(initial, questions, corrections).notebook;
+  }, [assignmentProfiles, archivedCorrections, voiceNotebook]);
   const voiceNotebookVisible = !showAiSettings && interfaceMode === 'teacher' && showingAssignmentLanding && Boolean(voiceNotebookProfile);
   const showingWorkspaceContent = !showAiSettings && interfaceMode !== 'debug' && !(interfaceMode === 'teacher' && showingAssignmentLanding);
 
@@ -5824,6 +5838,15 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
           questions: notebookQuestions(voiceNotebookProfile.rubric.criteria),
         }}
         voice={voiceNotebook}
+        validatedCorrections={notebookCorrections}
+        onOpenCorrection={id => {
+          const correction = notebookCorrections.find(item => item.id === id);
+          if (!correction) return;
+          openArchivedCorrection(correction, () => {
+            setStartWithResults(true);
+            setShowAssignmentsHome(false);
+          });
+        }}
         gradebook={gradebookView}
         notebookActions={notebookActions}
         onChangeCategory={gradebookView && !isAnalyzing ? type => classifyAssignment(voiceNotebookProfile.id, type) : undefined}
@@ -5843,7 +5866,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
         onToggleGradebook={visibility.laboratory ? () => setExpertGradebook(value => !value) : undefined}
         notebookActions={notebookActions}
         selection={gradebookSelection} onSelect={setGradebookSelection}
-        advanced={visibility.laboratory} voice={voiceNotebook} lastNotebookId={lastNotebookId}
+        advanced={visibility.laboratory} voice={voiceNotebook} readNotebook={readGradebookNotebook} lastNotebookId={lastNotebookId}
         assignments={assignmentProfiles}
         activeAssignmentId={activeAssignmentId}
         archivedCorrections={archivedCorrections}
