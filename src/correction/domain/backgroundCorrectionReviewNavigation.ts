@@ -105,7 +105,8 @@ export function getCopyNavigation(
     const score = correction.snapshot!.review.reduce((sum, item) => sum + item.teacherPoints, 0);
     entries.push({
       id: correction.id, kind: 'correction', label: correction.label, status: 'Corrigée',
-      score: `${score.toLocaleString('fr-FR')} / ${correction.snapshot!.maximumPoints.toLocaleString('fr-FR')}`,
+      score: correction.snapshot!.notebookTextOnly && correction.snapshot!.review.length < correction.snapshot!.rubric.criteria.length
+        ? 'Partie écrite validée' : `${score.toLocaleString('fr-FR')} / ${correction.snapshot!.maximumPoints.toLocaleString('fr-FR')}`,
       updatedAt: correction.updatedAt, correction, stableOrder: stableOrder++,
     });
   }

@@ -1,3 +1,5 @@
+export { workbookColumn } from './workbookColumn.ts';
+import { workbookColumn } from './workbookColumn.ts';
 import { unzipSync, zipSync } from 'fflate';
 import type { WorkbookTable, WorkbookWrite } from '../../domain/voiceNotebookWorkbook.ts';
 
@@ -29,12 +31,6 @@ function address(ref: string | null) {
   const row = Number(m[2]);
   if (column > 16_384 || row > 1_048_576) throw invalid();
   return { column, row };
-}
-
-export function workbookColumn(column: number): string {
-  let label = '';
-  for (let n = column; n > 0; n = Math.floor((n - 1) / 26)) label = String.fromCharCode(65 + (n - 1) % 26) + label;
-  return label;
 }
 
 function textRuns(node: Element): string {

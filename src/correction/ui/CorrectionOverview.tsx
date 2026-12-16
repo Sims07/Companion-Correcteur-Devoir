@@ -74,7 +74,8 @@ const statusLabels: Record<CopyOverviewStatus, string> = {
 const number = (value: number) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 }).format(value);
 
 function scoreForCorrection(correction: LocalCorrection): { score: number; maximum: number } | null {
-  if (!correction.snapshot) return null;
+  if (!correction.snapshot || (correction.snapshot.notebookTextOnly
+    && correction.snapshot.review.length < correction.snapshot.rubric.criteria.length)) return null;
   return {
     score: sumGradeScores(correction.snapshot.review.map((criterion) => criterion.teacherPoints)),
     maximum: correction.snapshot.maximumPoints,

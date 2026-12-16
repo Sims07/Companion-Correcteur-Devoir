@@ -85,3 +85,17 @@ describe('validated copy projection', () => {
     expect(projectNotebookCorrections(book, questions, [{ ...archive('other', 3), assignmentId: 'other' }])).toEqual({ notebook: book, notImported: 0 });
   });
 });
+
+it('ne laisse vide que la partie manuelle explicitement exclue, sans inventer de zéro', () => {
+  const criteria = [...questions, { id: 'q2', label: 'Schéma', maxPoints: 2 }];
+  const original = archive('bio', 0);
+  original.snapshot!.rubric.criteria.push({ id: 'q2', title: 'Schéma', description: '', maxPoints: 2 });
+  const project = () => projectNotebookCorrections(createNotebook('devoir', criteria), criteria, [original]);
+  expect(project().notImported).toBe(1);
+  original.snapshot!.notebookTextOnly = true;
+  const book = project().notebook;
+  expect(book.copies[0].points).toEqual({ q1: 0 });
+  expect(readNotebookResults(book).average).toBeNull();
+  original.snapshot!.rubric.criteria[1].analysisMode = 'text';
+  expect(project().notImported).toBe(1);
+});

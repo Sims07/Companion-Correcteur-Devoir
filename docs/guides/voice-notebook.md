@@ -7,6 +7,25 @@ En mode Professeur, la roue dentée du carnet ouvre les **Paramètres généraux
 Vous y retrouvez les **Réglages IA** ainsi que la version et les mises à jour dans **À propos**.
 La cloche du carnet affiche les notifications.
 
+## Corriger un devoir de biologie
+
+Dans **Saisie des notes**, choisissez **Corriger avec l’IA**. Importez un fichier
+par étudiant ou regroupez plusieurs pages pour une même copie. Vérifiez le modèle
+et le serveur dans **Réglages IA** avant le premier envoi de copies. Le mode
+Laboratoire reste facultatif.
+
+**Retour à la saisie des notes** permet de continuer au clavier ou à la voix.
+**Suivi des copies** rouvre le lot en cours. Examinez les réponses et ajustez les
+points avant de valider. La dernière validation ramène à la ligne de l’étudiant.
+Les questions reconnues comme des schémas restent à noter dans le carnet.
+
+**Exporter vers Excel** propose un nouveau classeur créé localement, sans IA,
+ou le remplissage d’une copie du classeur fourni. Dans le nouveau fichier,
+une note absente et le total d’une copie incomplète restent vides. Les copies
+encore dans la file et sans ligne au carnet ne figurent pas dans ce fichier.
+
+## Saisir directement les notes
+
 1. Créez un devoir et choisissez **Préparer le barème**, puis **Saisir les notes**.
    Pour reprendre un devoir déjà préparé, le bouton **Saisir les notes**
    est aussi disponible dans **Mes devoirs**.

@@ -132,14 +132,13 @@ export function VoiceNotebookWorkbook({ notebook, connection, port, excelRequest
     }
   }
 
-  function download() {
-    if (!ready || stale) return;
-    const url = URL.createObjectURL(new Blob([new Uint8Array(ready.bytes)], {
+  function download(bytes: Uint8Array, filename: string) {
+    const url = URL.createObjectURL(new Blob([new Uint8Array(bytes)], {
       type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
     }));
     const anchor = document.createElement('a');
     anchor.href = url;
-    anchor.download = ready.filename;
+    anchor.download = filename;
     document.body.append(anchor);
     anchor.click();
     anchor.remove();
@@ -149,6 +148,19 @@ export function VoiceNotebookWorkbook({ notebook, connection, port, excelRequest
   return <section ref={panel} tabIndex={-1} className={expanded ? 'voice-notebook-panel workbook-open' : 'workbook-closed'} aria-labelledby={title} aria-busy={Boolean(busy)}>
     <h3 id={title} className={expanded ? undefined : 'visually-hidden'}>Classeur de notes</h3>
     {!expanded ? <Button variant="outline" onClick={() => setExpanded(true)}>Remplir mon classeur Excel</Button> : <>
+      {port.create && <div className="ds-action-group">
+        <Button disabled={Boolean(busy) || !notebook.copies.length} onClick={() => {
+          if (!port.create) return;
+          try {
+            download(port.create(notebook), 'notes.xlsx');
+            setIssue('');
+            setStatus('Nouveau classeur généré sur cet appareil.');
+          } catch {
+            setIssue('Impossible de créer le classeur. Réessayez.');
+          }
+        }}>Télécharger un nouveau classeur</Button>
+        <small>Les notes manquantes et les totaux incomplets restent vides.</small>
+      </div>}
       <p>Choisissez votre fichier .xlsx. LM Studio repère les colonnes du barème et Companion prépare une copie sans toucher à l’original.</p>
       <Checkbox checked={updateExisting} disabled={Boolean(busy)} onChange={event => {
         setUpdateExisting(event.currentTarget.checked); setReady(undefined); setIssue('');
@@ -170,7 +182,7 @@ export function VoiceNotebookWorkbook({ notebook, connection, port, excelRequest
       {ready && !stale && <>
         <StatusNotice tone="success">{ready.summary}</StatusNotice>
         {ready.details.map(detail => <p key={detail}>{detail}</p>)}
-        <Button onClick={download}>Télécharger la copie remplie</Button>
+        <Button onClick={() => download(ready.bytes, ready.filename)}>Télécharger la copie remplie</Button>
       </>}
       <div className="ds-action-group">
         {source && !busy && (issue || status || stale) && <Button variant="secondary" onClick={() => { void run(); }}>Relancer le remplissage</Button>}

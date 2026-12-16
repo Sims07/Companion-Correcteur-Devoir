@@ -13,6 +13,7 @@ export interface ArchivedImage {
 }
 
 export interface CorrectionArchiveSnapshot {
+  notebookTextOnly?: boolean;
   execution?: ReturnType<typeof import('./operationalConfiguration.ts').describeExecution>;
   /** Local observability trace linked to this correction, when available. */
   timingTraceId?: string;

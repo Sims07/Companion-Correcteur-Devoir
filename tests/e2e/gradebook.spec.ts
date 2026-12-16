@@ -1,3 +1,5 @@
+import { readFile } from 'node:fs/promises';
+import { strFromU8, unzipSync } from 'fflate';
 import { expect, test, type Page } from '@playwright/test';
 
 test.use({ storageState: { cookies: [], origins: [] } });
@@ -444,4 +446,77 @@ test('une correction archivée remonte dans le carnet, suit le barème de travai
   await row.getByRole('button', { name: 'Ouvrir la copie corrigée de Mia' }).click();
   await expect(page.getByRole('button', { name: 'Télécharger la copie corrigée' })).toBeVisible();
   await expect(page.locator('.copy-review-validation-bar')).toContainText('4 / 20');
+});
+
+test('biologie · importer un lot depuis la saisie et revenir sans changer le mode professeur', async ({ page }) => {
+  await page.goto('/');
+  await waitForSavedDemo(page);
+  await page.evaluate(() => {
+    const key = 'companion-correcteur:assignments:v1';
+    const [demo] = JSON.parse(localStorage.getItem(key)!);
+    demo.simpleRubric = true;
+    demo.rubric = { title: 'Mitose', criteria: [{ id: 'phase', title: 'Décrire la prophase', description: 'Condensation', maxPoints: 4 }] };
+    localStorage.setItem(key, JSON.stringify([demo]));
+  });
+  await page.reload();
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await button('Saisir les notes').click();
+  await button('Corriger avec l’IA').click();
+  await expect(page.locator('#teacher-copy-intake')).toBeVisible();
+  const buffer = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jxioAAAAASUVORK5CYII=', 'base64');
+  await page.locator('#teacher-copy-intake-files').setInputFiles(['Mia', 'Paul'].map(name => ({ name: name + '.png', mimeType: 'image/png', buffer })));
+  await button('Ajouter sans corriger').click();
+  await expect(page.locator('.copy-overview-grid .correction-series-card')).toHaveCount(2);
+  await button('Retour à la saisie des notes').click();
+  await expect(button('Exporter vers Excel')).toBeVisible();
+  await button('Suivi des copies (2)').click();
+  await expect(page.locator('.copy-overview-grid .correction-series-card')).toHaveCount(2);
+  await expect(page.locator('#teacher-copy-intake')).toHaveCount(0);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('companion:workspace-visibility:v1') ?? '{}').laboratory)).toBeFalsy();
+
+  // Simulate only the local model result, retaining the actual imported job and rubric.
+  await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const open = indexedDB.open('companion-correcteur-devoir');
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => reject(open.error);
+    });
+    const tx = db.transaction('background-corrections', 'readwrite');
+    const store = tx.objectStore('background-corrections');
+    const read = store.getAll();
+    read.onsuccess = () => {
+      const job = read.result.find(item => item.label === 'Mia.png');
+      const criteria = [{ criterionId: 'phase', points: 3, rationale: 'Correct', evidence: 'Condensation', pageNumber: 1, confidence: 'high' }];
+      store.put({ ...job, label: 'Mia', status: 'ready', phase: 'complete', completedCriteria: 1, completedPages: 1,
+        partialCriteria: criteria, proposal: { criteria, summary: 'Condensation', questionsForTeacher: [], finalScore: 3 } });
+    };
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  });
+  await button('Retour à la saisie des notes').click();
+  await page.goto('/');
+  await page.reload();
+  await button('Saisir les notes').click();
+  await button('Suivi des copies (2)').click();
+  await page.locator('.copy-overview-grid .correction-series-card').filter({ hasText: 'Mia' }).getByRole('button').first().click();
+  await page.getByRole('button', { name: /Garder la note proposée/ }).click();
+  await button('Retour à la saisie des notes').click();
+  await expect(page.locator('#voice-point-0')).toHaveCount(0);
+  await button('Suivi des copies (2)').click();
+  await page.locator('.copy-overview-grid .correction-series-card').filter({ hasText: 'Mia' }).getByRole('button').first().click();
+  await button('Valider et revenir aux notes').click();
+  await expect(page.locator('#voice-point-0')).toHaveValue('3');
+  await expect(page.locator('#voice-notebook-points')).toContainText('Mia');
+  await button('Exporter vers Excel').click();
+  const downloaded = page.waitForEvent('download');
+  await button('Télécharger un nouveau classeur').click();
+  const file = await downloaded;
+  const xml = strFromU8(unzipSync(await readFile((await file.path())!))['xl/worksheets/sheet1.xml']);
+  expect(xml).toContain('Mia');
+  expect(xml).toContain('<c r="B2"><v>3</v></c>');
+  expect(xml).toContain('<c r="C2"><v>3</v></c>');
+  expect(xml).not.toContain('Paul');
 });

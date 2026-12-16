@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { createGradebook } from '../../src/correction/adapters/workbook/createGradebook.ts';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { fillVoiceWorkbook, filterVoiceWorkbookWrites, openVoiceWorkbook, workbookColumn } from '../../src/correction/adapters/workbook/voiceNotebookXlsx.ts';
@@ -201,4 +202,20 @@ describe('remplissage local du .xlsx existant', () => {
     expect(() => openVoiceWorkbook(fixture({ '../intrus.xml': 'non pris en charge' }))).toThrow();
     expect(() => openVoiceWorkbook(new Uint8Array(20))).toThrow();
   });
+});
+
+it('crée localement un classeur lisible avec notes numériques, libellés littéraux et totaux complets uniquement', () => {
+  const output = createGradebook({
+    assignmentId: 'bio', activeCopyId: null, revision: 1,
+    questions: [{ id: 'phase', label: 'Prophase & ADN', maxPoints: 4 }, { id: 'cycle', label: 'Cycle', maxPoints: 3 }],
+    copies: [{ id: 'a', label: '=A1<B2', points: { phase: 0, cycle: 2.5 } }, { id: 'b', label: 'Noah', points: { cycle: 1 } }],
+  });
+  const [sheet] = openVoiceWorkbook(output).sheets;
+  expect(sheet.rows.get(1)?.get(2)).toBe('Prophase & ADN / 4');
+  expect(sheet.rows.get(2)?.get(1)).toBe('=A1<B2');
+  const xml = strFromU8(unzipSync(output)['xl/worksheets/sheet1.xml']);
+  expect(xml).toContain('<c r="B2"><v>0</v></c>');
+  expect(xml).toContain('<c r="D2"><v>2.5</v></c>');
+  expect(xml).not.toContain('<f>');
+  expect(xml).not.toMatch(/r="[BD]3"/);
 });

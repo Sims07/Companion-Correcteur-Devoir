@@ -38,6 +38,9 @@ type Assignment = { id: string; title: string; context?: ReturnType<typeof locat
 type Props = {
   assignment: Assignment;
   visible: boolean;
+  onCorrectCopies?: () => void;
+  pendingCopies?: number;
+  returnCorrectionId?: string;
   validatedCorrections?: readonly LocalCorrection[];
   onOpenCorrection?: (id: string) => void;
   voice: VoiceNotebookPort;
@@ -91,12 +94,18 @@ export function VoiceNotebook({ visible, ...props }: Props) {
   return visible ? <OpenNotebook key={props.assignment.id} {...props} /> : null;
 }
 
-function OpenNotebook({ gradebook, notebookActions, onChangeCategory, onRubric, initialResults, assignment, voice, validatedCorrections, onOpenCorrection, onReturn, settings, onOpenSettings }: Omit<Props, 'visible'>) {
+function OpenNotebook({ onCorrectCopies, pendingCopies, returnCorrectionId, gradebook, notebookActions, onChangeCategory, onRubric, initialResults, assignment, voice, validatedCorrections, onOpenCorrection, onReturn, settings, onOpenSettings }: Omit<Props, 'visible'>) {
   const [{ notebook: initial, saved, error: loadError }] = useState(() => read(voice, assignment));
   const [savedBook, setBook] = useState(initial);
   const projection = useMemo(() => savedBook ? projectNotebookCorrections(savedBook, assignment.questions, validatedCorrections ?? [])
     : null, [savedBook, assignment.questions, validatedCorrections]);
-  const book = projection?.notebook ?? null;
+  const [restoring, setRestoring] = useState(Boolean(returnCorrectionId));
+  const book = useMemo(() => {
+    const current = projection?.notebook;
+    if (!current || !restoring) return current ?? null;
+    const target = current.copies.find(copy => copy.archivedCorrection?.id === returnCorrectionId);
+    return target ? { ...current, activeCopyId: target.id } : current;
+  }, [projection, restoring, returnCorrectionId]);
   const openCorrectionIds = useMemo(() => new Set(validatedCorrections?.map(item => item.id)), [validatedCorrections]);
   const [excelRequest, setExcelRequest] = useState(false);
   const [showResults, setShowResults] = useState(Boolean(initialResults && initial));
@@ -161,7 +170,7 @@ function OpenNotebook({ gradebook, notebookActions, onChangeCategory, onRubric, 
     const recorded = withNotebookProgress(book, next);
     voice.save(recorded, persistedRevision);
     setPersistedRevision(recorded.revision);
-    setBook(recorded);
+    setRestoring(false); setBook(recorded);
     if (success) setMessage({ tone: 'success', text: success, manual });
   }
 
@@ -364,6 +373,15 @@ function OpenNotebook({ gradebook, notebookActions, onChangeCategory, onRubric, 
   }
 
   const studentHeading = useRef<HTMLHeadingElement>(null);
+  const focusedCorrection = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!returnCorrectionId || focusedCorrection.current === returnCorrectionId || showResults
+      || active?.archivedCorrection?.id !== returnCorrectionId || !book) return;
+    const missing = book.questions.findIndex(question => !Object.hasOwn(active.points, question.id));
+    const target = missing < 0 ? studentHeading.current : document.getElementById('voice-point-' + missing);
+    target?.focus();
+    focusedCorrection.current = returnCorrectionId;
+  }, [active, book, returnCorrectionId, showResults]);
   const held = useRef<Pending | null>(null);
   const onShortcut = useEffectEvent((event: KeyboardEvent) => {
     if (showResults || removing || event.defaultPrevented) return;
@@ -449,6 +467,9 @@ function OpenNotebook({ gradebook, notebookActions, onChangeCategory, onRubric, 
       </nav>}
       {gradebook && book && results && <VoiceNotebookOverview compact notebook={book} results={results} />}
       <div className="ds-action-group">
+      {book && onCorrectCopies && <Button variant="secondary" disabled={locked} onClick={onCorrectCopies}>
+        {pendingCopies ? `Suivi des copies (${pendingCopies})` : 'Corriger avec l’IA'}
+      </Button>}
       {book && voice.workbook && <Button variant="outline" disabled={stage !== null}
         onClick={() => { setResultsOpened(true); setShowResults(true); setExcelRequest(true); }}>Exporter vers Excel</Button>}
       {!gradebook && book && <Button variant="quiet" disabled={stage !== null}
