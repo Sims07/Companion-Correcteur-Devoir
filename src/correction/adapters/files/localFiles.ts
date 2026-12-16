@@ -5,8 +5,11 @@ import { eraseTeacherInkPixels, sampleTeacherPaperColor, type TeacherAnnotationI
 
 GlobalWorkerOptions.workerSrc = pdfWorkerUrl;
 
-const MAX_FILE_BYTES = 15 * 1024 * 1024;
-const MAX_PDF_PAGES = 10;
+// Allow larger scanned PDFs while retaining a bounded input, page count and render size.
+const MAX_IMAGE_MIB = 15;
+const MAX_PDF_MIB = 50;
+const MIB = 1024 * 1024;
+const MAX_PDF_PAGES = 20;
 // Render vector PDFs at roughly print quality while bounding per-page memory use.
 const MAX_PDF_RENDER_DIMENSION = 2200;
 const MAX_PDF_RENDER_SCALE = 3;
@@ -141,8 +144,10 @@ export async function prepareLocalFiles(files: FileList | File[]): Promise<Image
   if (selected.length === 0) return [];
   const images: ImageInput[] = [];
   for (const file of selected) {
-    if (file.size > MAX_FILE_BYTES) throw new Error(`« ${file.name} » dépasse la limite de 15 Mo.`);
-    if (file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf')) {
+    const isPdf = file.type === 'application/pdf' || file.name.toLowerCase().endsWith('.pdf');
+    const limit = isPdf ? MAX_PDF_MIB : MAX_IMAGE_MIB;
+    if (file.size > limit * MIB) throw new Error(`« ${file.name} » dépasse la limite de ${limit} Mo.`);
+    if (isPdf) {
       images.push(...await renderPdf(file));
     } else if (['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
       images.push(await prepareImage(file));
