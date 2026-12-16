@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { copyAnnotationMessage, isCopyAnnotationPlacement, parseCopyAnnotationsEnabled, placementFromPageClick, restoreCopyAnnotations, placeAnnotationsAfterRotation, placeAnnotationsAfterPageRemoval } from '../../src/correction/domain/copyAnnotationFeature.ts';
+import { copyAnnotationMessage, isCopyAnnotationPlacement, parseCopyAnnotationsEnabled, placementFromPageClick, restoreCopyAnnotations, resolveCopyAnnotationDisplay, placeAnnotationsAfterRotation, placeAnnotationsAfterPageRemoval } from '../../src/correction/domain/copyAnnotationFeature.ts';
 
 describe('annotation feature flag and teacher placements', () => {
   it('is opt-in only, even for legacy or corrupt stored values', () => {
@@ -20,6 +20,17 @@ describe('annotation feature flag and teacher placements', () => {
     expect(placeAnnotationsAfterRotation(annotations, 2, 90)[0].placement).toEqual({ pageNumber: 2, x: 800, y: 100 });
     expect(placeAnnotationsAfterPageRemoval(annotations, 1)[0].placement?.pageNumber).toBe(1);
     expect(placeAnnotationsAfterPageRemoval(annotations, 2)[0].placement).toBeUndefined();
+  });
+
+  it('prefers a real anchor, otherwise the criterion page, then the last-page general margin', () => {
+    const remark = { id: 'one', message: 'Bravo', status: 'suggested' as const, criterionId: 'crit' };
+    const placement = { pageNumber: 1, x: 100, y: 200 };
+    const criterionPages = [{ criterionId: 'crit', pageNumber: 2 }];
+    expect(resolveCopyAnnotationDisplay({ ...remark, placement }, 3, criterionPages)).toEqual({ pageNumber: 1, placement });
+    expect(resolveCopyAnnotationDisplay(remark, 3, criterionPages)).toEqual({ pageNumber: 2 });
+    expect(resolveCopyAnnotationDisplay(remark, 1, criterionPages)).toEqual({ pageNumber: 1, general: true });
+    expect(resolveCopyAnnotationDisplay(remark, 3)).toEqual({ pageNumber: 3, general: true });
+    expect(resolveCopyAnnotationDisplay(remark, 0)).toBeUndefined();
   });
 
   it('normalizes original page clicks and rejects invalid coordinates', () => {

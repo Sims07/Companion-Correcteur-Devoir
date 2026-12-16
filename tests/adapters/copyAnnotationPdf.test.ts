@@ -7,12 +7,13 @@ const image = { base64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR
 it('exports the score, appreciation, every image page and all remarks except explicit exclusions', async () => {
   const pdf = createCopyAnnotationPdf({
     assignmentTitle: 'Étude de la membrane', studentLabel: 'Copie 1', score: 1.67, maximum: 2, finalized: true,
-    appreciation: 'Très bon dessin !', images: [image, image],
+    appreciation: 'Très bon dessin !', images: [image, image], annotationCriterionPages: [{ criterionId: 'titre', pageNumber: 1 }],
     annotations: [
       { id: 'one', message: 'Souligne le titre.', tone: 'improvement', status: 'accepted', placement: { pageNumber: 2, x: 300, y: 700 } },
       { id: 'two', message: 'Excellente légende.', tone: 'positive', status: 'accepted', placement: { pageNumber: 1, x: 300, y: 300 } },
       { id: 'three', message: 'Suggestion exclue.', status: 'suggested', excludedFromPdf: true, placement: { pageNumber: 1, x: 500, y: 500 } },
-      { id: 'four', message: 'Suggestion incluse.', status: 'suggested', placement: { pageNumber: 1, x: 550, y: 600 } },
+      { id: 'four', message: 'Suggestion incluse.', status: 'suggested', criterionId: 'titre' },
+      { id: 'five', message: 'Conseil sur la copie entière.', status: 'suggested' },
     ],
   });
   expect(pdf.type).toBe('application/pdf');
@@ -34,12 +35,15 @@ it('exports the score, appreciation, every image page and all remarks except exp
     expect(await text(2)).toContain('+');
     expect(await text(3)).toContain('Copie · page 2 / 2');
     expect(await text(3)).toContain('!');
+    expect(await text(3)).toContain('Remarque générale :');
+    expect(await text(3)).toContain('Conseil sur la copie entière.');
+    expect(await text(2)).not.toContain('Conseil sur la copie entière.');
   } finally {
     await document.destroy();
   }
 });
 
-it('keeps long overflowing notes in the summary and does not widen unannotated sheets', async () => {
+it('continues overflowing notes immediately after their scan and does not widen unannotated sheets', async () => {
   const blob = createCopyAnnotationPdf({
     assignmentTitle: 'Exercice', studentLabel: 'Copie fictive', score: 2, maximum: 3, finalized: true,
     appreciation: '', images: [image, image],
@@ -53,15 +57,42 @@ it('keeps long overflowing notes in the summary and does not widen unannotated s
   const document = getDocument({ data: new Uint8Array(await blob.arrayBuffer()), useSystemFonts: true });
   try {
     const loaded = await document.promise;
-    const annotated = await loaded.getPage(loaded.numPages - 1);
-    const blank = await loaded.getPage(loaded.numPages);
-    expect(annotated.view[2]).toBeGreaterThan(blank.view[2]);
     const text = async (n: number) => (await (await loaded.getPage(n)).getTextContent()).items
       .flatMap((item) => 'str' in item ? [item.str] : []).join(' ');
-    expect(await text(loaded.numPages - 1)).toContain('Suite : voir les annotations');
-    const summary = await Promise.all(Array.from({ length: loaded.numPages - 2 }, (_, index) => text(index + 1)));
-    expect(summary.join(' ')).toContain('Remarque 16');
+    const allPages = await Promise.all(Array.from({ length: loaded.numPages }, (_, index) => text(index + 1)));
+    const main = allPages.findIndex(page => page.includes('Copie · page 1 / 2'));
+    expect(main).toBeGreaterThan(0);
+    const annotated = await loaded.getPage(main + 1);
+    const blank = await loaded.getPage(loaded.numPages);
+    expect(annotated.view[2]).toBeGreaterThan(blank.view[2]);
+    expect(allPages[main]).toContain('Annotations : suite');
+    expect(allPages[main + 1]).toContain('Annotations de la page 1 · suite');
+    const placed = allPages.slice(main, -1).join(' ');
+    for (let number = 1; number <= 16; number += 1) expect(placed).toContain(`Remarque ${number} :`);
   } finally {
     await document.destroy();
   }
+});
+
+it('places all 26 suggestions from a six-page copy beside their associated scan', async () => {
+  const blob = createCopyAnnotationPdf({
+    assignmentTitle: 'Exercice', studentLabel: 'Copie fictive', score: 2, maximum: 3, finalized: true,
+    appreciation: '', images: Array.from({ length: 6 }, () => image),
+    annotationCriterionPages: Array.from({ length: 6 }, (_, index) => ({ criterionId: String(index), pageNumber: index + 1 })),
+    annotations: Array.from({ length: 26 }, (_, index) => ({
+      id: String(index), criterionId: String(index % 6), status: 'suggested' as const,
+      message: `Remarque N${String(index + 1).padStart(2, '0')} : une remarque précise sans repère visuel.`,
+    })),
+  });
+  const document = getDocument({ data: new Uint8Array(await blob.arrayBuffer()), useSystemFonts: true });
+  try {
+    const loaded = await document.promise;
+    for (let index = 0; index < 6; index += 1) {
+      const page = await loaded.getPage(loaded.numPages - 5 + index);
+      const text = (await page.getTextContent()).items.flatMap(item => 'str' in item ? [item.str] : []).join(' ');
+      expect(text).toContain(`Copie · page ${index + 1} / 6`);
+      expect(text.match(/Remarque N\d{2}/g)).toEqual(Array.from({ length: 26 }, (_, note) => note)
+        .filter(note => note % 6 === index).map(note => `Remarque N${String(note + 1).padStart(2, '0')}`));
+    }
+  } finally { await document.destroy(); }
 });
