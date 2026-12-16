@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { MAX_COPY_ANNOTATION_LENGTH, copyAnnotationToneLabel, type CopyAnnotation } from '../../domain/copyAnnotationFeature.ts';
+import { MAX_COPY_ANNOTATION_LENGTH, copyAnnotationToneLabel, resolveCopyAnnotationDisplay, type CopyAnnotation, type CopyAnnotationPage } from '../../domain/copyAnnotationFeature.ts';
 
 export interface CopyAnnotationEdit {
   annotation: CopyAnnotation;
@@ -8,10 +8,12 @@ export interface CopyAnnotationEdit {
 }
 
 export function CopyAnnotationPanel({
-  annotations, criteria, edit, onEdit, onAdd, onSelect, onSave, onDelete, disabled, generation,
+  annotations, criteria, pages = 0, criterionPages, edit, onEdit, onAdd, onSelect, onSave, onDelete, disabled, generation,
   enabled, toggle, listOpen, onListOpen, generationIssue,
 }: {
   annotations: CopyAnnotation[];
+  pages?: number;
+  criterionPages?: readonly CopyAnnotationPage[];
   criteria: readonly { id: string; title: string }[];
   edit: CopyAnnotationEdit | null;
   onEdit: (edit: CopyAnnotationEdit | null) => void;
@@ -77,10 +79,13 @@ export function CopyAnnotationPanel({
     </form>}
     <div id="copy-annotation-list" hidden={!listOpen || Boolean(edit)}>
     {annotations.length === 0 ? <p className="copy-annotation-empty">Aucune annotation. Ajoutez une remarque ou générez des suggestions.</p> : <ol className="copy-annotation-list">
-      {annotations.map((annotation, index) => <li key={annotation.id} id={`copy-annotation-${annotation.id}`} tabIndex={-1}>
+      {annotations.map((annotation, index) => {
+        const display = resolveCopyAnnotationDisplay(annotation, pages, criterionPages);
+        return <li key={annotation.id} id={`copy-annotation-${annotation.id}`} tabIndex={-1}>
         <div><strong>{index + 1}. {annotation.message}</strong></div>
         <small>{[copyAnnotationToneLabel(annotation.tone), criteria.find((criterion) => criterion.id === annotation.criterionId)?.title,
-          annotation.placement ? `Page ${annotation.placement.pageNumber}` : 'Sans emplacement',
+          display?.placement ? `Page ${display.pageNumber}` : display?.general ? 'Remarque générale · dernière page'
+            : display ? `Dans la marge · page ${display.pageNumber}` : 'Sans emplacement',
           annotation.status === 'suggested' ? 'Suggestion IA' : undefined,
           annotation.excludedFromPdf ? 'Exclue du PDF' : undefined,
         ].filter(Boolean).join(' · ')}</small>
@@ -92,12 +97,12 @@ export function CopyAnnotationPanel({
           <button type="button" className="text-button" disabled={disabled}
             onClick={() => onSelect({ annotation, selecting: false, saveOnPlacement: false })}>Modifier</button>
           <button type="button" className="text-button" disabled={disabled}
-            onClick={() => onSelect({ annotation, selecting: true, saveOnPlacement: true }, annotation.placement?.pageNumber)}>
-            {annotation.placement ? 'Déplacer sur la copie' : 'Placer sur la copie'}
+            onClick={() => onSelect({ annotation, selecting: true, saveOnPlacement: true }, display?.pageNumber)}>
+            {display?.placement ? 'Déplacer sur la copie' : 'Placer sur la copie'}
           </button>
           <button type="button" className="text-button" disabled={disabled} onClick={() => onDelete(annotation.id)}>Supprimer</button>
         </div>
-      </li>)}
+      </li>; })}
     </ol>}
     </div>
     </>}
