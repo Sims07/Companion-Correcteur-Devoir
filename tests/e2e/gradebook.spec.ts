@@ -556,3 +556,54 @@ test('le titre et l’œil ouvrent la même saisie pour un barème simple déjà
     await page.getByRole('button', { name: 'Mon carnet de notes', exact: true }).click();
   }
 });
+
+test('sujet séparé · joindre le sujet après les copies et réutiliser ses pages sans les compter comme copies', async ({ page }) => {
+  await page.goto('/');
+  await waitForSavedDemo(page);
+  await page.evaluate(() => {
+    const key = 'companion-correcteur:assignments:v1';
+    const [demo] = JSON.parse(localStorage.getItem(key)!);
+    localStorage.setItem(key, JSON.stringify([{ ...demo, correctionMode: 'separate' }]));
+    localStorage.setItem('companion-correcteur:auto-background-correction:v1', 'false');
+  });
+  await page.reload();
+  await page.getByRole('rowheader').getByRole('button', { name: 'Devoir de biologie' }).click();
+  await page.getByRole('button', { name: 'Corriger avec l’IA' }).click();
+  const panel = page.locator('#teacher-copy-intake');
+  const subject = panel.locator('#teacher-copy-intake-subject');
+  const add = panel.getByRole('button', { name: 'Ajouter sans corriger' });
+  const image = (name: string) => ({ name, mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jxioAAAAASUVORK5CYII=', 'base64') });
+  await expect(panel.getByRole('radio', { name: /Sujet fourni séparément/ })).toBeChecked();
+  await panel.locator('#teacher-copy-intake-files').setInputFiles([image('Lila.png'), image('Marc.png')]);
+  await expect(add).toBeDisabled();
+  await expect(panel.getByRole('button', { name: 'Ajouter et corriger' })).toBeDisabled();
+  await panel.getByRole('radio', { name: /Questions intégrées/ }).check();
+  await expect(add).toBeEnabled();
+  await expect(subject).toHaveCount(0);
+  await panel.getByRole('radio', { name: /Sujet fourni séparément/ }).check();
+  await subject.setInputFiles(image('Sujet.png'));
+  await expect(panel).toContainText('Lila.png');
+  await expect(panel).toContainText('Marc.png');
+  await expect(add).toBeEnabled();
+  await add.click();
+  await expect(page.locator('.copy-overview-grid .correction-series-card')).toHaveCount(2);
+  const saved = await page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const open = indexedDB.open('companion-correcteur-devoir');
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => reject(open.error);
+    });
+    try {
+      const request = db.transaction('background-corrections').objectStore('background-corrections').getAll();
+      return await new Promise<(string | number)[][]>((resolve, reject) => {
+        request.onsuccess = () => resolve(request.result.map(job =>
+          [job.correctionMode, job.subjectImages.length, job.subjectImages[0].fileName, job.images.length]));
+        request.onerror = () => reject(request.error);
+      });
+    } finally { db.close(); }
+  });
+  expect(saved).toEqual([['separate', 1, 'Sujet.png', 1], ['separate', 1, 'Sujet.png', 1]]);
+  await page.locator('.copy-overview-heading').getByRole('button', { name: /Ajouter des copies/ }).click();
+  await expect(panel).toContainText('Sujet déjà disponible');
+});

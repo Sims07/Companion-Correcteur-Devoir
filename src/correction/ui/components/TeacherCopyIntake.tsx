@@ -11,7 +11,13 @@ type Props = {
   onStudentLabelChange: (label: string) => void;
   hasTeacherAnnotations: boolean;
   onTeacherAnnotationsChange: (enabled: boolean) => void;
-  onImport: (files: File[], start: boolean) => Promise<boolean>;
+  subject?: {
+    mode: 'integrated' | 'separate';
+    onChange: (mode: 'integrated' | 'separate') => void;
+    ready: boolean;
+    label?: string;
+  };
+  onImport: (files: File[], start: boolean, subjectFiles?: File[]) => Promise<boolean>;
   canStart: boolean;
   onClose: () => void;
   onOpenDetailedCopy?: () => void;
@@ -23,9 +29,12 @@ type Props = {
 export function TeacherCopyIntake({
   grouping, onGroupingChange, studentLabel, onStudentLabelChange,
   hasTeacherAnnotations, onTeacherAnnotationsChange, onImport, canStart,
-  onClose, onOpenDetailedCopy, busy, rubricReady,
+  onClose, onOpenDetailedCopy, busy, rubricReady, subject,
 }: Props) {
   const [files, setFiles] = useState<File[]>([]);
+  const [subjectFiles, setSubjectFiles] = useState<File[]>([]);
+  const separate = subject?.mode === 'separate';
+  const missingSubject = separate && !subject.ready && !subjectFiles.length;
   const [pickerVersion, setPickerVersion] = useState(0);
   const copies = grouping === 'group-files' ? 1 : files.length;
   function moveFile(index: number, direction: -1 | 1) {
@@ -38,8 +47,9 @@ export function TeacherCopyIntake({
     });
   }
   async function submit(start: boolean) {
-    if (busy || !files.length || (start && !canStart)) return;
-    if (await onImport(files, start)) {
+    if (busy || missingSubject || !files.length || (start && !canStart)) return;
+    if (await onImport(files, start, separate && subjectFiles.length ? subjectFiles : undefined)) {
+      setSubjectFiles([]);
       setFiles([]);
       setPickerVersion(value => value + 1);
     }
@@ -49,6 +59,31 @@ export function TeacherCopyIntake({
       <div><h3 id="teacher-copy-intake-title">Ajouter des copies</h3><p>Choisissez comment regrouper vos fichiers : une copie peut contenir plusieurs pages.</p></div>
       <Button variant="secondary" onClick={onClose}><CopyActionIcon name="close" />Fermer</Button>
     </header>
+    {subject && rubricReady && <>
+      <fieldset className="teacher-copy-intake-grouping" disabled={busy}>
+        <legend>Où se trouvent les questions ?</legend>
+        <label className={!separate ? 'is-selected' : ''}>
+          <input type="radio" name="intake-subject" checked={!separate} onChange={() => subject.onChange('integrated')} />
+          <span><strong>Questions intégrées à la copie</strong><small>Les réponses et les questions sont dans le même document.</small></span>
+        </label>
+        <label className={separate ? 'is-selected' : ''}>
+          <input type="radio" name="intake-subject" checked={separate} onChange={() => subject.onChange('separate')} />
+          <span><strong>Sujet fourni séparément</strong><small>Un sujet commun pour toutes les copies du lot.</small></span>
+        </label>
+      </fieldset>
+      {separate && <>
+        <FilePicker id="teacher-copy-intake-subject" accept="image/jpeg,image/png,image/webp,application/pdf,.pdf"
+          title="Sujet de référence" description="Choisissez le PDF ou les photos du sujet dans l’ordre des pages."
+          actionLabel={subjectFiles.length || subject.ready ? 'Remplacer le sujet' : 'Importer le sujet'}
+          multiple compact displaySelectedFiles={false} disabled={busy}
+          onFilesSelected={selected => setSubjectFiles(Array.from(selected ?? []))} />
+        {missingSubject ? <StatusNotice tone="warning">Importez le sujet avant d’ajouter les copies.</StatusNotice>
+          : <p role="status" className="teacher-copy-intake-footer">
+            {subjectFiles.length ? 'Sujet sélectionné · ' + subjectFiles.map(file => file.name).join(', ')
+              : 'Sujet déjà disponible' + (subject.label ? ' · ' + subject.label : '')}
+          </p>}
+      </>}
+    </>}
     <fieldset className="teacher-copy-intake-grouping">
       <legend>Comment sont organisés vos fichiers ?</legend>
       <label className={grouping === 'each-file' ? 'is-selected' : ''}>
@@ -94,8 +129,8 @@ export function TeacherCopyIntake({
       </ol>}
       <p className="teacher-copy-intake-footer">Pour vérifier l’ordre et l’orientation des pages d’abord, ajoutez les copies sans lancer l’IA.</p>
       <div className="teacher-copy-intake-actions">
-        <Button type="button" variant="secondary" disabled={busy} onClick={() => { void submit(false); }}>Ajouter sans corriger</Button>
-        <Button type="button" disabled={busy || !canStart} onClick={() => { void submit(true); }}>{busy ? 'Ajout en cours…' : 'Ajouter et corriger'}</Button>
+        <Button type="button" variant="secondary" disabled={busy || missingSubject} onClick={() => { void submit(false); }}>Ajouter sans corriger</Button>
+        <Button type="button" disabled={busy || missingSubject || !canStart} onClick={() => { void submit(true); }}>{busy ? 'Ajout en cours…' : 'Ajouter et corriger'}</Button>
       </div>
       {!canStart && <p className="teacher-copy-intake-footer">Configurez l’IA pour lancer la correction.</p>}
     </div>}
