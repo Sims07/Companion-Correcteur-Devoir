@@ -55,6 +55,8 @@ export interface CopyAnnotation {
   criterionId?: string;
   placement?: CopyAnnotationPlacement;
   status: 'accepted' | 'suggested';
+  /** Keep a remark in the workspace but leave it out of the student PDF. */
+  excludedFromPdf?: boolean;
 }
 
 export const MAX_COPY_ANNOTATION_LENGTH = 240;

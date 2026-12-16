@@ -81,11 +81,14 @@ export function CopyAnnotationPanel({
         <div><strong>{index + 1}. {annotation.message}</strong></div>
         <small>{[copyAnnotationToneLabel(annotation.tone), criteria.find((criterion) => criterion.id === annotation.criterionId)?.title,
           annotation.placement ? `Page ${annotation.placement.pageNumber}` : 'Sans emplacement',
-          annotation.status === 'suggested' ? 'Suggestion IA à valider' : undefined,
+          annotation.status === 'suggested' ? 'Suggestion IA' : undefined,
+          annotation.excludedFromPdf ? 'Exclue du PDF' : undefined,
         ].filter(Boolean).join(' · ')}</small>
         <div className="copy-annotation-actions">
-          {annotation.status === 'suggested' && <button type="button" className="secondary-button" disabled={disabled}
-            onClick={() => onSave({ ...annotation, status: 'accepted' })}>Valider</button>}
+          <button type="button" className="text-button" disabled={disabled}
+            onClick={() => onSave({ ...annotation, excludedFromPdf: !annotation.excludedFromPdf })}>
+            {annotation.excludedFromPdf ? 'Inclure dans le PDF' : 'Exclure du PDF'}
+          </button>
           <button type="button" className="text-button" disabled={disabled}
             onClick={() => onSelect({ annotation, selecting: false, saveOnPlacement: false })}>Modifier</button>
           <button type="button" className="text-button" disabled={disabled}

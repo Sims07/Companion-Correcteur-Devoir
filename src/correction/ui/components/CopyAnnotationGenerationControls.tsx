@@ -31,7 +31,7 @@ export function CopyAnnotationGenerationControls({ state, disabled, onGenerate, 
       {state.status === 'running' && <button type="button" className="secondary-button" onClick={onStop}>Arrêter</button>}
     </div>
     {state.status === 'running' && <p role="status">{phases[state.phase]} <span aria-hidden="true">{Math.max(0, Math.floor((now - state.startedAt) / 1000))} s</span></p>}
-    {state.status === 'done' && <p role="status">{state.count ? `${state.count} suggestion(s) prête(s) à examiner.` : 'Aucune nouvelle suggestion.'}</p>}
+    {state.status === 'done' && <p role="status">{state.count ? `${state.count} suggestion(s) ajoutée(s).` : 'Aucune nouvelle suggestion.'}</p>}
     {state.status === 'cancelled' && <p role="status">Génération interrompue.</p>}
     {state.status === 'error' && <p role="alert">{state.message}</p>}
   </div>;

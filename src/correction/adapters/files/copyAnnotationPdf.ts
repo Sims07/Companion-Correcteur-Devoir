@@ -13,7 +13,7 @@ export function createCopyAnnotationPdf(input: CopyAnnotationPdfInput): Blob {
   const annotationMarginGap = 9;
   const noteColor = (tone: string | undefined): [number, number, number] => tone === 'positive' ? [39, 118, 75]
     : tone === 'improvement' ? [179, 49, 54] : [75, 85, 99];
-  const notes = input.annotations.flatMap((annotation, index) => annotation.status === 'accepted'
+  const notes = input.annotations.flatMap((annotation, index) => !annotation.excludedFromPdf
     ? [{ ...annotation, number: index + 1, placement: isCopyAnnotationPlacement(annotation.placement)
       && annotation.placement.pageNumber <= input.images.length ? annotation.placement : undefined }]
     : []);

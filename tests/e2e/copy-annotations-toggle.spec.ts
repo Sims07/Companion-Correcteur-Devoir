@@ -206,10 +206,12 @@ test('generates reviewable suggestions, survives tab navigation and supports can
   await expect.poll(() => calls).toBe(3);
   release();
   await expect(panel.getByText('1. Présente la membrane.')).toBeVisible();
-  await expect(panel.getByText('Sans emplacement · Suggestion IA à valider', { exact: false })).toBeVisible();
+  await expect(panel.getByText('Sans emplacement · Suggestion IA', { exact: false })).toBeVisible();
   await expect(page.locator('.copy-inline-annotation')).toHaveCount(0);
-  await panel.getByRole('button', { name: 'Valider', exact: true }).click();
-  await expect(panel.getByText('Suggestion IA à valider', { exact: false })).toHaveCount(0);
+  await panel.getByRole('button', { name: 'Exclure du PDF', exact: true }).click();
+  await expect(panel.getByText('Exclue du PDF', { exact: false })).toBeVisible();
+  await panel.getByRole('button', { name: 'Inclure dans le PDF', exact: true }).click();
+  await expect(panel.getByText('Exclue du PDF', { exact: false })).toHaveCount(0);
   await expect(page.locator('.review-card-result strong')).toHaveText('1 / 2');
 });
 
@@ -243,7 +245,9 @@ test('downloads an annotated copy with a teacher appreciation as a PDF', async (
   await annotations.getByRole('button', { name: 'Enregistrer' }).click();
   await expect(page.locator('.review-source-pane').getByRole('button', { name: 'Exporter la copie annotée' })).toHaveCount(0);
   await page.locator('.copy-review-validation-bar').getByRole('button', { name: 'Exporter la copie annotée' }).click();
-  await expect(page.getByRole('dialog', { name: 'Exporter la copie annotée' })).toBeVisible();
+  const dialog = page.getByRole('dialog', { name: 'Exporter la copie annotée' });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByText('1 annotation dans le PDF.')).toBeVisible();
   await page.getByRole('textbox', { name: 'Appréciation générale' }).fill('Appréciation de test.');
   const downloadEvent = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Télécharger le PDF' }).click();
