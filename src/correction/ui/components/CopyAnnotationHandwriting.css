@@ -1,70 +1,75 @@
-/* Position the numbered anchor exactly at the stored coordinates.
-   Extend the handwritten comment towards the centre of the page. */
-.copy-annotation-canvas .copy-inline-annotation {
-  --annotation-offset-x: -.625rem;
-  --annotation-offset-y: -.625rem;
-  width: max-content;
-  max-width: min(48%, 16rem);
-  min-width: 1.25rem;
-  height: auto;
-  padding: 0;
-  gap: .25rem;
+.copy-annotation-layout {
+  display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
-  justify-content: flex-start;
-  border: 0;
-  border-radius: 0;
-  background: transparent;
-  transform: translate(var(--annotation-offset-x), var(--annotation-offset-y));
-  text-align: left;
-}
-.copy-inline-annotation[data-horizontal="left"] {
-  --annotation-offset-x: calc(-100% + .625rem);
-  flex-direction: row-reverse;
-}
-.copy-inline-annotation[data-vertical="above"] {
-  --annotation-offset-y: calc(-100% + .625rem);
-  align-items: flex-end;
-}
-.copy-inline-annotation-number {
-  display: inline-flex;
-  flex: 0 0 1.25rem;
-  box-sizing: border-box;
-  width: 1.25rem;
-  height: 1.25rem;
-  align-items: center;
-  justify-content: center;
-  border: 1px solid currentColor;
-  border-radius: 50%;
-  background: #fffdf9;
-  font: 700 .72rem/1 system-ui, sans-serif;
-}
-.copy-annotation-canvas .copy-inline-annotation[data-tone="positive"] { color: #27764b; }
-.copy-annotation-canvas .copy-inline-annotation[data-tone="improvement"] { color: #b33136; }
-.copy-annotation-canvas .copy-inline-annotation:not([data-tone]) { color: #4b5563; }
-.copy-inline-annotation-symbol { font: 700 1rem/1 system-ui, sans-serif; }
-.copy-inline-annotation.is-suggested .copy-inline-annotation-number {
-  border-style: dashed;
-}
-.copy-inline-annotation-message {
+  gap: .75rem;
   min-width: 0;
-  padding: .1rem .25rem;
-  border-radius: .2rem;
-  background: rgb(255 253 249 / 94%);
-  font-family: "Bradley Hand", "Chalkboard SE", "Segoe Print", "Comic Sans MS", cursive;
-  font-size: .95rem;
-  font-weight: 500;
-  line-height: 1.25;
+}
+.copy-annotation-image {
+  display: flex;
+  justify-content: center;
+  flex: 2 1 17rem;
+  min-width: 0;
+}
+.copy-annotation-margin {
+  flex: 1 1 12rem;
+  min-width: 0;
+  padding: .5rem .65rem;
+  border-inline-start: 1px solid var(--ds-color-border);
+  background: var(--ds-color-surface-subtle);
+  border-radius: var(--ds-radius-sm);
+}
+.copy-annotation-margin-heading {
+  margin: 0 0 .25rem;
+  color: var(--ds-color-text-muted);
+  font-size: .75rem;
+  font-weight: 650;
+}
+.copy-annotation-margin ol { list-style: none; margin: 0; padding: 0; }
+.copy-annotation-margin li + li { border-top: 1px solid var(--ds-color-border); }
+.copy-margin-note {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: .4rem;
+  align-items: start;
+  width: 100%;
+  padding: .38rem 0;
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+.copy-margin-note-number {
+  display: inline-grid;
+  place-items: center;
+  min-width: 1.2rem;
+  min-height: 1.2rem;
+  padding-inline: .12rem;
+  box-sizing: border-box;
+  border-radius: 1rem;
+  border: 1px solid currentColor;
+  font: 700 .7rem/1 system-ui, sans-serif;
+}
+.copy-inline-annotation,
+.copy-margin-note { color: var(--ds-color-text-muted); }
+.copy-inline-annotation[data-tone="positive"],
+.copy-margin-note[data-tone="positive"] { color: var(--ds-color-success); }
+.copy-inline-annotation[data-tone="improvement"],
+.copy-margin-note[data-tone="improvement"] { color: var(--ds-color-danger); }
+.copy-inline-annotation { border-color: currentColor; background: var(--ds-color-surface); }
+.copy-margin-note.is-suggested .copy-margin-note-number { border-style: dashed; }
+.copy-margin-note-message {
+  font: 500 .9rem/1.35 "Bradley Hand", "Chalkboard SE", "Segoe Print", "Comic Sans MS", cursive;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
-.copy-inline-annotation.is-suggested .copy-inline-annotation-message {
+.copy-margin-note-symbol { font: 700 .9rem/1 system-ui, sans-serif; }
+.copy-margin-note.is-suggested .copy-margin-note-message {
   text-decoration: underline dashed;
   text-underline-offset: .16em;
 }
-.copy-annotation-canvas .copy-inline-annotation:is(:hover, :focus-visible) {
-  z-index: 2;
-}
-.copy-annotation-canvas .copy-inline-annotation:focus-visible {
+.copy-inline-annotation:is(:hover, :focus-visible) { z-index: 2; }
+.copy-inline-annotation:focus-visible, .copy-margin-note:focus-visible {
   outline: 2px solid var(--ds-color-brand-700);
   outline-offset: 2px;
 }

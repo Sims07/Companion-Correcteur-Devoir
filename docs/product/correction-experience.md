@@ -82,7 +82,9 @@ Le succès n'est pas la quantité de texte générée ni le nombre de justificat
 
 Dans « Suivi des copies », un PDF multipage reste une copie. Pour un devoir scanné en plusieurs photos, choisissez « Plusieurs fichiers pour une copie » et vérifiez l’ordre des fichiers à l’aide des flèches. « Ajouter sans corriger » n’envoie rien au modèle et garde les copies en attente, même après rechargement. Ouvrez l’aperçu pour vérifier ou pivoter les pages, puis cliquez sur « Démarrer les corrections ». « Ajouter et corriger » démarre directement l’analyse et nécessite un modèle utilisable.
 
-Après validation, « Télécharger la copie corrigée » est accessible même si l’éditeur d’annotations est désactivé. Le PDF inclut la note validée, les pages et, si vous les renseignez, l’appréciation et les annotations validées.
+Pendant la relecture, seuls les repères numérotés restent sur la copie. Le texte des annotations se lit à côté de la page, ou sous la page si la fenêtre est étroite. Le numéro conserve le lien avec l’emplacement annoté.
+
+Après validation, « Télécharger la copie corrigée » est accessible même si l’éditeur d’annotations est désactivé. Le PDF inclut la note validée, les pages et, si vous les renseignez, l’appréciation et les annotations validées. Les pages annotées sont élargies pour afficher les remarques à droite sans réduire le scan. Si la marge est pleine, le récapitulatif au début du PDF conserve toutes les remarques validées.
 
 ## Recorriger une copie déjà validée
 
