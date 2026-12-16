@@ -10,6 +10,8 @@ export async function openActiveAssignment(page: Page, gradebookTitle?: string):
       await page.getByRole('button', { name: 'Mon carnet de notes', exact: true }).click();
     }
     await page.getByRole('table', { name: 'Corrections' }).getByRole('rowheader').getByRole('button', { name: gradebookTitle, exact: true }).click();
+    // The title opens the notebook. This fixture exercises the advanced single-copy editor.
+    await page.getByRole('navigation', { name: 'Rubriques du devoir' }).getByRole('button', { name: 'Barème' }).click();
   } else {
     await page.getByRole('navigation', { name: 'Navigation principale' })
       .getByRole('button', { name: 'Mes devoirs', exact: true }).click();
