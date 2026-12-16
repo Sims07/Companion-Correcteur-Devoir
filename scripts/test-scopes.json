@@ -102,6 +102,7 @@
     "tests/domain/correction/incrementalGenerationBudget.test.ts",
     "tests/domain/correction/incrementalGradingReconciliation.test.ts",
     "tests/domain/correction/observableScoring.test.ts",
+    "tests/domain/correction/notebookArchivedCorrections.test.ts",
     "tests/domain/correction/operationalConfiguration.test.ts",
     "tests/domain/correction/questionContract.test.ts",
     "tests/domain/correction/reviewEvidencePresentation.test.ts",

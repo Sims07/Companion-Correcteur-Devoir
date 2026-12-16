@@ -386,3 +386,62 @@ test('l’intercalaire suit la classe de chaque année sans modifier les noms en
     await expect(page.getByRole('rowheader').getByRole('button', { name: title })).toBeVisible();
   }
 });
+
+test('une correction archivée remonte dans le carnet, suit le barème de travail et rouvre le PDF historique', async ({ page }) => {
+  await page.goto('/');
+  await waitForSavedDemo(page);
+  await page.evaluate(async () => {
+    const [assignment] = JSON.parse(localStorage.getItem('companion-correcteur:assignments:v1')!);
+    const rubric = assignment.rubric as { title: string; criteria: Array<{ id: string; maxPoints: number }> };
+    const tasks = rubric.criteria.map(({ id, maxPoints }, index) => ({
+      criterionId: id, points: 0, teacherPoints: index === 0 ? maxPoints / 2 : 0,
+      teacherComment: '', evidence: '', rationale: 'Justification fictive', confidence: 'high', decision: 'adjusted',
+    }));
+    const total = tasks.reduce((sum, item) => sum + item.teacherPoints, 0);
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const request = indexedDB.open('companion-correcteur-devoir', 7);
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      const tx = db.transaction('local-corrections', 'readwrite');
+      tx.objectStore('local-corrections').put({
+        id: 'archive-mia', assignmentId: assignment.id, assignmentTitle: assignment.title, label: 'Mia',
+        createdAt: '2026-12-16T08:00:00Z', updatedAt: '2026-12-16T08:00:00Z', rubricTitle: rubric.title,
+        rubricFingerprint: 'synthetic', snapshot: {
+          assignmentTitle: assignment.title, rubric, question: 'Question fictive',
+          proposal: { criteria: tasks, finalScore: total, summary: '', questionsForTeacher: [] }, review: tasks,
+          teacherQuestions: '', transcription: null, subjectImages: [], subjectTranscription: null,
+          maximumPoints: rubric.criteria.reduce((sum, item) => sum + item.maxPoints, 0), correctionMode: 'integrated',
+          images: [{ base64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGP4//8/AAX+Av4N70a4AAAAAElFTkSuQmCC', mimeType: 'image/png', fileName: 'mia.png' }],
+        },
+      });
+      await new Promise<void>((resolve, reject) => {
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+      });
+    } finally { db.close(); }
+  });
+  await page.reload();
+  const assessment = page.getByRole('row', { name: /Devoir de biologie/ });
+  await expect(assessment).toContainText('1/1 copie notée');
+  await assessment.getByRole('button', { name: 'Voir les notes', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Rubriques du devoir' }).getByRole('button', { name: 'Statistiques', exact: true }).click();
+  const row = page.getByRole('row', { name: /Mia/ });
+  await expect(row).toContainText('4 / 20');
+  await expect(page.getByRole('button', { name: /Excel/ })).toBeVisible();
+  await page.getByRole('button', { name: /^Statistiques détaillées/ }).click();
+  await page.getByRole('button', { name: 'Ajuster le barème' }).click();
+  const dialog = page.getByRole('dialog', { name: 'Ajuster le barème' });
+  await dialog.getByLabel(/Connaissances scientifiques : maximum/).fill('16');
+  await dialog.getByRole('button', { name: 'Appliquer et recalculer' }).click();
+  await page.getByRole('button', { name: /Retour aux résultats/ }).click();
+  await expect(row).toContainText('8 / 28');
+  await page.reload();
+  await assessment.getByRole('button', { name: 'Voir les notes', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Rubriques du devoir' }).getByRole('button', { name: 'Statistiques', exact: true }).click();
+  await expect(row).toContainText('8 / 28');
+  await row.getByRole('button', { name: 'Ouvrir la copie corrigée de Mia' }).click();
+  await expect(page.getByRole('button', { name: 'Télécharger la copie corrigée' })).toBeVisible();
+  await expect(page.locator('.copy-review-validation-bar')).toContainText('4 / 20');
+});

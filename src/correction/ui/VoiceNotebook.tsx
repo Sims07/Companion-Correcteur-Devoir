@@ -1,5 +1,5 @@
 import { useVoiceWarmup } from './useVoiceWarmup.ts';
-import { useEffect, useEffectEvent, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useEffectEvent, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { Button, Dialog, Field, StatusNotice, TextInput } from '../../shared/ui/design-system/index.ts';
 import {
   addNotebookCopy,
@@ -19,9 +19,12 @@ import {
 import { NotebookDictationError } from '../domain/voiceNotebookFeedback.ts';
 import { resolveNotebookDictation, type DictatedPoint } from '../domain/voiceNotebookAutoApply.ts';
 import { readNotebookResults, withNotebookProgress } from '../domain/voiceNotebookResults.ts';
+import type { LocalCorrection } from '../domain/localCorrection.ts';
+import { projectNotebookCorrections } from '../domain/notebookArchivedCorrections.ts';
 import { alignEmptyRoster } from '../domain/notebookRoster.ts';
 import { NotebookFrame, NotebookTabs } from './NotebookTabs.tsx';
 import type { AssessmentType, locationOf } from '../domain/gradebook.ts';
+import { CopyActionIcon } from './components/CopyActionIcon.tsx';
 import { VoiceNotebookOverview } from './VoiceNotebookOverview.tsx';
 import { VoiceNotebookResults } from './VoiceNotebookResults.tsx';
 import type { VoiceDictationSettings, VoiceNotebookPort } from '../ports/voiceNotebook.ts';
@@ -35,6 +38,8 @@ type Assignment = { id: string; title: string; context?: ReturnType<typeof locat
 type Props = {
   assignment: Assignment;
   visible: boolean;
+  validatedCorrections?: readonly LocalCorrection[];
+  onOpenCorrection?: (id: string) => void;
   voice: VoiceNotebookPort;
   gradebook?: boolean;
   notebookActions?: ReactNode;
@@ -86,9 +91,13 @@ export function VoiceNotebook({ visible, ...props }: Props) {
   return visible ? <OpenNotebook key={props.assignment.id} {...props} /> : null;
 }
 
-function OpenNotebook({ gradebook, notebookActions, onChangeCategory, onRubric, initialResults, assignment, voice, onReturn, settings, onOpenSettings }: Omit<Props, 'visible'>) {
+function OpenNotebook({ gradebook, notebookActions, onChangeCategory, onRubric, initialResults, assignment, voice, validatedCorrections, onOpenCorrection, onReturn, settings, onOpenSettings }: Omit<Props, 'visible'>) {
   const [{ notebook: initial, saved, error: loadError }] = useState(() => read(voice, assignment));
-  const [book, setBook] = useState(initial);
+  const [savedBook, setBook] = useState(initial);
+  const projection = useMemo(() => savedBook ? projectNotebookCorrections(savedBook, assignment.questions, validatedCorrections ?? [])
+    : null, [savedBook, assignment.questions, validatedCorrections]);
+  const book = projection?.notebook ?? null;
+  const openCorrectionIds = useMemo(() => new Set(validatedCorrections?.map(item => item.id)), [validatedCorrections]);
   const [excelRequest, setExcelRequest] = useState(false);
   const [showResults, setShowResults] = useState(Boolean(initialResults && initial));
   const [resultsOpened, setResultsOpened] = useState(Boolean(initialResults && initial));
@@ -411,7 +420,7 @@ function OpenNotebook({ gradebook, notebookActions, onChangeCategory, onRubric, 
       update(current => selectNotebookCopy(current, id), undefined, true);
       setSearch('');
       setShowResults(false);
-    }} visible={showResults} notebook={book} title={assignment.title} workbook={voice.workbook} connection={hasModel ? connection : undefined} onReweight={!locked ? maximums => {
+    }} onOpenCorrection={!locked ? onOpenCorrection : undefined} openCorrectionIds={openCorrectionIds} visible={showResults} notebook={book} title={assignment.title} workbook={voice.workbook} connection={hasModel ? connection : undefined} onReweight={!locked ? maximums => {
       if (pendingRef.current) throw new Error('Terminez la dictée avant de modifier le barème.');
       const next = reweightNotebook(book, maximums);
       if (next === book) return;
@@ -464,10 +473,11 @@ function OpenNotebook({ gradebook, notebookActions, onChangeCategory, onRubric, 
         <Button variant="secondary" autoFocus onClick={() => setCopyToRemove(null)}>Annuler</Button>
         <Button variant="danger" disabled={locked} onClick={removeCopy}>Supprimer définitivement</Button>
       </>}>
-      <p>{removingNotes > 0
+      <p>{removing.archivedCorrection ? 'Cette ligne sera retirée du carnet. La correction archivée et son PDF restent disponibles dans le suivi des copies.' : removingNotes > 0
         ? `La copie et ${removingNotes === 1 ? 'sa note saisie' : `ses ${removingNotes} notes saisies`} seront retirées du carnet. Les autres copies ne seront pas modifiées.`
         : 'Cette copie ne contient aucune note. Elle sera retirée du carnet.'}</p>
     </Dialog>}
+    {!!projection?.notImported && <StatusNotice tone="warning">{projection.notImported} copie(s) validée(s) n’ont pas pu rejoindre le carnet : vérifiez le barème ou la limite de 100 copies. Elles restent dans le suivi des copies.</StatusNotice>}
     {loadError && <StatusNotice tone="error">{loadError}</StatusNotice>}
     {book && !validRubric && <StatusNotice tone="warning">Le barème ne correspond plus au carnet. Les notes sont conservées en lecture seule ; aucune réaffectation automatique ne sera effectuée.</StatusNotice>}
     {book && <>
@@ -536,6 +546,9 @@ function OpenNotebook({ gradebook, notebookActions, onChangeCategory, onRubric, 
                   <strong>{number.format(notebookTotal(active))} / {number.format(results.max)}</strong>
                   <small>{Object.keys(active.points).length < book.questions.length ? 'Total provisoire' : 'Note finale'}</small>
                 </div>
+                {active.archivedCorrection && onOpenCorrection && openCorrectionIds.has(active.archivedCorrection.id) &&
+                  <Button variant="quiet" title="Ouvrir la copie corrigée" aria-label="Ouvrir la copie corrigée" disabled={locked}
+                    onClick={() => onOpenCorrection(active.archivedCorrection!.id)}><CopyActionIcon name="open" /></Button>}
                 <Button variant="quiet" title="Modifier le nom de l’étudiant" aria-label="Modifier le nom de l’étudiant" disabled={locked}
                   onClick={() => setRenaming({ id: active.id, label: active.label })}>
                   <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor"
