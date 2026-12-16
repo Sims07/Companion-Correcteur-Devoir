@@ -84,7 +84,7 @@ Dans « Suivi des copies », un PDF multipage reste une copie. Pour un devoir sc
 
 Pendant la relecture, seuls les repères numérotés restent sur la copie. Le texte des annotations se lit à côté de la page, ou sous la page si la fenêtre est étroite. Le numéro conserve le lien avec l’emplacement annoté.
 
-Après validation, « Télécharger la copie corrigée » est accessible même si l’éditeur d’annotations est désactivé. Le PDF inclut la note validée, les pages et, si vous les renseignez, l’appréciation et les annotations validées. Les pages annotées sont élargies pour afficher les remarques à droite sans réduire le scan. Si la marge est pleine, le récapitulatif au début du PDF conserve toutes les remarques validées.
+Après validation, « Télécharger la copie corrigée » est accessible même si l’éditeur d’annotations est désactivé. Le PDF inclut la note validée, les pages ainsi que l’appréciation et les annotations présentes, y compris les suggestions IA. Pour garder une annotation à l’écran sans l’imprimer, choisissez « Exclure du PDF » dans sa liste. « Inclure dans le PDF » annule ce choix. Les pages annotées sont élargies pour afficher les remarques à droite sans réduire le scan. Si la marge est pleine, le récapitulatif au début du PDF conserve toutes les remarques incluses.
 
 ## Recorriger une copie déjà validée
 

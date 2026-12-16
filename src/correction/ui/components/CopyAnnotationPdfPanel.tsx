@@ -8,7 +8,8 @@ export function CopyAnnotationPdfPanel({ copy, createPdf }: { copy: Omit<CopyAnn
   const [appreciation, setAppreciation] = useState('');
   const [status, setStatus] = useState<'idle' | 'running' | 'done' | 'error'>('idle');
   const exporting = useRef(false);
-  const pending = copy.annotations.filter((entry) => entry.status === 'suggested').length;
+  const excluded = copy.annotations.filter((entry) => entry.excludedFromPdf).length;
+  const included = copy.annotations.length - excluded;
 
   async function download() {
     if (exporting.current) return;
@@ -48,7 +49,10 @@ export function CopyAnnotationPdfPanel({ copy, createPdf }: { copy: Omit<CopyAnn
       <textarea rows={3} maxLength={3000} value={appreciation} onChange={(event) => setAppreciation(event.target.value)}
         placeholder="Écrivez votre appréciation pour l’étudiant" />
     </label>
-    {pending > 0 && <small>Le PDF contient uniquement les annotations validées.</small>}
+    {copy.annotations.length > 0 && <small>
+      {included} annotation{included === 1 ? '' : 's'} dans le PDF
+      {excluded > 0 && ` · ${excluded} exclue${excluded === 1 ? '' : 's'}`}.
+    </small>}
     {status === 'running' && <p role="status">Création du PDF sur cet appareil.</p>}
     {status === 'done' && <p role="status">Téléchargement du PDF lancé.</p>}
     {status === 'error' && <p role="alert">Impossible de créer le PDF. Vérifiez les images et réessayez.</p>}
