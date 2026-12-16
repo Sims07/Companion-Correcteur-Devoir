@@ -1155,9 +1155,12 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   const annotationGeneration = useCopyAnnotationGeneration(teacherImages);
   const annotationLab = useCopyAnnotationGeneration('copy-annotation-lab');
   const [annotationLabResult, setAnnotationLabResult] = useState<{ preview: string; annotations: CopyAnnotation[] } | null>(null);
-  const teacherAnnotationModelSettings = { ...teacherConnection, model: teacherVisionModel || teacherGenerationModel, omitReasoningParameter: teacherSettings.omitReasoningParameter };
-  const annotationModelSettings = { endpoint, model: visionModel.trim() || generativeModel.trim(), apiCompatible, apiKey, omitReasoningParameter };
-  const annotationGenerationIssue = !annotationEndpointIsLocal(endpoint)
+  const copyReasoning = isScientificDiagramAssignment ? teacherDiagramSettings : teacherSettings;
+  const teacherAnnotationModelSettings = { ...teacherConnection, model: teacherVisionModel || teacherGenerationModel,
+    thinking: copyReasoning.thinking, thinkingLevel: copyReasoning.thinkingLevel, omitReasoningParameter: copyReasoning.omitReasoningParameter };
+  const annotationModelSettings = { endpoint, model: visionModel.trim() || generativeModel.trim(), apiCompatible, apiKey,
+    thinking: diagnosticThinking.thinking, thinkingLevel: diagnosticThinking.thinkingLevel, omitReasoningParameter };
+  const annotationGenerationIssue = !annotationEndpointIsLocal(teacherAnnotationModelSettings.endpoint)
     ? 'Configurez une adresse IA sur cet ordinateur ou sur votre réseau privé.'
     : !teacherAnnotationModelSettings.model ? 'Sélectionnez un modèle de vision génératif dans les réglages IA.' : '';
   const latestAnnotationContext = useRef({ copyAnnotations, persistCopyAnnotations });

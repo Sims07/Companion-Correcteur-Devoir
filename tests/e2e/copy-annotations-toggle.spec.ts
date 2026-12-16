@@ -1,13 +1,20 @@
 import { expect, test, type Page } from '@playwright/test';
 import { openActiveAssignment } from './helpers/teacher-workspace';
 
-async function openAnnotationReview(page: Page, scan: { width: number; height: number; scientific?: boolean } | null = null) {
+async function openAnnotationReview(page: Page, scan: { width: number; height: number; scientific?: boolean } | null = null, reasoning = false) {
   await page.goto('/');
   await openActiveAssignment(page);
-  await page.evaluate(async (scan) => {
+  await page.evaluate(async ({ scan, reasoning }) => {
     localStorage.setItem('companion-correcteur:auto-background-correction:v1', 'false');
     localStorage.removeItem('companion:correction-ai:v1');
     localStorage.setItem('companion-correcteur:ollama-configuration:v1', JSON.stringify({ endpoint: 'http://127.0.0.1:11434', visionModel: 'vision', generativeModel: 'analysis' }));
+    if (reasoning) localStorage.setItem('companion:correction-ai:v1', JSON.stringify({
+      primary: { provider: 'lmstudio', address: 'http://127.0.0.1:1234/v1/responses', model: 'analysis', token: '' },
+      personalMethods: {
+        standard: { enabled: true, strategy: 'generative', parameters: { thinking: true, reasoningEffort: 'low' } },
+        diagram: { enabled: true, strategy: 'generative', parameters: { thinking: true, reasoningEffort: 'high' } },
+      },
+    }));
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open('companion-correcteur-devoir', 7);
       request.onsuccess = () => resolve(request.result);
@@ -70,7 +77,7 @@ async function openAnnotationReview(page: Page, scan: { width: number; height: n
       transaction.onerror = () => reject(transaction.error);
     });
     db.close();
-  }, scan);
+  }, { scan, reasoning });
 
   await page.reload();
   await openActiveAssignment(page);
@@ -320,3 +327,25 @@ for (const scan of [
     }
   });
 }
+
+
+test('uses the saved biology reasoning level when generating annotations via LM Studio Responses', async ({ page }) => {
+  const endpoint = 'http://127.0.0.1:1234/v1/responses';
+  await page.route(endpoint, async (route) => {
+    const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type' };
+    if (route.request().method() === 'OPTIONS') {
+      await route.fulfill({ status: 204, headers });
+      return;
+    }
+    await route.fulfill({ headers, json: { status: 'completed', output: [
+      { type: 'message', content: [{ type: 'output_text', text: '{"annotations":[]}' }] },
+    ] } });
+  });
+  await openAnnotationReview(page, null, true);
+  await page.getByRole('switch', { name: 'Annotations' }).check();
+  const panel = page.getByRole('region', { name: 'Annotations de la copie' });
+  const emitted = page.waitForRequest(request => request.url() === endpoint && request.method() === 'POST');
+  await panel.getByRole('button', { name: 'Générer', exact: true }).click();
+  expect((await emitted).postDataJSON()).toMatchObject({ reasoning: { effort: 'low' }, store: false });
+  await expect(panel.getByText('Annotations (1)')).toBeVisible();
+});

@@ -47,8 +47,9 @@ export async function generateCopyAnnotations(
     'Résultats de correction : ' + JSON.stringify(criteria),
   ].join('\n');
   const transport = aiTransport(settings.apiCompatible, endpoint);
+  const think = settings.thinking ? (settings.thinkingLevel ?? true) : false;
   const turn = {
-    model, store: false, think: false, omitReasoningParameter: settings.omitReasoningParameter,
+    model, store: false, think, omitReasoningParameter: settings.omitReasoningParameter,
     options: { num_predict: Math.max(2048, deductions.length * 200 + 1024) },
     messages: [{ role: 'user', content: prompt, images: pages.map((image) => settings.apiCompatible
       ? `data:${image.mimeType};base64,${image.base64}` : image.base64) }],
@@ -61,12 +62,12 @@ export async function generateCopyAnnotations(
   };
   const init = annotateNetworkRequest({
     method: 'POST', redirect: 'error', signal, headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model, think: false, options: turn.options, messages: turn.messages, stream: false, format: 'json' }),
+    body: JSON.stringify({ model, think: transport === 'ollama' && think === 'on' ? true : think, options: turn.options, messages: turn.messages, stream: false, format: 'json' }),
   }, 'Générer les annotations de copie', 'Modèle local : ' + model);
 
   onPhase('waiting');
   const providerFetch = transport === 'openai'
-    ? createOpenAiCompatibleFetch({ endpoint, apiKey: settings.apiKey, omitReasoningParameter: true }, localFetch)
+    ? createOpenAiCompatibleFetch({ endpoint, apiKey: settings.apiKey, omitReasoningParameter: settings.omitReasoningParameter }, localFetch)
     : localFetch;
   const response = transport === 'lmstudio-chat'
     ? await sendLmStudioDiagramTurn(endpoint, settings.apiKey, {}, turn, init, localFetch, () => {})

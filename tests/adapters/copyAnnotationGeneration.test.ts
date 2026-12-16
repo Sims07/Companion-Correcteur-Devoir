@@ -17,6 +17,7 @@ it('sends every page in a single request to Ollama and returns reviewable sugges
   expect(url).toBe(base.endpoint + '/api/chat');
   expect(init).toMatchObject({ redirect: 'error', signal });
   const payload = JSON.parse(String(init?.body));
+  expect(payload.think).toBe(false);
   expect(payload.messages[0].images).toEqual([image.base64, image.base64]);
   expect(payload.messages[0].content).toContain('"points":1');
   expect(payload.messages[0].content).toContain('Déductions obligatoires');
@@ -40,12 +41,12 @@ it('uses the local LM Studio Responses transport without storing a conversation'
     { type: 'message', content: [{ type: 'output_text', text: content }] },
   ] }));
   const endpoint = 'https://mac-mini.local:1234/v1/responses';
-  const result = await generateCopyAnnotations([image], criteria, { ...base, endpoint, apiCompatible: true }, new AbortController().signal, phase, fetcher);
+  const result = await generateCopyAnnotations([image], criteria, { ...base, endpoint, apiCompatible: true, thinking: true, thinkingLevel: 'low' }, new AbortController().signal, phase, fetcher);
   expect(result[0].message).toBe('Souligne le titre.');
   expect(fetcher).toHaveBeenCalledOnce();
   const [url, init] = fetcher.mock.calls[0];
   expect(url).toBe(endpoint);
-  expect(JSON.parse(String(init?.body))).toMatchObject({ store: false, input: [{ role: 'user', content: [{ type: 'input_image' }, { type: 'input_text' }] }] });
+  expect(JSON.parse(String(init?.body))).toMatchObject({ store: false, reasoning: { effort: 'low' }, input: [{ role: 'user', content: [{ type: 'input_image' }, { type: 'input_text' }] }] });
   expect(init?.redirect).toBe('error');
 });
 
@@ -72,4 +73,19 @@ it('keeps each missed subcriterion as an unplaced improvement when the model ret
   expect(notes[1].tone).toBe('positive');
   const payload = JSON.parse(String(fetcher.mock.calls[0][1]?.body));
   expect(payload.messages[0].content).toContain('Souligné ou encadré');
+});
+
+
+it.each([
+  { thinking: false, thinkingLevel: 'high', effort: 'none' },
+  { thinking: true, thinkingLevel: 'high', effort: 'high' },
+  { thinking: true, thinkingLevel: 'high', omitReasoningParameter: true, effort: undefined },
+])('honors the reasoning setting for Chat Completions: $effort', async ({ effort, ...settings }) => {
+  const fetcher = vi.fn<typeof fetch>().mockResolvedValue(Response.json({
+    choices: [{ message: { content }, finish_reason: 'stop' }],
+  }));
+  await generateCopyAnnotations([image], criteria, { ...base, ...settings,
+    endpoint: 'https://mac-mini.local/v1/chat/completions', apiCompatible: true },
+  new AbortController().signal, phase, fetcher);
+  expect(JSON.parse(String(fetcher.mock.calls[0][1]?.body)).reasoning_effort).toBe(effort);
 });
