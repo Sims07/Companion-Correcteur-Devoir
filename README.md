@@ -85,6 +85,7 @@ Depuis l’éditeur d’un barème, l’enseignant peut exporter un ou plusieurs
 
 ## Confidentialité et limites
 
+- Pour importer une copie ou un sujet : PDF de 50 Mo et 10 pages maximum par fichier ; JPG, PNG ou WebP de 15 Mo maximum par fichier.
 - Les photos et PDF sont préparés dans le navigateur ; les PDF sont rendus en images localement. Aucun fichier n'est téléversé vers un service de stockage cloud par défaut.
 - Correction transmet les requêtes uniquement aux serveurs choisis pour le modèle principal et les rôles spécialisés. Les diagnostics techniques exportés par défaut excluent les jetons et les images.
 - À chaque correction, le modèle Vision classe les pages une par une, dans des requêtes isolées pour éviter les confusions entre pages : réponse rédigée, schéma scientifique ou page ambiguë. Seules les pages identifiées comme schémas sont ensuite envoyées à la correction scientifique spécialisée ; les pages ambiguës restent dans le parcours textuel et sont signalées au professeur. Les deux parcours restent séparés et les propositions graphiques ne sont pas ajoutées automatiquement au total.

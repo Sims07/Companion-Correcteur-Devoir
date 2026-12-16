@@ -1,3 +1,6 @@
+import { mkdir, writeFile } from 'node:fs/promises';
+import { dirname } from 'node:path';
+import { jsPDF } from 'jspdf';
 import { expect, test } from '@playwright/test';
 import { openActiveAssignment } from './helpers/teacher-workspace';
 
@@ -95,4 +98,28 @@ test('teacher can rotate each batch page manually before starting the series', a
 
   await expect(series.getByText(/Page 1 · tournée de 90°/)).toBeVisible();
   await expect.poll(() => preview.evaluate((image: HTMLImageElement) => [image.naturalWidth, image.naturalHeight])).toEqual([4, 8]);
+});
+
+test('teacher can open all pages of a 23 MiB PDF in individual correction', async ({ page }, testInfo) => {
+  const pdf = new jsPDF();
+  for (let index = 1; index <= 5; index++) {
+    if (index > 1) pdf.addPage();
+    pdf.text(`Synthetic copy page ${index}`, 15, 20);
+  }
+  const bytes = Buffer.from(pdf.output('arraybuffer'));
+  const startXref = bytes.lastIndexOf('startxref');
+  expect(startXref).toBeGreaterThan(0);
+  // Add valid PDF comments after the xref table, without moving any referenced object.
+  const comment = '% synthetic padding '.padEnd(1023, ' ') + '\n';
+  const file = testInfo.outputPath('copie-volumineuse.pdf');
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(file, Buffer.concat([
+    bytes.subarray(0, startXref), Buffer.from(comment.repeat(23 * 1024)), bytes.subarray(startXref),
+  ]));
+
+  await page.goto('/');
+  await openActiveAssignment(page);
+  await page.locator('#copy-files').setInputFiles(file);
+  await expect(page.getByRole('button', { name: /Agrandir la page \d+/ })).toHaveCount(5, { timeout: 20_000 });
+  await expect(page.getByRole('button', { name: 'Agrandir la page 5' })).toContainText('copie-volumineuse.pdf · page 5');
 });

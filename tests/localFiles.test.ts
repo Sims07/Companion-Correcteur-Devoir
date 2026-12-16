@@ -36,7 +36,7 @@ describe('prepareLocalFiles', () => {
     await expect(prepareLocalFiles([file])).rejects.toThrow('Format non pris en charge');
   });
 
-  it('rejects files larger than 15 MiB', async () => {
+  it('still rejects images larger than 15 MiB', async () => {
     const file = {
       name: 'too-large.png',
       type: 'image/png',
@@ -153,7 +153,15 @@ describe('prepareLocalFiles', () => {
     expect(original).toEqual({ mimeType: 'image/jpeg', base64: 'b3JpZ2luYWw=', fileName: 'copy.jpg' });
   });
 
-  it('renders each PDF page to a lossless PNG payload and cleans up the loading task', async () => {
+  it('rejects PDFs larger than 50 MiB before decoding', async () => {
+    const file = {
+      name: 'too-large.PDF', type: '', size: 50 * 1024 * 1024 + 1,
+    } as File;
+    await expect(prepareLocalFiles([file])).rejects.toThrow('dépasse la limite de 50 Mo');
+    expect(getDocumentMock).not.toHaveBeenCalled();
+  });
+
+  it.each([23.2, 50])('renders a %s MiB PDF to PNG and cleans up the loading task', async (size) => {
     const destroy = vi.fn().mockResolvedValue(undefined);
     const cleanup = vi.fn();
     const render = vi.fn().mockReturnValue({ promise: Promise.resolve() });
@@ -170,6 +178,7 @@ describe('prepareLocalFiles', () => {
     vi.spyOn(HTMLCanvasElement.prototype, 'toDataURL').mockReturnValue('data:image/png;base64,cGFnZQ==');
 
     const file = new File(['fake pdf'], 'exam.pdf', { type: 'application/pdf' });
+    Object.defineProperty(file, 'size', { value: Math.round(size * 1024 * 1024) });
     const images = await prepareLocalFiles([file]);
 
     expect(images).toEqual([{ mimeType: 'image/png', base64: 'cGFnZQ==', fileName: 'exam.pdf · page 1' }]);
