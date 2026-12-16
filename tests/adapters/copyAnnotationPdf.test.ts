@@ -25,16 +25,18 @@ it('exports the score, appreciation, every image page and all remarks except exp
       .flatMap((item) => 'str' in item ? [item.str] : []).join(' ');
     expect(await text(1)).toContain('Note validée : 1,67 / 2');
     expect(await text(1)).toContain('Très bon dessin !');
-    expect(await text(1)).toContain('À améliorer · Page 2 · Souligne le titre.');
-    expect(await text(1)).toContain('Réussite · Page 1 · Excellente légende.');
-    expect(await text(1)).toContain('Suggestion incluse.');
+    expect(await text(1)).not.toContain('Souligne le titre.');
+    expect(await text(1)).not.toContain('Excellente légende.');
+    expect(await text(1)).not.toContain('Suggestion incluse.');
     expect(await text(1)).not.toContain('Suggestion exclue.');
     expect(await text(2)).not.toContain('Suggestion exclue.');
     expect(await text(2)).toContain('Suggestion incluse.');
     expect(await text(2)).toContain('Copie · page 1 / 2');
     expect(await text(2)).toContain('+');
+    expect(await text(2)).toContain('Excellente légende.');
     expect(await text(3)).toContain('Copie · page 2 / 2');
     expect(await text(3)).toContain('!');
+    expect(await text(3)).toContain('Souligne le titre.');
     expect(await text(3)).toContain('Remarque générale :');
     expect(await text(3)).toContain('Conseil sur la copie entière.');
     expect(await text(2)).not.toContain('Conseil sur la copie entière.');
@@ -87,6 +89,10 @@ it('places all 26 suggestions from a six-page copy beside their associated scan'
   const document = getDocument({ data: new Uint8Array(await blob.arrayBuffer()), useSystemFonts: true });
   try {
     const loaded = await document.promise;
+    expect(loaded.numPages).toBe(7);
+    const cover = (await (await loaded.getPage(1)).getTextContent()).items
+      .flatMap(item => 'str' in item ? [item.str] : []).join(' ');
+    expect(cover).not.toContain('Remarque N');
     for (let index = 0; index < 6; index += 1) {
       const page = await loaded.getPage(loaded.numPages - 5 + index);
       const text = (await page.getTextContent()).items.flatMap(item => 'str' in item ? [item.str] : []).join(' ');
@@ -94,5 +100,21 @@ it('places all 26 suggestions from a six-page copy beside their associated scan'
       expect(text.match(/Remarque N\d{2}/g)).toEqual(Array.from({ length: 26 }, (_, note) => note)
         .filter(note => note % 6 === index).map(note => `Remarque N${String(note + 1).padStart(2, '0')}`));
     }
+  } finally { await document.destroy(); }
+});
+
+
+it('retains the text-only summary if the PDF has no scanned pages', async () => {
+  const blob = createCopyAnnotationPdf({
+    assignmentTitle: 'Exercice', studentLabel: 'Copie fictive', score: 2, maximum: 3, finalized: true,
+    appreciation: '', images: [], annotations: [{ id: 'one', status: 'suggested', message: 'Conseil sans scan.' }],
+  });
+  const document = getDocument({ data: new Uint8Array(await blob.arrayBuffer()), useSystemFonts: true });
+  try {
+    const loaded = await document.promise;
+    expect(loaded.numPages).toBe(1);
+    const text = (await (await loaded.getPage(1)).getTextContent()).items
+      .flatMap(item => 'str' in item ? [item.str] : []).join(' ');
+    expect(text).toContain('Conseil sans scan.');
   } finally { await document.destroy(); }
 });

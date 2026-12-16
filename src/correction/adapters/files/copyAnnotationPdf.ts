@@ -51,9 +51,10 @@ export function createCopyAnnotationPdf(input: CopyAnnotationPdfInput): Blob {
     section('Appréciation générale');
     paragraph(input.appreciation.trim());
   }
-  if (notes.length) {
+  // On scanned copies, the margin is the only place for remarks in the PDF.
+  if (!input.images.length && notes.length) {
     section('Annotations');
-    for (const note of notes) paragraph(`${note.number}. ${note.tone ? copyAnnotationToneLabel(note.tone) + ' · ' : ''}${note.display?.general ? 'Remarque générale · ' : note.display ? `Page ${note.display.pageNumber} · ` : ''}${note.message}`);
+    for (const note of notes) paragraph(`${note.number}. ${note.tone ? copyAnnotationToneLabel(note.tone) + ' · ' : ''}${note.message}`);
   }
 
   input.images.forEach((image, index) => {
