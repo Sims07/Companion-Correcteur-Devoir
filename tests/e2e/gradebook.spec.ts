@@ -515,7 +515,16 @@ test('biologie · importer un lot depuis la saisie et revenir sans changer le mo
   await expect(page.locator('#voice-point-0')).toHaveCount(0);
   await button('Suivi des copies (2)').click();
   await page.locator('.copy-overview-grid .correction-series-card').filter({ hasText: 'Mia' }).getByRole('button').first().click();
+  // Resume the same copy with the Laboratory enabled, when the default
+  // landing view is the advanced list and the in-memory carnet session is gone.
+  await expect(page).toHaveURL(/#\/devoir\/[^/]+\/copie\//);
+  await page.evaluate(() => localStorage.setItem('companion:workspace-visibility:v1',
+    JSON.stringify({ laboratory: true, radar: true, observability: true })));
+  await page.reload();
   await button('Valider et revenir aux notes').click();
+  await expect(page.getByRole('navigation', { name: 'Rubriques du devoir' }).getByRole('button', { name: 'Statistiques', exact: true })).toBeVisible();
+  await expect(page.locator('.topbar')).toHaveCount(0);
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('companion:workspace-visibility:v1')!).laboratory)).toBe(true);
   await expect(page.locator('#voice-point-0')).toHaveValue('3');
   await expect(page.locator('#voice-notebook-points')).toContainText('Mia');
   await button('Exporter vers Excel').click();
