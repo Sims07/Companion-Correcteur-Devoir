@@ -54,7 +54,7 @@ export function SimpleRubricPanel({ notebook, dictation, roster, onResults, onAd
   const panel = <section className="panel simple-rubric" aria-label="Questions et points">
     <h2 id={title} tabIndex={-1}>Barème</h2>
     {locked ? <div className="ds-action-group">
-      <p>Des notes sont déjà saisies. Les questions sont verrouillées pour conserver les notes existantes.</p>
+      <p>Des notes sont déjà saisies. Les questions sont verrouillées pour conserver les notes existantes.{!onAdjustScale && ' Pour modifier les points, utilisez « Ajuster le barème » dans les résultats détaillés.'}</p>
       {onAdjustScale && <Button variant="outline" disabled={disabled} onClick={onAdjustScale}>Ajuster le barème</Button>}
     </div> : <>
       <div className="ds-action-group simple-rubric-tools">
