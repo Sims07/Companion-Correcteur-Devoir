@@ -71,7 +71,10 @@ describe('Atelier B : organisation réelle du poste enseignant', () => {
 
   it('keeps grade and comment edits optional, not removed from correction', () => {
     const app = readFileSync('src/shell/ui/App.tsx', 'utf8');
-    expect(app).toContain("isFinalized ? 'Note validée' : 'Note proposée'");
+    const bar = app.split('className="copy-review-validation-bar"')[1]?.split('className="copy-review-final-actions"')[0] ?? '';
+    expect(bar).toContain("isFinalized ? 'Note validée'");
+    expect(bar).toContain("bulkEvidenceReview ? 'Note proposée · preuves à vérifier'");
+    expect(bar).toContain("? 'Note partielle' : 'Note proposée'");
     expect(app).toContain('aria-live="polite"');
     expect(app).toContain('className="review-quick-edit"');
     expect(app).toContain('Modifier la note ou ajouter un commentaire');

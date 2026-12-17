@@ -175,3 +175,10 @@ appel. Une note modifiée ne reprend pas une justification de la note initiale.
 Les pages de la copie suivent, avec les remarques dans leurs marges. La synthèse
 d'une correction archivée reprend les notes enregistrées pour cette copie, pas
 un recalcul ultérieur du carnet.
+
+Lorsqu’une sous-note chiffrée respecte le barème mais que le contrôle textuel ne
+retrouve pas de preuve suffisante, le professeur peut confirmer toutes les
+propositions et revenir aux notes. La confirmation garde les points et conserve
+la trace des preuves incertaines, sans les marquer comme vérifiées. Une sous-note
+réellement manquante, hors barème ou dont le total est incohérent bloque encore
+la validation.

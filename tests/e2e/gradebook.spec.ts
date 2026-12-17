@@ -648,3 +648,82 @@ test('sujet séparé · joindre le sujet après les copies et réutiliser ses pa
   await page.locator('.copy-overview-heading').getByRole('button', { name: /Ajouter des copies/ }).click();
   await expect(panel).toContainText('Sujet déjà disponible');
 });
+
+test('carnet · confirmer en bloc les sous-notes dont la preuve est incertaine', async ({ page }) => {
+  await page.goto('/');
+  await waitForSavedDemo(page);
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await page.evaluate(async () => {
+    const key = 'companion-correcteur:assignments:v1';
+    const [demo] = JSON.parse(localStorage.getItem(key)!);
+    const subcriteria = ['Observer', 'Expliquer'].map((title, i) => ({ id: 's' + i, title, description: title, maxPoints: 1 }));
+    demo.simpleRubric = true;
+    demo.rubric = { title: 'Barème test', criteria: [{ id: 'q1', title: 'Analyse', description: 'Analyse', maxPoints: 2, subcriteria }] };
+    localStorage.setItem(key, JSON.stringify([demo]));
+    const image = { mimeType: 'image/png', fileName: 'Mia.png', base64: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jxioAAAAASUVORK5CYII=' };
+    const children = subcriteria.map(({ id, title, maxPoints }, i) => ({
+      subcriterionId: id, title, maxPoints, points: i === 0 ? 0.75 : 0.5,
+      evidence: 'Citation candidate.', rationale: 'Justification proposée.',
+      evidenceStatus: 'needs-review', assessmentStatus: 'not-evaluated',
+      questionForTeacher: 'Vérifiez la preuve de « Analyse / ' + title + ' » : citation absente, non littérale ou ne démontrant pas clairement l’attendu.',
+    }));
+    const criteria = [{
+      criterionId: 'q1', points: 1.25, evidence: 'Citation candidate.', rationale: 'Explication facultative.', confidence: 'low',
+      assessmentStatus: 'not-evaluated', subcriteria: children,
+    }];
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const open = indexedDB.open('companion-correcteur-devoir');
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => reject(open.error);
+    });
+    const tx = db.transaction('background-corrections', 'readwrite');
+    tx.objectStore('background-corrections').put({
+      id: 'bulk-evidence-mia', assignmentId: demo.id, label: 'Mia', question: 'Interpréter.',
+      rubric: demo.rubric, correctionMode: 'integrated', images: [image], originalImages: [image], subjectImages: [],
+      visionModel: 'vision', analysisModel: 'analyse', status: 'ready', phase: 'complete',
+      createdAt: '2026-12-01T10:00:00Z', updatedAt: '2026-12-01T10:00:00Z',
+      completedPages: 1, completedCriteria: 1, totalCriteria: 1, partialCriteria: criteria, notebookTextOnly: true,
+      proposal: { criteria, finalScore: 1.25, questionsForTeacher: [], summary: 'Test.', scoreIncomplete: true },
+    });
+    await new Promise<void>((resolve, reject) => {
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  });
+  await page.reload();
+  await button('Saisir les notes').click();
+  await button('Suivi des copies (1)').click();
+  await page.locator('.copy-overview-grid .correction-series-card').filter({ hasText: 'Mia' }).getByRole('button').first().click();
+  const bar = page.locator('.copy-review-validation-bar');
+  await expect(bar).toContainText('1,25 / 2');
+  await expect(bar).toContainText('2 sous-note(s) proposée(s) avec une preuve à vérifier');
+  const accept = bar.getByRole('button', { name: 'Confirmer toutes les notes proposées et revenir aux notes' });
+  await accept.click();
+  const dialog = page.getByRole('dialog', { name: 'Valider sans tout vérifier ?' });
+  await expect(dialog).toContainText('ne marque pas les preuves comme vérifiées');
+  await dialog.getByRole('button', { name: 'Revenir aux points à vérifier' }).click();
+  await expect(bar).toContainText('preuves à vérifier');
+  await accept.click();
+  await dialog.getByRole('button', { name: 'Accepter les notes et valider' }).click();
+  await expect(page.locator('#voice-point-0')).toHaveValue('0,75');
+  await expect(page.locator('#voice-point-1')).toHaveValue('0,5');
+  await expect.poll(() => page.evaluate(async () => {
+    const db = await new Promise<IDBDatabase>((resolve, reject) => {
+      const open = indexedDB.open('companion-correcteur-devoir');
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => reject(open.error);
+    });
+    try {
+      const records = await new Promise<Array<{ assignmentId?: string; label: string; snapshot?: { review: Array<{ criterionId: string; acceptedWithoutReview: boolean; subcriteria: Array<{ evidenceStatus: string; verificationSource?: string }> }> } }>>((resolve, reject) => {
+        const request = db.transaction('local-corrections').objectStore('local-corrections').getAll();
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const [assignment] = JSON.parse(localStorage.getItem('companion-correcteur:assignments:v1')!);
+      const correction = records.find(record => record.assignmentId === assignment.id && record.label === 'Mia' && record.snapshot);
+      const row = correction?.snapshot?.review.find(item => item.criterionId === 'q1');
+      return [row?.acceptedWithoutReview, row?.subcriteria.map(s => [s.evidenceStatus, s.verificationSource ?? null])];
+    } finally { db.close(); }
+  })).toEqual([true, [['needs-review', null], ['needs-review', null]]]);
+});
