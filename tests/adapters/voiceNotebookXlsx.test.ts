@@ -6,6 +6,12 @@ import { fillVoiceWorkbook, filterVoiceWorkbookWrites, openVoiceWorkbook, workbo
 import { automaticWorkbookPlan, workbookCandidates, mergeWorkbookSuggestions, planWorkbookWrites, workbookHeaders, workbookTargets } from '../../src/correction/domain/voiceNotebookWorkbook.ts';
 import type { Notebook } from '../../src/correction/domain/voiceNotebook.ts';
 
+import { detailedRubricXlsx } from '../fixtures/detailedRubricXlsx.ts';
+import { importRubricFile } from '../../src/correction/adapters/files/rubricImport.ts';
+import { validateRubric } from '../../src/correction/domain/rubric.ts';
+import { notebookQuestions } from '../../src/correction/domain/notebookRoster.ts';
+import { validQuestionNumbers } from '../../src/correction/domain/voiceNotebook.ts';
+
 const ns = 'http://schemas.openxmlformats.org/spreadsheetml/2006/main';
 const rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
 const pkg = 'http://schemas.openxmlformats.org/package/2006/relationships';
@@ -218,4 +224,36 @@ it('crée localement un classeur lisible avec notes numériques, libellés litt�
   expect(xml).toContain('<c r="D2"><v>2.5</v></c>');
   expect(xml).not.toContain('<f>');
   expect(xml).not.toMatch(/r="[BD]3"/);
+});
+
+describe('import local d’un barème détaillé', () => {
+  async function importFixture(options?: Parameters<typeof detailedRubricXlsx>[0]) {
+    const bytes = Uint8Array.from(detailedRubricXlsx(options));
+    const file = new File([bytes], 'modele.xlsx');
+    // jsdom's File lacks arrayBuffer in this runtime.
+    Object.defineProperty(file, 'arrayBuffer', { value: async () => bytes.buffer });
+    return importRubricFile(file);
+  }
+
+  it('chooses the model sheet, reads vertical merges and retains the actual maxima with warnings', async () => {
+    const { rubric, warnings } = await importFixture();
+    expect(validateRubric(rubric)).toMatchObject({ valid: true, maximumPoints: 3.75 });
+    expect(rubric.criteria.map(c => c.title)).toEqual(['Introduction', 'Analyse', 'Rédaction']);
+    expect(rubric.criteria[1].subcriteria).toMatchObject([
+      { title: 'Méthode · Énoncer les étapes', maxPoints: 1, questionNumber: '1' },
+      { title: 'Méthode · Justifier les résultats', maxPoints: 0.75, questionNumber: '2' },
+    ]);
+    expect(rubric.criteria[1].description).toContain('Indication sans points');
+    expect(rubric.criteria[2].subcriteria?.[0].description).toContain('N° d’origine : 1');
+    expect(validQuestionNumbers(notebookQuestions(rubric.criteria))).toBe(true);
+    expect(warnings.join(' ')).toContain('annonce 1,5 points ; ses lignes totalisent 1,75');
+    expect(warnings.join(' ')).toContain('annonce 3,5 points au total ; les lignes notées donnent 3,75');
+    expect(JSON.stringify(rubric)).not.toMatch(/non import[ée]e?|autre feuille|TOTAL PAR PARTIE/);
+  });
+
+  it('only treats structurally equivalent unnamed sheets as copies of the same rubric', async () => {
+    const result = await importFixture({ namedModel: false, different: false });
+    expect(result.rubric.criteria).toHaveLength(3);
+    await expect(importFixture({ namedModel: false, different: true })).rejects.toThrow('Plusieurs feuilles contiennent des barèmes différents');
+  });
 });

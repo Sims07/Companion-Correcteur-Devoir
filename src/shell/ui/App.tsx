@@ -5758,7 +5758,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
 
   const renderRubricDocumentImport = () => (<details className="rubric-import rubric-document-import"><summary>Importer un barème depuis un document</summary><div className="rubric-document-import-content">
           <label className="field-label" htmlFor="rubric-file">Importer un barème existant (PDF, Excel (.xlsx), CSV, TXT, Markdown ou JSON)</label>
-          <FilePicker id="rubric-file" accept=".pdf,.xlsx,.csv,.txt,.md,.json" disabled={rubricActionsBusy} onFilesSelected={(files) => { void importRubricFileFromInput(files?.[0]); }} title="Importer un document de barème" description={rubricFileImporting ? "Lecture par l’IA de vision locale en cours…" : "PDF, Excel, CSV, TXT, Markdown ou JSON"} actionLabel={rubricFileImporting ? "Analyse en cours…" : "Parcourir les fichiers"} />
+          <FilePicker id="rubric-file" accept=".pdf,.xlsx,.csv,.txt,.md,.json" disabled={rubricActionsBusy} onFilesSelected={(files) => { void importRubricFileFromInput(files?.[0]); }} title="Importer un document de barème" description={rubricFileImporting ? "Lecture du fichier en cours…" : "PDF, Excel, CSV, TXT, Markdown ou JSON"} actionLabel={rubricFileImporting ? "Analyse en cours…" : "Parcourir les fichiers"} />
           <p className="hint">Un import réussi remplace les questions du barème. Vérifiez ensuite les questions, les points et le total.</p>
           {interfaceMode === 'teacher' && visibility.laboratory && service.readRubricPdfDirectly && <DirectRubricExperiment key={activeAssignmentId}
             read={service.readRubricPdfDirectly} settings={{ ...teacherSettings, visionModel: teacherVisionModel }} disabled={rubricActionsBusy} />}
