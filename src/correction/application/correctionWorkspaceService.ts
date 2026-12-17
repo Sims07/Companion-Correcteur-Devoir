@@ -22,6 +22,7 @@ export function createCorrectionWorkspaceService(
     listModels: ollama.listModels.bind(ollama),
     ...(ollama.discoverCompatibleModels ? { discoverCompatibleModels: ollama.discoverCompatibleModels.bind(ollama) } : {}),
     createProvider: (settings) => ollama.createProvider(settings),
+    ...(ollama.readRubricPdfDirectly ? { readRubricPdfDirectly: ollama.readRubricPdfDirectly.bind(ollama) } : {}),
     importRubricImage: (images, settings, onProgress?: (progress: RubricImportProgress) => void, signal?: AbortSignal) => ollama.importRubricImage(images, settings, onProgress, signal),
     prepareFiles: (selected) => files.prepareFiles(selected),
     rotateImage: (image, degrees) => files.rotateImage(image, degrees),
