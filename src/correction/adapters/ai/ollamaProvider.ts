@@ -45,6 +45,7 @@ import { annotateNetworkRequest } from '../../../shared/ports/networkRequestMeta
 import { formatTeacherAnnotations, isDeletionOnlyTranscription, parseTeacherAnnotationDetection, removeConfirmedTeacherAnnotation, type TeacherAnnotationReviewCandidate, type TeacherAnnotationReviewDecision } from '../../domain/teacherAnnotations.ts';
 import { buildRubricStructuringPrompt, formatRubricTranscriptionChunk, hasRunawayRubricDecimal, RUBRIC_POINTS_DECIMAL_PATTERN, RUBRIC_STRUCTURING_CHUNK_OUTPUT_TOKENS, RUBRIC_STRUCTURING_MAX_OUTPUT_TOKENS, splitRubricTranscriptions } from './rubricStructuring.ts';
 import { recoverRubricResponse } from './rubricResponseRecovery.ts';
+import { restoreExplicitRubricGroups } from './rubricExplicitGroups.ts';
 
 interface OllamaChatResponse {
   message?: { content?: string; thinking?: string };
@@ -2211,7 +2212,7 @@ export async function importRubricImageWithOllama(
   const recovered = recoverRubricResponse(content, fileName);
   recoveryWarnings.push(...recovered.warnings);
   const seenIds = new Set<string>();
-  const criteria: RubricCriterion[] = recovered.criteria.map((criterion, index) => {
+  const criteria: RubricCriterion[] = restoreExplicitRubricGroups(recovered.criteria, transcriptions).map((criterion, index) => {
     const baseId = rubricSlug(criterion.title.trim(), index);
     let id = baseId;
     let suffix = 2;

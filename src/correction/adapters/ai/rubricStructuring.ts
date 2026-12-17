@@ -77,7 +77,8 @@ export function buildRubricStructuringPrompt(
     'MISSION : construis ou consolide un barème pédagogique à partir des seules informations structurées fournies. Le professeur vérifiera le résultat avant utilisation.',
     'Chaque critère doit avoir un titre précis, une description textuelle des attendus réellement présents dans la source et, sauf pour un parent non totalisé, un maximum de points explicitement associé à ce critère.',
     'STRUCTURE : préserve le contexte des exercices, parties, questions, sous-questions, compétences et types d’exercice dans le titre ou la description. Ne transforme pas les titres de section, consignes non notées ou totaux récapitulatifs en critères.',
-    'HIÉRARCHIE : quand une cellule de question, de thème ou de partie s’étend sur plusieurs lignes (rowspan/cellule fusionnée), ou qu’une liste est explicitement rattachée à ce groupe, place les lignes notées séparément dans son tableau subcriteria. N’émets pas ces lignes une seconde fois dans criteria. Ne regroupe pas des lignes contiguës sans lien visible.',
+    'HIÉRARCHIE : quand une cellule de question, de thème ou de partie s’étend sur plusieurs lignes (rowspan/cellule fusionnée), qu’une colonne Partie/Thème séparée répète le même groupe pour plusieurs lignes, ou qu’une liste est explicitement rattachée à ce groupe, place les lignes notées séparément dans son tableau subcriteria. N’émets pas ces lignes une seconde fois dans criteria. Ne regroupe pas des lignes contiguës sans lien visible.',
+    'REPÈRES GROUPE_BARÈME : ils indiquent le rattachement de la ligne identifiée par son numéro à la partie indiquée. Plusieurs repères du même groupe forment un parent unique, même si les lignes sont sur deux pages. Un repère n’est pas une ligne supplémentaire à noter. Ne déduis jamais une partie d’un simple début de titre répété.',
     'NUMÉROTATION : pour la question et ses enfants, renseigne questionNumber avec l’numéro explicitement affiché, sans le préfixe Q ou Question (par exemple 1, 1a ou 1.2), sinon null. Ne fabrique pas de numéro. Pour un critère sans enfant, retourne subcriteria: [].',
     'TOTAL DU GROUPE : copie maxPoints du parent si explicitement imprimé et, sinon, utilise null pour un parent dont les sous-critères ont chacun un maximum. Le logiciel fera la somme après consolidation. Pour les critères sans enfant, maxPoints est une chaîne décimale obligatoire.',
     'DÉCOUPAGE : crée un critère distinct uniquement lorsque les points sont attribués séparément. Si plusieurs attendus partagent un même maximum sans répartition explicite, conserve un seul critère. ne répartis jamais toi-même les points.',
@@ -91,7 +92,7 @@ export function buildRubricStructuringPrompt(
   ];
   const task = mode === 'extract'
     ? 'EXTRACTION PARTIELLE : extrais tous les critères explicitement présents dans ce bloc. Un critère qui semble continuer sur une autre page doit être décrit avec les seules informations disponibles ici ; il sera consolidé ensuite.'
-    : 'CONSOLIDATION : les sources ci-dessous sont des extractions partielles du même barème, dans l’ordre d’origine. Rapproche les fragments d’une même question seulement si leur rattachement est explicite. Préserve l’ordre, tous les sous-critères, leur numérotation et le maximum imprimé ; ne compte pas deux fois un total ou un enfant répété.';
+    : 'CONSOLIDATION : les sources ci-dessous sont des extractions partielles du même barème, dans l’ordre d’origine. Rapproche les fragments du même groupe quand le rattachement est explicite, même si les sous-questions sont différentes et sur deux pages. Préserve l’ordre, tous les sous-critères, leur numérotation et le maximum imprimé ; ne compte pas deux fois un total ou un enfant répété.';
   return [
     ...instructions,
     task,

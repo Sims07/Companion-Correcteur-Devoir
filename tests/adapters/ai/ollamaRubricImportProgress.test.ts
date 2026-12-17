@@ -225,6 +225,30 @@ describe('rubric import progress', () => {
     expect(progress.some(event => event.stage === 'parsing' || event.stage === 'complete')).toBe(false);
   });
 
+  it('keeps an explicit repeated group across pages when the non-thinking model returns flat rows', async () => {
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(visionResponse('GROUPE_BARÈME | Analyse | 3 | 0,75'))
+      .mockResolvedValueOnce(visionResponse('GROUPE_BARÈME | Analyse | 4 | 1,50'))
+      .mockResolvedValueOnce(Response.json({ message: { content: JSON.stringify({
+        title: 'Barème synthétique',
+        criteria: [
+          { title: 'Observer', description: 'Attendu A', questionNumber: '3', maxPoints: '0.75', subcriteria: [] },
+          { title: 'Expliquer', description: 'Attendu B', questionNumber: '4', maxPoints: '1.5', subcriteria: [] },
+        ],
+      }) } })) as unknown as typeof fetch;
+    const result = await importRubricImageWithOllama(
+      [image('modèle.pdf · page 1'), image('modèle.pdf · page 2')],
+      { endpoint: 'http://localhost:11434', visionModel: 'vision', analysisModel: 'analyse', thinking: false }, fetchMock,
+    );
+    expect(result.rubric.criteria).toHaveLength(1);
+    expect(result.rubric.criteria[0]).toMatchObject({ title: 'Analyse', maxPoints: 2.25,
+      subcriteria: [{ questionNumber: '3', maxPoints: 0.75 }, { questionNumber: '4', maxPoints: 1.5 }],
+    });
+    const body = JSON.parse(String(vi.mocked(fetchMock).mock.calls[2][1]?.body));
+    expect(body.think).toBe(false);
+    expect(body.messages[0].content).toContain('GROUPE_BARÈME | Analyse | 4 | 1,50');
+  });
+
   it('marks an empty description for the teacher to complete', async () => {
     const rawResponse = JSON.stringify({
       title: 'Barème de biologie',
