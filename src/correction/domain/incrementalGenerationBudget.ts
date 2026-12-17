@@ -3,12 +3,20 @@
  * An incremental grading answer needs room for both the reasoning and JSON.
  * Values are upper bounds, not a request to generate that many tokens.
  */
-export function incrementalGenerationTokenLimit(thinking: boolean | string, previousError = ''): number {
+const MAX_AUTOMATIC_OUTPUT = 8192;
+
+export function incrementalGenerationTokenLimit(
+  thinking: boolean | string,
+  previousError = '',
+  shape: { subcriteria: number; detailedJustifications?: boolean } = { subcriteria: 0 },
+): number {
   const enabled = thinking !== false && !['false', 'off', 'none'].includes(String(thinking).toLowerCase());
-  const initial = !enabled ? 1024 : thinking === 'high' ? 4096 : thinking === 'low' ? 2048 : 3072;
-  // A token-exhausted response is NOT malformed JSON to repair. Regenerate the
-  // original request with more capacity, without feeding incomplete text back.
-  return isIncrementalGenerationLimitError(previousError) ? Math.min(8192, initial * 2) : initial;
+  const baseline = !enabled ? 1024 : thinking === 'high' ? 4096 : thinking === 'low' ? 2048 : 3072;
+  // Include one evidence field, one explanation and the JSON keys per scored leaf.
+  // Reserve the original thinking headroom independently of that JSON estimate.
+  const json = Math.ceil((384 + shape.subcriteria * (shape.detailedJustifications ? 256 : 144)) / 512) * 512;
+  const initial = Math.min(MAX_AUTOMATIC_OUTPUT, baseline + Math.max(0, json - 1024));
+  return isIncrementalGenerationLimitError(previousError) ? Math.min(MAX_AUTOMATIC_OUTPUT, initial * 2) : initial;
 }
 
 export function isIncrementalGenerationLimitError(error: string): boolean {

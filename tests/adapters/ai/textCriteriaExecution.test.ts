@@ -10,8 +10,10 @@ const proposal = (criterionId: string) => JSON.stringify({
   criterionId, points: 1, evidence: 'observation synthétique', rationale: 'Justifié', confidence: 'high',
 });
 const request = (count: number) => ({ question, transcription, rubric: JSON.stringify({ title: 'Test', criteria: criteria.slice(0, count) }) });
-const responses = (id: string, text: string) => new Response('data: ' + JSON.stringify({
-  type: 'response.completed', response: { id, status: 'completed', output: [
+const responses = (id: string, text: string, outputTokens?: number) => new Response('data: ' + JSON.stringify({
+  type: 'response.completed', response: { id, status: 'completed',
+    ...(outputTokens === undefined ? {} : { usage: { input_tokens: 100, output_tokens: outputTokens, output_tokens_details: { reasoning_tokens: 0 } } }),
+    output: [
     { type: 'message', content: [{ type: 'output_text', text }] },
   ] },
 }) + '\n\n', { headers: { 'Content-Type': 'text/event-stream' } });
@@ -98,4 +100,62 @@ it('keeps a contracted question on its scoped text instead of attaching a full-c
   expect(scoped).toBeDefined();
   expect(JSON.stringify(scoped)).toContain('Passage ciblé.');
   expect(JSON.stringify(scoped)).not.toContain('Autre passage à exclure.');
+});
+
+it('retries a Responses branch cut at the output limit despite completed status', async () => {
+  const calls: Array<{ max_output_tokens: number; input: unknown; previous_response_id: string; reasoning: { effort: string } }> = [];
+  const truncated = '{"criterionId":"c0","points":1,"rationale":"Justification interr';
+  const fetcher = vi.fn<typeof fetch>(async (_url, init) => {
+    const body = JSON.parse(String(init?.body));
+    if (body.store) return responses('resp_text_parent', 'OK');
+    calls.push(body);
+    return calls.length === 1 ? responses('resp_cut', truncated, body.max_output_tokens)
+      : responses('resp_valid', proposal('c0'), body.max_output_tokens);
+  });
+  const provider = createOllamaProvider({ endpoint: 'https://macmini.local/v1/responses', apiCompatible: true,
+    model: 'test', thinking: false, textCriteriaExecution: { concurrency: 1, sharedContext: true } }, fetcher);
+  expect(JSON.parse(await provider.generate(request(1))).finalScore).toBe(1);
+  expect(calls.map(call => call.max_output_tokens)).toEqual([1024, 2048]);
+  expect(calls.map(call => call.previous_response_id)).toEqual(['resp_text_parent', 'resp_text_parent']);
+  expect(calls.every(call => call.reasoning.effort === 'none')).toBe(true);
+  expect(calls[1].input).toEqual(calls[0].input);
+});
+
+it('reserves more space for nine detailed subcriteria without enabling Thinking', async () => {
+  const subcriteria = Array.from({ length: 9 }, (_, i) => ({ id: 's' + i, title: 'Sous-critère ' + i,
+    description: 'Un attendu indépendant.', maxPoints: 1 }));
+  const rubric = JSON.stringify({ title: 'Test', criteria: [{ ...criteria[0], maxPoints: 9, subcriteria }] });
+  const result = JSON.stringify({ criterionId: 'c0', points: 9, evidence: 'observation synthétique',
+    rationale: 'Chaque attendu a été expliqué.', confidence: 'high',
+    subcriteria: subcriteria.map(({ id }) => ({ subcriterionId: id, points: 1,
+      evidence: 'observation synthétique', rationale: 'L’observation explique ce point.' })) });
+  const fetcher = vi.fn<typeof fetch>(async (_url, init) => {
+    const body = JSON.parse(String(init?.body));
+    if (body.store) return responses('resp_text_parent', 'OK');
+    // Complete JSON exactly at the budget must NOT trigger a retry.
+    return responses('resp_dense', result, body.max_output_tokens);
+  });
+  const provider = createOllamaProvider({ endpoint: 'https://macmini.local/v1/responses', apiCompatible: true,
+    model: 'test', thinking: false, detailedJustifications: true, textCriteriaExecution: { concurrency: 1, sharedContext: true } }, fetcher);
+  expect(JSON.parse(await provider.generate({ question, transcription, rubric }))).toMatchObject({
+    finalScore: 9, criteria: [{ subcriteria: subcriteria.map(({ id }) => ({ subcriterionId: id, rationale: 'L’observation explique ce point.' })) }],
+  });
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(JSON.parse(String(fetcher.mock.calls[1][1]?.body))).toMatchObject({
+    max_output_tokens: 3072, reasoning: { effort: 'none' }, previous_response_id: 'resp_text_parent',
+  });
+});
+
+it('honors a manual ceiling and does not waste a second call at the same exhausted budget', async () => {
+  const fetcher = vi.fn<typeof fetch>(async (_url, init) => {
+    const body = JSON.parse(String(init?.body));
+    if (body.store) return responses('resp_text_parent', 'OK');
+    return responses('resp_cut', '{"criterionId":"c0","rationale":"Cou', body.max_output_tokens);
+  });
+  const provider = createOllamaProvider({ endpoint: 'https://macmini.local/v1/responses', apiCompatible: true,
+    model: 'test', thinking: false, gradingOutputTokens: 4096,
+    textCriteriaExecution: { concurrency: 1, sharedContext: true } }, fetcher);
+  await expect(provider.generate(request(1))).rejects.toThrow('Critère 0 : limite de génération atteinte');
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  expect(JSON.parse(String(fetcher.mock.calls[1][1]?.body))).toMatchObject({ max_output_tokens: 4096, reasoning: { effort: 'none' } });
 });
