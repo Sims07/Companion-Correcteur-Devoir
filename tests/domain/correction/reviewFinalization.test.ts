@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { validateReviewedCorrection } from '../../../src/correction/domain/reviewFinalization.ts';
+import { prepareBulkEvidenceReview, validateReviewedCorrection } from '../../../src/correction/domain/reviewFinalization.ts';
 import type { Rubric } from '../../../src/correction/domain/rubric.ts';
 import type { ReviewedCriterion } from '../../../src/correction/domain/grading.ts';
 
@@ -103,5 +103,56 @@ describe('validateReviewedCorrection — teacher archive safety', () => {
     expect(validateReviewedCorrection(rubric, reviewed.map((item) => ({
       ...item, decision: 'accepted', teacherComment: '',
     })))).toMatchObject({ valid: true, total: 2.9 });
+  });
+});
+
+describe('prepareBulkEvidenceReview', () => {
+  const part = { id: 'a', title: 'Observer', description: '', maxPoints: 1 };
+  const sibling = { id: 'b', title: 'Expliquer', description: '', maxPoints: 1 };
+  const criterion = { ...rubric.criteria[0]!, subcriteria: [part, sibling] };
+  const grouped = { ...rubric, criteria: [criterion, ...rubric.criteria.slice(1)] };
+  const correct: ReviewedCriterion = {
+    ...score('text', 1.25, 'not-evaluated'), points: 1.25, decision: 'pending',
+    subcriteria: [
+      { subcriterionId: 'a', title: 'Observer', points: 0.75, maxPoints: 1, evidence: 'Citation candidate.',
+        rationale: 'Justification ciblée.', evidenceStatus: 'needs-review', assessmentStatus: 'not-evaluated',
+        questionForTeacher: 'Vérifiez la preuve de « Mécanisme de la mitose / Observer » : citation absente, non littérale ou ne démontrant pas clairement l’attendu.' },
+      { subcriterionId: 'b', title: 'Expliquer', points: 0.5, maxPoints: 1, evidence: 'Citation repérée.',
+        assessmentStatus: 'evaluated', evidenceStatus: 'located', verificationSource: 'teacher' },
+    ],
+  };
+  const others = reviewed.slice(1);
+
+  it('accepts the same provisional values after explicit confirmation while preserving evidence provenance', () => {
+    const ready = prepareBulkEvidenceReview(grouped, [correct, ...others]);
+    expect(ready?.count).toBe(1);
+    expect(ready?.review[0]).toMatchObject({
+      acceptedWithoutReview: true, reviewedByTeacher: false, teacherPoints: 1.25, decision: 'accepted',
+      subcriteria: [
+        { assessmentStatus: 'evaluated', evidenceStatus: 'needs-review', points: 0.75, rationale: 'Justification ciblée.' },
+        { assessmentStatus: 'evaluated', evidenceStatus: 'located', points: 0.5, verificationSource: 'teacher' },
+      ],
+    });
+    expect(ready?.review[0]?.subcriteria?.[0]?.verificationSource).toBeUndefined();
+    expect(ready?.review[0]?.subcriteria?.[1]).toBe(correct.subcriteria?.[1]);
+    expect(validateReviewedCorrection(grouped, ready!.review)).toMatchObject({ valid: true, total: 2.65 });
+    expect(correct.subcriteria?.[0]?.assessmentStatus).toBe('not-evaluated');
+  });
+
+  it.each([
+    { points: 0 }, { points: 1.01 }, { points: NaN }, { points: Infinity },
+    { maxPoints: 2 }, { subcriterionId: 'b' },
+    { questionForTeacher: 'Relancer le modèle.' }, { evidenceStatus: undefined },
+  ])('does not convert an abstention or an invalid leaf to a score: %j', patch => {
+    const candidate = { ...correct, subcriteria: correct.subcriteria!.map((row, i) => i === 0 ? { ...row, ...patch } : row) };
+    expect(prepareBulkEvidenceReview(grouped, [candidate, ...others])).toBeNull();
+  });
+
+  it('does not accept an inconsistent total, a missing note, a diagram abstention or a mixed incomplete review', () => {
+    expect(prepareBulkEvidenceReview(grouped, [{ ...correct, teacherPoints: 1.5 }, ...others])).toBeNull();
+    expect(prepareBulkEvidenceReview(grouped, [correct, others[0]!])).toBeNull();
+    expect(prepareBulkEvidenceReview(grouped, [correct, { ...others[0]!, assessmentStatus: 'not-evaluated' }, others[1]!])).toBeNull();
+    expect(prepareBulkEvidenceReview({ ...grouped, criteria: [{ ...criterion, analysisMode: 'scientific-diagram' }, ...grouped.criteria.slice(1)] },
+      [correct, ...others])).toBeNull();
   });
 });

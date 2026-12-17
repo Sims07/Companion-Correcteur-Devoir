@@ -1,7 +1,9 @@
 import type { ReviewedCriterion } from './grading.ts';
-import { validateRubric, type Rubric } from './rubric.ts';
-import { sumGradeScores } from '../../shared/domain/scorePrecision.ts';
+import { getRubricSubcriteria, validateRubric, type Rubric } from './rubric.ts';
+import { normalizeGradeScore, sumGradeScores } from '../../shared/domain/scorePrecision.ts';
 import { editableReviewedSubcriteria } from './subcriterionReview.ts';
+
+import { gradingEvidenceReviewQuestion } from './gradingEvidenceAudit.ts';
 
 export interface ReviewedCorrectionValidation {
   valid: boolean;
@@ -56,4 +58,48 @@ export function validateReviewedCorrection(
   }
   if (errors.length) return { valid: false, total: null, errors };
   return { valid: true, total: sumGradeScores(reviewed.map((item) => item.teacherPoints)), errors: [] };
+}
+
+
+/**
+ * Preview a teacher's explicit acceptance of provisional points whose only
+ * blocker is the local textual evidence audit. Never accept a missing score,
+ * generic abstention or numerical inconsistency. The outgoing review keeps the
+ * evidence warning and does not claim the teacher inspected individual proofs.
+ */
+export function prepareBulkEvidenceReview(rubric: Rubric, reviewed: readonly ReviewedCriterion[]) {
+  let count = 0;
+  let blocked = false;
+  const review = reviewed.map(item => {
+    const pending = item.subcriteria?.filter(row => row.assessmentStatus === 'not-evaluated') ?? [];
+    if (!pending.length) return item;
+    const criterion = rubric.criteria.find(row => row.id === item.criterionId);
+    if (!criterion || criterion.analysisMode === 'scientific-diagram') {
+      blocked = true;
+      return item;
+    }
+    const scored = editableReviewedSubcriteria(item, criterion);
+    const definitions = getRubricSubcriteria(criterion);
+    if (!scored.length || sumGradeScores(scored.map(row => row.points)) !== normalizeGradeScore(item.teacherPoints)
+      || pending.some(row => {
+        const definition = definitions.find(def => def.id === row.subcriterionId);
+        return !definition || row.points <= 0 || row.evidenceStatus !== 'needs-review'
+          || row.questionForTeacher !== gradingEvidenceReviewQuestion(criterion, definition);
+      })) {
+      blocked = true;
+      return item;
+    }
+    count += pending.length;
+    return {
+      ...item,
+      acceptedWithoutReview: true,
+      reviewedByTeacher: false,
+      assessmentStatus: 'evaluated' as const,
+      decision: item.decision === 'pending' ? 'accepted' as const : item.decision,
+      subcriteria: item.subcriteria?.map(row => row.assessmentStatus === 'not-evaluated'
+        ? { ...row, assessmentStatus: 'evaluated' as const }
+        : row),
+    };
+  });
+  return count && !blocked && validateReviewedCorrection(rubric, review).valid ? { count, review } : null;
 }

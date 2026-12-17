@@ -70,7 +70,7 @@ import { createAsyncActionGuard } from '../../shared/domain/asyncActionGuard.ts'
 import { normalizeGradeScore, parseGradingProposal, subcriterionRationale, toReviewedCriteria, type GradingProposal, type ReviewedCriterion, type CriterionProposal } from '../../correction/domain/grading.ts';
 import { ReviewSubcriterionPoints } from '../../correction/ui/components/ReviewSubcriterionPoints.tsx';
 import { editReviewedSubcriterionPoints, editableReviewedSubcriteria, resolveReviewedSubcriterion, resolveManualCriterionOverride, type SubcriterionTeacherDecision } from '../../correction/domain/subcriterionReview.ts';
-import { validateReviewedCorrection } from '../../correction/domain/reviewFinalization.ts';
+import { prepareBulkEvidenceReview, validateReviewedCorrection } from '../../correction/domain/reviewFinalization.ts';
 import { calculateReportedTokensPerSecondForStage, canCompareModelEvaluationRecords, toModelEvaluationSummary, getModelEvaluationStage, runModelEvaluation, sumReportedTokensForStage, sumReportedProviderDurationForRuns, sumReportedProviderDurationForStage, type ModelEvaluationProgress, type ModelEvaluationRecord, type ModelEvaluationResultSnapshot, type ModelEvaluationConfiguration } from '../../evaluation/domain/modelEvaluation.ts';
 import { getRubricSubcriteria, rubricEvaluationSignature, validateRubric, type Rubric, type RubricCriterion } from '../../correction/domain/rubric.ts';
 import { getTeacherEntryStep } from '../../correction/domain/teacherJourney.ts';
@@ -1381,9 +1381,11 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   const standaloneFlaggedCriterionCount = pendingSubcriterionCounts.filter((count) => count === 0).length;
   const hasUnassessedReview = unassessedCount > 0 || review.some(item =>
     item.subcriteria?.some(entry => entry.assessmentStatus === 'not-evaluated'));
+  const bulkEvidenceReview = useMemo(() => hasUnassessedReview
+    ? prepareBulkEvidenceReview(reviewRubric, review) : null, [hasUnassessedReview, reviewRubric, review]);
   const canFinalizeTeacherReview = Boolean(proposal && !isAnalyzing && !isFinalized && !savingNotebookDraft
-    && !hasUnassessedReview && review.length === reviewRubric.criteria.length);
-  const canAcceptReviewInBulk = canFinalizeTeacherReview && flaggedCriteriaIds.size > 0;
+    && (!hasUnassessedReview || bulkEvidenceReview) && review.length === reviewRubric.criteria.length);
+  const canAcceptReviewInBulk = canFinalizeTeacherReview && (flaggedCriteriaIds.size > 0 || Boolean(bulkEvidenceReview));
   const shouldFocusExceptions = showOnlyFlagged && (flaggedCriteriaIds.size > 0 || !review.some((item) => item.reviewedByTeacher || item.acceptedWithoutReview)) && review.length === rubric.criteria.length;
   const orderedReviewCriteria = useMemo(() => [
     ...rubric.criteria.filter((criterion) => flaggedCriteriaIds.has(criterion.id)),
@@ -4094,19 +4096,18 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
       setReviewMessage('Le barème a changé. Relancez la correction avant de reporter les notes.');
       return;
     }
-    const reviewValidation = manualPart
-      ? validateReviewedCorrection(writtenRubric, review)
-      : validateReviewedCorrection(rubric, review);
+    const reviewToValidate = bulkEvidenceReview?.review ?? review;
+    const reviewValidation = validateReviewedCorrection(manualPart ? writtenRubric : rubric, reviewToValidate);
     if (!reviewValidation.valid) {
       setReviewMessage(reviewValidation.errors[0] ?? 'Vérifiez les notes avant de valider la correction.');
       return;
     }
-    if (interfaceMode === 'teacher' && flaggedCriteriaIds.size && !acceptWithoutReview) {
+    if (!acceptWithoutReview && (bulkEvidenceReview || (interfaceMode === 'teacher' && flaggedCriteriaIds.size))) {
       setReviewOverride({ copyId: currentCopyId, advance: advanceToNextCopy });
       return;
     }
     const archivedReview = acceptWithoutReview
-      ? review.map(item => flaggedCriteriaIds.has(item.criterionId) ? { ...item, acceptedWithoutReview: true } : item)
+      ? reviewToValidate.map(item => flaggedCriteriaIds.has(item.criterionId) ? { ...item, acceptedWithoutReview: true } : item)
       : review;
     const now = new Date().toISOString();
     const id = currentCorrectionId ?? `correction-${crypto.randomUUID()}`;
@@ -7595,9 +7596,10 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
            <details className="review-export"><summary>Exporter le récapitulatif (JSON)</summary><p>Conservez ou réutilisez les résultats de cette correction au format JSON.</p><button type="button" className="secondary-button" onClick={() => { const payload = { rubric, question, summary: proposal?.summary ?? '', criteria: review, questionsForTeacher: teacherQuestions.split('\n').map((line) => line.trim()).filter(Boolean), total: unassessedCount === 0 && criterionProgress.isComplete ? reviewedTotal : null, exportedAt: new Date().toISOString() }; const url = URL.createObjectURL(new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' })); const link = document.createElement('a'); link.href = url; link.download = 'proposition-correction.json'; link.click(); URL.revokeObjectURL(url); setReviewMessage('Récapitulatif JSON exporté.'); }}><CopyActionIcon name="download" />{isFinalized ? 'Télécharger la correction enregistrée' : 'Télécharger le récapitulatif provisoire'}</button></details>
          </details>
 
-          <div className="copy-review-validation-bar" aria-live="polite"><div><span>{unassessedCount > 0 || !criterionProgress.isComplete ? 'Note partielle' : isFinalized ? 'Note validée' : 'Note proposée'}</span><strong>{criterionProgress.completedCount > unassessedCount
+          <div className="copy-review-validation-bar" aria-live="polite"><div><span>{isFinalized ? 'Note validée' : bulkEvidenceReview ? 'Note proposée · preuves à vérifier' : unassessedCount > 0 || !criterionProgress.isComplete ? 'Note partielle' : 'Note proposée'}</span><strong>{bulkEvidenceReview || criterionProgress.completedCount > unassessedCount
             ? reviewedTotal.toLocaleString('fr-FR') + ' / ' + validation.maximumPoints.toLocaleString('fr-FR') : 'Aucune note'}</strong><small>{isFinalized ? 'Correction enregistrée'
               : missingReviewCount > 0 ? `${missingReviewCount} critère(s) sans note`
+              : bulkEvidenceReview ? `${bulkEvidenceReview.count} sous-note(s) proposée(s) avec une preuve à vérifier`
               : teacherReviewStatus(unassessedCount, flaggedCriteriaIds.size, pendingSubcriterionCount)}</small></div><div className="copy-review-final-actions">{(isFinalized || copyAnnotationsEnabled) && service.exportCopyAnnotationPdf && !isAnalyzing && images.length > 0 && proposal && unassessedCount === 0 && criterionProgress.isComplete && <CopyAnnotationPdfPanel
                 createPdf={service.exportCopyAnnotationPdf}
                 key={`${activeAssignmentId}-${currentCopyId}`}
@@ -7608,7 +7610,9 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
                 {flaggedCriteriaIds.size === 1 ? 'Voir le point à vérifier' : 'Voir les points à vérifier'}
               </Button>}<button type="button" className={canFinalizeTeacherReview ? 'primary-button' : 'secondary-button'} aria-keyshortcuts="Control+Enter Meta+Enter" disabled={!canFinalizeTeacherReview} onClick={() => void finalizeReview(true)}>{isFinalized ? 'Correction validée'
                 : finishInNotebook
-                  ? canAcceptReviewInBulk ? 'Accepter toutes les notes et revenir aux notes' : 'Valider et revenir aux notes'
+                  ? canAcceptReviewInBulk
+                    ? bulkEvidenceReview ? 'Confirmer toutes les notes proposées et revenir aux notes' : 'Accepter toutes les notes et revenir aux notes'
+                    : 'Valider et revenir aux notes'
                   : 'Valider et passer à la suivante'}</button></div></div>
           </div>
         </div>
@@ -7630,6 +7634,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
           }}>Accepter les notes et valider</Button>
         </>}
       >
+        {bulkEvidenceReview && <p>{bulkEvidenceReview.count} sous-note(s) ont été proposées mais leur preuve reste incertaine. Les confirmer en bloc conserve les points et ne marque pas les preuves comme vérifiées.</p>}
         <p>{flaggedCriteriaIds.size === 1 ? 'Il reste un critère à vérifier.' : `Il reste ${flaggedCriteriaIds.size} critères à vérifier.`} Cette action accepte en une fois les notes affichées, sans les modifier. Les critères non revus restent signalés comme acceptés sans vérification individuelle.</p>
       </Dialog>}
       {pendingTeacherAnnotationReview.length > 0 && <Dialog

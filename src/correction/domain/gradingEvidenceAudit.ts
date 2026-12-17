@@ -199,6 +199,13 @@ function inspectPositiveEvidence(
   return 'located';
 }
 
+/** The existing persisted audit message is also the provenance for older
+ * corrections. Do not treat a generic model or vision abstention as this audit. */
+export function gradingEvidenceReviewQuestion(criterion: RubricCriterion, subcriterion: RubricSubcriterion): string {
+  return 'Vérifiez la preuve de « ' + criterion.title + ' / ' + subcriterion.title
+    + ' » : citation absente, non littérale ou ne démontrant pas clairement l’attendu.';
+}
+
 /** Applies *negative-only* evidence checks to positive scores. The score is kept
  * as a visible provisional suggestion; evidence that is untraceable or unrelated
  * blocks automatic acceptance and identifies the exact teacher-defined item.
@@ -223,8 +230,7 @@ export function auditGradingEvidence(
       if (!expected || sub.points <= 0 || sub.assessmentStatus === 'not-evaluated') return sub;
       const evidenceStatus = inspectPositiveEvidence(studentText, sub.evidence, teacherCriterion, expected, verifiedQuestionScope);
       if (evidenceStatus === 'located') return { ...sub, evidenceStatus };
-      const question = 'Vérifiez la preuve de « ' + teacherCriterion.title + ' / ' + expected.title
-        + ' » : citation absente, non littérale ou ne démontrant pas clairement l’attendu.';
+      const question = gradingEvidenceReviewQuestion(teacherCriterion, expected);
       evidenceQuestions.push(question);
       return { ...sub, evidenceStatus, assessmentStatus: 'not-evaluated' as const, questionForTeacher: question };
     });
