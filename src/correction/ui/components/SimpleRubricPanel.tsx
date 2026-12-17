@@ -1,4 +1,4 @@
-import { Fragment, useId, useRef, useState, type ReactNode } from 'react';
+import { useId, useRef, useState, type ReactNode } from 'react';
 import { Button, Dialog, TextInput } from '../../../shared/ui/design-system/index.ts';
 import { sumGradeScores } from '../../../shared/domain/scorePrecision.ts';
 import type { RubricCriterion, RubricSubcriterion } from '../../domain/rubric.ts';
@@ -54,11 +54,40 @@ export function SimpleRubricPanel({ notebook, dictation, roster, onResults, onAd
     }));
     if (virtual) setDraft(blankQuestion());
   }
+  const [editing, setEditing] = useState<string | null>(null);
   const addedIndex = useRef<number | null>(null);
+  const addedChildId = useRef<string | null>(null);
   const [removeId, setRemoveId] = useState<string | null>(null);
   const removing = criteria.find(({ id }) => id === removeId);
   const incomplete = criteria.some(q => q.pointsPending);
   const total = sumGradeScores(criteria.map(({ maxPoints }) => maxPoints));
+  const numberField = (criterion: RubricCriterion, index: number) => <TextInput
+    aria-label={`Numéro de la question ${index + 1}`} maxLength={15}
+    value={criterion.questionNumber ?? (criterion.subcriteria?.length ? '' : String(index + 1))}
+    placeholder={criterion.subcriteria?.length ? '—' : undefined} disabled={disabled || locked}
+    onChange={event => onEdit(criterion.id, { questionNumber: criterion.subcriteria?.length && !event.currentTarget.value.trim() ? undefined : event.currentTarget.value })} />;
+  const titleField = (criterion: RubricCriterion, index: number, focus: boolean) => <TextInput
+    aria-label={`Intitulé de la question ${index + 1}`} data-empty-rubric={virtual ? '' : undefined}
+    aria-invalid={changed.includes(criterion) && !criterion.title.trim()} autoFocus={focus} value={criterion.title}
+    disabled={disabled || locked} maxLength={320} placeholder="Intitulé de la question"
+    ref={node => { if (node && addedIndex.current === index) { addedIndex.current = null; node.focus(); } }}
+    onChange={event => onEdit(criterion.id, { title: event.currentTarget.value })} />;
+  const maximumField = (criterion: RubricCriterion, index: number) => <TextInput
+    aria-label={`Points max. question ${index + 1}`} type="number" min={0} max={10000} step="0.01"
+    disabled={disabled || locked} aria-invalid={criterion.pointsPending} value={!criterion.pointsPending && Number.isFinite(criterion.maxPoints) ? criterion.maxPoints : ''}
+    onChange={event => onEdit(criterion.id, { maxPoints: event.currentTarget.value === '' ? 0 : event.currentTarget.valueAsNumber })} />;
+  const addChild = (criterion: RubricCriterion, index: number) => <Button variant="quiet"
+    disabled={disabled || locked || (criterion.subcriteria?.length ?? 0) >= 100}
+    aria-label={`Ajouter une sous-question à la question ${index + 1}`}
+    onClick={() => {
+      const id = `subcriterion-${crypto.randomUUID()}`;
+      addedChildId.current = id;
+      updateChildren(criterion, [...criterion.subcriteria ?? [], { id, title: '', description: '',
+        maxPoints: criterion.subcriteria?.length ? 0 : criterion.maxPoints }]);
+    }}>Ajouter une sous-question</Button>;
+  const removeQuestion = (criterion: RubricCriterion, index: number) => <Button variant="quiet"
+    disabled={disabled || locked} aria-label={`Supprimer la question ${index + 1}`}
+    onClick={() => setRemoveId(criterion.id)}>Supprimer</Button>;
   const panel = <section className="panel simple-rubric" aria-label="Questions et points">
     <h2 id={title} tabIndex={-1}>Barème</h2>
     {locked ? <div className="ds-action-group">
@@ -68,7 +97,9 @@ export function SimpleRubricPanel({ notebook, dictation, roster, onResults, onAd
       <div className="ds-action-group simple-rubric-tools">
         <Button variant="secondary" disabled={disabled || criteria.length >= 100} onClick={() => {
           addedIndex.current = rows.length;
-          onReplace([...rows, blankQuestion()]);
+          const next = blankQuestion();
+          if (rows.some(row => row.subcriteria?.length)) setEditing(next.id);
+          onReplace([...rows, next]);
           if (virtual) setDraft(blankQuestion());
         }}>+ Ajouter une question</Button>
       </div>
@@ -81,57 +112,75 @@ export function SimpleRubricPanel({ notebook, dictation, roster, onResults, onAd
       </div>
       {!dictating && importer}
     </>}
-    {rows.length ? <table>
-      <thead><tr><th scope="col">N°</th><th scope="col">Intitulé</th><th scope="col">Points max.</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
-      <tbody>{rows.map((criterion, index) => <Fragment key={criterion.id}><tr data-dictated={changed.includes(criterion) || undefined}>
-        <th scope="row"><TextInput aria-label={`Numéro de la question ${index + 1}`} maxLength={15}
-          value={criterion.questionNumber ?? (criterion.subcriteria?.length && criterion.subcriteria.every(child => child.questionNumber) ? '' : String(index + 1))}
-          placeholder={criterion.subcriteria?.length ? '—' : undefined} disabled={disabled || locked}
-          onChange={event => onEdit(criterion.id, { questionNumber: event.currentTarget.value })} /></th>
-        <td><TextInput aria-label={`Intitulé de la question ${index + 1}`} data-empty-rubric={virtual ? '' : undefined}
-          aria-invalid={changed.includes(criterion) && !criterion.title.trim()} autoFocus={virtual} value={criterion.title}
-          disabled={disabled || locked} maxLength={320} placeholder="Intitulé de la question"
-          ref={node => {
-            if (node && addedIndex.current === index) { addedIndex.current = null; node.focus(); }
-          }}
-          onChange={event => onEdit(criterion.id, { title: event.currentTarget.value })} /></td>
-        <td><TextInput aria-label={`Points max. question ${index + 1}`} type="number" min={0} max={10000} step="0.01"
-          disabled={disabled || locked || Boolean(criterion.subcriteria?.length)} aria-invalid={criterion.pointsPending} value={!criterion.pointsPending && Number.isFinite(criterion.maxPoints) ? criterion.maxPoints : ''}
-          onChange={event => onEdit(criterion.id, { maxPoints: event.currentTarget.value === '' ? 0 : event.currentTarget.valueAsNumber })} /></td>
-        <td><div className="ds-action-group simple-rubric-row-actions">
-          <Button variant="quiet" disabled={disabled || locked || (criterion.subcriteria?.length ?? 0) >= 100}
-            title="Ajouter une sous-question" aria-label={`Ajouter une sous-question à la question ${index + 1}`}
-            onClick={() => updateChildren(criterion, [...criterion.subcriteria ?? [], {
-              id: `subcriterion-${crypto.randomUUID()}`, title: '', description: '',
-              maxPoints: criterion.subcriteria?.length ? 0 : criterion.maxPoints,
-            }])}>+</Button>
-          {!virtual && <Button variant="quiet" disabled={disabled || locked} aria-label={`Supprimer la question ${index + 1}`}
-          onClick={() => setRemoveId(criterion.id)}>×</Button>}</div></td>
-      </tr>
-      {(criterion.subcriteria ?? []).map((child, childIndex, children) => {
-        const parentNumber = criterion.questionNumber ?? String(index + 1);
-        const childNumber = child.questionNumber ?? `${parentNumber}.${childIndex + 1}`;
-        const updateChild = (patch: Partial<RubricSubcriterion>) => updateChildren(criterion,
-          children.map(item => item.id === child.id ? { ...item, ...patch } : item));
-        return <tr className="simple-rubric-subquestion" key={child.id}>
-          <th scope="row"><TextInput aria-label={`Numéro de la sous-question ${index + 1}.${childIndex + 1}`}
-            value={childNumber} maxLength={15} disabled={disabled || locked}
-            onChange={event => updateChild({ questionNumber: event.currentTarget.value })} /></th>
-          <td><TextInput aria-label={`Intitulé de la sous-question ${index + 1}.${childIndex + 1}`}
-            placeholder="Intitulé de la sous-question" value={child.title} maxLength={320} disabled={disabled || locked}
-            onChange={event => updateChild({ title: event.currentTarget.value })} /></td>
-          <td><TextInput aria-label={`Points max. sous-question ${index + 1}.${childIndex + 1}`}
-            type="number" min={0} max={10000} step="0.01" value={child.maxPoints} disabled={disabled || locked}
-            onChange={event => {
-              const value = event.currentTarget.value === '' ? 0 : event.currentTarget.valueAsNumber;
-              if (Number.isFinite(value) && value >= 0 && value <= 10000) updateChild({ maxPoints: value });
-            }} /></td>
-          <td><Button variant="quiet" disabled={disabled || locked}
-            aria-label={`Supprimer la sous-question ${childNumber}`}
-            onClick={() => updateChildren(criterion, children.filter(item => item.id !== child.id))}>×</Button></td>
-        </tr>;
+    {rows.some(row => row.subcriteria?.length) ? <div className="simple-rubric-groups">
+      {rows.map((criterion, index) => {
+        const children = criterion.subcriteria ?? [];
+        const grouped = children.length > 0;
+        const number = criterion.questionNumber ?? (grouped ? '' : String(index + 1));
+        const subtitle = number ? `Question ${number}` : grouped ? 'Partie' : `Question ${index + 1}`;
+        const opened = editing === criterion.id;
+        return <section className={`simple-rubric-question${grouped ? ' is-group' : ''}`} key={criterion.id}
+          aria-label={criterion.title.trim() || subtitle}>
+          <div className="simple-rubric-group-header">
+            <div className="simple-rubric-group-title"><p>{subtitle}{grouped && ` · ${children.length} sous-question${children.length === 1 ? '' : 's'}`}</p>
+              <h3>{criterion.title.trim() || 'Question sans intitulé'}</h3></div>
+            <div className="simple-rubric-group-actions">
+              {grouped ? <output className="simple-rubric-subtotal" aria-label={`Sous-total · ${criterion.title || subtitle}`}>
+                Sous-total : {sumGradeScores(children.map(child => child.maxPoints)).toLocaleString('fr-FR')} pts
+              </output> : <label className="simple-rubric-standalone-points">Points max.
+                {maximumField(criterion, index)}
+              </label>}
+              {!locked && <Button variant="quiet" disabled={disabled} aria-expanded={opened}
+                onClick={() => setEditing(opened ? null : criterion.id)}>{opened ? 'Fermer' : 'Modifier la question'}</Button>}
+            </div>
+          </div>
+          {opened && !locked && <div className="simple-rubric-group-editor">
+            <label>N° {numberField(criterion, index)}</label>
+            <label>Intitulé {titleField(criterion, index, true)}</label>
+            {!grouped && addChild(criterion, index)}
+            {removeQuestion(criterion, index)}
+          </div>}
+          {grouped && <div className="simple-rubric-group-body">
+            <table aria-label={`Sous-questions · ${criterion.title || subtitle}`}>
+              <thead><tr><th scope="col">N°</th><th scope="col">Sous-question</th><th scope="col">Points max.</th>
+                {!locked && <th scope="col"><span className="visually-hidden">Actions</span></th>}</tr></thead>
+              <tbody>{children.map((child, childIndex) => {
+                const childNumber = child.questionNumber ?? `${criterion.questionNumber || index + 1}.${childIndex + 1}`;
+                const updateChild = (patch: Partial<RubricSubcriterion>) => updateChildren(criterion,
+                  children.map(item => item.id === child.id ? { ...item, ...patch } : item));
+                return <tr key={child.id}>
+                  <th scope="row"><TextInput aria-label={`Numéro de la sous-question ${index + 1}.${childIndex + 1}`}
+                    value={childNumber} maxLength={15} disabled={disabled || locked}
+                    onChange={event => updateChild({ questionNumber: event.currentTarget.value })} /></th>
+                  <td><TextInput aria-label={`Intitulé de la sous-question ${index + 1}.${childIndex + 1}`}
+                    placeholder="Intitulé de la sous-question" value={child.title} maxLength={320} disabled={disabled || locked}
+                    ref={node => { if (node && addedChildId.current === child.id) { addedChildId.current = null; node.focus(); } }}
+                    onChange={event => updateChild({ title: event.currentTarget.value })} /></td>
+                  <td><TextInput aria-label={`Points max. sous-question ${index + 1}.${childIndex + 1}`}
+                    type="number" min={0} max={10000} step="0.01" value={child.maxPoints} disabled={disabled || locked}
+                    onChange={event => {
+                      const value = event.currentTarget.value === '' ? 0 : event.currentTarget.valueAsNumber;
+                      if (Number.isFinite(value) && value >= 0 && value <= 10000) updateChild({ maxPoints: value });
+                    }} /></td>
+                  {!locked && <td><Button variant="quiet" disabled={disabled} aria-label={`Supprimer la sous-question ${childNumber}`}
+                    onClick={() => updateChildren(criterion, children.filter(item => item.id !== child.id))}>Supprimer</Button></td>}
+                </tr>;
+              })}</tbody>
+            </table>
+            {!locked && addChild(criterion, index)}
+          </div>}
+        </section>;
       })}
-      </Fragment>)}</tbody>
+    </div> : rows.length ? <table>
+      <thead><tr><th scope="col">N°</th><th scope="col">Intitulé</th><th scope="col">Points max.</th><th scope="col"><span className="visually-hidden">Actions</span></th></tr></thead>
+      <tbody>{rows.map((criterion, index) => <tr key={criterion.id} data-dictated={changed.includes(criterion) || undefined}>
+        <th scope="row">{numberField(criterion, index)}</th>
+        <td>{titleField(criterion, index, virtual)}</td>
+        <td>{maximumField(criterion, index)}</td>
+        <td>{!locked && <details className="simple-rubric-row-menu"><summary>Actions<span className="visually-hidden"> de la question {index + 1}</span></summary>
+          {addChild(criterion, index)}
+        </details>}{!locked && !virtual && removeQuestion(criterion, index)}</td>
+      </tr>)}</tbody>
     </table> : <p>Aucune question pour l’instant.</p>}
     {criteria.length > 0 && <strong className="rubric-total">{incomplete ? 'Total provisoire' : 'Total'} : {total.toLocaleString('fr-FR')} points</strong>}
     {onOpenNotebook && criteria.length > 0 && !canOpenNotebook && <p role="status">
@@ -147,7 +196,7 @@ export function SimpleRubricPanel({ notebook, dictation, roster, onResults, onAd
     {removing && <Dialog title="Supprimer cette question ?" onClose={() => setRemoveId(null)}
       actions={<><Button variant="secondary" autoFocus onClick={() => setRemoveId(null)}>Annuler</Button>
         <Button variant="danger" disabled={disabled || locked} onClick={() => {
-          onRemove(removing.id); setRemoveId(null);
+          onRemove(removing.id); setRemoveId(null); setEditing(null);
         }}>Supprimer la question</Button></>}>
       <p>« {removing.title.trim() || 'Question sans intitulé'} » et ses éventuels détails IA seront retirés du barème.</p>
     </Dialog>}

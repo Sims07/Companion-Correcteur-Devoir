@@ -264,7 +264,9 @@ test('a PDF with a merged question cell reaches dictation as separately scored s
   await page.locator('#rubric-file').setInputFiles({
     name: 'bareme-groupe.pdf', mimeType: 'application/pdf', buffer: Buffer.from(pdf.output('arraybuffer')),
   });
-  await expect(panel.getByLabel('Intitulé de la question 1')).toHaveValue('Analyse du document', { timeout: 15_000 });
+  await expect(panel.getByRole('heading', { name: 'Analyse du document' })).toBeVisible({ timeout: 15_000 });
+  await expect(panel.getByLabel('Points max. question 1')).toHaveCount(0);
+  await expect(panel.getByLabel('Sous-total · Analyse du document')).toHaveText('Sous-total : 5 pts');
   await expect(panel).toContainText('Total : 5 points');
   expect(phases).toEqual(['vision', 'structuration']);
   await panel.getByRole('button', { name: 'Saisir les notes', exact: true }).click();

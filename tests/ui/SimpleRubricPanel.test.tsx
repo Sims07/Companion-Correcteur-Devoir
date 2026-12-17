@@ -18,13 +18,37 @@ it('displays independent questions inside an unnumbered group and derives its ma
   await act(async () => root.render(<SimpleRubricPanel criteria={criteria} disabled={false} locked={false}
     importer={null} canOpenNotebook onReplace={onReplace} onEdit={vi.fn()} onRemove={vi.fn()} />));
   try {
-    expect(input('Numéro de la question 1').value).toBe('');
-    expect(input('Points max. question 1').disabled).toBe(true);
+    expect(host.textContent).toContain('Partie · 2 sous-questions');
+    expect(host.querySelector('output')?.textContent).toContain('Sous-total : 5 pts');
+    expect(input('Points max. question 1')).toBeNull();
+    expect(host.textContent).toContain('Ajouter une sous-question');
     expect(input('Numéro de la sous-question 1.1').value).toBe('3');
     expect(input('Numéro de la sous-question 1.2').value).toBe('4');
     expect(host.textContent).toContain('Total : 5 points');
     await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="Supprimer la sous-question 3"]')!.click());
     expect(onReplace).toHaveBeenCalledWith([{ ...criteria[0], maxPoints: 3, subcriteria: [criteria[0].subcriteria![1]] }]);
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});
+
+it('keeps a flat rubric in the classic editable table without a subtotal', async () => {
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  const criteria: RubricCriterion[] = [
+    { id: 'a', title: 'Observer', description: '', maxPoints: 2 },
+    { id: 'b', title: 'Conclure', description: '', maxPoints: 3 },
+  ];
+  try {
+    await act(async () => root.render(<SimpleRubricPanel criteria={criteria} disabled={false} locked={false}
+      importer={null} canOpenNotebook onReplace={vi.fn()} onEdit={vi.fn()} onRemove={vi.fn()} />));
+    expect(host.querySelectorAll('table')).toHaveLength(1);
+    expect(host.querySelector('output')).toBeNull();
+    const points = host.querySelector<HTMLInputElement>('[aria-label="Points max. question 2"]');
+    expect(points?.value).toBe('3');
+    expect(points?.disabled).toBe(false);
   } finally {
     await act(async () => root.unmount());
     host.remove();
