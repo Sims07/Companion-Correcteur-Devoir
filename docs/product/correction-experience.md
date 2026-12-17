@@ -171,6 +171,14 @@ détaillées** augmente le niveau de détail. Les anciennes corrections sans rai
 individuelle peuvent afficher l’élément relevé, identifié comme tel, sans nouvel
 appel. Une note modifiée ne reprend pas une justification de la note initiale.
 
+Le budget de sortie automatique d’un critère de biologie tient compte de ses
+sous-critères et des justifications détaillées, même sans Thinking. Si le
+serveur indique « completed » mais coupe un JSON illisible au budget demandé,
+Companion l’identifie comme une limite de génération et recommence le même
+critère une fois avec plus de marge, sans tenter de réparer le fragment.
+Un plafond de sortie choisi dans les réglages IA reste prioritaire : s’il est
+atteint, l’application le signale sans refaire la requête au même plafond.
+
 
 Les pages de la copie suivent, avec les remarques dans leurs marges. La synthèse
 d'une correction archivée reprend les notes enregistrées pour cette copie, pas

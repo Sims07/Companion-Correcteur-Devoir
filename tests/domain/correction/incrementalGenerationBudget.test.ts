@@ -24,4 +24,11 @@ describe('incremental generation budget', () => {
     expect(isIncrementalGenerationLimitError('done_reason=length')).toBe(true);
     expect(isIncrementalGenerationLimitError('Load failed')).toBe(false);
   });
+  it('scales with the number of detailed justifications without lowering the base reasoning budget', () => {
+    expect(incrementalGenerationTokenLimit(false, '', { subcriteria: 9 })).toBe(2048);
+    expect(incrementalGenerationTokenLimit(false, '', { subcriteria: 9, detailedJustifications: true })).toBe(3072);
+    expect(incrementalGenerationTokenLimit(false, 'Limite de génération atteinte', { subcriteria: 9, detailedJustifications: true })).toBe(6144);
+    expect(incrementalGenerationTokenLimit('high', '', { subcriteria: 100, detailedJustifications: true })).toBe(8192);
+  });
+
 });

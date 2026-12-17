@@ -1014,6 +1014,7 @@ export function createOllamaProvider(
             onProgress?.({ type: 'model-load', role: tracking.kind === 'vision' ? 'reading' : 'analysis', durationMs: result.loadMs });
           }
           let gradingContent = result.content;
+          let inferredIncrementalLimit = false;
           let localJsonRepair: ModelJsonRepair | undefined;
           const gradingJson = Boolean(json && analysisSampling);
           const unexpectedFinish = result.doneReason
@@ -1038,11 +1039,23 @@ export function createOllamaProvider(
             const { normalized, syntax, repair, position } = diagnoseModelJson(result.content, Boolean(completedGeneration));
             if (completedGeneration && normalized !== undefined) gradingContent = normalized;
             if (completedGeneration && repair !== 'envelope') localJsonRepair = repair;
+            // A single text criterion can hit the outbound limit while Responses
+            // still reports completed/stop. A valid or locally repairable JSON
+            // at the same token count is not evidence of truncation.
+            inferredIncrementalLimit = !turnZoom && syntax === 'invalid' &&
+              (tracking?.promptId === 'grading.incremental' || tracking?.promptId === 'grading.incremental-repair') &&
+              result.generatedTokens !== undefined && result.generatedTokens >= (tracking.generationTokenLimit ?? 2048);
+
             if (call) {
               Object.assign(call, { syntax, repair, position, durationMs: Date.now() - startedAt,
                 ...(syntax !== 'valid' ? { normalizationMs: performance.now() - normalizationStarted } : {}) });
-              publishGradingDiagnostic({ type: 'call', call: { ...call },
-                ...(syntax === 'repairable' ? { normalized } : {}) });
+              if (inferredIncrementalLimit) {
+                call.failure = 'generation';
+                recordUnavailable();
+              } else {
+                publishGradingDiagnostic({ type: 'call', call: { ...call },
+                  ...(syntax === 'repairable' ? { normalized } : {}) });
+              }
             }
           } else {
             if (call && gradingJson) call.failure = 'generation';
@@ -1107,6 +1120,11 @@ export function createOllamaProvider(
           // Never parse, retry or award points from a looping partial JSON answer.
           if (repetitionError) throw new GradingResponseFailure('generation', repetitionError);
           if (interruptionError) throw new GradingResponseFailure('generation', interruptionError);
+          if (inferredIncrementalLimit) {
+            const budget = tracking?.generationTokenLimit ?? 2048;
+            throw new GradingResponseFailure('generation',
+              `Limite de génération atteinte : le JSON s’arrête avant la fin après ${result.generatedTokens} tokens sur un budget de ${budget}. Aucune note n’est attribuée à ce critère.`);
+          }
           if (result.doneReason === 'length' && !tracking?.allowTruncated) {
             throw new GradingResponseFailure('generation', `Analyse incomplète : ${providerName} a atteint la limite de génération (done_reason=length, num_predict=${tracking?.generationTokenLimit ?? 2048}). La réponse partielle n’est pas exploitable comme correction. Réduisez la longueur des données ou relancez avec un budget adapté.`);
           }
@@ -1760,6 +1778,8 @@ export function createOllamaProvider(
           let callDiagnostic: GradingCallDiagnostic | undefined;
           const target = gradingTarget(request.gradingTarget!.correctionId, 'criterion', index + 1, criteria.length);
           let branchFallback = false;
+          const budgetShape = { subcriteria: expectedSubcriteria.length, detailedJustifications: settings.detailedJustifications };
+          const budgetFor = (error = '') => gradingOutputTokens ?? incrementalGenerationTokenLimit(analysisThink, error, budgetShape);
           for (let attempt = 1; attempt <= 2; attempt += 1) {
             signal?.throwIfAborted();
             attempts = attempt;
@@ -1781,7 +1801,8 @@ export function createOllamaProvider(
                   onCallDiagnostic: call => { callDiagnostic = call; },
                   onMetrics: metrics => { criterionDiagnosticMetrics.push(metrics); },
                   promptId: attempt === 1 || generationLimitRetry || branchFallback ? 'grading.incremental' : 'grading.incremental-repair',
-                  generationTokenLimit: incrementalGenerationTokenLimit(analysisThink, attempt > 1 ? lastError : ''),
+                  generationTokenLimit: budgetFor(attempt > 1 ? lastError : ''),
+                  generationRetry: generationLimitRetry,
                   deferResult: diagnosticTracking,
                   intent: `Analyser le critère ${criterion.title}${(textParentUnavailable || branchFallback) && !criterion.correctionContract ? ' · sans contexte mère' : ''}`,
                   context: `critère ${index + 1}/${criteria.length} · ${request.images?.map((image) => image.fileName).filter(Boolean).join(', ') || 'copie'}` },
@@ -1830,15 +1851,16 @@ export function createOllamaProvider(
                 continue;
               }
               const retryable = /Preuve manquante|JSON invalide|JSON tronquée|réponse JSON|proposition valide|en dehors du barème|limite de génération|done_reason=length|réponse vide|tronqué|incomplet|somme des sous-critères|sous-critère manquant|évaluation invalide pour le sous-critère|preuve manquante pour le sous-critère|ne contient pas tous les sous-critères/i.test(lastError);
-              if (attempt === 1 && retryable) continue;
+              if (attempt === 1 && retryable && (!isIncrementalGenerationLimitError(lastError) || budgetFor(lastError) > budgetFor())) continue;
               break;
             }
           }
           publishGradingDiagnostic({ type: 'result', target, attempts,
             result: signal?.aborted ? 'cancelled' : succeeded ? 'validated' : 'failed' });
           if (!succeeded) {
-            failed[index] = criterion.title;
-            onCriterionUpdate?.({ ...baseUpdate, status: 'failed', attempt: 2, error: lastError });
+            failed[index] = isIncrementalGenerationLimitError(lastError)
+              ? `${criterion.title} : limite de génération atteinte` : criterion.title;
+            onCriterionUpdate?.({ ...baseUpdate, status: 'failed', attempt: attempts, error: lastError });
             onProgress?.({ type: 'criterion', criterionIndex: index + 1, criterionTotal: criteria.length, status: 'failed' });
           }
         });
