@@ -122,3 +122,6 @@
   .gb-open .gb-rubric .simple-rubric.panel > table { grid-row:2; }
   .gb-rubric .simple-rubric.panel > .rubric-total { grid-row:3; }
 }
+
+.simple-rubric-subquestion td:nth-child(2) { padding-inline-start: var(--ds-space-3); }
+.simple-rubric-row-actions { display: grid; gap: var(--ds-space-1); justify-content: end; }

@@ -4,14 +4,14 @@ interface ScoreCommand { type: 'score'; copyId: string; questionId: string; poin
 type NotebookCommand = ScoreCommand | { type: 'open'; copyId: string };
 
 function numberedQuestion(notebook: Notebook, reference: string) {
-  return notebook.questions.find((item, index) => (item.numero ?? String(index + 1)) === reference);
+  return notebook.questions.find((item, index) => (item.numero ?? String(index + 1)) === reference.toLowerCase());
 }
 
 const spokenPoints = ['zéro', 'un', 'deux', 'trois', 'quatre', 'cinq', 'six', 'sept', 'huit', 'neuf', 'dix'];
 
 const scoreExpression = String.raw`\d{1,5}(?:[.,]\d{1,2})?|${spokenPoints.join('|')}`;
 const singleScore = new RegExp(
-  String.raw`^(${scoreExpression})(?:\s+points?)?\s+(?:pour|à)\s+la\s+question\s+([1-9]\d{0,2}(?:\.\d{1,3}){0,3})\.?$`,
+  String.raw`^(${scoreExpression})(?:\s+points?)?\s+(?:pour|à)\s+la\s+question\s+([1-9]\d{0,2}(?:\.\d{1,3}){0,3}[a-z]?)\.?$`,
   'iu',
 );
 
@@ -36,7 +36,7 @@ function copyName(value: string) {
 
 // The whole sentence must express a single, explicit replacement; otherwise let LM Studio interpret it.
 export function readExplicitNotebookRevision(notebook: Notebook, text: string): NotebookCommand[] | null {
-  const match = /^pour la copie de (.{1,120}?),\s*(?:finalement\s+)?(?:je vais mettre|je mets)\s+(\d{1,5}(?:[.,]\d{1,2})?|zéro|un|deux|trois|quatre|cinq|six|sept|huit|neuf|dix)\s+points?\s+pour la question\s+([1-9]\d{0,2}(?:\.\d{1,3}){0,3})\.?$/iu.exec(text.trim());
+  const match = /^pour la copie de (.{1,120}?),\s*(?:finalement\s+)?(?:je vais mettre|je mets)\s+(\d{1,5}(?:[.,]\d{1,2})?|zéro|un|deux|trois|quatre|cinq|six|sept|huit|neuf|dix)\s+points?\s+pour la question\s+([1-9]\d{0,2}(?:\.\d{1,3}){0,3}[a-z]?)\.?$/iu.exec(text.trim());
   if (!match) return null;
   const question = numberedQuestion(notebook, match[3]);
   if (!question) return null;
@@ -69,7 +69,7 @@ export function readExplicitNotebookScores(notebook: Notebook, text: string): No
   }
   if (!copyId || !notebook.copies.some(copy => copy.id === copyId)) return null;
 
-  const clause = /(\d{1,5}(?:[.,]\d{1,2})?)(?:\s*(points?))?\s+(?:pour|à)\s+la\s+question\s+([1-9]\d{0,2}(?:\.\d{1,3}){0,3})/iy;
+  const clause = /(\d{1,5}(?:[.,]\d{1,2})?)(?:\s*(points?))?\s+(?:pour|à)\s+la\s+question\s+([1-9]\d{0,2}(?:\.\d{1,3}){0,3}(?:[a-z](?![a-z]))?)/iy;
   const separator = /\s*(?:[,;]|\s+et)\s*/iy;
   const commands: ScoreCommand[] = [];
   const seen = new Set<string>();

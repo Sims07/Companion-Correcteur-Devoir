@@ -29,3 +29,4 @@ Les ADR documentent le pourquoi des décisions durables. La date de formalisatio
 | [ADR-0021](0021-target-average.md) | Recherche locale de pondérations du carnet | Proposé |
 | [ADR-0022](0022-ci-tests-par-contexte.md) | Sélection des tests CI par contexte | Accepté |
 | [ADR-0023](0023-validated-corrections-in-gradebook.md) | Projection des corrections validées dans le carnet | Accepté |
+| [ADR-0024](0024-hierarchical-rubric-notebook.md) | Barème hiérarchique partagé avec le carnet | Accepté |

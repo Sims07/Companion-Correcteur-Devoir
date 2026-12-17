@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import { jsPDF } from 'jspdf';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { expect, test, type Page } from '@playwright/test';
 
@@ -200,6 +201,81 @@ test('a new devoir opens the simple rubric and the same questions feed the noteb
   await expect(panel.getByLabel('Intitulé de la question 1')).toBeDisabled();
   await expect(panel).toContainText('Ajuster le barème');
 
+});
+
+test('a PDF with a merged question cell reaches dictation as separately scored subquestions', async ({ page }) => {
+  await mockMicrophone(page);
+  const spoken = 'Un point pour 1a, deux points pour 1b.';
+  const children = [
+    { questionNumber: '1a', title: 'Observation', description: 'Relever le changement.', maxPoints: 2 },
+    { questionNumber: '1b', title: 'Justification', description: 'Relier au document.', maxPoints: 3 },
+  ];
+  const extracted = { title: 'Barème fictif', criteria: [
+    { questionNumber: '1', title: 'Analyse du document', description: 'Analyser le document.', maxPoints: 5, subcriteria: children },
+  ] };
+  const phases: string[] = [];
+  await page.route('http://localhost:11434/**', async route => {
+    const path = new URL(route.request().url()).pathname;
+    if (path === '/api/tags') return route.fulfill({ json: { models: [{ name: 'barème-local:4b' }] } });
+    if (path === '/api/show') return route.fulfill({ json: { capabilities: ['completion', 'vision'] } });
+    if (path !== '/api/chat') return route.fulfill({ status: 404, json: {} });
+    const body = route.request().postDataJSON();
+    if (!body.stream && !body.format) return route.fulfill({ json: { message: { content: 'OK' } } });
+    if (body.messages.some((message: { images?: string[] }) => message.images?.length)) {
+      phases.push('vision');
+      return route.fulfill({ contentType: 'application/x-ndjson', body: JSON.stringify({
+        message: { content: 'Tableau : Q1 Analyse du document, cellule fusionnée sur 2 lignes, total 5 points. Ligne 1a Observation 2 points. Ligne 1b Justification 3 points.' }, done: true,
+      }) + '\n' });
+    }
+    phases.push('structuration');
+    return route.fulfill({ json: { message: { content: JSON.stringify(extracted) }, done: true } });
+  });
+  await page.route(requestOrigin + '/v1/audio/transcriptions', route => route.fulfill({ json: { text: spoken } }));
+  await page.route(requestOrigin + '/v1/chat/completions', async route => {
+    const { copieActive, questions } = JSON.parse(route.request().postDataJSON().messages[1].content);
+    expect(questions).toHaveLength(2);
+    return route.fulfill({ json: { choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({
+      needsClarification: false,
+      commands: children.map((child, index) => ({
+        type: 'score', copyId: copieActive, questionId: questions.find((q: { numero: string }) => q.numero === child.questionNumber).id, points: index + 1,
+      })),
+    }) } }] } });
+  });
+
+  await page.goto('/');
+  await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: 'Réglages IA' }).click();
+  const settings = page.getByRole('region', { name: 'Réglages de l’intelligence artificielle' });
+  await settings.getByRole('button', { name: 'Tester la connexion' }).click();
+  await settings.getByLabel('Modèle principal').selectOption('barème-local:4b');
+  await page.getByRole('button', { name: 'Terminé', exact: true }).click();
+  await page.getByRole('button', { name: /Créer un devoir/ }).click();
+  await page.getByLabel('Nom du devoir').fill('Exercice avec sous-questions');
+  await page.getByRole('button', { name: /Préparer le barème/ }).click();
+  const panel = page.getByRole('region', { name: 'Questions et points' });
+  await panel.getByText('Importer un barème depuis un document', { exact: true }).click();
+
+  const pdf = new jsPDF();
+  pdf.rect(20, 20, 160, 30);
+  pdf.line(85, 20, 85, 50);
+  pdf.line(85, 35, 180, 35); // No horizontal rule in the parent column (merged cell).
+  pdf.text('Q1 Analyse du document', 23, 33);
+  pdf.text('1a Observation : 2 points', 89, 29);
+  pdf.text('1b Justification : 3 points', 89, 44);
+  await page.locator('#rubric-file').setInputFiles({
+    name: 'bareme-groupe.pdf', mimeType: 'application/pdf', buffer: Buffer.from(pdf.output('arraybuffer')),
+  });
+  await expect(panel.getByLabel('Intitulé de la question 1')).toHaveValue('Analyse du document', { timeout: 15_000 });
+  await expect(panel).toContainText('Total : 5 points');
+  expect(phases).toEqual(['vision', 'structuration']);
+  await panel.getByRole('button', { name: 'Saisir les notes', exact: true }).click();
+  await addCopy(page, 'Copie fictive');
+  await configureVoice(page);
+  await speak(page);
+  await expect(page.getByLabel(/1a\. Observation/)).toHaveValue('1');
+  await expect(page.getByLabel(/1b\. Justification/)).toHaveValue('2');
+  await expect(page.getByLabel(/1\. Analyse du document/)).toHaveCount(0);
+  await expect(page.getByLabel('Sous-total question 1')).toContainText('3 / 5');
+  await expect(page.locator('.voice-total')).toContainText('3 / 5');
 });
 
 async function microphoneAtRight(page: Page, name: string) {

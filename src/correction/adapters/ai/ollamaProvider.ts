@@ -1927,7 +1927,7 @@ import type { ImportedRubric, RubricImportProgress } from '../../ports/correctio
 
 function rubricSlug(value: string, index: number): string {
   const slug = value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
-  return slug || `critere-${index + 1}`;
+  return slug.slice(0, 100).replace(/-$/, '') || `critere-${index + 1}`;
 }
 
 /** Read each page, then structure the transcriptions with a JSON schema; no provider fallback. */
@@ -2033,6 +2033,17 @@ export async function importRubricImageWithOllama(
   const chunks = splitRubricTranscriptions(transcriptions);
   if (chunks.length === 0) throw new Error('Aucun texte exploitable n’a été transcrit depuis le barème.');
   const fileName = images[0]?.fileName?.replace(/ · page \d+$/, '') ?? 'barème';
+  const subcriterionSchema = {
+    type: 'object',
+    properties: {
+      title: { type: 'string' },
+      description: { type: 'string' },
+      questionNumber: { type: ['string', 'null'] },
+      maxPoints: { type: 'number' },
+    },
+    required: ['title', 'description', 'questionNumber', 'maxPoints'],
+    additionalProperties: false,
+  };
   const schema = {
     type: 'object',
     properties: {
@@ -2044,9 +2055,11 @@ export async function importRubricImageWithOllama(
           properties: {
             title: { type: 'string' },
             description: { type: 'string' },
-            maxPoints: { type: 'number' },
+            questionNumber: { type: ['string', 'null'] },
+            maxPoints: { type: ['number', 'null'] },
+            subcriteria: { type: 'array', items: subcriterionSchema },
           },
-          required: ['title', 'description', 'maxPoints'],
+          required: ['title', 'description', 'questionNumber', 'maxPoints', 'subcriteria'],
           additionalProperties: false,
         },
       },
@@ -2197,7 +2210,17 @@ export async function importRubricImageWithOllama(
     let suffix = 2;
     while (seenIds.has(id)) { id = `${baseId}-${suffix}`; suffix += 1; }
     seenIds.add(id);
-    return { id, title: criterion.title.trim(), description: criterion.description.trim(), maxPoints: criterion.maxPoints };
+    const subcriteria = criterion.subcriteria?.map((child, childIndex) => ({
+      ...child, id: `${id}-subcriterion-${childIndex + 1}`,
+    }));
+    return {
+      id,
+      title: criterion.title.trim(),
+      description: criterion.description.trim(),
+      maxPoints: criterion.maxPoints ?? sumGradeScores((subcriteria ?? []).map(child => child.maxPoints)),
+      ...(criterion.questionNumber ? { questionNumber: criterion.questionNumber } : {}),
+      ...(subcriteria?.length ? { subcriteria } : {}),
+    };
   });
   const rubric: Rubric = { title: recovered.title, criteria };
   const validation = validateRubric(rubric);

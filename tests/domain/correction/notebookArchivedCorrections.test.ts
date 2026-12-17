@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { LocalCorrection } from '../../../src/correction/domain/localCorrection.ts';
+import { notebookQuestions } from '../../../src/correction/domain/notebookRoster.ts';
 import { projectNotebookCorrections } from '../../../src/correction/domain/notebookArchivedCorrections.ts';
 import { addNotebookCopy, applyNotebookCommands, createNotebook, parseStoredNotebook, removeNotebookCopy, reweightNotebook } from '../../../src/correction/domain/voiceNotebook.ts';
 import { readNotebookResults } from '../../../src/correction/domain/voiceNotebookResults.ts';
@@ -98,4 +99,26 @@ it('ne laisse vide que la partie manuelle explicitement exclue, sans inventer de
   expect(readNotebookResults(book).average).toBeNull();
   original.snapshot!.rubric.criteria[1].analysisMode = 'text';
   expect(project().notImported).toBe(1);
+});
+
+it('projects only archive children whose scale and sum match the validated parent', () => {
+  const saved = archive('detailed', 3);
+  const snapshot = saved.snapshot!;
+  const criterion = snapshot.rubric.criteria[0];
+  criterion.subcriteria = [
+    { id: 'a', title: 'Observation', description: '', maxPoints: 2 },
+    { id: 'b', title: 'Explication', description: '', maxPoints: 2 },
+  ];
+  snapshot.review[0].subcriteria = criterion.subcriteria.map((row, i) => ({
+    subcriterionId: row.id, title: row.title, points: i + 1, maxPoints: row.maxPoints, evidence: '',
+  }));
+  const leaves = notebookQuestions(snapshot.rubric.criteria);
+  const book = createNotebook('devoir', leaves);
+  expect(projectNotebookCorrections(book, leaves, [saved]).notebook.copies[0].points)
+    .toEqual({ [leaves[0].id]: 1, [leaves[1].id]: 2 });
+  snapshot.review[0].teacherPoints = 2;
+  expect(projectNotebookCorrections(book, leaves, [saved])).toEqual({ notebook: book, notImported: 1 });
+  snapshot.review[0].teacherPoints = 3;
+  criterion.maxPoints = 5;
+  expect(projectNotebookCorrections(book, leaves, [saved])).toEqual({ notebook: book, notImported: 1 });
 });

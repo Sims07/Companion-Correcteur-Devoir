@@ -1,4 +1,15 @@
-export interface RecoveredRubricCriterion { title: string; description: string; maxPoints: number; }
+interface RecoveredRubricElement { title: string; description: string; questionNumber?: string; }
+interface RecoveredRubricLeaf extends RecoveredRubricElement { maxPoints: number; }
+export interface RecoveredRubricCriterion extends RecoveredRubricElement {
+  /** A group's unprinted total is calculated only after all pages are consolidated. */
+  maxPoints: number | null;
+  subcriteria?: RecoveredRubricLeaf[];
+}
+function questionNumberOf(entry: Record<string, unknown>): { questionNumber?: string } {
+  const value = entry.questionNumber;
+  const questionNumber = typeof value === 'string' ? value.trim().replace(/^(?:question|q)\s*(?=\d)/i, '').toLowerCase() : '';
+  return questionNumber && questionNumber.length <= 15 ? { questionNumber } : {};
+}
 export interface RecoveredRubric { title: string; criteria: RecoveredRubricCriterion[]; warnings: string[]; }
 function isRecord(value: unknown): value is Record<string, unknown> { return typeof value === 'object' && value !== null && !Array.isArray(value); }
 function parsePoints(value: unknown): number | undefined {
@@ -18,9 +29,9 @@ function extractObjects(raw: string, start: number): unknown[] {
       if (quoted) { if (escaped) escaped = false; else if (ch === '\\') escaped = true; else if (ch === '"') quoted = false; continue; }
       if (ch === '"') quoted = true; else if (ch === '{') depth += 1; else if (ch === '}' && --depth === 0) { end = i; break; }
     }
-    if (end < 0) { cursor = begin + 1; continue; }
+    if (end < 0) break; // An unfinished parent's children cannot be recovered as independent criteria.
     try { result.push(JSON.parse(raw.slice(begin, end + 1).replace(/,\s*([}\]])/g, '$1'))); cursor = end + 1; }
-    catch { cursor = begin + 1; }
+    catch { cursor = end + 1; }
   }
   return result;
 }
@@ -47,8 +58,36 @@ export function recoverRubricResponse(raw: string, fallbackTitle = 'Barème impo
     const points = parsePoints(entry.maxPoints ?? entry.max_points ?? entry.points ?? entry.maximum);
     const title = typeof titleValue === 'string' ? titleValue.trim() : '';
     const description = typeof descriptionValue === 'string' ? descriptionValue.trim() : '';
-    if (points === undefined || (!title && !description)) { rejected += 1; continue; }
-    criteria.push({ title: title || description.slice(0, 100) || `Critère ${index + 1}`, description: description || 'À préciser par l’enseignant.', maxPoints: points });
+    const subcriteria: RecoveredRubricLeaf[] = [];
+    if (entry.subcriteria != null) {
+      if (!Array.isArray(entry.subcriteria)) throw new Error('Sous-critères du barème extrait illisibles.');
+      for (const child of entry.subcriteria) {
+        const childTitle = isRecord(child) && typeof child.title === 'string' ? child.title.trim() : '';
+        const childPoints = isRecord(child) ? parsePoints(child.maxPoints) : undefined;
+        if (!isRecord(child) || !childTitle || childPoints === undefined || childPoints < 0
+            || child.subcriteria != null) {
+          throw new Error(`Sous-critère illisible ou non noté dans « ${title || index + 1} » ; vérifiez la réponse du modèle.`);
+        }
+        subcriteria.push({
+          title: childTitle,
+          description: typeof child.description === 'string' ? child.description.trim() : '',
+          maxPoints: childPoints,
+          ...questionNumberOf(child),
+        });
+      }
+    }
+    const rawMaximum = entry.maxPoints ?? entry.max_points ?? entry.points ?? entry.maximum;
+    if ((points === undefined && (rawMaximum != null || !subcriteria.length)) || (!title && !description)) {
+      rejected += 1;
+      continue;
+    }
+    criteria.push({
+      title: title || description.slice(0, 100) || `Critère ${index + 1}`,
+      description: description || 'À préciser par l’enseignant.',
+      maxPoints: points ?? null,
+      ...questionNumberOf(entry),
+      ...(subcriteria.length ? { subcriteria } : {}),
+    });
     if (!description) warnings.push(`Description à préciser pour « ${title} ».`);
   }
   if (rejected) warnings.push(`${rejected} entrée(s) non exploitable(s) ignorée(s).`);

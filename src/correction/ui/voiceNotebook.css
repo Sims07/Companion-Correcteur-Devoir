@@ -417,3 +417,13 @@
   .voice-notebook-title-line h3 { font-size:.9rem; }
   .voice-notebook-desk { padding:var(--ds-space-2); }
 }
+
+.voice-notebook-question-group {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--ds-space-1) var(--ds-space-3);
+  padding-block: var(--ds-space-1);
+}

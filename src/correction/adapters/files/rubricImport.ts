@@ -33,6 +33,7 @@ function rubricFromJson(value: unknown, fileName: string): ImportedRubric {
       const subPoints = Number(subcriterion.maxPoints ?? subcriterion.points);
       if (!subTitle || !Number.isFinite(subPoints)) throw new Error(`Le sous-critère ${subIndex + 1} du critère ${title} doit avoir un intitulé et un maximum valide.`);
       return { id: String(subcriterion.id ?? `${slugify(title, index)}-sub-${subIndex + 1}`), title: subTitle, description: String(subcriterion.description ?? ''), maxPoints: subPoints,
+        ...(typeof subcriterion.questionNumber === 'string' ? { questionNumber: subcriterion.questionNumber } : {}),
         ...(subcriterion.scientificExpectations !== undefined ? { scientificExpectations: scientificExpectations(subcriterion.scientificExpectations) } : {}) };
     }) : undefined;
     if (criterion.expectedElements !== undefined && !Array.isArray(criterion.expectedElements)) {
@@ -55,6 +56,7 @@ function rubricFromJson(value: unknown, fileName: string): ImportedRubric {
     return {
       id: String(criterion.id ?? slugify(title, index)), title,
       description: String(criterion.description ?? criterion.attendus ?? criterion.details ?? ''), maxPoints: points,
+      ...(typeof criterion.questionNumber === 'string' ? { questionNumber: criterion.questionNumber } : {}),
       ...(criterion.scientificExpectations !== undefined ? { scientificExpectations: scientificExpectations(criterion.scientificExpectations) } : {}),
       ...(analysisMode ? { analysisMode } : {}),
       ...(criterion.correctionContract !== undefined ? { correctionContract: parseCorrectionContract(criterion.correctionContract) } : {}),
