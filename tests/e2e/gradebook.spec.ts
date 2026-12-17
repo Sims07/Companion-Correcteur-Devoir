@@ -517,7 +517,12 @@ test('biologie · importer un lot depuis la saisie et revenir sans changer le mo
   await button('Saisir les notes').click();
   await button('Suivi des copies (2)').click();
   await page.locator('.copy-overview-grid .correction-series-card').filter({ hasText: 'Mia' }).getByRole('button').first().click();
-  await page.getByRole('button', { name: /Garder la note proposée/ }).click();
+  await expect(button('Accepter toutes les notes et revenir aux notes')).toBeEnabled();
+  await button('Accepter toutes les notes et revenir aux notes').click();
+  const confirmBulk = page.getByRole('dialog', { name: 'Valider sans tout vérifier ?' });
+  await expect(confirmBulk).toBeVisible();
+  await confirmBulk.getByRole('button', { name: 'Revenir aux points à vérifier' }).click();
+  await expect(page.locator('.copy-review-validation-bar')).toContainText('Note proposée');
   await button('Retour à la saisie des notes').click();
   await expect(page.locator('#voice-point-0')).toHaveCount(0);
   await button('Suivi des copies (2)').click();
@@ -530,7 +535,8 @@ test('biologie · importer un lot depuis la saisie et revenir sans changer le mo
   await page.reload();
   await expect(page.locator('.gb-open .copy-review-validation-bar')).toBeVisible();
   await expect(page.locator('.atelier-assignment-sidebar')).toHaveCount(0);
-  await button('Valider et revenir aux notes').click();
+  await button('Accepter toutes les notes et revenir aux notes').click();
+  await confirmBulk.getByRole('button', { name: 'Accepter les notes et valider' }).click();
   await expect(page.getByRole('navigation', { name: 'Rubriques du devoir' }).getByRole('button', { name: 'Statistiques', exact: true })).toBeVisible();
   await expect(page.locator('.topbar')).toHaveCount(0);
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('companion:workspace-visibility:v1')!).laboratory)).toBe(true);

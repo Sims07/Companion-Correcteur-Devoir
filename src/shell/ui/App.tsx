@@ -68,7 +68,8 @@ import { isModelEvaluationQuotaError, type ModelEvaluationService } from '../../
 import type { StorageDiagnosticsService } from '../../shared/application/storageDiagnosticsService.ts';
 import { createAsyncActionGuard } from '../../shared/domain/asyncActionGuard.ts';
 import { normalizeGradeScore, parseGradingProposal, toReviewedCriteria, type GradingProposal, type ReviewedCriterion, type CriterionProposal } from '../../correction/domain/grading.ts';
-import { resolveReviewedSubcriterion, resolveManualCriterionOverride, type SubcriterionTeacherDecision } from '../../correction/domain/subcriterionReview.ts';
+import { ReviewSubcriterionPoints } from '../../correction/ui/components/ReviewSubcriterionPoints.tsx';
+import { editReviewedSubcriterionPoints, editableReviewedSubcriteria, resolveReviewedSubcriterion, resolveManualCriterionOverride, type SubcriterionTeacherDecision } from '../../correction/domain/subcriterionReview.ts';
 import { validateReviewedCorrection } from '../../correction/domain/reviewFinalization.ts';
 import { calculateReportedTokensPerSecondForStage, canCompareModelEvaluationRecords, toModelEvaluationSummary, getModelEvaluationStage, runModelEvaluation, sumReportedTokensForStage, sumReportedProviderDurationForRuns, sumReportedProviderDurationForStage, type ModelEvaluationProgress, type ModelEvaluationRecord, type ModelEvaluationResultSnapshot, type ModelEvaluationConfiguration } from '../../evaluation/domain/modelEvaluation.ts';
 import { getRubricSubcriteria, rubricEvaluationSignature, validateRubric, type Rubric, type RubricCriterion } from '../../correction/domain/rubric.ts';
@@ -1378,6 +1379,11 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
     .map((item) => item.subcriteria?.filter((entry) => entry.assessmentStatus === 'not-evaluated').length ?? 0);
   const pendingSubcriterionCount = pendingSubcriterionCounts.reduce((sum, count) => sum + count, 0);
   const standaloneFlaggedCriterionCount = pendingSubcriterionCounts.filter((count) => count === 0).length;
+  const hasUnassessedReview = unassessedCount > 0 || review.some(item =>
+    item.subcriteria?.some(entry => entry.assessmentStatus === 'not-evaluated'));
+  const canFinalizeTeacherReview = Boolean(proposal && !isAnalyzing && !isFinalized && !savingNotebookDraft
+    && !hasUnassessedReview && review.length === reviewRubric.criteria.length);
+  const canAcceptReviewInBulk = canFinalizeTeacherReview && flaggedCriteriaIds.size > 0;
   const shouldFocusExceptions = showOnlyFlagged && (flaggedCriteriaIds.size > 0 || !review.some((item) => item.reviewedByTeacher || item.acceptedWithoutReview)) && review.length === rubric.criteria.length;
   const orderedReviewCriteria = useMemo(() => [
     ...rubric.criteria.filter((criterion) => flaggedCriteriaIds.has(criterion.id)),
@@ -7325,7 +7331,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
       {(proposal || canRetryDiagramCriteria || isAnalyzing || review.length > 0 || Boolean(pageClassifications?.some((page) => page.kind !== 'text')) || (analysisStage === 'grading' && teacherStep === 'review')) && !(currentBackgroundJobId && activeBackgroundJob?.status === 'processing') && activeBackgroundJob?.status !== 'pending' && interfaceMode === 'teacher' && teacherStep === 'review' && <section className="review-section" onKeyDown={(event) => {
         if ((event.metaKey || event.ctrlKey) && event.key === 'Enter' && !(event.target instanceof HTMLElement && event.target.closest('.copy-annotation-panel, .copy-annotation-export-dialog'))) {
           event.preventDefault();
-          if (!isAnalyzing && !isFinalized && !savingNotebookDraft && unassessedCount === 0 && review.length === reviewRubric.criteria.length) void finalizeReview(true);
+          if (canFinalizeTeacherReview) void finalizeReview(true);
         }
       }}>
         {reviewMessage && (showAiSettings || (!currentBackgroundJobId && !currentCorrectionId)) && <p className="copy-review-navigation-message" role="status">{reviewMessage}</p>}
@@ -7485,6 +7491,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
           const pageNumber = item.pageNumber !== undefined && Number.isInteger(item.pageNumber) && item.pageNumber > 0 && item.pageNumber <= images.length ? item.pageNumber : undefined;
           const explanation = !isFlagged ? reviewExplanationContent(item, isFlagged) : null;
           const hasPendingSubcriteria = item.subcriteria?.some((entry) => entry.assessmentStatus === 'not-evaluated') ?? false;
+          const scoreRows = editableReviewedSubcriteria(item, criterion);
           return <article tabIndex={0} data-criterion-id={item.criterionId} className={isFlagged ? "panel review-card is-flagged" : "panel review-card"} key={item.criterionId}>
             <div className="review-card-heading">
               <div><h3>{criterion.title}</h3></div>
@@ -7551,12 +7558,25 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
             <div className="review-decision-actions" role="group" aria-label={`Décision du professeur pour ${criterion.title}`}>
               <details className="review-quick-edit">
                 <summary className="review-edit-toggle">
-                  {hasPendingSubcriteria ? 'Saisir une note pour tout le critère' : 'Modifier la note ou ajouter un commentaire'}
+                  {scoreRows.length ? 'Modifier les points par sous-critère ou ajouter un commentaire' : hasPendingSubcriteria ? 'Saisir une note pour tout le critère' : 'Modifier la note ou ajouter un commentaire'}
                   {item.teacherComment.trim() && <span className="review-edit-comment-indicator">Commentaire renseigné</span>}
                 </summary>
+                {scoreRows.length > 0 && <fieldset className="review-subcriterion-scores">
+                  <legend>Notes des sous-critères</legend>
+                  {scoreRows.map(row => <ReviewSubcriterionPoints key={`${currentCopyId}:${row.subcriterionId}`}
+                    item={row} disabled={isAnalyzing || isFinalized} onChange={value => {
+                      const next = editReviewedSubcriterionPoints(item, criterion, row.subcriterionId, value);
+                      if (next !== item) updateReview(item.criterionId, {
+                        subcriteria: next.subcriteria, teacherPoints: next.teacherPoints, decision: next.decision,
+                        assessmentStatus: next.assessmentStatus, questionForTeacher: next.questionForTeacher,
+                        reviewedByTeacher: next.reviewedByTeacher, acceptedWithoutReview: next.acceptedWithoutReview,
+                      });
+                    }} />)}
+                  <p>{hasPendingSubcriteria ? 'Des sous-critères restent à noter.' : <>Total calculé : <strong>{item.teacherPoints.toLocaleString('fr-FR')} / {criterion.maxPoints.toLocaleString('fr-FR')} pts</strong></>}</p>
+                </fieldset>}
                 <div className="review-controls">
-                  {hasPendingSubcriteria && <p>Saisir une note globale remplace l’arbitrage des sous-critères.</p>}
-                  <label><span className="field-label">Votre note</span><input type="number" min={Math.min(0, criterion?.maxPoints ?? 0)} max={Math.max(0, criterion?.maxPoints ?? 0)} step="0.01" value={item.assessmentStatus === 'not-evaluated' ? '' : item.teacherPoints} placeholder={item.assessmentStatus === 'not-evaluated' ? 'À attribuer' : undefined} onChange={(event) => { if (event.target.value.trim()) updateReview(item.criterionId, { teacherPoints: normalizeGradeScore(Number(event.target.value)), decision: 'adjusted', reviewedByTeacher: false }); }} /></label>
+                  {!scoreRows.length && hasPendingSubcriteria && <p>Saisir une note globale remplace l’arbitrage des sous-critères.</p>}
+                  {!scoreRows.length && <label><span className="field-label">Votre note</span><input type="number" min={Math.min(0, criterion?.maxPoints ?? 0)} max={Math.max(0, criterion?.maxPoints ?? 0)} step="0.01" value={item.assessmentStatus === 'not-evaluated' ? '' : item.teacherPoints} placeholder={item.assessmentStatus === 'not-evaluated' ? 'À attribuer' : undefined} onChange={(event) => { if (event.target.value.trim()) updateReview(item.criterionId, { teacherPoints: normalizeGradeScore(Number(event.target.value)), decision: 'adjusted', reviewedByTeacher: false }); }} /></label>}
                   <label className="comment-field"><span className="field-label">Commentaire enseignant</span><input value={item.teacherComment} onChange={(event) => updateReview(item.criterionId, { teacherComment: event.target.value })} placeholder="Précision ou correction éventuelle" /></label>
                 </div>
               </details>
@@ -7581,11 +7601,12 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
                 copy={{ assignmentTitle, studentLabel, images, annotations: copyAnnotations, annotationCriterionPages: proposal.criteria, score: reviewedTotal,
                   rubricRows: copyPdfRubricRows(rubric, review, copyAnnotations),
                   maximum: validation.maximumPoints, finalized: isFinalized }}
-              />}{!isFinalized && !isAnalyzing && flaggedCriteriaIds.size > 0 && <Button variant="primary" onClick={focusFirstReviewPoint}>
+              />}{!isFinalized && !isAnalyzing && flaggedCriteriaIds.size > 0 && <Button variant={canAcceptReviewInBulk ? 'secondary' : 'primary'} onClick={focusFirstReviewPoint}>
                 {flaggedCriteriaIds.size === 1 ? 'Voir le point à vérifier' : 'Voir les points à vérifier'}
-              </Button>}<button type="button" className={flaggedCriteriaIds.size > 0 && !isFinalized ? 'secondary-button' : 'primary-button'} aria-keyshortcuts="Control+Enter Meta+Enter" disabled={isAnalyzing || isFinalized || savingNotebookDraft || unassessedCount > 0 || review.length !== reviewRubric.criteria.length} onClick={() => void finalizeReview(true)}>{isFinalized ? 'Correction validée'
+              </Button>}<button type="button" className={canFinalizeTeacherReview ? 'primary-button' : 'secondary-button'} aria-keyshortcuts="Control+Enter Meta+Enter" disabled={!canFinalizeTeacherReview} onClick={() => void finalizeReview(true)}>{isFinalized ? 'Correction validée'
                 : finishInNotebook
-                  ? 'Valider et revenir aux notes' : 'Valider et passer à la suivante'}</button></div></div>
+                  ? canAcceptReviewInBulk ? 'Accepter toutes les notes et revenir aux notes' : 'Valider et revenir aux notes'
+                  : 'Valider et passer à la suivante'}</button></div></div>
           </div>
         </div>
       </section>}
@@ -7606,7 +7627,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
           }}>Accepter les notes et valider</Button>
         </>}
       >
-        <p>{flaggedCriteriaIds.size === 1 ? 'Il reste un critère à vérifier.' : `Il reste ${flaggedCriteriaIds.size} critères à vérifier.`} Vous pouvez conserver ces notes, mais ces critères ne seront pas marqués comme vérifiés.</p>
+        <p>{flaggedCriteriaIds.size === 1 ? 'Il reste un critère à vérifier.' : `Il reste ${flaggedCriteriaIds.size} critères à vérifier.`} Cette action accepte en une fois les notes affichées, sans les modifier. Les critères non revus restent signalés comme acceptés sans vérification individuelle.</p>
       </Dialog>}
       {pendingTeacherAnnotationReview.length > 0 && <Dialog
         title="Vérifier les annotations incertaines"

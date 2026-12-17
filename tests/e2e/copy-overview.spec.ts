@@ -475,6 +475,24 @@ test('the copy search has one border and a single accessible focus ring', async 
   await expect(page.locator('.copy-overview-grid')).not.toContainText('Copie de contrôle');
 });
 
+test('bulk validation remains blocked when at least one mark was not assessed', async ({ page }) => {
+  await prepareLocalWorkspace(page);
+  await seedJobs(page, [
+    { id: 'copy-missing-mark', label: 'Copie avec note manquante', status: 'ready', updatedAt: '2026-11-02T09:00:00.000Z' },
+  ], { ...proposal, criteria: proposal.criteria.map((criterion, index) => index === 0
+    ? { ...criterion, assessmentStatus: 'not-evaluated', points: 0 } : criterion), finalScore: 9 });
+  await page.reload();
+  await openActiveAssignment(page);
+  await copyNavigation(page).click();
+  await page.getByRole('button', { name: 'Vérifier la copie suivante' }).click();
+  const bar = page.locator('.copy-review-validation-bar');
+  await expect(bar).toContainText('à noter manuellement');
+  await expect(bar.getByRole('button', { name: 'Valider et passer à la suivante' })).toBeDisabled();
+  await bar.getByRole('button', { name: /Voir les? points? à vérifier/ }).focus();
+  await page.keyboard.press('Control+Enter');
+  await expect(page.getByRole('dialog', { name: 'Valider sans tout vérifier ?' })).toHaveCount(0);
+});
+
 test('an unchecked criterion requires an explicit override and a validated copy can be exported without annotations', async ({ page }) => {
   await prepareLocalWorkspace(page);
   await seedJobs(page, [

@@ -1,6 +1,7 @@
 import type { ReviewedCriterion } from './grading.ts';
 import { validateRubric, type Rubric } from './rubric.ts';
 import { sumGradeScores } from '../../shared/domain/scorePrecision.ts';
+import { editableReviewedSubcriteria } from './subcriterionReview.ts';
 
 export interface ReviewedCorrectionValidation {
   valid: boolean;
@@ -38,6 +39,10 @@ export function validateReviewedCorrection(
     seen.add(item.criterionId);
     if (item.assessmentStatus === 'not-evaluated' || item.subcriteria?.some((entry) => entry.assessmentStatus === 'not-evaluated')) {
       errors.push(`Attribuez une note au critère « ${criterion.title} » avant de valider.`);
+      continue;
+    }
+    if (item.subcriteria?.some(row => row.teacherPointEdited) && !editableReviewedSubcriteria(item, criterion).length) {
+      errors.push(`Le total ou les points des sous-critères de « ${criterion.title} » ne correspondent pas au barème.`);
       continue;
     }
     const minimum = Math.min(0, criterion.maxPoints);

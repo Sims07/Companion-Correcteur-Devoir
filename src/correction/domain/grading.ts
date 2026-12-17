@@ -19,6 +19,8 @@ export interface SubcriterionProposal {
   questionForTeacher?: string;
   /** Distinguishes a teacher resolution from an automated evidence lookup. */
   verificationSource?: 'teacher';
+  /** Local-only marker: the teacher changed the awarded numeric score. */
+  teacherPointEdited?: true;
   /** Local provenance from the closed-choice diagram shortcut. */
   decisionSource?: 'visual-choice';
   /** Local metadata from an independent diagram request, never accepted from model JSON. */

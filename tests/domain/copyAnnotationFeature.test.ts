@@ -63,3 +63,18 @@ it('exports actual teacher marks, not mismatched child proposals or private evid
     { label: 'Sous-question non évaluée', awarded: null, maximum: 2, subcriterion: true },
   ]);
 });
+
+it('does not present the original reasoning for offsetting teacher changes', () => {
+  const subcriteria = ['a', 'b'].map(id => ({ id, title: id, description: '', maxPoints: 2 }));
+  const review: ReviewedCriterion = {
+    criterionId: 'q1', teacherPoints: 2, points: 2, decision: 'adjusted', teacherComment: '',
+    rationale: 'Justification pour les anciennes sous-notes.', evidence: '', confidence: null,
+    subcriteria: subcriteria.map((row, i) => ({ subcriterionId: row.id, title: row.title, points: i === 0 ? 1.5 : 0.5,
+      maxPoints: row.maxPoints, evidence: '', verificationSource: 'teacher', teacherPointEdited: true })),
+  };
+  expect(copyPdfRubricRows({ title: 'Test', criteria: [{ id: 'q1', title: 'Question', maxPoints: 4, description: '', subcriteria }] },
+    [review], [])).toMatchObject([
+    { awarded: 2, explanation: 'Note ajustée par le professeur.' },
+    { awarded: 1.5 }, { awarded: 0.5 },
+  ]);
+});
