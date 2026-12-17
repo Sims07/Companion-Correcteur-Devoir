@@ -43,7 +43,7 @@ import { currentFetch } from '../../../shared/adapters/ai/currentFetch.ts';
 import { cropStudentIdentityHeader } from './studentIdentityImage.ts';
 import { annotateNetworkRequest } from '../../../shared/ports/networkRequestMetadata.ts';
 import { formatTeacherAnnotations, isDeletionOnlyTranscription, parseTeacherAnnotationDetection, removeConfirmedTeacherAnnotation, type TeacherAnnotationReviewCandidate, type TeacherAnnotationReviewDecision } from '../../domain/teacherAnnotations.ts';
-import { buildRubricStructuringPrompt, formatRubricTranscriptionChunk, RUBRIC_STRUCTURING_CHUNK_OUTPUT_TOKENS, RUBRIC_STRUCTURING_MAX_OUTPUT_TOKENS, splitRubricTranscriptions } from './rubricStructuring.ts';
+import { buildRubricStructuringPrompt, formatRubricTranscriptionChunk, hasRunawayRubricDecimal, RUBRIC_POINTS_DECIMAL_PATTERN, RUBRIC_STRUCTURING_CHUNK_OUTPUT_TOKENS, RUBRIC_STRUCTURING_MAX_OUTPUT_TOKENS, splitRubricTranscriptions } from './rubricStructuring.ts';
 import { recoverRubricResponse } from './rubricResponseRecovery.ts';
 
 interface OllamaChatResponse {
@@ -2033,13 +2033,14 @@ export async function importRubricImageWithOllama(
   const chunks = splitRubricTranscriptions(transcriptions);
   if (chunks.length === 0) throw new Error('Aucun texte exploitable n’a été transcrit depuis le barème.');
   const fileName = images[0]?.fileName?.replace(/ · page \d+$/, '') ?? 'barème';
+  const decimalPoints = { type: 'string', pattern: RUBRIC_POINTS_DECIMAL_PATTERN };
   const subcriterionSchema = {
     type: 'object',
     properties: {
       title: { type: 'string' },
       description: { type: 'string' },
       questionNumber: { type: ['string', 'null'] },
-      maxPoints: { type: 'number' },
+      maxPoints: decimalPoints,
     },
     required: ['title', 'description', 'questionNumber', 'maxPoints'],
     additionalProperties: false,
@@ -2056,7 +2057,7 @@ export async function importRubricImageWithOllama(
             title: { type: 'string' },
             description: { type: 'string' },
             questionNumber: { type: ['string', 'null'] },
-            maxPoints: { type: ['number', 'null'] },
+            maxPoints: { anyOf: [decimalPoints, { type: 'null' }] },
             subcriteria: { type: 'array', items: subcriterionSchema },
           },
           required: ['title', 'description', 'questionNumber', 'maxPoints', 'subcriteria'],
@@ -2152,6 +2153,12 @@ export async function importRubricImageWithOllama(
       ...(payload.usage?.total_tokens !== undefined ? { totalTokens: payload.usage.total_tokens } : {}),
       ...(payload.done_reason ? { doneReason: payload.done_reason } : {}),
     };
+    if (hasRunawayRubricDecimal(result)) {
+      const message = 'Le modèle d’analyse a répété des zéros dans un nombre de points. Le barème précédent est conservé. Relancez l’import.';
+      onProgress?.({ stage: 'error', page: images.length, totalPages: images.length, message,
+        rawResponse: result, rawResponseStage: 'analysis', diagnosticRun: { ...trace, doneReason: 'invalid_decimal', error: message } });
+      throw new Error(message);
+    }
     if (payload.done_reason === 'length') {
       onProgress?.({ stage: 'response', page: images.length, totalPages: images.length, message: 'Réponse du modèle d’analyse interrompue par la limite de génération.', rawResponse: result, rawResponseStage: 'analysis', diagnosticRun: trace });
       const limit = settings.apiCompatible ? 'du serveur IA' : `(${ollamaOutputTokens} tokens)`;

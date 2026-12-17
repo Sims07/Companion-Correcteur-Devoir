@@ -12,7 +12,7 @@ export const PROMPT_REVISIONS = {
   'vision.teacher-annotations': 1,
   'vision.teacher-annotations-repair': 1,
   'vision.rubric-transcription': 1,
-  'rubric.structuring': 1,
+  'rubric.structuring': 2,
   'grading.full': 1,
   'grading.full-repair': 1,
   'grading.incremental': 6,

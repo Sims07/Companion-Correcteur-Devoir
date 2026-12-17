@@ -90,6 +90,8 @@ utilise la limite de génération du serveur, sans plafond fixé par Companion.
 La lecture des pages et les réglages des autres parcours sont inchangés.
 Si le serveur coupe la réponse, l’import le signale sans remplacer le barème
 existant par une liste incomplète.
+Si le modèle boucle sur les zéros d’une décimale, l’import le signale également
+sans appliquer de résultat partiel. Les valeurs telles que 0,75 et 1,5 restent prises en charge.
 
 Un PDF issu d’un tableau peut regrouper plusieurs lignes sous une cellule fusionnée
 (question principale, partie ou thème). Vérifiez le regroupement et les maxima après import.
