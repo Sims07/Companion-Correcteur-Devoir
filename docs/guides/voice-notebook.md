@@ -96,9 +96,14 @@ utilise la limite de génération du serveur, sans plafond fixé par Companion.
 La lecture des pages et les réglages des autres parcours sont inchangés.
 Si le serveur coupe la réponse, l’import le signale sans remplacer le barème
 existant par une liste incomplète.
+Si le modèle boucle sur les zéros d’une décimale, l’import le signale également
+sans appliquer de résultat partiel. Les valeurs telles que 0,75 et 1,5 restent prises en charge.
 
 Un PDF issu d’un tableau peut regrouper plusieurs lignes sous une cellule fusionnée
 (question principale, partie ou thème). Vérifiez le regroupement et les maxima après import.
+Une colonne distincte de partie ou de thème peut aussi indiquer ce rattachement,
+même si son libellé est répété d’une ligne à l’autre ou sur deux pages. Un simple
+préfixe commun dans les intitulés ne suffit pas à créer un groupe.
 Dans le carnet, attribuez les points à chaque sous-question, par exemple « un point pour
 1a, deux points pour 1b ». Le sous-total de la partie se calcule automatiquement :
 il n’est pas à saisir et ne compte pas une deuxième fois dans la note du devoir.
