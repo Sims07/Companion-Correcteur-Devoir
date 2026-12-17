@@ -48,6 +48,7 @@ type Props = {
   gradebook?: boolean;
   notebookActions?: ReactNode;
   onChangeCategory?: (value: AssessmentType | undefined) => boolean;
+  onRenameAssignment?: (title: string) => boolean;
   onRubric?: () => void;
   initialResults?: boolean;
   initialAdjustment?: boolean;
@@ -96,9 +97,10 @@ export function VoiceNotebook({ visible, ...props }: Props) {
   return visible ? <OpenNotebook key={props.assignment.id} {...props} /> : null;
 }
 
-function OpenNotebook({ onCorrectCopies, pendingCopies, returnCorrectionId, gradebook, notebookActions, onChangeCategory, onRubric, initialResults, initialAdjustment, assignment, voice, validatedCorrections, onOpenCorrection, onReturn, settings, onOpenSettings }: Omit<Props, 'visible'>) {
+function OpenNotebook({ onCorrectCopies, pendingCopies, returnCorrectionId, gradebook, notebookActions, onChangeCategory, onRenameAssignment, onRubric, initialResults, initialAdjustment, assignment, voice, validatedCorrections, onOpenCorrection, onReturn, settings, onOpenSettings }: Omit<Props, 'visible'>) {
   const [{ notebook: initial, saved, error: loadError }] = useState(() => read(voice, assignment));
   const [savedBook, setBook] = useState(initial);
+  const [assignmentRename, setAssignmentRename] = useState<{ value: string; error?: string } | null>(null);
   const projection = useMemo(() => savedBook ? projectNotebookCorrections(savedBook, assignment.questions, validatedCorrections ?? [])
     : null, [savedBook, assignment.questions, validatedCorrections]);
   const [restoring, setRestoring] = useState(Boolean(returnCorrectionId));
@@ -457,7 +459,14 @@ function OpenNotebook({ onCorrectCopies, pendingCopies, returnCorrectionId, grad
       onEntry={() => (active ? studentHeading.current : copyNameInput.current)?.focus()}
       onStats={book ? () => { setExcelRequest(false); setResultsOpened(true); setShowResults(true); } : undefined} />}
     <div className="voice-notebook-navigation">
-      {gradebook ? <div className="gb-title"><h2 id="voice-notebook-title">{assignment.title.trim() || 'Devoir sans titre'}</h2>
+      {gradebook ? <div className="gb-title">
+        <div className="gb-title-editor">
+          <h2 id="voice-notebook-title">{assignment.title.trim() || 'Devoir sans titre'}</h2>
+          {onRenameAssignment && <Button variant="quiet" title="Renommer le devoir" aria-label="Renommer le devoir"
+            disabled={stage !== null} onClick={() => setAssignmentRename({ value: assignment.title })}>
+            <CopyActionIcon name="edit" />
+          </Button>}
+        </div>
         {assessmentDate}</div> : <nav className="voice-notebook-breadcrumb" aria-label="Fil d’Ariane">
         <ol>
           <li><Button variant="quiet" onClick={onReturn}>Mes devoirs</Button></li>
@@ -478,6 +487,25 @@ function OpenNotebook({ onCorrectCopies, pendingCopies, returnCorrectionId, grad
         onClick={() => { setExcelRequest(false); setResultsOpened(true); setShowResults(true); }}>Résultats détaillés <span aria-hidden="true">→</span></Button>}
       </div>
     </div>
+    {assignmentRename && onRenameAssignment && <Dialog title="Renommer le devoir" onClose={() => setAssignmentRename(null)}
+      actions={<>
+        <Button variant="secondary" onClick={() => setAssignmentRename(null)}>Annuler</Button>
+        <Button type="submit" form="voice-rename-assignment"
+          disabled={!assignmentRename.value.trim() || assignmentRename.value.trim() === assignment.title.trim()}>Enregistrer</Button>
+      </>}>
+      <form id="voice-rename-assignment" onSubmit={event => {
+        event.preventDefault();
+        const title = assignmentRename.value.trim();
+        if (!title || title === assignment.title.trim()) return;
+        if (onRenameAssignment(title)) setAssignmentRename(null);
+        else setAssignmentRename({ value: assignmentRename.value, error: 'Le titre n’a pas été enregistré. Vérifiez le stockage local puis réessayez.' });
+      }}>
+        <Field label="Intitulé du devoir" htmlFor="voice-assignment-title" error={assignmentRename.error} required>
+          <TextInput id="voice-assignment-title" autoFocus value={assignmentRename.value}
+            onChange={event => setAssignmentRename({ value: event.target.value })} />
+        </Field>
+      </form>
+    </Dialog>}
     {renaming && <Dialog title="Modifier le nom de l’étudiant" onClose={() => setRenaming(null)}
       actions={<>
         <Button variant="secondary" onClick={() => setRenaming(null)}>Annuler</Button>

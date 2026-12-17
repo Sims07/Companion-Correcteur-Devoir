@@ -167,6 +167,9 @@ dialog.gradebook-dialog { margin:0 0 0 auto; height:100dvh; max-height:100dvh; }
 .gb-open :is(.voice-notebook-navigation,.voice-results-toolbar) { padding-bottom:12px; border-bottom:1px solid var(--ds-color-border); }
 .gb-open .gb-title { gap:8px 18px; min-width:0; overflow-wrap:anywhere; }
 .gb-open .voice-notebook .gb-title h2 { font:bold 1.375rem var(--ds-font-editorial); }
+.gb-title-editor { display:flex; align-items:center; gap:var(--ds-space-1); min-width:0; }
+.gb-title-editor > button { flex:0 0 auto; padding:var(--ds-space-1); min-inline-size:28px; min-block-size:24px; }
+.gb-title-editor > button > svg { inline-size:16px; block-size:16px; }
 .gb-title time { font-size:.9rem; color:var(--ds-color-text-muted); }
 .gb-open .voice-notebook-overview {
   flex:1 1 auto; justify-content:space-evenly; padding:0; border:0; gap:var(--ds-space-3);

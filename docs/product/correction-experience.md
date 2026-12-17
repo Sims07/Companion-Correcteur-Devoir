@@ -94,6 +94,11 @@ Le barème, le suivi des copies et la vérification d’une copie ouverte depuis
 
 Après validation, les points par critère apparaissent dans le carnet du même devoir, y compris pour les corrections antérieures. Dans les résultats, « Copie corrigée » rouvre le document historique et son PDF. Ajuster les maxima dans le carnet recalcule les statistiques et les points envoyés au classeur Excel du professeur, sans modifier la correction archivée. Une nouvelle version de correction reste sur la même ligne ; les points saisis ou effacés dans le carnet restent prioritaires. Si les critères ou leurs maxima d’origine ne correspondent pas au carnet, la copie reste dans « Suivi des copies » et aucun point n’est réaffecté automatiquement.
 
+Dans la saisie des notes, le crayon **Renommer le devoir** à côté du titre modifie
+le devoir de travail. Vous pouvez aussi utiliser **Barème → Intitulé du devoir**,
+même après la consultation d’une copie corrigée. Le nouveau titre apparaît
+dans la liste et la saisie des notes, sans modifier les corrections archivées.
+
 ## Recorriger une copie déjà validée
 
 Une validation enregistre une version immuable de la note et du barème, en local. L’action « Recorriger » crée une nouvelle tentative persistée à partir des pages de travail archivées : elle ne supprime ni ne modifie cette version et n'exige pas de réimporter les images. Cette tentative utilise le **barème actuel du devoir** (pas le barème historique affiché en consultation). Elle part sans proposition, transcription ni note réutilisée et suit le même parcours de vérification que toute autre copie. Seule sa validation crée une nouvelle version de correction liée à la précédente. Les versions historiques restent consultables.
