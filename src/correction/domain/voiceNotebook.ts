@@ -68,10 +68,20 @@ function validScore(points: unknown, question: NotebookQuestion): points is numb
     && Math.abs(normalizeGradeScore(points) - points) < 1e-8;
 }
 
-export function validQuestionNumbers(questions: readonly NotebookQuestion[]): boolean {
+export function notebookQuestionNumberIssues(questions: readonly NotebookQuestion[]) {
   const numbers = questions.map((question, index) => question.numero ?? String(index + 1));
-  return new Set(numbers).size === numbers.length &&
-    numbers.every(value => typeof value === 'string' && /^[1-9]\d{0,2}(?:\.\d{1,3}){0,3}[a-z]?$/.test(value));
+  const occurrences = new Map<string, number>();
+  for (const number of numbers) occurrences.set(number, (occurrences.get(number) ?? 0) + 1);
+  return questions.flatMap((question, index) => {
+    const number = numbers[index];
+    const reason = typeof number !== 'string' || !/^[1-9]\d{0,2}(?:\.\d{1,3}){0,3}[a-z]?$/.test(number) ? 'format'
+      : (occurrences.get(number) ?? 0) > 1 ? 'duplicate' : null;
+    return reason ? [{ id: question.id, label: question.label, number, reason }] : [];
+  });
+}
+
+export function validQuestionNumbers(questions: readonly NotebookQuestion[]): boolean {
+  return notebookQuestionNumberIssues(questions).length === 0;
 }
 
 export function validNotebookQuestions(questions: readonly NotebookQuestion[]): boolean {
