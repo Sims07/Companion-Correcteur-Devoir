@@ -78,3 +78,25 @@ it('does not present the original reasoning for offsetting teacher changes', () 
     { awarded: 1.5 }, { awarded: 0.5 },
   ]);
 });
+
+it('exports the saved rationale, existing diagram detail, or explicitly labelled evidence on old copies', () => {
+  const subcriteria = ['reason', 'diagram', 'legacy', 'edited'].map(id => ({
+    id, title: id, description: '', maxPoints: 1,
+  }));
+  const review: ReviewedCriterion = {
+    criterionId: 'q1', teacherPoints: 3, points: 3, decision: 'adjusted', teacherComment: '',
+    rationale: 'Synthèse.', evidence: 'Constat.', confidence: 'high',
+    subcriteria: [
+      { subcriterionId: 'reason', title: 'reason', points: 1, maxPoints: 1, evidence: 'Preuve seule.', rationale: 'Attendu complètement démontré.' },
+      { subcriterionId: 'diagram', title: 'diagram', points: 1, maxPoints: 1, evidence: 'Indice.', diagramAssessment: { rationale: 'Traits correctement reliés.', confidence: 'high' } },
+      { subcriterionId: 'legacy', title: 'legacy', points: 1, maxPoints: 1, evidence: 'Ancien détail vu en revue.' },
+      { subcriterionId: 'edited', title: 'edited', points: 0, maxPoints: 1, evidence: 'Ancienne preuve.', rationale: 'Ancienne justification.', teacherPointEdited: true },
+    ],
+  };
+  const rows = copyPdfRubricRows({ title: 'Test', criteria: [{ id: 'q1', title: 'Question', maxPoints: 4, description: '', subcriteria }] },
+    [review], []);
+  expect(rows.slice(1).map(row => row.explanation)).toEqual([
+    'Attendu complètement démontré.', 'Traits correctement reliés.',
+    'Élément relevé : Ancien détail vu en revue.', 'Note ajustée par le professeur.',
+  ]);
+});

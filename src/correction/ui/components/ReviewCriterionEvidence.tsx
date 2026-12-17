@@ -1,4 +1,4 @@
-import type { ReviewedCriterion } from '../../domain/grading.ts';
+import { subcriterionRationale, type ReviewedCriterion } from '../../domain/grading.ts';
 import type { SubcriterionTeacherDecision } from '../../domain/subcriterionReview.ts';
 import { TeacherReviewAlert } from './TeacherReviewAlert.tsx';
 import { usefulTeacherRationale } from '../../domain/teacherReviewCue.ts';
@@ -62,11 +62,14 @@ export function ReviewCriterionEvidence({
       {rationale && <p className="review-evidence-rationale">{rationale}</p>}
       {evidence && <p className="review-evidence-source">{evidence}</p>}
       {annotation && <><p className="annotation-suggestion-text">{annotation}</p><TeacherReviewAlert reasons={[]} rationale="" annotationSuggestion={annotation} /></>}
-      {subcriteria.length > 0 && <ul className="review-evidence-list">{subcriteria.map((entry) => <li key={entry.subcriterionId}>
-        <div className="review-evidence-item-head"><strong>{entry.title}</strong><span>{formatReviewPoints(entry.points)} / {formatReviewPoints(entry.maxPoints)} pt</span></div>
-        {entry.evidence.trim() && <p>{entry.evidence.trim()}</p>}
-        {entry.verificationSource === 'teacher' && <small className="review-evidence-verified">Vérifié par le professeur</small>}
-      </li>)}</ul>}
+      {subcriteria.length > 0 && <ul className="review-evidence-list">{subcriteria.map((entry) => {
+        const reason = subcriterionRationale(entry);
+        return <li key={entry.subcriterionId}>
+          <div className="review-evidence-item-head"><strong>{entry.title}</strong><span>{formatReviewPoints(entry.points)} / {formatReviewPoints(entry.maxPoints)} pt</span></div>
+          {reason && <p>{reason}</p>}
+          {entry.evidence.trim() && entry.evidence.trim() !== reason && <p>{entry.evidence.trim()}</p>}
+          {entry.verificationSource === 'teacher' && <small className="review-evidence-verified">Vérifié par le professeur</small>}
+      </li>; })}</ul>}
     </details>}
   </section>;
 }

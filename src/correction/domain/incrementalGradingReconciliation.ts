@@ -9,6 +9,7 @@ export interface ReconciledIncrementalScore {
     points: number;
     maxPoints: number;
     evidence: string;
+    rationale?: string;
   }>;
   /** True when a model's numeric totals did not comply with the teacher's scale. */
   adjusted: boolean;
@@ -50,6 +51,7 @@ export function reconcileIncrementalScore(
     }
     const points = normalizeGradeScore(value < 0 && subcriterion.maxPoints >= 0 ? 0 : value);
     if (points < 0) throw new Error('Le sous-critère ne prévoit aucun malus : ' + subcriterion.title + '.');
+    const rationale = typeof entry.rationale === 'string' && value >= 0 ? entry.rationale.trim() : '';
     const providedEvidence = typeof entry.evidence === 'string' ? entry.evidence.trim() : '';
     if (!providedEvidence && points > 0) {
       throw new Error('Preuve manquante pour le sous-critère crédité : ' + subcriterion.title + '.');
@@ -58,6 +60,7 @@ export function reconcileIncrementalScore(
       subcriterionId: subcriterion.id, title: subcriterion.title, points,
       maxPoints: subcriterion.maxPoints,
       evidence: providedEvidence || 'Aucun passage probant cité pour cet attendu non crédité.',
+      ...(rationale ? { rationale } : {}),
     };
   });
   const points = sumGradeScores(subcriteria.map((subcriterion) => subcriterion.points));

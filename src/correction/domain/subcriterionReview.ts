@@ -20,6 +20,7 @@ export function resolveReviewedSubcriterion(
     ? entry
     : {
       ...entry, points: action === 'reject' ? 0 : entry.points,
+      ...(action === 'reject' && entry.points !== 0 ? { rationale: undefined } : {}),
       assessmentStatus: 'evaluated' as const,
       verificationSource: 'teacher' as const,
       questionForTeacher: undefined,
@@ -43,7 +44,7 @@ export function resolveManualCriterionOverride(reviewed: ReviewedCriterion): Rev
     ...reviewed,
     assessmentStatus: 'evaluated',
     ...(reviewed.subcriteria ? { subcriteria: reviewed.subcriteria.map((entry) => ({
-      ...entry, assessmentStatus: 'evaluated' as const,
+      ...entry, rationale: undefined, assessmentStatus: 'evaluated' as const,
       verificationSource: 'teacher' as const, questionForTeacher: undefined,
     })) } : {}),
     questionForTeacher: undefined,
