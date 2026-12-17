@@ -118,3 +118,35 @@ it('retains the text-only summary if the PDF has no scanned pages', async () => 
     expect(text).toContain('Conseil sans scan.');
   } finally { await document.destroy(); }
 });
+
+it('puts a paginated rubric before the scan without duplicating annotations', async () => {
+  const blob = createCopyAnnotationPdf({
+    assignmentTitle: 'Exercice', studentLabel: 'Copie fictive', score: 2, maximum: 3, finalized: true,
+    appreciation: 'Appréciation conservée.', images: [image],
+    annotations: [{ id: 'one', status: 'accepted', message: 'Conseil en marge.', placement: { pageNumber: 1, x: 100, y: 100 } }],
+    rubricRows: [
+      { label: 'Question principale', awarded: 2, maximum: 3, explanation: 'Un résultat correct.' },
+      { label: 'Sous-question évaluée', awarded: 0, maximum: 1, explanation: 'Aucun point.', subcriterion: true },
+      { label: 'Sous-question non évaluée', awarded: null, maximum: 1, subcriterion: true },
+      { label: 'Long raisonnement', awarded: 2, maximum: 2, explanation: `${'Développement détaillé propre à cet exercice. '.repeat(130)}FIN-DU-RAISONNEMENT` },
+    ],
+  });
+  const document = getDocument({ data: new Uint8Array(await blob.arrayBuffer()), useSystemFonts: true });
+  try {
+    const loaded = await document.promise;
+    const pages = await Promise.all(Array.from({ length: loaded.numPages }, async (_, index) =>
+      (await (await loaded.getPage(index + 1)).getTextContent()).items
+        .flatMap(item => 'str' in item ? [item.str] : []).join(' ')));
+    expect(pages.length).toBeGreaterThan(2);
+    expect(pages[0]).toContain('Note validée : 2 / 3');
+    expect(pages[0]).toContain('Barème détaillé');
+    expect(pages[0]).toContain('Sous-question évaluée');
+    expect(pages[0]).toContain('0 / 1');
+    expect(pages[0]).toContain('Sous-question non évaluée');
+    expect(pages.slice(1, -1).every(page => page.includes('Barème détaillé · suite'))).toBe(true);
+    expect(pages.slice(0, -1).join(' ')).toContain('FIN-DU-RAISONNEMENT');
+    expect(pages.slice(0, -1).join(' ')).not.toContain('Conseil en marge.');
+    expect(pages.at(-1)).toContain('Copie · page 1 / 1');
+    expect(pages.at(-1)).toContain('Conseil en marge.');
+  } finally { await document.destroy(); }
+});

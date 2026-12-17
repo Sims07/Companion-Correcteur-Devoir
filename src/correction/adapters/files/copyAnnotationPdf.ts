@@ -51,6 +51,77 @@ export function createCopyAnnotationPdf(input: CopyAnnotationPdfInput): Blob {
     section('Appréciation générale');
     paragraph(input.appreciation.trim());
   }
+  if (input.rubricRows?.length) {
+    const upper = [42, 48, 62] as const;
+    const secondary = [75, 85, 99] as const;
+    const scoreColumn = margin + 59;
+    const reasonColumn = margin + 91;
+    const detailLineHeight = 4.6;
+    const rowInset = 3;
+    const bottom = pageHeight - margin;
+    const header = (continuation: boolean) => {
+      if (continuation) {
+        pdf.addPage('a4', 'portrait');
+        y = margin;
+      }
+      pdf.setTextColor(...upper);
+      section(continuation ? 'Barème détaillé · suite' : 'Barème détaillé');
+      pdf.setFillColor(242, 244, 247);
+      pdf.rect(margin, y, width, 9, 'F');
+      pdf.setFont('helvetica', 'bold');
+      pdf.setFontSize(9);
+      pdf.text('Critère', margin + rowInset, y + 6);
+      pdf.text('Points / max.', scoreColumn + rowInset, y + 6);
+      pdf.text('Justification', reasonColumn + rowInset, y + 6);
+      y += 9;
+    };
+    if (y + 36 > bottom) {
+      pdf.addPage('a4', 'portrait');
+      y = margin;
+    }
+    header(false);
+    for (const [index, row] of input.rubricRows.entries()) {
+      pdf.setFontSize(10);
+      pdf.setFont('helvetica', row.subcriterion ? 'normal' : 'bold');
+      const indent = row.subcriterion ? 5 : 0;
+      const label = pdf.splitTextToSize(row.label, scoreColumn - margin - rowInset * 2 - indent) as string[];
+      pdf.setFont('helvetica', 'normal');
+      const explanation = pdf.splitTextToSize(row.explanation || '—', pageWidth - margin - reasonColumn - rowInset * 2) as string[];
+      const lineCount = Math.max(label.length, explanation.length);
+      const fullHeight = lineCount * detailLineHeight + rowInset * 2;
+      if (fullHeight <= pageHeight - margin * 2 - 25 && y + fullHeight > bottom) header(true);
+      for (let offset = 0; offset < lineCount;) {
+        if (y + detailLineHeight + rowInset * 2 > bottom) header(true);
+        const count = Math.min(lineCount - offset, Math.floor((bottom - y - rowInset * 2) / detailLineHeight));
+        const height = count * detailLineHeight + rowInset * 2;
+        if (index % 2 === 0) {
+          pdf.setFillColor(249, 250, 251);
+          pdf.rect(margin, y, width, height, 'F');
+        }
+        pdf.setDrawColor(225, 228, 233);
+        pdf.setLineWidth(0.18);
+        pdf.line(margin, y + height, margin + width, y + height);
+        pdf.setFontSize(10);
+        pdf.setFont('helvetica', row.subcriterion ? 'normal' : 'bold');
+        pdf.setTextColor(...(row.subcriterion ? secondary : upper));
+        for (let line = 0; line < count; line += 1) {
+          const item = label[offset + line];
+          if (item) pdf.text(item, margin + rowInset + indent, y + rowInset + 3 + line * detailLineHeight);
+        }
+        if (offset === 0) pdf.text(`${row.awarded === null ? '—' : format(row.awarded)} / ${format(row.maximum)}`, scoreColumn + rowInset, y + rowInset + 3);
+        pdf.setFont('helvetica', 'normal');
+        pdf.setTextColor(...secondary);
+        for (let line = 0; line < count; line += 1) {
+          const item = explanation[offset + line];
+          if (item) pdf.text(item, reasonColumn + rowInset, y + rowInset + 3 + line * detailLineHeight);
+        }
+        y += height;
+        offset += count;
+      }
+    }
+    pdf.setTextColor(0);
+    y += 8;
+  }
   // On scanned copies, the margin is the only place for remarks in the PDF.
   if (!input.images.length && notes.length) {
     section('Annotations');

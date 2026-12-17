@@ -1,5 +1,5 @@
 import type { VisualLogprobProbe } from '../../shared/ports/visualLogprobProbe.ts';
-import type { CopyAnnotation, CopyAnnotationPage } from '../domain/copyAnnotationFeature.ts';
+import type { CopyAnnotation, CopyAnnotationPage, CopyPdfRubricRow } from '../domain/copyAnnotationFeature.ts';
 import type { CopyAnnotationCriterion } from '../domain/copyAnnotationSuggestions.ts';
 import type { ContractPreparation, ContractSources } from '../domain/contractPreparation.ts';
 import type { ImageInput, GradingProvider, OllamaModel, OllamaSettings } from './aiProvider.ts';
@@ -27,6 +27,7 @@ export interface CopyAnnotationPdfInput {
   appreciation: string;
   images: readonly ImageInput[];
   annotations: readonly CopyAnnotation[];
+  rubricRows?: readonly CopyPdfRubricRow[];
   annotationCriterionPages?: readonly CopyAnnotationPage[];
 }
 

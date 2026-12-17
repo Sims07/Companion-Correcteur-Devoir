@@ -243,7 +243,7 @@ test('keeps a missed deduction visible when the local model returns no annotatio
   await expect(page.locator('.review-card-result strong')).toHaveText('1 / 2');
 });
 
-test('downloads an annotated copy with a teacher appreciation as a PDF', async ({ page }) => {
+test('downloads the justified rubric before the annotated scan', async ({ page }) => {
   await openAnnotationReview(page);
   await page.getByRole('switch', { name: 'Annotations' }).check();
   const annotations = page.getByRole('region', { name: 'Annotations de la copie' });
@@ -264,7 +264,25 @@ test('downloads an annotated copy with a teacher appreciation as a PDF', async (
   const stream = await download.createReadStream();
   const chunks: Buffer[] = [];
   for await (const chunk of stream) chunks.push(Buffer.from(chunk));
-  expect(Buffer.concat(chunks).subarray(0, 5).toString()).toBe('%PDF-');
+  const bytes = Buffer.concat(chunks);
+  expect(bytes.subarray(0, 5).toString()).toBe('%PDF-');
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const task = getDocument({ data: new Uint8Array(bytes), useSystemFonts: true });
+  const pdf = await task.promise;
+  try {
+    expect(pdf.numPages).toBe(2);
+    const pageText = async (position: number) => (await (await pdf.getPage(position)).getTextContent()).items
+      .flatMap(item => 'str' in item ? [item.str] : []).join(' ');
+    const recap = await pageText(1);
+    expect(recap).toContain('Barème détaillé');
+    expect(recap).toContain('Membrane');
+    expect(recap).toContain('Description partielle.');
+    expect(recap).toContain('Appréciation de test.');
+    expect(recap).not.toContain('Bonne observation.');
+    const scan = await pageText(2);
+    expect(scan).toContain('Copie · page 1 / 1');
+    expect(scan).toContain('Bonne observation.');
+  } finally { await task.destroy(); }
 });
 
 test('keeps the source visible and the annotation controls compact on desktop', async ({ page }) => {

@@ -157,3 +157,15 @@ Le choix est réversible à tout moment. Les deux parcours partagent le barème,
 Dans le suivi, le professeur ajoute les copies depuis un seul panneau : un fichier par copie, ou toutes les pages d'une copie. La préparation fine d'une copie reste accessible à la demande. Le suivi rappelle en priorité les copies à examiner, en cours et à reprendre ; les pages détaillées sont repliées.
 
 Dans la revue, la copie originale reste visible, la note proposée est distincte des alertes, et un critère sans alerte ne déclenche aucune confirmation. Une seule action d'archivage/passage à la suivante est affichée, sans bouton redondant dans l'en-tête. La proposition de l'IA n'est jamais confondue avec une publication de note. La totalité des justifications, suggestions pédagogiques, schémas et transcriptions demeure consultable sur demande, sans perte de contenu.
+
+
+## Remettre une copie corrigée en PDF
+
+Depuis la vérification ou la correction archivée, ouvrez **Exporter la copie annotée**
+ou **Télécharger la copie corrigée**. Le PDF commence par la correction : note,
+appréciation générale facultative, puis barème détaillé avec les points et leurs
+justifications. Si le barème est long, le détail se poursuit avant le début de la copie.
+
+Les pages de la copie suivent, avec les remarques dans leurs marges. La synthèse
+d'une correction archivée reprend les notes enregistrées pour cette copie, pas
+un recalcul ultérieur du carnet.
