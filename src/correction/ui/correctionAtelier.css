@@ -626,3 +626,24 @@
   .review-decision-actions .review-quick-edit > .review-controls { padding: var(--ds-space-2); }
   .review-confirmation-action { width: 100%; }
 }
+
+.review-subcriterion-scores {
+  display: grid;
+  min-inline-size: 0;
+  gap: var(--ds-space-2);
+  margin: var(--ds-space-3) 0 0;
+  padding: var(--ds-space-3);
+  border: 1px solid var(--ds-color-border);
+  border-radius: var(--ds-radius-md);
+}
+.review-subcriterion-score {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--ds-space-2);
+  overflow-wrap: anywhere;
+}
+.review-subcriterion-score > div { display: flex; align-items: center; gap: var(--ds-space-1); }
+.review-subcriterion-score input { inline-size: 5.5rem; }
+.review-subcriterion-scores p { margin: 0; }

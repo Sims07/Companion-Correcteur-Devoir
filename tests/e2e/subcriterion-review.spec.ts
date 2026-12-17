@@ -81,4 +81,35 @@ test('the teacher can arbitrate only the doubtful subcriterion without erasing i
   await details.locator('summary').click();
   await expect(card.getByText('Vérifié par le professeur')).toBeVisible();
   await expect(card.getByRole('group', { name:'Arbitrage du sous-critère Température relevée' })).toHaveCount(0);
+  await card.getByText('Modifier les points par sous-critère ou ajouter un commentaire').click();
+  const notes = card.getByRole('group', { name: 'Notes des sous-critères' });
+  await expect(card.getByLabel('Votre note')).toHaveCount(0);
+  await notes.getByLabel('Température relevée').fill('0.5');
+  await expect(notes.getByLabel('Pression mesurée')).toHaveValue('1');
+  await expect(card.locator('.review-card-result > strong')).toHaveText('1,5 / 2');
+  await expect(notes.getByText('1,5 / 2 pts')).toBeVisible();
+  await notes.getByLabel('Température relevée').fill('4');
+  await expect(notes.getByRole('status')).toContainText('Saisissez entre 0 et 1 pt');
+  await expect(card.locator('.review-card-result > strong')).toHaveText('1,5 / 2');
+  await notes.getByLabel('Pression mesurée').focus();
+  await expect(notes.getByLabel('Température relevée')).toHaveValue('0.5');
+  await card.getByRole('button', { name: /Confirmer la note modifiée/ }).click();
+  await page.locator('.copy-review-validation-bar').getByRole('button', { name: /^Valider et/ }).click();
+  await expect.poll(() => page.evaluate(async () => {
+    const request = indexedDB.open('companion-correcteur-devoir', 7);
+    const database = await new Promise<IDBDatabase>((resolve, reject) => {
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+    try {
+      const read = database.transaction('local-corrections').objectStore('local-corrections').get('review-subcriteria-case');
+      const record = await new Promise((resolve, reject) => {
+        read.onsuccess = () => resolve(read.result);
+        read.onerror = () => reject(read.error);
+      }) as { snapshot?: { review: Array<{ teacherPoints: number; subcriteria: Array<{ points: number }> }> } };
+      return record.snapshot?.review.map(row => ({ total: row.teacherPoints, scores: row.subcriteria.map(score => score.points) }));
+    } finally { database.close(); }
+  })).toEqual([{ total: 1.5, scores: [1, 0.5] }]);
+
+
 });

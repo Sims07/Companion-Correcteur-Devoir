@@ -33,7 +33,8 @@ export function copyPdfRubricRows(rubric: Rubric, reviewed: readonly ReviewedCri
       label: child.title, awarded: null, maximum: child.maxPoints, subcriterion: true,
     }))];
     const awarded = result.assessmentStatus !== 'not-evaluated' && Number.isFinite(result.teacherPoints) ? result.teacherPoints : null;
-    const adjusted = awarded !== null && Math.abs(awarded - result.points) > 0.0001;
+    const adjusted = awarded !== null && (Math.abs(awarded - result.points) > 0.0001
+      || result.subcriteria?.some(row => row.teacherPointEdited));
     const children = criteria.map(child => ({
       definition: child, result: result.subcriteria?.find(row => row.subcriterionId === child.id),
     }));

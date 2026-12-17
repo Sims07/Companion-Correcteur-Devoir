@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { parseGradingProposal, toReviewedCriteria } from '../../src/correction/domain/grading.ts';
 import { PILOT_CASES, PILOT_RUBRIC, summarizePilotResult } from '../../src/evaluation/domain/pilotEvaluationProtocol.ts';
 import { prepareSystemOneRubric, scoreSystemOneRubric } from '../../src/correction/domain/systemOneDecision.ts';
-import { resolveManualCriterionOverride, resolveReviewedSubcriterion } from '../../src/correction/domain/subcriterionReview.ts';
+import { editableReviewedSubcriteria, editReviewedSubcriterionPoints, resolveManualCriterionOverride, resolveReviewedSubcriterion } from '../../src/correction/domain/subcriterionReview.ts';
 import { validateReviewedCorrection } from '../../src/correction/domain/reviewFinalization.ts';
 
 const choice = (selected: string) => ({
@@ -162,4 +162,25 @@ describe('teacher-verifiable per-subcriterion decisions', () => {
       sub.assessmentStatus === 'evaluated' && sub.verificationSource === 'teacher'))).toBe(true);
     expect(validateReviewedCorrection(PILOT_RUBRIC, override).valid).toBe(true);
   });
+  it('edits only one leaf, adds the exact scores, and keeps any other unresolved leaf pending', () => {
+    const proposal = nativeProposal('C', true);
+    const item = toReviewedCriteria(proposal)[4]!;
+    const criterion = PILOT_RUBRIC.criteria[4]!;
+    const [first, second] = editableReviewedSubcriteria(item, criterion);
+    expect(first).toBeDefined();
+    const staged = { ...item, subcriteria: [
+      { ...first, assessmentStatus: 'not-evaluated' as const },
+      { ...second, assessmentStatus: 'not-evaluated' as const, questionForTeacher: 'À vérifier séparément.' },
+    ] };
+    const next = editReviewedSubcriterionPoints(staged, criterion, first.subcriterionId, 0.25);
+    expect(next.subcriteria?.[0]).toMatchObject({ points: 0.25, teacherPointEdited: true, assessmentStatus: 'evaluated' });
+    expect(next.subcriteria?.[1]).toBe(staged.subcriteria[1]);
+    expect(next.questionForTeacher).toBe('À vérifier séparément.');
+    expect(next.assessmentStatus).toBe('not-evaluated');
+    expect(editReviewedSubcriterionPoints(next, criterion, first.subcriterionId, 10)).toBe(next);
+    const complete = editReviewedSubcriterionPoints(next, criterion, second.subcriterionId, 0.5);
+    expect(complete).toMatchObject({ teacherPoints: 0.75, assessmentStatus: 'evaluated' });
+    expect(editableReviewedSubcriteria({ ...complete, teacherPoints: 1.5 }, criterion)).toEqual([]);
+  });
+
 });

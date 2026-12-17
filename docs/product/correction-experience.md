@@ -49,9 +49,9 @@ Ces limites de longueur sont des objectifs de lisibilité, pas une autorisation 
 
 - La proposition de l'IA est retenue par défaut dès que l'analyse complète est terminée : une copie sans alerte peut être validée en une seule action. S’il reste des critères évalués mais signalés, « Voir les points à vérifier » y conduit et la validation globale demande une confirmation explicite. Une note conservée de cette manière est archivée comme « Accepté sans vérification », jamais comme « Vérifié ». Le raccourci de validation suit la même règle. L’archivage ne publie aucune note.
 - Cette acceptation par défaut est un état de travail, pas une publication ni une communication automatique de la note à l'étudiant. Le professeur reste libre de modifier les points et commentaires avant de reporter la note sur la copie.
-- Une note déjà proposée mais signalée reste facultative à confirmer individuellement. La carte montre la note du critère et, s'il y en a, les sous-critères à l'origine des points retirés.
+- Les notes proposées mais signalées peuvent être acceptées en une fois, avec confirmation, sans parcourir chaque carte. Depuis le carnet, cela valide la copie et revient à la saisie des notes. Les éléments qui n’ont pas de note exploitable restent à noter.
 - Un sous-critère non évalué est affiché avec sa proposition chiffrée et sa question. Il doit être tranché avant de valider la copie, sauf si l'enseignant saisit explicitement une note globale pour son critère.
-- L'enseignant peut toujours afficher tous les critères, modifier les points et saisir un commentaire ; ces actions ne doivent jamais être imposées.
+- Lorsqu’une note est ventilée sur les sous-critères du barème, le professeur modifie les points ligne par ligne et la note du critère se recalcule. Une note globale sans ventilation exploitable reste modifiable en bloc ; aucune répartition ne se fait automatiquement. Le professeur peut aussi ajouter un commentaire.
 - Une correction active privilégie les exceptions ; une correction archivée affiche tous les critères par défaut.
 - Le calcul des totaux, plafonds et cohérences reste déterministe côté application, jamais délégué au texte explicatif du modèle.
 

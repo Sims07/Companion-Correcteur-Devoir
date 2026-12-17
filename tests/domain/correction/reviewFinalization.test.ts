@@ -81,6 +81,24 @@ describe('validateReviewedCorrection — teacher archive safety', () => {
     expect(validation.errors).toEqual(expect.arrayContaining([expect.stringContaining('nombre fini')]));
   });
 
+  it('archives edited subcriteria only if they match the rubric and the teacher total', () => {
+    const subcriteria = [
+      { id: 'a', title: 'Observer', description: '', maxPoints: 1 },
+      { id: 'b', title: 'Expliquer', description: '', maxPoints: 1 },
+    ];
+    const grouped: Rubric = { ...rubric, criteria: [{ ...rubric.criteria[0], subcriteria }] };
+    const accepted: ReviewedCriterion = {
+      ...score('text', 1.25), decision: 'adjusted', subcriteria: [
+        { subcriterionId: 'a', title: 'Observer', evidence: '', maxPoints: 1, points: 0.75, teacherPointEdited: true },
+        { subcriterionId: 'b', title: 'Expliquer', evidence: '', maxPoints: 1, points: 0.5 },
+      ],
+    };
+    expect(validateReviewedCorrection(grouped, [accepted])).toMatchObject({ valid: true, total: 1.25 });
+    expect(validateReviewedCorrection(grouped, [{ ...accepted, teacherPoints: 1.5 }]).errors[0]).toContain('points des sous-critères');
+    expect(validateReviewedCorrection(grouped, [{ ...accepted, teacherPoints: 0.75, subcriteria: accepted.subcriteria!.slice(0, 1) }]).valid).toBe(false);
+    expect(validateReviewedCorrection(grouped, [score('text', 1.5)]).valid).toBe(true);
+  });
+
   it('does not require extra confirmations for valid model proposals accepted by default', () => {
     expect(validateReviewedCorrection(rubric, reviewed.map((item) => ({
       ...item, decision: 'accepted', teacherComment: '',
