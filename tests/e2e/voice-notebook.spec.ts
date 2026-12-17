@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { jsPDF } from 'jspdf';
 import { strFromU8, strToU8, unzipSync, zipSync } from 'fflate';
 import { expect, test, type Page } from '@playwright/test';
+import { detailedRubricXlsx } from '../fixtures/detailedRubricXlsx.ts';
 
 const transcript = 'Mia, deux points à la première. Finalement deux et demi. Je passe à Noah, un point à la deuxième.';
 const requestOrigin = 'http://127.0.0.1:4173/test-voice';
@@ -1474,4 +1475,25 @@ test('le barème localise le numéro refusé et permet la saisie longue depuis l
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
   await expect(panel.getByRole('button', { name: '+ Nouvelle question', exact: true })).toBeHidden();
   await expect(panel.getByRole('button', { name: '+ Ajouter une question', exact: true })).toBeVisible();
+});
+
+
+test('importer une grille Excel affiche ses groupes, ses vrais points et les écarts', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: /Créer un devoir/ }).click();
+  await page.getByLabel('Nom du devoir').fill('Épreuve sur table');
+  await page.getByLabel('Date du devoir').fill('2026-12-17');
+  await page.getByRole('button', { name: /Préparer le barème/ }).click();
+  await page.getByText('Importer un barème depuis un document', { exact: true }).click();
+  await page.locator('#rubric-file').setInputFiles({
+    name: 'grille.xlsx',
+    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    buffer: Buffer.from(detailedRubricXlsx()),
+  });
+  const result = page.getByRole('region', { name: 'Étapes de l’import du barème' });
+  await expect(result).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: /les lignes notées donnent 3,75/ })).toBeVisible();
+  const rubric = page.getByRole('region', { name: 'Questions et points' });
+  await expect(rubric.getByLabel(/Intitulé de la sous-question/).nth(1)).toHaveValue('Méthode · Justifier les résultats');
+  await expect(page.getByRole('button', { name: 'Saisir les notes', exact: true })).toBeEnabled();
 });

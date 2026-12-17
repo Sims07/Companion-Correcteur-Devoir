@@ -132,6 +132,17 @@ Le barème précédant la toute première application est désormais sauvegardé
 
 Le contrôle de restauration est désormais **dans la synthèse à droite**, visible sans ouvrir l’historique. Le bilan cumulé n’affiche plus de deuxième bouton de restauration ; il sert à comparer les versions. Les actions secondaires de réutilisation, d’import et d’export de critères sont regroupées sous « Outils complémentaires », repliés par défaut. Le contrôle reste accessible même si une édition manuelle rend temporairement le barème invalide ; il est désactivé pendant une vérification IA en cours.
 
+### Importer une grille Excel détaillée
+
+Pour une grille avec **N°**, **Partie / critère**, **Éléments attendus** et
+**Barème**, Companion lit les en-têtes même sous un titre et conserve les
+groupes indiqués par les cellules fusionnées. Les parties deviennent des
+questions principales ; les intitulés de sous-parties restent visibles dans
+les lignes notées. La feuille modèle est privilégiée. Les notes obtenues et
+les observations individuelles ne sont pas importées. En cas d’écart entre
+un total imprimé et ses lignes, les points des lignes sont conservés et
+l’écart est signalé, sans corriger le classeur.
+
 ### Essai avec un PDF original
 
 Avec le Laboratoire activé, ouvrez **Barème → Importer un barème depuis un

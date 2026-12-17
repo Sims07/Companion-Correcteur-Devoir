@@ -106,6 +106,16 @@ export function openVoiceWorkbook(input: Uint8Array) {
   return { sheets, files };
 }
 
+export function readWorkbookVerticalMerges(sheet: Sheet) {
+  return Array.from(sheet.document.getElementsByTagNameNS(main, 'mergeCell')).flatMap(element => {
+    const ref = element.getAttribute('ref');
+    const [start, end] = ref?.split(':') ?? [];
+    if (!start || !end) return [];
+    const a = address(start), b = address(end);
+    return a.column === b.column && a.row < b.row ? [{ column: a.column, top: a.row, bottom: b.row }] : [];
+  });
+}
+
 function ranges(sheet: Sheet) {
   const dom = sheet.document;
   const areas = [...Array.from(dom.getElementsByTagNameNS(main, 'mergeCell')), ...Array.from(dom.getElementsByTagNameNS(main, 'f'))]
