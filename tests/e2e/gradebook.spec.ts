@@ -708,21 +708,22 @@ test('carnet · confirmer en bloc les sous-notes dont la preuve est incertaine',
   await dialog.getByRole('button', { name: 'Accepter les notes et valider' }).click();
   await expect(page.locator('#voice-point-0')).toHaveValue('0,75');
   await expect(page.locator('#voice-point-1')).toHaveValue('0,5');
-  const flags = await page.evaluate(async () => {
+  await expect.poll(() => page.evaluate(async () => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const open = indexedDB.open('companion-correcteur-devoir');
       open.onsuccess = () => resolve(open.result);
       open.onerror = () => reject(open.error);
     });
     try {
-      const records = await new Promise<Array<{ snapshot: { review: Array<{ acceptedWithoutReview: boolean; subcriteria: Array<{ evidenceStatus: string; verificationSource?: string }> }> } }>>((resolve, reject) => {
+      const records = await new Promise<Array<{ assignmentId?: string; label: string; snapshot?: { review: Array<{ criterionId: string; acceptedWithoutReview: boolean; subcriteria: Array<{ evidenceStatus: string; verificationSource?: string }> }> } }>>((resolve, reject) => {
         const request = db.transaction('local-corrections').objectStore('local-corrections').getAll();
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
       });
-      const row = records[0]?.snapshot.review[0];
+      const [assignment] = JSON.parse(localStorage.getItem('companion-correcteur:assignments:v1')!);
+      const correction = records.find(record => record.assignmentId === assignment.id && record.label === 'Mia' && record.snapshot);
+      const row = correction?.snapshot?.review.find(item => item.criterionId === 'q1');
       return [row?.acceptedWithoutReview, row?.subcriteria.map(s => [s.evidenceStatus, s.verificationSource ?? null])];
     } finally { db.close(); }
-  });
-  expect(flags).toEqual([true, [['needs-review', null], ['needs-review', null]]]);
+  })).toEqual([true, [['needs-review', null], ['needs-review', null]]]);
 });
