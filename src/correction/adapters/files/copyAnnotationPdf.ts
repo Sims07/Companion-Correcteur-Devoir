@@ -43,16 +43,35 @@ export function createCopyAnnotationPdf(input: CopyAnnotationPdfInput): Blob {
     y += 3;
   };
 
-  section('Correction de la copie');
+  const navy = [24, 50, 77] as const;
+  const teal = [10, 106, 103] as const;
+  pdf.setFillColor(...teal);
+  pdf.rect(margin, y, 18, 1.4, 'F');
+  y += 11;
+  pdf.setTextColor(...navy);
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(22);
+  pdf.text('Correction détaillée', margin, y);
+  y += 8;
   paragraph([input.assignmentTitle, input.studentLabel].filter(Boolean).join(' · '));
   const format = (value: number) => value.toLocaleString('fr-FR', { maximumFractionDigits: 2, useGrouping: false });
-  paragraph(`${input.finalized ? 'Note validée' : 'Note provisoire'} : ${format(input.score)} / ${format(input.maximum)}`);
+  if (y + 15 > pageHeight - margin) {
+    pdf.addPage();
+    y = margin;
+  }
+  pdf.setFillColor(224, 245, 240);
+  pdf.roundedRect(margin, y, width, 13, 2, 2, 'F');
+  pdf.setTextColor(...teal);
+  pdf.setFont('helvetica', 'bold');
+  pdf.setFontSize(13);
+  pdf.text(`${input.finalized ? 'Note validée' : 'Note provisoire'} : ${format(input.score)} / ${format(input.maximum)}`, margin + 4, y + 8);
+  y += 22;
+  pdf.setTextColor(...navy);
   if (input.appreciation.trim()) {
     section('Appréciation générale');
     paragraph(input.appreciation.trim());
   }
   if (input.rubricRows?.length) {
-    const upper = [42, 48, 62] as const;
     const secondary = [75, 85, 99] as const;
     const scoreColumn = margin + 59;
     const reasonColumn = margin + 91;
@@ -64,13 +83,14 @@ export function createCopyAnnotationPdf(input: CopyAnnotationPdfInput): Blob {
         pdf.addPage('a4', 'portrait');
         y = margin;
       }
-      pdf.setTextColor(...upper);
+      pdf.setTextColor(...navy);
       section(continuation ? 'Barème détaillé · suite' : 'Barème détaillé');
-      pdf.setFillColor(242, 244, 247);
+      pdf.setFillColor(...navy);
       pdf.rect(margin, y, width, 9, 'F');
       pdf.setFont('helvetica', 'bold');
       pdf.setFontSize(9);
-      pdf.text('Critère', margin + rowInset, y + 6);
+      pdf.setTextColor(255);
+      pdf.text('Question / sous-question', margin + rowInset, y + 6);
       pdf.text('Points / max.', scoreColumn + rowInset, y + 6);
       pdf.text('Justification', reasonColumn + rowInset, y + 6);
       y += 9;
@@ -80,13 +100,13 @@ export function createCopyAnnotationPdf(input: CopyAnnotationPdfInput): Blob {
       y = margin;
     }
     header(false);
-    for (const [index, row] of input.rubricRows.entries()) {
+    for (const row of input.rubricRows) {
       pdf.setFontSize(10);
       pdf.setFont('helvetica', row.subcriterion ? 'normal' : 'bold');
       const indent = row.subcriterion ? 5 : 0;
       const label = pdf.splitTextToSize(row.label, scoreColumn - margin - rowInset * 2 - indent) as string[];
       pdf.setFont('helvetica', 'normal');
-      const explanation = pdf.splitTextToSize(row.explanation || '—', pageWidth - margin - reasonColumn - rowInset * 2) as string[];
+      const explanation = pdf.splitTextToSize(row.explanation || (row.awarded === null ? 'Note non renseignée.' : 'Justification non renseignée.'), pageWidth - margin - reasonColumn - rowInset * 2) as string[];
       const lineCount = Math.max(label.length, explanation.length);
       const fullHeight = lineCount * detailLineHeight + rowInset * 2;
       if (fullHeight <= pageHeight - margin * 2 - 25 && y + fullHeight > bottom) header(true);
@@ -94,21 +114,28 @@ export function createCopyAnnotationPdf(input: CopyAnnotationPdfInput): Blob {
         if (y + detailLineHeight + rowInset * 2 > bottom) header(true);
         const count = Math.min(lineCount - offset, Math.floor((bottom - y - rowInset * 2) / detailLineHeight));
         const height = count * detailLineHeight + rowInset * 2;
-        if (index % 2 === 0) {
-          pdf.setFillColor(249, 250, 251);
+        if (row.subcriterion) {
+          pdf.setFillColor(187, 217, 224);
+          pdf.rect(margin + 3, y, 0.6, height, 'F');
+        } else {
+          pdf.setFillColor(233, 241, 250);
           pdf.rect(margin, y, width, height, 'F');
+          pdf.setFillColor(54, 103, 163);
+          pdf.rect(margin, y, 1.2, height, 'F');
         }
         pdf.setDrawColor(225, 228, 233);
         pdf.setLineWidth(0.18);
         pdf.line(margin, y + height, margin + width, y + height);
         pdf.setFontSize(10);
         pdf.setFont('helvetica', row.subcriterion ? 'normal' : 'bold');
-        const [red, green, blue] = row.subcriterion ? secondary : upper;
+        const [red, green, blue] = row.subcriterion ? secondary : navy;
         pdf.setTextColor(red, green, blue);
         for (let line = 0; line < count; line += 1) {
           const item = label[offset + line];
           if (item) pdf.text(item, margin + rowInset + indent, y + rowInset + 3 + line * detailLineHeight);
         }
+        pdf.setFont('helvetica', 'bold');
+        pdf.setTextColor(...teal);
         if (offset === 0) pdf.text(`${row.awarded === null ? '—' : format(row.awarded)} / ${format(row.maximum)}`, scoreColumn + rowInset, y + rowInset + 3);
         pdf.setFont('helvetica', 'normal');
         pdf.setTextColor(...secondary);
@@ -120,9 +147,9 @@ export function createCopyAnnotationPdf(input: CopyAnnotationPdfInput): Blob {
         offset += count;
       }
     }
-    pdf.setTextColor(0);
     y += 8;
   }
+  pdf.setTextColor(0);
   // On scanned copies, the margin is the only place for remarks in the PDF.
   if (!input.images.length && notes.length) {
     section('Annotations');
