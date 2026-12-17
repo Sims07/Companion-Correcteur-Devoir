@@ -71,7 +71,7 @@ export function Gradebook({ notebookActions, onToggleGradebook, selection, onSel
   const category = selection?.category ?? initial?.category ?? categories[0];
   const marks = selection?.marks ?? false;
   const books = useMemo(() => {
-    const result = new Map<string, ReturnType<typeof readNotebookResults> & ReturnType<typeof notebookSummary>>();
+    const result = new Map<string, ReturnType<typeof readNotebookResults> & ReturnType<typeof notebookSummary> & { rubricReady: boolean }>();
     for (const item of all) {
       if (item.year !== year || item.level !== level || item.group !== group || item.category !== category) continue;
       const { profile } = item;
@@ -79,7 +79,8 @@ export function Gradebook({ notebookActions, onToggleGradebook, selection, onSel
         const book = readNotebook ? readNotebook(profile) : voice?.load(profile.id);
         if (book) {
           const results = readNotebookResults(book);
-          result.set(profile.id, { ...results, ...notebookSummary(book, results) });
+          result.set(profile.id, { ...results, ...notebookSummary(book, results),
+            rubricReady: validNotebookQuestions(notebookQuestions(profile.rubric.criteria, book)) });
         }
       } catch { /* Opening the correction displays its local recovery message. */ }
     }
@@ -87,7 +88,7 @@ export function Gradebook({ notebookActions, onToggleGradebook, selection, onSel
   }, [all, year, level, group, category, voice, readNotebook]);
   const cards = cohort.filter(item => item.category === category).map(({ profile }) => {
     const book = books.get(profile.id);
-    const ready = !!onOpenVoiceNotebook && validNotebookQuestions(notebookQuestions(profile.rubric.criteria));
+    const ready = !!onOpenVoiceNotebook && (book?.rubricReady ?? validNotebookQuestions(notebookQuestions(profile.rubric.criteria)));
     const progress = gradingProgress(ready, book);
     return { profile, book, progress, ready };
   }).filter(({ profile, progress }) => (!filter || progress === filter) &&

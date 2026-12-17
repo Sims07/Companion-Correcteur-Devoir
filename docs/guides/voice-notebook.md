@@ -91,6 +91,12 @@ La lecture des pages et les réglages des autres parcours sont inchangés.
 Si le serveur coupe la réponse, l’import le signale sans remplacer le barème
 existant par une liste incomplète.
 
+Un PDF issu d’un tableau peut regrouper plusieurs lignes sous une cellule fusionnée
+(question principale, partie ou thème). Vérifiez le regroupement et les maxima après import.
+Dans le carnet, attribuez les points à chaque sous-question, par exemple « un point pour
+1a, deux points pour 1b ». Le sous-total de la partie se calcule automatiquement :
+il n’est pas à saisir et ne compte pas une deuxième fois dans la note du devoir.
+
 **Détails pour la correction IA** montre la description, les sous-critères et
 les autres réglages du même barème, sans les modifier en les repliant. Un devoir
 existant peut adopter cette présentation via **Afficher le barème simple**.

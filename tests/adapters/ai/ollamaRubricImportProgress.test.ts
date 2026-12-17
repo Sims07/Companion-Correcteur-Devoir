@@ -156,6 +156,31 @@ describe('rubric import progress', () => {
     expect(prompt).toContain('Membrane cellulaire');
   });
 
+  it.each([null, 8, 9])('imports a PDF rowspan with four nested marks, printed total %s', async (maxPoints) => {
+    const subcriteria = ['a', 'b', 'c', 'd'].map(letter => ({
+      title: `Élément ${letter}`, description: 'Attendu visible', maxPoints: 2, questionNumber: `1${letter}`,
+    }));
+    const fetchMock = vi.fn()
+      .mockResolvedValueOnce(visionResponse('Groupe Q1 (cellule fusionnée) | 1a | 2 points ; idem 1b, 1c, 1d.'))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ message: { content: JSON.stringify({
+        title: 'Barème synthétique',
+        criteria: [{ title: 'Question principale', description: 'Question 1', questionNumber: '1', maxPoints, subcriteria }],
+      }) } }))) as unknown as typeof fetch;
+    const result = importRubricImageWithOllama(image('modèle.pdf · page 1'),
+      { endpoint: 'http://localhost:11434', visionModel: 'vision', analysisModel: 'analyse' }, fetchMock);
+    if (maxPoints === 9) {
+      await expect(result).rejects.toThrow(/totalisent 8 point\(s\), au lieu de 9/);
+    } else {
+      await expect(result).resolves.toMatchObject({ rubric: {
+        criteria: [{ questionNumber: '1', maxPoints: 8, subcriteria }],
+      } });
+      expect((await result).rubric.criteria).toHaveLength(1);
+    }
+    const callBodies = vi.mocked(fetchMock).mock.calls.map(([, request]) => JSON.parse(String(request?.body)));
+    expect(callBodies[0].messages[0].content).toContain('cellule fusionnée');
+    expect(callBodies[1].format.properties.criteria.items.properties.subcriteria.items.required).toContain('maxPoints');
+  });
+
   it('marks an empty description for the teacher to complete', async () => {
     const rawResponse = JSON.stringify({
       title: 'Barème de biologie',

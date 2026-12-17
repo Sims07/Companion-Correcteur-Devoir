@@ -1,5 +1,6 @@
 import { useVoiceWarmup } from './useVoiceWarmup.ts';
-import { useEffect, useEffectEvent, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { Fragment, useEffect, useEffectEvent, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { sumGradeScores } from '../../shared/domain/scorePrecision.ts';
 import { Button, Dialog, Field, StatusNotice, TextInput } from '../../shared/ui/design-system/index.ts';
 import {
   addNotebookCopy,
@@ -645,7 +646,22 @@ function OpenNotebook({ onCorrectCopies, pendingCopies, returnCorrectionId, grad
                   const statusLabel = refused ? `Note dictée non appliquée. ${refused.description}` :
                     state === 'missing' ? 'À compléter' : state === 'written' ? 'Saisi par dictée' : undefined;
                   const statusId = statusLabel ? `${inputId}-dictation-status` : undefined;
-                  return <div key={`${active.id}/${index}/${value}`} className="voice-notebook-score" data-voice-score={state}>
+                  const parent = question.parent;
+                  const group = parent && book.questions[index - 1]?.parent?.id !== parent.id
+                    ? book.questions.filter(item => item.parent?.id === parent.id) : [];
+                  const values = group.flatMap(item => {
+                    const score = point(active.points, item.id);
+                    return score === undefined ? [] : [score];
+                  });
+                  return <Fragment key={question.id}>
+                    {parent && group.length > 0 && <div className="voice-notebook-question-group">
+                      <strong>{parent.numero ? `${parent.numero}. ` : ''}{parent.label}</strong>
+                      <span role="status" aria-label={parent.numero ? `Sous-total question ${parent.numero}` : `Sous-total : ${parent.label}`}>
+                        {values.length ? number.format(sumGradeScores(values)) : '—'} / {number.format(sumGradeScores(group.map(item => item.maxPoints)))}
+                        {values.length < group.length && <small> · {values.length}/{group.length} renseignées</small>}
+                      </span>
+                    </div>}
+                    <div key={`${active.id}/${index}/${value}`} className="voice-notebook-score" data-voice-score={state}>
                     <Field label={`${question.numero ?? index + 1}. ${question.label}`} htmlFor={inputId} hint={`Sur ${number.format(question.maxPoints)} ${question.maxPoints === 1 ? 'point' : 'points'}`}>
                       <TextInput id={inputId} inputMode="decimal" defaultValue={value} maxLength={14} disabled={locked} aria-describedby={statusId}
                         onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); studentHeading.current?.focus({ preventScroll: true }); } }}
@@ -658,7 +674,7 @@ function OpenNotebook({ onCorrectCopies, pendingCopies, returnCorrectionId, grad
                       {state === 'missing' ? <>{refused ? 'À vérifier' : 'À compléter'}{refused && <span className="visually-hidden">{statusLabel}</span>}</>
                         : value !== '' ? <><span aria-hidden="true">✓</span><span className="visually-hidden">{statusLabel ?? 'Noté'}</span></> : '—'}
                     </span>
-                  </div>;
+                  </div></Fragment>;
                 })}
               </div>
               {gradebook && nextCopy && <Button className="gb-next" disabled={locked} onClick={() => {

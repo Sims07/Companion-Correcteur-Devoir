@@ -2,7 +2,15 @@ import { normalizeGradeScore, sumGradeScores } from '../../shared/domain/scorePr
 import { NotebookDictationError, notebookClarificationError } from './voiceNotebookFeedback.ts';
 import { parseNotebookProgress, type NotebookAverageObservation } from './voiceNotebookResults.ts';
 
-export interface NotebookQuestion { pointsPending?: boolean; numero?: string; id: string; label: string; maxPoints: number }
+export interface NotebookQuestion {
+  pointsPending?: boolean;
+  numero?: string;
+  id: string;
+  label: string;
+  maxPoints: number;
+  parent?: { id: string; label: string; numero?: string };
+  subcriterionId?: string;
+}
 type ScoreAnchor = { points: number; maxPoints: number };
 export interface NotebookCopy {
   id: string;
@@ -63,14 +71,23 @@ function validScore(points: unknown, question: NotebookQuestion): points is numb
 export function validQuestionNumbers(questions: readonly NotebookQuestion[]): boolean {
   const numbers = questions.map((question, index) => question.numero ?? String(index + 1));
   return new Set(numbers).size === numbers.length &&
-    numbers.every(value => typeof value === 'string' && /^[1-9]\d{0,2}(?:\.\d{1,3}){0,3}$/.test(value));
+    numbers.every(value => typeof value === 'string' && /^[1-9]\d{0,2}(?:\.\d{1,3}){0,3}[a-z]?$/.test(value));
 }
 
 export function validNotebookQuestions(questions: readonly NotebookQuestion[]): boolean {
   return questions.length > 0 && questions.length <= 100 && validQuestionNumbers(questions) &&
     new Set(questions.map(({ id }) => id)).size === questions.length &&
     questions.every(q => !q.pointsPending && boundedText(q.id, 240) && boundedText(q.label, 320) &&
-      finiteNumber(q.maxPoints) && q.maxPoints >= 0 && q.maxPoints <= 10000);
+      finiteNumber(q.maxPoints) && q.maxPoints >= 0 && q.maxPoints <= 10000 &&
+      (q.parent === undefined ? q.subcriterionId === undefined : object(q.parent) &&
+        boundedText(q.parent.id, 240) && boundedText(q.parent.label, 320) && (q.parent.numero === undefined || boundedText(q.parent.numero, 15)) &&
+        boundedText(q.subcriterionId, 240)));
+}
+
+function sameNotebookQuestion(a: NotebookQuestion, b: NotebookQuestion | undefined): boolean {
+  return a.id === b?.id && a.numero === b.numero && a.label === b.label &&
+    a.subcriterionId === b.subcriterionId && a.parent?.id === b.parent?.id &&
+    a.parent?.label === b.parent?.label && a.parent?.numero === b.parent?.numero;
 }
 
 export function createNotebook(assignmentId: string, questions: NotebookQuestion[]): Notebook {
@@ -192,7 +209,7 @@ export function applyNotebookCommands(notebook: Notebook, input: unknown, collec
 export function matchesNotebookSource(notebook: Notebook, questions: readonly NotebookQuestion[]): boolean {
   const source = notebook.sourceQuestions ?? notebook.questions;
   return questions.length === source.length && questions.every((question, index) =>
-    question.id === source[index]?.id && question.numero === source[index]?.numero && question.label === source[index]?.label &&
+    sameNotebookQuestion(question, source[index]) &&
     question.maxPoints === source[index]?.maxPoints);
 }
 
@@ -253,7 +270,7 @@ export function parseStoredNotebook(raw: unknown, assignmentId: string): Noteboo
     !finiteNumber(raw.revision) || !Number.isSafeInteger(raw.revision) || raw.revision < 0) {
     throw new Error('Le Carnet enregistré ne peut pas être lu.');
   }
-  const notebook = createNotebook(assignmentId, raw.questions.map(({ id, label, maxPoints, numero }) => ({ id, label, maxPoints, ...(numero !== undefined ? { numero } : {}) })));
+  const notebook = createNotebook(assignmentId, raw.questions.map(({ id, label, maxPoints, numero, parent, subcriterionId }) => ({ id, label, maxPoints, ...(numero !== undefined ? { numero } : {}), ...(parent !== undefined ? { parent, subcriterionId } : {}) })));
   const scaleRevision = raw.scaleRevision;
   if (scaleRevision !== undefined &&
       (!finiteNumber(scaleRevision) || !Number.isSafeInteger(scaleRevision) || scaleRevision < 1 || scaleRevision > raw.revision)) {
@@ -265,9 +282,9 @@ export function parseStoredNotebook(raw: unknown, assignmentId: string): Noteboo
       object(q) && typeof q.id === 'string' && typeof q.label === 'string' && finiteNumber(q.maxPoints))) {
       throw new Error('Le barème initial du Carnet est illisible.');
     }
-    sourceQuestions = createNotebook(assignmentId, raw.sourceQuestions.map(({ id, label, maxPoints, numero }) => ({ id, label, maxPoints, ...(numero !== undefined ? { numero } : {}) }))).questions;
+    sourceQuestions = createNotebook(assignmentId, raw.sourceQuestions.map(({ id, label, maxPoints, numero, parent, subcriterionId }) => ({ id, label, maxPoints, ...(numero !== undefined ? { numero } : {}), ...(parent !== undefined ? { parent, subcriterionId } : {}) }))).questions;
     if (sourceQuestions.length !== notebook.questions.length || sourceQuestions.some((q, i) =>
-      q.id !== notebook.questions[i]?.id || q.numero !== notebook.questions[i]?.numero || q.label !== notebook.questions[i]?.label) || scaleRevision === undefined) {
+      !sameNotebookQuestion(q, notebook.questions[i])) || scaleRevision === undefined) {
       throw new Error('Le barème initial ne correspond plus au Carnet.');
     }
   } else if (scaleRevision !== undefined) {

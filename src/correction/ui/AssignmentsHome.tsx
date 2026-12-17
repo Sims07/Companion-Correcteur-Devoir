@@ -73,11 +73,12 @@ export function AssignmentsHome({ onToggleGradebook, advanced, voice, readNotebo
   const [filter, setFilter] = useState<Filter>('all');
   const [page, setPage] = useState(0);
   const summaries = useMemo(() => {
-    const data = new Map<string, ReturnType<typeof notebookSummary>>();
+    const data = new Map<string, ReturnType<typeof notebookSummary> & { rubricReady: boolean }>();
     for (const profile of assignments) {
       try {
         const book = readNotebook ? readNotebook(profile) : voice?.load(profile.id);
-        if (book) data.set(profile.id, notebookSummary(book));
+        if (book) data.set(profile.id, { ...notebookSummary(book),
+          rubricReady: validNotebookQuestions(notebookQuestions(profile.rubric.criteria, book)) });
       } catch { /* The notebook displays its own recovery message on opening. */ }
     }
     return data;
@@ -87,8 +88,9 @@ export function AssignmentsHome({ onToggleGradebook, advanced, voice, readNotebo
   const { cards } = getAssignmentOverview(assignments, archivedCorrections, query);
   const filters = advanced ? correctionFilters : notebookFilters;
   const filtered = cards.map(card => {
-    const canEnter = !!onOpenVoiceNotebook && validNotebookQuestions(notebookQuestions(card.profile.rubric.criteria));
-    return { ...card, canEnter, progress: gradingProgress(canEnter, summaries.get(card.profile.id)) };
+    const book = summaries.get(card.profile.id);
+    const canEnter = !!onOpenVoiceNotebook && (book?.rubricReady ?? validNotebookQuestions(notebookQuestions(card.profile.rubric.criteria)));
+    return { ...card, canEnter, progress: gradingProgress(canEnter, book) };
   }).filter(({ profile, ready, archivedCount, progress }) => {
     if (filter === 'all') return true;
     if (!advanced) return filter === progress;
