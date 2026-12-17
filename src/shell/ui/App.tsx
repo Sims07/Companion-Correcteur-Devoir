@@ -46,6 +46,7 @@ import { ContractPreparationPanel } from '../../correction/ui/components/Contrac
 import { QuestionContractEditor, QuestionScopePreview } from '../../correction/ui/components/QuestionContractEditor.tsx';
 import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { FilePicker } from '../../shared/ui/components/FilePicker.tsx';
+import { DirectRubricExperiment } from '../../correction/ui/DirectRubricExperiment.tsx';
 import { useScientificDiagramDraft } from '../../shared/ui/useScientificDiagramDraft.ts';
 import type { ScientificDiagramAnalysisService } from '../../correction/application/scientificDiagramAnalysisService.ts';
 import { DesignSystemSelect } from '../../shared/ui/components/DesignSystemSelect.tsx';
@@ -5759,6 +5760,8 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
           <label className="field-label" htmlFor="rubric-file">Importer un barème existant (PDF, Excel (.xlsx), CSV, TXT, Markdown ou JSON)</label>
           <FilePicker id="rubric-file" accept=".pdf,.xlsx,.csv,.txt,.md,.json" disabled={rubricActionsBusy} onFilesSelected={(files) => { void importRubricFileFromInput(files?.[0]); }} title="Importer un document de barème" description={rubricFileImporting ? "Lecture par l’IA de vision locale en cours…" : "PDF, Excel, CSV, TXT, Markdown ou JSON"} actionLabel={rubricFileImporting ? "Analyse en cours…" : "Parcourir les fichiers"} />
           <p className="hint">Un import réussi remplace les questions du barème. Vérifiez ensuite les questions, les points et le total.</p>
+          {interfaceMode === 'teacher' && visibility.laboratory && service.readRubricPdfDirectly && <DirectRubricExperiment key={activeAssignmentId}
+            read={service.readRubricPdfDirectly} settings={{ ...teacherSettings, visionModel: teacherVisionModel }} disabled={rubricActionsBusy} />}
           <label className="field-label" htmlFor="rubric-image-file">Ou importer une photo / un scan du barème (JPEG, PNG, WebP)</label>
           <FilePicker id="rubric-image-file" accept="image/jpeg,image/png,image/webp" disabled={rubricActionsBusy} onFilesSelected={(files) => { void importRubricImageFromInput(files?.[0]); }} title="Importer une photo ou un scan" description="JPEG, PNG ou WebP · ou PDF multipage" actionLabel={rubricImageImporting ? 'Lecture en cours…' : 'Choisir une image'} compact />
           <p className="hint">{rubricImageImporting ? 'Lecture du barème en cours…' : 'Les pages sont analysées ensemble et le barème est extrait au format structuré. Vérifiez toujours le résultat avant utilisation.'}</p>

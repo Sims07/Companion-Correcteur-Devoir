@@ -1,3 +1,4 @@
+import type { DirectRubricPage } from '../domain/directRubricRead.ts';
 import type { VisualLogprobProbe } from '../../shared/ports/visualLogprobProbe.ts';
 import type { CopyAnnotation, CopyAnnotationPage, CopyPdfRubricRow } from '../domain/copyAnnotationFeature.ts';
 import type { CopyAnnotationCriterion } from '../domain/copyAnnotationSuggestions.ts';
@@ -77,6 +78,7 @@ export interface OllamaGateway {
   listModels(endpoint: string, signal?: AbortSignal): Promise<OllamaModel[]>;
   discoverCompatibleModels?(endpoint: string, token: string, signal?: AbortSignal): Promise<OllamaModel[] | undefined>;
   createProvider(settings: OllamaSettings): GradingProvider;
+  readRubricPdfDirectly?(file: File, settings: OllamaSettings, signal: AbortSignal, onSend: () => void): Promise<DirectRubricPage[]>;
   importRubricImage(images: ImageInput[], settings: OllamaSettings, onProgress?: (progress: RubricImportProgress) => void, signal?: AbortSignal): Promise<ImportedRubric>;
 }
 

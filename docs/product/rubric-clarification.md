@@ -131,3 +131,20 @@ Le barème précédant la toute première application est désormais sauvegardé
 ## Interface de préparation simplifiée
 
 Le contrôle de restauration est désormais **dans la synthèse à droite**, visible sans ouvrir l’historique. Le bilan cumulé n’affiche plus de deuxième bouton de restauration ; il sert à comparer les versions. Les actions secondaires de réutilisation, d’import et d’export de critères sont regroupées sous « Outils complémentaires », repliés par défaut. Le contrôle reste accessible même si une édition manuelle rend temporairement le barème invalide ; il est désactivé pendant une vérification IA en cours.
+
+### Essai avec un PDF original
+
+Avec le Laboratoire activé, ouvrez **Barème → Importer un barème depuis un
+document → Essayer avec le PDF original**. Cet essai envoie une seule
+pièce jointe `input_file` au serveur IA local configuré (`/v1/responses`),
+sans convertir les pages ni les transcrire, et avec le modèle de vision choisi.
+La prise en charge des PDF dépend du serveur et de sa version. Un refus est
+affiché, sans relancer l’import normal ni changer de serveur. L’inspecteur
+indique le type de pièce jointe mais masque ses octets.
+
+Le résultat est un aperçu indépendant du barème du devoir. Vérifiez la
+couverture des pages, les numéros répétés dans des parties différentes,
+les rattachements, ainsi que les points et bonus séparés. Un total qui
+correspond ne prouve pas à lui seul que toutes les lignes sont présentes.
+Le barème actif et les corrections restent intacts. Quitter l’éditeur
+interrompt l’essai.
