@@ -139,7 +139,11 @@ it('puts a paginated rubric before the scan without duplicating annotations', as
         .flatMap(item => 'str' in item ? [item.str] : []).join(' ')));
     expect(pages.length).toBeGreaterThan(2);
     expect(pages[0]).toContain('Note validée : 2 / 3');
+    expect(pages[0]).toContain('Correction détaillée');
     expect(pages[0]).toContain('Barème détaillé');
+    expect(pages[0]).toContain('Question / sous-question');
+    expect(pages[0]).toContain('Note non renseignée.');
+    expect(pages[0]).toContain('Aucun point.');
     expect(pages[0]).toContain('Sous-question évaluée');
     expect(pages[0]).toContain('0 / 1');
     expect(pages[0]).toContain('Sous-question non évaluée');
