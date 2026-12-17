@@ -702,8 +702,8 @@ test('carnet · confirmer en bloc les sous-notes dont la preuve est incertaine',
   await expect(bar).toContainText('preuves à vérifier');
   await accept.click();
   await dialog.getByRole('button', { name: 'Accepter les notes et valider' }).click();
-  await expect(page.locator('#voice-point-0')).toHaveValue('0.75');
-  await expect(page.locator('#voice-point-1')).toHaveValue('0.5');
+  await expect(page.locator('#voice-point-0')).toHaveValue('0,75');
+  await expect(page.locator('#voice-point-1')).toHaveValue('0,5');
   const flags = await page.evaluate(async () => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const open = indexedDB.open('companion-correcteur-devoir');
