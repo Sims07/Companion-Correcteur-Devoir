@@ -75,6 +75,9 @@
 .simple-rubric .simple-rubric-notebook { margin:0; }
 @media(max-width:600px) {
   .simple-rubric.panel { grid-template-columns:minmax(0,1fr); padding:var(--ds-space-2); }
+  /* Keep the editable row before its actions on narrow carnet pages. */
+  .simple-rubric.panel > .simple-rubric-tools { order:1; }
+  .simple-rubric.panel > :is(.rubric-total, .simple-rubric-notebook, [role=status], div:has(> .rubric-roster)) { order:2; }
   .simple-rubric.panel th:first-child { width:3.7rem; }
   .simple-rubric.panel th:nth-child(3) { width:4.2rem; }
   .simple-rubric.panel input { padding-inline:var(--ds-space-1); }
