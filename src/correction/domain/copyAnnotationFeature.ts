@@ -1,4 +1,58 @@
 import type { ReviewedCriterion } from './grading.ts';
+import { getRubricSubcriteria, type Rubric } from './rubric.ts';
+import { sumGradeScores } from '../../shared/domain/scorePrecision.ts';
+
+export interface CopyPdfRubricRow {
+  label: string;
+  awarded: number | null;
+  maximum: number;
+  explanation?: string;
+  subcriterion?: true;
+}
+
+const normalizeExplanation = (value: string) => value.trim().replace(/\s+/gu, ' ').toLocaleLowerCase('fr-FR');
+
+/** Export only reviewed scores and student-facing explanations from this copy. */
+export function copyPdfRubricRows(rubric: Rubric, reviewed: readonly ReviewedCriterion[],
+  annotations: readonly CopyAnnotation[]): CopyPdfRubricRow[] {
+  const includedNotes = new Map(annotations.flatMap((note, i) => note.excludedFromPdf
+    ? [] : [[normalizeExplanation(note.message), i + 1] as const]));
+  const explanation = (value?: string) => {
+    const normalized = value?.trim();
+    if (!normalized) return;
+    const noteNumber = includedNotes.get(normalizeExplanation(normalized));
+    return noteNumber ? `Voir l’annotation ${noteNumber} sur la copie.` : normalized;
+  };
+  return rubric.criteria.flatMap(criterion => {
+    const result = reviewed.find(row => row.criterionId === criterion.id);
+    const criteria = getRubricSubcriteria(criterion);
+    if (!result) return [{
+      label: [criterion.questionNumber, criterion.title].filter(Boolean).join(' · '),
+      awarded: null, maximum: criterion.maxPoints, explanation: 'Non évalué dans cette correction.',
+    }, ...criteria.map((child): CopyPdfRubricRow => ({
+      label: child.title, awarded: null, maximum: child.maxPoints, subcriterion: true,
+    }))];
+    const awarded = result.assessmentStatus !== 'not-evaluated' && Number.isFinite(result.teacherPoints) ? result.teacherPoints : null;
+    const adjusted = awarded !== null && Math.abs(awarded - result.points) > 0.0001;
+    const children = criteria.map(child => ({
+      definition: child, result: result.subcriteria?.find(row => row.subcriterionId === child.id),
+    }));
+    const detailMatches = awarded !== null && children.every(child => child.result && child.result.assessmentStatus !== 'not-evaluated')
+      && Math.abs(sumGradeScores(children.map(child => child.result!.points)) - awarded) < 0.0001;
+    const comment = result.teacherComment?.trim();
+    const parent: CopyPdfRubricRow = {
+      label: [criterion.questionNumber, criterion.title].filter(Boolean).join(' · '),
+      awarded, maximum: criterion.maxPoints,
+      explanation: comment ? explanation(comment)
+        : adjusted ? 'Note ajustée par le professeur.' : awarded !== null ? explanation(result.rationale) : undefined,
+    };
+    return [parent, ...children.map(({ definition, result: child }): CopyPdfRubricRow => ({
+      label: definition.title, awarded: detailMatches && child && Number.isFinite(child.points) ? child.points : null,
+      maximum: definition.maxPoints, subcriterion: true,
+      explanation: detailMatches && child?.verificationSource !== 'teacher' ? explanation(child?.diagramAssessment?.rationale) : undefined,
+    }))];
+  });
+}
 
 /** UI preference, deliberately independent of the LLM model/profile. */
 export const COPY_ANNOTATIONS_SETTING_KEY = 'companion-correcteur:copy-annotations-enabled:v1';

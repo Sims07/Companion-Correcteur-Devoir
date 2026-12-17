@@ -1,5 +1,6 @@
+import type { ReviewedCriterion } from '../../src/correction/domain/grading.ts';
 import { describe, expect, it } from 'vitest';
-import { copyAnnotationMessage, isCopyAnnotationPlacement, parseCopyAnnotationsEnabled, placementFromPageClick, restoreCopyAnnotations, resolveCopyAnnotationDisplay, placeAnnotationsAfterRotation, placeAnnotationsAfterPageRemoval } from '../../src/correction/domain/copyAnnotationFeature.ts';
+import { copyPdfRubricRows, copyAnnotationMessage, isCopyAnnotationPlacement, parseCopyAnnotationsEnabled, placementFromPageClick, restoreCopyAnnotations, resolveCopyAnnotationDisplay, placeAnnotationsAfterRotation, placeAnnotationsAfterPageRemoval } from '../../src/correction/domain/copyAnnotationFeature.ts';
 
 describe('annotation feature flag and teacher placements', () => {
   it('is opt-in only, even for legacy or corrupt stored values', () => {
@@ -42,4 +43,23 @@ describe('annotation feature flag and teacher placements', () => {
     expect(isCopyAnnotationPlacement({ pageNumber: 2, x: 500, y: 500 })).toBe(true);
     expect(isCopyAnnotationPlacement({ pageNumber: 2, x: 1001, y: 500 })).toBe(false);
   });
+});
+
+it('exports actual teacher marks, not mismatched child proposals or private evidence', () => {
+  const review: ReviewedCriterion = {
+    criterionId: 'q1', teacherPoints: 1, points: 2, decision: 'adjusted', teacherComment: 'En marge.',
+    rationale: 'Justification pour la proposition initiale.', evidence: 'Preuve interne.', confidence: null,
+    subcriteria: [{ subcriterionId: 'a', title: 'Sous-question', evidence: 'Preuve interne enfant.', points: 2, maxPoints: 2 }],
+  };
+  expect(copyPdfRubricRows({ title: 'Test', criteria: [
+    { id: 'q1', title: 'Question 1', maxPoints: 2, description: '',
+      subcriteria: [{ id: 'a', title: 'Sous-question', description: '', maxPoints: 2 }] },
+    { id: 'q2', title: 'Non évaluée par ce mode', maxPoints: 2, description: '',
+      subcriteria: [{ id: 'b', title: 'Sous-question non évaluée', maxPoints: 2, description: '' }] },
+  ] }, [review], [{ id: 'one', status: 'accepted', message: 'En marge.' }])).toEqual([
+    { label: 'Question 1', awarded: 1, maximum: 2, explanation: 'Voir l’annotation 1 sur la copie.' },
+    { label: 'Sous-question', awarded: null, maximum: 2, subcriterion: true },
+    { label: 'Non évaluée par ce mode', awarded: null, maximum: 2, explanation: 'Non évalué dans cette correction.' },
+    { label: 'Sous-question non évaluée', awarded: null, maximum: 2, subcriterion: true },
+  ]);
 });

@@ -60,7 +60,7 @@ import { annotationEndpointIsLocal, appendNewCopyAnnotations } from '../../corre
 import { CopyAnnotationLab, prepareCopyAnnotationLabFixture } from '../../correction/ui/components/CopyAnnotationLab.tsx';
 import { CopyAnnotationPdfPanel } from '../../correction/ui/components/CopyAnnotationPdfPanel.tsx';
 import { CopyAnnotationPanel, type CopyAnnotationEdit } from '../../correction/ui/components/CopyAnnotationPanel.tsx';
-import { COPY_ANNOTATIONS_SETTING_KEY, parseCopyAnnotationsEnabled, copyAnnotationMessage, restoreCopyAnnotations, resolveCopyAnnotationDisplay, placeAnnotationsAfterRotation, placeAnnotationsAfterPageRemoval, MAX_COPY_ANNOTATION_LENGTH, type CopyAnnotation, type CopyAnnotationPlacement } from '../../correction/domain/copyAnnotationFeature.ts';
+import { COPY_ANNOTATIONS_SETTING_KEY, parseCopyAnnotationsEnabled, copyAnnotationMessage, copyPdfRubricRows, restoreCopyAnnotations, resolveCopyAnnotationDisplay, placeAnnotationsAfterRotation, placeAnnotationsAfterPageRemoval, MAX_COPY_ANNOTATION_LENGTH, type CopyAnnotation, type CopyAnnotationPlacement } from '../../correction/domain/copyAnnotationFeature.ts';
 import { reviewExplanationContent } from '../../correction/domain/reviewOptionalSections.ts';
 import { teacherReviewStatus } from '../../correction/domain/teacherReviewSummary.ts';
 import type { CorrectionWorkspaceService } from '../../correction/application/correctionWorkspaceService.ts';
@@ -7575,6 +7575,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
                 createPdf={service.exportCopyAnnotationPdf}
                 key={`${activeAssignmentId}-${currentCopyId}`}
                 copy={{ assignmentTitle, studentLabel, images, annotations: copyAnnotations, annotationCriterionPages: proposal.criteria, score: reviewedTotal,
+                  rubricRows: copyPdfRubricRows(rubric, review, copyAnnotations),
                   maximum: validation.maximumPoints, finalized: isFinalized }}
               />}{!isFinalized && !isAnalyzing && flaggedCriteriaIds.size > 0 && <Button variant="primary" onClick={focusFirstReviewPoint}>
                 {flaggedCriteriaIds.size === 1 ? 'Voir le point à vérifier' : 'Voir les points à vérifier'}
