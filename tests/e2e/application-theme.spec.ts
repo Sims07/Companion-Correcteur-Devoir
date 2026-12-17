@@ -46,6 +46,8 @@ for (const viewport of viewports) {
       test.use({ viewport, colorScheme, storageState: { cookies: [], origins: [] } });
 
       test('le thème clair reste identique dans les espaces Professeur et Laboratoire', async ({ page }, testInfo) => {
+        // Desktop WebKit can spend most of the default test budget rendering the full-page evidence on CI.
+        if (viewport.name === 'ordinateur' && testInfo.project.name === 'webkit') test.setTimeout(60_000);
         await page.goto('/');
         expect(await page.evaluate(scheme => matchMedia(`(prefers-color-scheme: ${scheme})`).matches, colorScheme)).toBe(true);
         const navigation = page.getByRole('navigation', { name: 'Navigation principale' });
