@@ -1,4 +1,3 @@
-import { readRubricPdfDirectly } from './correction/adapters/ai/directRubricReader.ts';
 import './instrumentation.ts';
 import { createGradebook } from './correction/adapters/workbook/createGradebook.ts';
 import { createVoiceDictationPreferences } from './correction/adapters/storage/voiceDictationPreferences.ts';
@@ -53,6 +52,7 @@ import { createCorrectionWorkspaceService } from './correction/application/corre
 import { createScientificDiagramAnalysisService } from './correction/application/scientificDiagramAnalysisService.ts';
 import { createOpenAiScientificDiagramAnalyzer } from './correction/adapters/ai/openAiScientificDiagramAnalyzer.ts';
 import { generateCopyAnnotations } from './correction/adapters/ai/generateCopyAnnotations.ts';
+import { readRubricPdfDirectly } from './correction/adapters/ai/directRubricReader.ts';
 import { checkOllamaReady, createOllamaProvider, importRubricImageWithOllama, listOllamaModels, prewarmOllamaModel, unloadOllamaModel } from './correction/adapters/ai/ollamaProvider.ts';
 import { detectOllamaDiagramThinkSetting } from './evaluation/adapters/ai/ollamaThinkingCapabilities.ts';
 import { extractBlindVisualGraph } from './evaluation/adapters/ai/blindDiagramGraphClient.ts';
