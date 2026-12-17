@@ -5743,7 +5743,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
           <label className="field-label" htmlFor="rubric-file">Importer un barème existant (PDF, Excel (.xlsx), CSV, TXT, Markdown ou JSON)</label>
           <FilePicker id="rubric-file" accept=".pdf,.xlsx,.csv,.txt,.md,.json" disabled={rubricActionsBusy} onFilesSelected={(files) => { void importRubricFileFromInput(files?.[0]); }} title="Importer un document de barème" description={rubricFileImporting ? "Lecture par l’IA de vision locale en cours…" : "PDF, Excel, CSV, TXT, Markdown ou JSON"} actionLabel={rubricFileImporting ? "Analyse en cours…" : "Parcourir les fichiers"} />
           <p className="hint">Un import réussi remplace les questions du barème. Vérifiez ensuite les questions, les points et le total.</p>
-          {visibility.laboratory && service.readRubricPdfDirectly && <DirectRubricExperiment key={activeAssignmentId}
+          {interfaceMode === 'teacher' && visibility.laboratory && service.readRubricPdfDirectly && <DirectRubricExperiment key={activeAssignmentId}
             read={service.readRubricPdfDirectly} settings={{ ...teacherSettings, visionModel: teacherVisionModel }} disabled={rubricActionsBusy} />}
           <label className="field-label" htmlFor="rubric-image-file">Ou importer une photo / un scan du barème (JPEG, PNG, WebP)</label>
           <FilePicker id="rubric-image-file" accept="image/jpeg,image/png,image/webp" disabled={rubricActionsBusy} onFilesSelected={(files) => { void importRubricImageFromInput(files?.[0]); }} title="Importer une photo ou un scan" description="JPEG, PNG ou WebP · ou PDF multipage" actionLabel={rubricImageImporting ? 'Lecture en cours…' : 'Choisir une image'} compact />
