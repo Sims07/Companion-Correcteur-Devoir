@@ -395,7 +395,11 @@ test('une correction archivée remonte dans le carnet, suit le barème de travai
   await page.goto('/');
   await waitForSavedDemo(page);
   await page.evaluate(async () => {
-    const [assignment] = JSON.parse(localStorage.getItem('companion-correcteur:assignments:v1')!);
+    const key = 'companion-correcteur:assignments:v1';
+    const assignments = JSON.parse(localStorage.getItem(key)!);
+    const [assignment] = assignments;
+    assignment.simpleRubric = true;
+    localStorage.setItem(key, JSON.stringify(assignments));
     const rubric = assignment.rubric as { title: string; criteria: Array<{ id: string; maxPoints: number }> };
     const tasks = rubric.criteria.map(({ id, maxPoints }, index) => ({
       criterionId: id, points: 0, teacherPoints: index === 0 ? maxPoints / 2 : 0,
@@ -454,6 +458,27 @@ test('une correction archivée remonte dans le carnet, suit le barème de travai
   await expect(page.locator('.atelier-assignment-sidebar')).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Télécharger la copie corrigée' })).toBeVisible();
   await expect(page.locator('.copy-review-validation-bar')).toContainText('4 / 20');
+
+  // Coming back to grade entry may leave the immutable correction open in the workspace.
+  // The rubric tab must switch to the live assignment before saving its metadata.
+  const tabs = page.getByRole('navigation', { name: 'Rubriques du devoir' });
+  await tabs.getByRole('button', { name: 'Saisie des notes', exact: true }).click();
+  await tabs.getByRole('button', { name: 'Barème', exact: true }).click();
+  await page.getByLabel('Intitulé du devoir', { exact: true }).fill('Biologie renommée');
+  await tabs.getByRole('button', { name: 'Saisie des notes', exact: true }).click();
+  await expect(page.locator('.gb-open .gb-title')).toContainText('Biologie renommée');
+  await expect(page.locator('#voice-point-0')).toHaveValue('8');
+  await page.getByRole('navigation', { name: 'Fil d’Ariane' }).getByRole('button', { name: 'Mon carnet de notes' }).click();
+  const renamed = page.getByRole('rowheader').getByRole('button', { name: 'Biologie renommée', exact: true });
+  await expect(renamed).toBeVisible();
+  await page.reload();
+  await renamed.click();
+  await expect(page.locator('.gb-open .gb-title')).toContainText('Biologie renommée');
+  await expect(page.locator('#voice-point-0')).toHaveValue('8');
+  await tabs.getByRole('button', { name: 'Statistiques', exact: true }).click();
+  await row.getByRole('button', { name: 'Ouvrir la copie corrigée de Mia' }).click();
+  await expect(page.locator('.copy-review-validation-bar')).toContainText('4 / 20');
+  await expect(page.getByRole('button', { name: 'Télécharger la copie corrigée' })).toBeVisible();
 });
 
 test('biologie · importer un lot depuis la saisie et revenir sans changer le mode professeur', async ({ page, browserName }) => {
@@ -596,6 +621,25 @@ test('le titre et l’œil ouvrent la même saisie pour un barème simple déjà
     await expect(page.getByRole('button', { name: 'Exporter vers Excel' })).toBeVisible();
     await page.getByRole('button', { name: 'Mon carnet de notes', exact: true }).click();
   }
+  await row.getByRole('button', { name: 'Voir les notes', exact: true }).click();
+  const pencil = page.getByRole('button', { name: 'Renommer le devoir' });
+  const dialog = page.getByRole('dialog', { name: 'Renommer le devoir' });
+  const title = dialog.getByLabel('Intitulé du devoir');
+  await pencil.click();
+  await expect(title).toHaveValue('Examen terminal');
+  await expect(dialog.getByRole('button', { name: 'Enregistrer' })).toBeDisabled();
+  await title.fill('Titre annulé');
+  await dialog.getByRole('button', { name: 'Annuler' }).click();
+  await expect(page.getByRole('heading', { name: 'Examen terminal', exact: true })).toBeVisible();
+  await pencil.click();
+  await title.fill('  Examen de biologie  ');
+  await dialog.getByRole('button', { name: 'Enregistrer' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Examen de biologie', exact: true })).toBeVisible();
+  await expect(page.locator('#voice-point-0')).toHaveValue('10,3');
+  await page.getByRole('button', { name: 'Mon carnet de notes', exact: true }).click();
+  await page.reload();
+  await expect(page.getByRole('row', { name: /Examen de biologie/ })).toContainText('1/1 copie notée');
 });
 
 test('sujet séparé · joindre le sujet après les copies et réutiliser ses pages sans les compter comme copies', async ({ page }) => {

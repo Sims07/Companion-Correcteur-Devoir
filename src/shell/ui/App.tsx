@@ -4308,6 +4308,22 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
     return true;
   }
 
+  function renameAssignment(id: string, value: string) {
+    const title = value.trim();
+    if (isAnalyzing || !title || !assignmentProfiles.some(profile => profile.id === id)) return false;
+    const next = assignmentProfiles.map(profile => profile.id === id ? { ...profile, title } : profile);
+    try {
+      window.localStorage.setItem(assignmentProfilesKey, JSON.stringify(next));
+    } catch {
+      return false;
+    }
+    setAssignmentProfiles(next);
+    // Keep an open historical copy on its original title. Its workspace title
+    // will be restored from the live assignment on returning to the rubric.
+    if (id === activeAssignmentId && !(isFinalized && currentCorrectionId)) setAssignmentTitle(title);
+    return true;
+  }
+
   function deleteAssignment(profile: AssignmentProfile) {
     if (isAnalyzing || !assignmentProfiles.some(item => item.id === profile.id)) return;
 
@@ -5991,12 +6007,10 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
         gradebook={gradebookView}
         notebookActions={notebookActions}
         onChangeCategory={gradebookView && !isAnalyzing ? type => classifyAssignment(voiceNotebookProfile.id, type) : undefined}
+        onRenameAssignment={gradebookView && !isAnalyzing ? title => renameAssignment(voiceNotebookProfile.id, title) : undefined}
         onRubric={gradebookView && !isAnalyzing ? () => {
           setVoiceNotebookAssignmentId(null);
-          switchAssignment(voiceNotebookProfile);
-          setNotebookSession(voiceNotebookProfile.id);
-          setTeacherStep('rubric');
-          setShowAssignmentsHome(false);
+          resumeAssignment(voiceNotebookProfile, 'rubric');
         } : undefined}
         initialResults={Boolean(startWithResults)} initialAdjustment={startWithResults === 'scale'}
         visible={voiceNotebookVisible}
