@@ -58,6 +58,7 @@ export function SimpleRubricPanel({ notebook, dictation, roster, onResults, onAd
   const addedIndex = useRef<number | null>(null);
   const addedChildId = useRef<string | null>(null);
   const [removeId, setRemoveId] = useState<string | null>(null);
+  const [confirmClear, setConfirmClear] = useState(false);
   const removing = criteria.find(({ id }) => id === removeId);
   const incomplete = criteria.some(q => q.pointsPending);
   const total = sumGradeScores(criteria.map(({ maxPoints }) => maxPoints));
@@ -102,15 +103,17 @@ export function SimpleRubricPanel({ notebook, dictation, roster, onResults, onAd
           onReplace([...rows, next]);
           if (virtual) setDraft(blankQuestion());
         }}>+ Ajouter une question</Button>
+        {criteria.length > 0 && <Button variant="quiet" disabled={disabled}
+          onClick={() => setConfirmClear(true)}>Supprimer toutes les questions</Button>}
       </div>
+      {!dictating && importer}
       <div className="ds-action-group simple-rubric-dictation">
-        <RubricDictation config={dictation} criteria={criteria} disabled={externalBusy || !!removeId}
+        <RubricDictation config={dictation} criteria={criteria} disabled={externalBusy || !!removeId || confirmClear}
           onBusy={setDictating} onReplace={next => {
             setChanged(next.filter((row, i) => row !== criteria[i]));
             onReplace(next);
           }} />
       </div>
-      {!dictating && importer}
     </>}
     {rows.some(row => row.subcriteria?.length) ? <div className="simple-rubric-groups">
       {rows.map((criterion, index) => {
@@ -193,6 +196,13 @@ export function SimpleRubricPanel({ notebook, dictation, roster, onResults, onAd
       {onResults && <Button variant="outline" disabled={disabled} onClick={onResults}>{onAdjustScale ? 'Résultats du devoir' : 'Résultats et ajustement du barème'}</Button>}
       <Button disabled={disabled || !canOpenNotebook} onClick={onOpenNotebook}>Saisir les notes</Button>
     </div>}
+    {confirmClear && <Dialog title="Supprimer toutes les questions ?" onClose={() => setConfirmClear(false)}
+      actions={<><Button variant="secondary" autoFocus onClick={() => setConfirmClear(false)}>Annuler</Button>
+        <Button variant="danger" disabled={disabled || locked || !criteria.length} onClick={() => {
+          onReplace([]); setChanged([]); setEditing(null); setConfirmClear(false);
+        }}>Supprimer toutes les questions</Button></>}>
+      <p>Les questions et leurs sous-questions seront retirées. Le devoir et ses informations restent inchangés.</p>
+    </Dialog>}
     {removing && <Dialog title="Supprimer cette question ?" onClose={() => setRemoveId(null)}
       actions={<><Button variant="secondary" autoFocus onClick={() => setRemoveId(null)}>Annuler</Button>
         <Button variant="danger" disabled={disabled || locked} onClick={() => {

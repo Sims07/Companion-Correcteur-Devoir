@@ -166,12 +166,41 @@ test('a new devoir opens the simple rubric and the same questions feed the noteb
   await panel.getByRole('button', { name: 'Supprimer la question 1' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Supprimer la question' }).click();
   await expect(panel).toContainText('au clavier ou à la voix');
+  const firstQuestion = panel.getByLabel('Intitulé de la question 1');
+  await firstQuestion.fill('Ancienne question');
+  const clearAll = panel.getByRole('button', { name: 'Supprimer toutes les questions', exact: true });
+  await clearAll.click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Annuler' }).click();
+  await expect(firstQuestion).toHaveValue('Ancienne question');
   await importer.click();
-  await page.locator('#rubric-file').setInputFiles({
+  const picker = page.locator('#rubric-file');
+  await expect(picker).toBeEnabled();
+  for (const width of [390, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    const importBox = await importer.boundingBox();
+    const questionBox = await firstQuestion.boundingBox();
+    expect(importBox!.y + importBox!.height).toBeLessThan(questionBox!.y);
+  }
+  await page.setViewportSize({ width: 390, height: 844 });
+  await picker.setInputFiles({ name: 'barème-invalide.json', mimeType: 'application/json', buffer: Buffer.from('{') });
+  await expect(panel.getByRole('region', { name: 'Étapes de l’import du barème' })).toHaveClass(/has-error/);
+  await expect(firstQuestion).toHaveValue('Ancienne question');
+  await picker.setInputFiles({
     name: 'bareme-fictif.csv', mimeType: 'text/csv', buffer: Buffer.from('Critère;Points max\nObserver;4\nPlacer les légendes;4'),
   });
   await expect(panel.getByLabel('Intitulé de la question 1')).toHaveValue('Observer');
   await expect(panel.getByLabel('Points max. question 2')).toHaveValue('4');
+  await expect(panel.getByLabel('Intitulé de la question 3')).toHaveCount(0);
+  await clearAll.click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Supprimer toutes les questions' }).click();
+  await expect(firstQuestion).toHaveValue('');
+  await expect(panel.getByLabel('Intitulé de la question 2')).toHaveCount(0);
+  await expect(clearAll).toBeHidden();
+  await expect(panel.getByRole('region', { name: 'Étapes de l’import du barème' })).toBeHidden();
+  await picker.setInputFiles({
+    name: 'bareme-fictif.csv', mimeType: 'text/csv', buffer: Buffer.from('Critère;Points max\nObserver;4\nPlacer les légendes;4'),
+  });
+  await expect(firstQuestion).toHaveValue('Observer');
   await panel.getByRole('button', { name: /Ajouter une question/ }).click();
   await expect(panel.getByLabel('Intitulé de la question 3')).toBeFocused();
   await expect(open).toBeDisabled();
@@ -200,6 +229,8 @@ test('a new devoir opens the simple rubric and the same questions feed the noteb
   await page.getByRole('tab', { name: 'Barème' }).click();
   await expect(panel.getByLabel('Intitulé de la question 1')).toBeDisabled();
   await expect(panel).toContainText('Ajuster le barème');
+  await expect(clearAll).toBeHidden();
+  await expect(importer).toBeHidden();
 
 });
 
