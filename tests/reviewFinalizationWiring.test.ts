@@ -9,16 +9,25 @@ describe('teacher review finalization wiring', () => {
       source.indexOf('async function finalizeReview('),
       source.indexOf('async function ', source.indexOf('async function finalizeReview(') + 10),
     );
-    const validate = finalization.indexOf('validateReviewedCorrection(rubric, review)');
+    const candidate = finalization.indexOf('const reviewToValidate = bulkEvidenceReview?.review ?? review');
+    const validate = finalization.indexOf('validateReviewedCorrection(manualPart ? writtenRubric : rubric, reviewToValidate)');
+    const reject = finalization.indexOf('if (!reviewValidation.valid)');
+    const confirmation = finalization.indexOf('if (!acceptWithoutReview && (bulkEvidenceReview');
+    const archived = finalization.indexOf('const archivedReview = acceptWithoutReview');
     const save = finalization.indexOf('await archiveService.saveCorrection(correction)');
     const markDone = finalization.indexOf('await backgroundService.markCompleted(');
-    expect(validate).toBeGreaterThan(-1);
-    const written = finalization.indexOf('validateReviewedCorrection(writtenRubric, review)');
-    expect(written).toBeGreaterThan(-1);
-    expect(save).toBeGreaterThan(written);
-    expect(save).toBeGreaterThan(validate);
+    expect(candidate).toBeGreaterThan(-1);
+    expect(validate).toBeGreaterThan(candidate);
+    expect(reject).toBeGreaterThan(validate);
+    expect(confirmation).toBeGreaterThan(reject);
+    expect(archived).toBeGreaterThan(confirmation);
+    expect(save).toBeGreaterThan(archived);
     expect(markDone).toBeGreaterThan(save);
-    expect(finalization).toContain('setReviewMessage(reviewValidation.errors[0]');
+    expect(finalization.slice(reject, confirmation)).toContain('setReviewMessage(reviewValidation.errors[0]');
+    expect(finalization.slice(reject, confirmation)).toContain('return;');
+    expect(finalization.slice(confirmation, archived)).toContain('setReviewOverride(');
+    expect(finalization.slice(confirmation, archived)).toContain('return;');
+    expect(finalization.slice(archived, save)).toContain('review: structuredClone(archivedReview)');
   });
 
   it('permits only teacher-defined negative malus ranges in the editor', () => {

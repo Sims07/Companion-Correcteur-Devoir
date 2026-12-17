@@ -456,7 +456,11 @@ test('une correction archivée remonte dans le carnet, suit le barème de travai
   await expect(page.locator('.copy-review-validation-bar')).toContainText('4 / 20');
 });
 
-test('biologie · importer un lot depuis la saisie et revenir sans changer le mode professeur', async ({ page }) => {
+test('biologie · importer un lot depuis la saisie et revenir sans changer le mode professeur', async ({ page, browserName }) => {
+  // This long journey imports two files, reloads and reopens the notebook,
+  // validates a correction, exports it and recalculates the rubric. WebKit CI
+  // has reached the 30 s test budget on the final tab click.
+  if (browserName === 'webkit') test.setTimeout(60_000);
   await page.goto('/');
   await waitForSavedDemo(page);
   await page.evaluate(() => {
