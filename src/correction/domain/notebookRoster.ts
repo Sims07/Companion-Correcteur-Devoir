@@ -1,9 +1,29 @@
 import { addNotebookCopy, createNotebook, matchesNotebookSource, type Notebook, type NotebookCopy, type NotebookQuestion } from './voiceNotebook.ts';
 import type { RubricCriterion } from './rubric.ts';
 
-export function notebookQuestions(criteria: readonly RubricCriterion[]): NotebookQuestion[] {
-  return criteria.map(({ id, title, maxPoints, questionNumber, pointsPending }) =>
-    ({ id, label: title, maxPoints, ...(pointsPending ? { pointsPending } : {}), ...(questionNumber !== undefined ? { numero: questionNumber } : {}) }));
+export function notebookQuestions(criteria: readonly RubricCriterion[], previous?: Notebook | null): NotebookQuestion[] {
+  const prior = previous?.sourceQuestions ?? previous?.questions ?? [];
+  const keepRecordedScale = previous?.scaleRevision !== undefined ||
+    previous?.copies.some(copy => Object.keys(copy.points).length > 0);
+  const legacyFlat = keepRecordedScale && !prior.some(question => question.parent);
+  const hasExpandedGroups = criteria.some(criterion => criterion.subcriteria?.length &&
+    !(keepRecordedScale && prior.some(question => question.id === criterion.id && !question.parent)));
+  return criteria.flatMap(({ id, title, maxPoints, questionNumber, pointsPending, subcriteria }, index) => {
+    const flat = { id, label: title, maxPoints, ...(pointsPending ? { pointsPending } : {}),
+      ...(questionNumber !== undefined ? { numero: questionNumber } : {}) };
+    // Never invent how a previously recorded aggregate was distributed across its parts.
+    if (!subcriteria?.length || (keepRecordedScale && prior.some(question => question.id === id && !question.parent))) return [flat];
+    const parent = { id, label: title, ...(questionNumber !== undefined ? { numero: questionNumber } : {}) };
+    return subcriteria.map((child, childIndex) => ({
+      ...flat, id: JSON.stringify([id, child.id]), label: child.title, maxPoints: child.maxPoints,
+      numero: child.questionNumber?.toLowerCase() ?? `${parent.numero ?? index + 1}.${childIndex + 1}`, parent, subcriterionId: child.id,
+    }));
+  }).map((q, index) => {
+    // When grouped and simple questions coexist, use their rubric order rather than their leaf position.
+    if (q.numero !== undefined || !hasExpandedGroups || legacyFlat) return q;
+    const sourceIndex = criteria.findIndex(criterion => criterion.id === q.id);
+    return { ...q, numero: String((sourceIndex < 0 ? index : sourceIndex) + 1) };
+  });
 }
 
 /** A roster with no recorded marks can follow the draft rubric without reassigning scores. */

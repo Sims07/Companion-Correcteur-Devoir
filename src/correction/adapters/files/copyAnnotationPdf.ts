@@ -103,7 +103,8 @@ export function createCopyAnnotationPdf(input: CopyAnnotationPdfInput): Blob {
         pdf.line(margin, y + height, margin + width, y + height);
         pdf.setFontSize(10);
         pdf.setFont('helvetica', row.subcriterion ? 'normal' : 'bold');
-        pdf.setTextColor(...(row.subcriterion ? secondary : upper));
+        const [red, green, blue] = row.subcriterion ? secondary : upper;
+        pdf.setTextColor(red, green, blue);
         for (let line = 0; line < count; line += 1) {
           const item = label[offset + line];
           if (item) pdf.text(item, margin + rowInset + indent, y + rowInset + 3 + line * detailLineHeight);

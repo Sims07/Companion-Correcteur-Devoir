@@ -5409,11 +5409,17 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   const notebookCorrections = useMemo(() => voiceNotebookProfile
     ? getArchivedCorrectionsForAssignment(assignmentProfiles, archivedCorrections, voiceNotebookProfile.id) : [],
   [assignmentProfiles, archivedCorrections, voiceNotebookProfile]);
+  const questionsForNotebook = (assignmentId: string, criteria: Rubric['criteria']) => {
+    let saved: ReturnType<VoiceNotebookPort['load']> = null;
+    try { saved = voiceNotebook?.load(assignmentId) ?? null; }
+    catch { /* The notebook and roster show their own storage error state. */ }
+    return notebookQuestions(criteria, saved ?? undefined);
+  };
   const readGradebookNotebook = useCallback((profile: AssignmentCardProfile) => {
     const saved = voiceNotebook?.load(profile.id) ?? null;
     const corrections = getArchivedCorrectionsForAssignment(assignmentProfiles, archivedCorrections, profile.id);
     if (!corrections.length) return saved;
-    const questions = notebookQuestions(profile.rubric.criteria);
+    const questions = notebookQuestions(profile.rubric.criteria, saved ?? undefined);
     if (!validNotebookQuestions(questions)) return saved;
     const initial = saved ? alignEmptyRoster(saved, questions) : createNotebook(profile.id, questions);
     return projectNotebookCorrections(initial, questions, corrections).notebook;
@@ -5685,7 +5691,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   const showSimpleRubric = interfaceMode === 'teacher' && simpleRubric;
   const rubricActionsBusy = busy || auditIsRunning || rubricFileImporting || rubricImageImporting;
   const notebookRubricReady = !hasUntitledTeacherCriteria && validNotebookQuestions(
-    notebookQuestions(rubric.criteria),
+    questionsForNotebook(activeAssignmentId, rubric.criteria),
   );
   const assistedRubric = showSimpleRubric && teacherStep === 'rubric' && gradebookView && Boolean(voiceNotebook)
     && (inNotebookSession || !copyNavigation.copies.length);
@@ -5947,7 +5953,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
           title: voiceNotebookProfile.title,
           context: locationOf(voiceNotebookProfile),
           date: voiceNotebookProfile.assessmentDate,
-          questions: notebookQuestions(voiceNotebookProfile.rubric.criteria),
+          questions: questionsForNotebook(voiceNotebookProfile.id, voiceNotebookProfile.rubric.criteria),
         }}
         voice={voiceNotebook}
         validatedCorrections={notebookCorrections}
@@ -6816,7 +6822,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
         } : undefined}
         dictation={voiceNotebook && { voice: voiceNotebook, settings: voiceDictationSettings, onSettings: () => setShowAiSettings(true) }}
         importer={renderRubricDocumentImport()} disabled={rubricActionsBusy} locked={simpleRubricLocked}
-        roster={voiceNotebook && <RosterEditor voice={voiceNotebook} assignmentId={activeAssignmentId} questions={notebookQuestions(rubric.criteria)}
+        roster={voiceNotebook && <RosterEditor voice={voiceNotebook} assignmentId={activeAssignmentId} questions={questionsForNotebook(activeAssignmentId, rubric.criteria)}
           count={rosterCount} disabled={rubricActionsBusy || !notebookRubricReady} />}
         details={assistedRubric && rubricHasCopies
           ? <details key={activeAssignmentId} className="panel simple-rubric-disclosure">

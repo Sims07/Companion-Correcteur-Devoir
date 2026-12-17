@@ -3,6 +3,7 @@ import { parseCorrectionContract, type CorrectionContract } from './questionCont
 import { sumGradeScores } from '../../shared/domain/scorePrecision.ts';
 
 export interface RubricSubcriterion {
+  questionNumber?: string;
   id: string;
   title: string;
   description: string;

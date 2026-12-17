@@ -25,13 +25,15 @@ export function copyPdfRubricRows(rubric: Rubric, reviewed: readonly ReviewedCri
   };
   return rubric.criteria.flatMap(criterion => {
     const result = reviewed.find(row => row.criterionId === criterion.id);
+    const criteria = getRubricSubcriteria(criterion);
     if (!result) return [{
       label: [criterion.questionNumber, criterion.title].filter(Boolean).join(' · '),
       awarded: null, maximum: criterion.maxPoints, explanation: 'Non évalué dans cette correction.',
-    }];
+    }, ...criteria.map((child): CopyPdfRubricRow => ({
+      label: child.title, awarded: null, maximum: child.maxPoints, subcriterion: true,
+    }))];
     const awarded = result.assessmentStatus !== 'not-evaluated' && Number.isFinite(result.teacherPoints) ? result.teacherPoints : null;
     const adjusted = awarded !== null && Math.abs(awarded - result.points) > 0.0001;
-    const criteria = getRubricSubcriteria(criterion);
     const children = criteria.map(child => ({
       definition: child, result: result.subcriteria?.find(row => row.subcriterionId === child.id),
     }));

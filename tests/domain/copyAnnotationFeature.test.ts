@@ -54,10 +54,12 @@ it('exports actual teacher marks, not mismatched child proposals or private evid
   expect(copyPdfRubricRows({ title: 'Test', criteria: [
     { id: 'q1', title: 'Question 1', maxPoints: 2, description: '',
       subcriteria: [{ id: 'a', title: 'Sous-question', description: '', maxPoints: 2 }] },
-    { id: 'q2', title: 'Non évaluée par ce mode', maxPoints: 2, description: '' },
+    { id: 'q2', title: 'Non évaluée par ce mode', maxPoints: 2, description: '',
+      subcriteria: [{ id: 'b', title: 'Sous-question non évaluée', maxPoints: 2, description: '' }] },
   ] }, [review], [{ id: 'one', status: 'accepted', message: 'En marge.' }])).toEqual([
     { label: 'Question 1', awarded: 1, maximum: 2, explanation: 'Voir l’annotation 1 sur la copie.' },
     { label: 'Sous-question', awarded: null, maximum: 2, subcriterion: true },
     { label: 'Non évaluée par ce mode', awarded: null, maximum: 2, explanation: 'Non évalué dans cette correction.' },
+    { label: 'Sous-question non évaluée', awarded: null, maximum: 2, subcriterion: true },
   ]);
 });

@@ -1,5 +1,6 @@
 {
   "correction": [
+    "tests/ui/SimpleRubricPanel.test.tsx",
     "tests/adapters/ai/contractPreparation.test.ts",
     "tests/adapters/ai/decisionGrading.integration.test.ts",
     "tests/adapters/ai/decisionQuestionAlignment.integration.test.ts",

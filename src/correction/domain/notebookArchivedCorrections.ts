@@ -1,5 +1,6 @@
-import { normalizeGradeScore } from '../../shared/domain/scorePrecision.ts';
+import { normalizeGradeScore, sumGradeScores } from '../../shared/domain/scorePrecision.ts';
 import { partitionScientificRubric } from './scientificRubricRouting.ts';
+import { getRubricSubcriteria } from './rubric.ts';
 import type { LocalCorrection } from './localCorrection.ts';
 import { matchesNotebookSource, type Notebook, type NotebookCopy, type NotebookQuestion } from './voiceNotebook.ts';
 
@@ -18,20 +19,42 @@ function rootOf(correction: LocalCorrection, byId: ReadonlyMap<string, LocalCorr
 
 function sourceScores(correction: LocalCorrection, questions: readonly NotebookQuestion[]) {
   const snapshot = correction.snapshot;
-  if (!snapshot || snapshot.rubric.criteria.length !== questions.length) return;
+  const sourceIds = new Set(questions.map(q => q.parent?.id ?? q.id));
+  if (!snapshot || snapshot.rubric.criteria.length !== sourceIds.size) return;
   const manualIds = new Set(snapshot.notebookTextOnly
     ? partitionScientificRubric(snapshot.rubric).diagramCriteria.map(item => item.id) : []);
-  if (!snapshot.review.length || snapshot.review.length + manualIds.size !== questions.length) return;
+  if (!snapshot.review.length || snapshot.review.length + manualIds.size !== sourceIds.size) return;
   const criteria = new Map(snapshot.rubric.criteria.map(item => [item.id, item]));
   const review = new Map(snapshot.review.map(item => [item.criterionId, item]));
   const scores = new Map<string, { points: number; maxPoints: number }>();
   for (const question of questions) {
-    if (criteria.get(question.id)?.maxPoints !== question.maxPoints) return;
-    if (manualIds.has(question.id)) continue;
-    const item = review.get(question.id);
-    if (!item || item.assessmentStatus === 'not-evaluated' || item.subcriteria?.some(row => row.assessmentStatus === 'not-evaluated')
-      || !Number.isFinite(item.teacherPoints) || item.teacherPoints < 0 || item.teacherPoints > question.maxPoints) return;
-    scores.set(question.id, { points: normalizeGradeScore(item.teacherPoints), maxPoints: question.maxPoints });
+    const criterionId = question.parent?.id ?? question.id;
+    const criterion = criteria.get(criterionId);
+    if (!criterion) return;
+    if (question.subcriterionId) {
+      if (getRubricSubcriteria(criterion).find(row => row.id === question.subcriterionId)?.maxPoints !== question.maxPoints) return;
+    } else if (criterion.maxPoints !== question.maxPoints) return;
+    if (manualIds.has(criterionId)) continue;
+    const item = review.get(criterionId);
+    if (!item || item.assessmentStatus === 'not-evaluated') return;
+    let points = item.teacherPoints;
+    if (question.subcriterionId) {
+      const row = item.subcriteria?.find(row => row.subcriterionId === question.subcriterionId);
+      if (!row || row.assessmentStatus === 'not-evaluated') return;
+      points = row.points;
+    } else if (item.subcriteria?.some(row => row.assessmentStatus === 'not-evaluated')) return;
+    if (!Number.isFinite(points) || points < 0 || points > question.maxPoints) return;
+    scores.set(question.id, { points: normalizeGradeScore(points), maxPoints: question.maxPoints });
+  }
+  for (const id of sourceIds) {
+    const children = questions.filter(question => question.parent?.id === id);
+    if (!children.length) continue;
+    const criterion = criteria.get(id)!;
+    if (getRubricSubcriteria(criterion).length !== children.length ||
+      new Set(children.map(question => question.subcriterionId)).size !== children.length ||
+      sumGradeScores(children.map(question => question.maxPoints)) !== criterion.maxPoints) return;
+    if (!manualIds.has(id) && sumGradeScores(children.map(question => scores.get(question.id)!.points)) !==
+      normalizeGradeScore(review.get(id)!.teacherPoints)) return;
   }
   return scores;
 }

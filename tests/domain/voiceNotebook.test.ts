@@ -1,6 +1,8 @@
+import { readExplicitNotebookScores } from '../../src/correction/domain/voiceNotebookDictation.ts';
+import { notebookQuestions } from '../../src/correction/domain/notebookRoster.ts';
 import { describe, expect, it } from 'vitest';
 import { addNotebookCopy, applyNotebookCommands, createNotebook, notebookPrompt, notebookTotal,
-  parseStoredNotebook, removeNotebookCopy, renameNotebookCopy, selectNotebookCopy } from '../../src/correction/domain/voiceNotebook.ts';
+  parseStoredNotebook, reweightNotebook, matchesNotebookSource, removeNotebookCopy, renameNotebookCopy, selectNotebookCopy } from '../../src/correction/domain/voiceNotebook.ts';
 
 const questions = [{ id: 'q1', label: 'Question 1', maxPoints: 3 }, { id: 'q2', label: 'Question 2', maxPoints: 4 }];
 const setup = () => selectNotebookCopy(addNotebookCopy(addNotebookCopy(createNotebook('test', questions), 'mia', 'Mia'), 'noah', 'Noah'), 'mia');
@@ -99,4 +101,31 @@ describe('teacher notes are atomic and independent from AI correction', () => {
       dictee: 'question une, deux points',
     });
   });
+});
+
+it('grades children of an imported group only once and keeps them after reweighting and reload', () => {
+  const criteria = [
+    { ...questions[0], title: 'Explication', description: '', questionNumber: '1', subcriteria: [
+      { id: 'a', title: 'Observation', description: '', maxPoints: 1, questionNumber: '1a' },
+      { id: 'b', title: 'Justification', description: '', maxPoints: 2 },
+    ] },
+    { ...questions[1], title: 'Conclusion', description: '' },
+  ];
+  const leaves = notebookQuestions(criteria);
+  expect(leaves.map(q => q.numero)).toEqual(['1a', '1.2', '2']);
+  expect(leaves.map(q => q.parent?.id)).toEqual(['q1', 'q1', undefined]);
+  const book = addNotebookCopy(createNotebook('test', leaves), 'mia', 'Mia');
+  const commands = readExplicitNotebookScores(book, '1 point pour la question 1A et 1,5 point pour la question 1.2');
+  expect(commands).toEqual([score('mia', leaves[0].id, 1), score('mia', leaves[1].id, 1.5)]);
+  const next = apply(commands!, book);
+  expect(notebookTotal(next.copies[0])).toBe(2.5);
+  expect(() => apply([score('mia', 'q1', 2)], next)).toThrow();
+  expect(matchesNotebookSource(next, notebookQuestions(criteria, next))).toBe(true);
+  const adjusted = reweightNotebook(next, new Map([[leaves[1].id, 4]]));
+  expect(parseStoredNotebook(JSON.parse(JSON.stringify(adjusted)), 'test')).toEqual(adjusted);
+  expect(notebookTotal(adjusted.copies[0])).toBe(4);
+  const legacy = addNotebookCopy(createNotebook('test', notebookQuestions(
+    criteria.map(row => ({ ...row, subcriteria: undefined })))), 'mia', 'Mia');
+  const legacyScored = apply([score('mia', 'q1', 2)], legacy);
+  expect(notebookQuestions(criteria, legacyScored)).toEqual(legacyScored.questions);
 });
