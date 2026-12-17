@@ -1,4 +1,4 @@
-import type { ReviewedCriterion } from './grading.ts';
+import { subcriterionRationale, type ReviewedCriterion } from './grading.ts';
 import { getRubricSubcriteria, type Rubric } from './rubric.ts';
 import { sumGradeScores } from '../../shared/domain/scorePrecision.ts';
 
@@ -17,11 +17,11 @@ export function copyPdfRubricRows(rubric: Rubric, reviewed: readonly ReviewedCri
   annotations: readonly CopyAnnotation[]): CopyPdfRubricRow[] {
   const includedNotes = new Map(annotations.flatMap((note, i) => note.excludedFromPdf
     ? [] : [[normalizeExplanation(note.message), i + 1] as const]));
-  const explanation = (value?: string) => {
+  const explanation = (value?: string, fallbackPrefix = '') => {
     const normalized = value?.trim();
     if (!normalized) return;
     const noteNumber = includedNotes.get(normalizeExplanation(normalized));
-    return noteNumber ? `Voir l’annotation ${noteNumber} sur la copie.` : normalized;
+    return noteNumber ? `Voir l’annotation ${noteNumber} sur la copie.` : fallbackPrefix + normalized;
   };
   return rubric.criteria.flatMap(criterion => {
     const result = reviewed.find(row => row.criterionId === criterion.id);
@@ -50,7 +50,10 @@ export function copyPdfRubricRows(rubric: Rubric, reviewed: readonly ReviewedCri
     return [parent, ...children.map(({ definition, result: child }): CopyPdfRubricRow => ({
       label: definition.title, awarded: detailMatches && child && Number.isFinite(child.points) ? child.points : null,
       maximum: definition.maxPoints, subcriterion: true,
-      explanation: detailMatches && child?.verificationSource !== 'teacher' ? explanation(child?.diagramAssessment?.rationale) : undefined,
+      explanation: !detailMatches || !child ? undefined
+        : child.teacherPointEdited ? 'Note ajustée par le professeur.'
+        : explanation(subcriterionRationale(child))
+          || (child.verificationSource !== 'teacher' ? explanation(child.evidence, 'Élément relevé : ') : undefined),
     }))];
   });
 }

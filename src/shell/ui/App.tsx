@@ -67,7 +67,7 @@ import type { CorrectionWorkspaceService } from '../../correction/application/co
 import { isModelEvaluationQuotaError, type ModelEvaluationService } from '../../evaluation/application/modelEvaluationService.ts';
 import type { StorageDiagnosticsService } from '../../shared/application/storageDiagnosticsService.ts';
 import { createAsyncActionGuard } from '../../shared/domain/asyncActionGuard.ts';
-import { normalizeGradeScore, parseGradingProposal, toReviewedCriteria, type GradingProposal, type ReviewedCriterion, type CriterionProposal } from '../../correction/domain/grading.ts';
+import { normalizeGradeScore, parseGradingProposal, subcriterionRationale, toReviewedCriteria, type GradingProposal, type ReviewedCriterion, type CriterionProposal } from '../../correction/domain/grading.ts';
 import { ReviewSubcriterionPoints } from '../../correction/ui/components/ReviewSubcriterionPoints.tsx';
 import { editReviewedSubcriterionPoints, editableReviewedSubcriteria, resolveReviewedSubcriterion, resolveManualCriterionOverride, type SubcriterionTeacherDecision } from '../../correction/domain/subcriterionReview.ts';
 import { validateReviewedCorrection } from '../../correction/domain/reviewFinalization.ts';
@@ -7527,12 +7527,15 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
 
             {explanation.subcriteria && item.subcriteria && <details className="scientific-diagram-quality-details review-quality-details">
               <summary>Sous-critères · {item.subcriteria.length} évalués</summary>
-              <ul>{item.subcriteria.map((subcriterion) => <li key={subcriterion.subcriterionId}>
-                <div><strong>{subcriterion.title}</strong>
-                  <span className="quality-status">{subcriterion.points} / {subcriterion.maxPoints} pt</span></div>
-                <p>{subcriterion.evidence}</p>
-                {subcriterion.verificationSource === 'teacher' && <small>Vérifié par le professeur</small>}
-              </li>)}</ul>
+              <ul>{item.subcriteria.map((subcriterion) => {
+                const reason = subcriterionRationale(subcriterion);
+                return <li key={subcriterion.subcriterionId}>
+                  <div><strong>{subcriterion.title}</strong>
+                    <span className="quality-status">{subcriterion.points} / {subcriterion.maxPoints} pt</span></div>
+                  {reason && <p>{reason}</p>}
+                  {subcriterion.evidence.trim() !== reason && <p>{subcriterion.evidence}</p>}
+                  {subcriterion.verificationSource === 'teacher' && <small>Vérifié par le professeur</small>}
+              </li>; })}</ul>
             </details>}
             {explanation.question && <p className="teacher-question"><strong>Question pour vous :</strong> {item.questionForTeacher}</p>}
             </details>}

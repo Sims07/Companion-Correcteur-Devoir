@@ -644,7 +644,7 @@ export function createOllamaProvider(
           criterionId: { type: 'string', ...(rubricCriterionIds.length ? { enum: rubricCriterionIds } : {}) }, points: { type: 'number' },
           rationale: { type: 'string' }, evidence: { type: 'string' }, confidence: { type: 'string', enum: ['low', 'medium', 'high'] },
           annotationSuggestion: { type: 'string' }, pageNumber: { type: ['integer', 'null'], minimum: 1 }, questionForTeacher: { type: 'string' },
-          subcriteria: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['subcriterionId', 'points', 'evidence'], properties: { subcriterionId: { type: 'string' }, points: { type: 'number', minimum: 0 }, evidence: { type: 'string' } } } },
+          subcriteria: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['subcriterionId', 'points', 'evidence', 'rationale'], properties: { subcriterionId: { type: 'string' }, points: { type: 'number', minimum: 0 }, evidence: { type: 'string' }, rationale: { type: 'string' } } } },
         },
       };
       const completeCriterionSchemas = rubricCriteriaForSchema.map((criterion) => {
@@ -665,11 +665,11 @@ export function createOllamaProvider(
                   anyOf: subcriteria.map((subcriterion) => ({
                     type: 'object',
                     additionalProperties: false,
-                    required: ['subcriterionId', 'points', 'evidence'],
+                    required: ['subcriterionId', 'points', 'evidence', 'rationale'],
                     properties: {
                       subcriterionId: { type: 'string', enum: [subcriterion.id] },
                       points: { type: 'number', minimum: 0, maximum: subcriterion.maxPoints },
-                      evidence: { type: 'string' },
+                      evidence: { type: 'string' }, rationale: { type: 'string' },
                     },
                   })),
                 },
@@ -1744,9 +1744,9 @@ export function createOllamaProvider(
               ...(expectedSubcriteria.length > 0 ? { subcriteria: {
                 type: 'array', minItems: expectedSubcriteria.length, maxItems: expectedSubcriteria.length,
                 items: { anyOf: expectedSubcriteria.map((subcriterion) => ({
-                  type: 'object', additionalProperties: false, required: ['subcriterionId', 'points', 'evidence'], properties: {
+                  type: 'object', additionalProperties: false, required: ['subcriterionId', 'points', 'evidence', 'rationale'], properties: {
                     subcriterionId: { type: 'string', enum: [subcriterion.id] },
-                    points: { type: 'number', minimum: 0, maximum: subcriterion.maxPoints }, evidence: { type: 'string' },
+                    points: { type: 'number', minimum: 0, maximum: subcriterion.maxPoints }, evidence: { type: 'string' }, rationale: { type: 'string' },
                   },
                 })) },
               } } : {}),

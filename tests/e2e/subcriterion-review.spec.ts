@@ -11,7 +11,7 @@ test('the teacher can arbitrate only the doubtful subcriterion without erasing i
       request.onerror = () => reject(request.error);
     });
     const subcriteria = [
-      { subcriterionId:'unit-1', title:'Pression mesurée', points:1, maxPoints:1, evidence:'La pression est relevée.', assessmentStatus:'evaluated', evidenceStatus:'located' },
+      { subcriterionId:'unit-1', title:'Pression mesurée', points:1, maxPoints:1, evidence:'La pression est relevée.', rationale:'La mesure de pression satisfait cet attendu.', assessmentStatus:'evaluated', evidenceStatus:'located' },
       { subcriterionId:'unit-2', title:'Température relevée', points:1, maxPoints:1, evidence:'Preuve à vérifier sur la copie.', assessmentStatus:'not-evaluated', evidenceStatus:'needs-review', questionForTeacher:'Retrouver le relevé de température.' },
     ];
     const proposalCriterion = {
@@ -80,6 +80,7 @@ test('the teacher can arbitrate only the doubtful subcriterion without erasing i
   await expect(card.locator('.review-evidence-breakdown')).not.toContainText('Pression mesurée');
   await details.locator('summary').click();
   await expect(card.getByText('Vérifié par le professeur')).toBeVisible();
+  await expect(details.getByText('La mesure de pression satisfait cet attendu.')).toBeVisible();
   await expect(card.getByRole('group', { name:'Arbitrage du sous-critère Température relevée' })).toHaveCount(0);
   await card.getByText('Modifier les points par sous-critère ou ajouter un commentaire').click();
   const notes = card.getByRole('group', { name: 'Notes des sous-critères' });

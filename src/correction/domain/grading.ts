@@ -12,6 +12,8 @@ export interface SubcriterionProposal {
   points: number;
   maxPoints: number;
   evidence: string;
+  /** Pedagogical explanation distinct from the supporting excerpt. */
+  rationale?: string;
   /** A located citation has not necessarily been scientifically verified. */
   evidenceStatus?: 'located' | 'needs-review';
   /** Unresolved subcriteria never become verified zeros or automatically approved points. */
@@ -25,6 +27,11 @@ export interface SubcriterionProposal {
   decisionSource?: 'visual-choice';
   /** Local metadata from an independent diagram request, never accepted from model JSON. */
   diagramAssessment?: Pick<CriterionProposal, 'rationale' | 'confidence' | 'questionForTeacher' | 'annotationSuggestion' | 'pageNumber'>;
+}
+
+export function subcriterionRationale(row: SubcriterionProposal): string | undefined {
+  if (row.assessmentStatus === 'not-evaluated' || row.teacherPointEdited) return;
+  return row.rationale?.trim() || (row.verificationSource !== 'teacher' ? row.diagramAssessment?.rationale?.trim() : undefined) || undefined;
 }
 
 export interface CriterionProposal {
@@ -157,6 +164,7 @@ export function parseGradingProposal(raw: string, rubric: Rubric, studentTranscr
         return {
           subcriterionId: expected.id, title: expected.title, points: normalizeGradeScore(returned.points),
           maxPoints: expected.maxPoints, evidence: subcriterionEvidence,
+          ...(text(returned.rationale ?? returned.justification) ? { rationale: text(returned.rationale ?? returned.justification) } : {}),
           ...(returned.assessmentStatus === 'not-evaluated' ? { assessmentStatus: 'not-evaluated' as const } : {}),
           ...(returned.evidenceStatus === 'located' || returned.evidenceStatus === 'needs-review'
             ? { evidenceStatus: returned.evidenceStatus } : {}),

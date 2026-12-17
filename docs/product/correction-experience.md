@@ -165,6 +165,12 @@ Depuis la vérification ou la correction archivée, ouvrez **Exporter la copie a
 ou **Télécharger la copie corrigée**. Le PDF commence par la correction : note,
 appréciation générale facultative, puis barème détaillé avec les points et leurs
 justifications. Si le barème est long, le détail se poursuit avant le début de la copie.
+En correction générative de biologie, les justifications des sous-notes sont
+demandées dans la même réponse que leurs points. L’option **Justifications
+détaillées** augmente le niveau de détail. Les anciennes corrections sans raison
+individuelle peuvent afficher l’élément relevé, identifié comme tel, sans nouvel
+appel. Une note modifiée ne reprend pas une justification de la note initiale.
+
 
 Les pages de la copie suivent, avec les remarques dans leurs marges. La synthèse
 d'une correction archivée reprend les notes enregistrées pour cette copie, pas
