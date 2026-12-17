@@ -1,7 +1,7 @@
 import { workbookTargets, workbookCandidates } from '../../src/correction/domain/voiceNotebookWorkbook.ts';
 import { expect, it } from 'vitest';
 import { alignEmptyRoster, editRoster } from '../../src/correction/domain/notebookRoster.ts';
-import { createNotebook, parseStoredNotebook, validQuestionNumbers, notebookPrompt } from '../../src/correction/domain/voiceNotebook.ts';
+import { createNotebook, parseStoredNotebook, notebookQuestionNumberIssues, validQuestionNumbers, notebookPrompt } from '../../src/correction/domain/voiceNotebook.ts';
 import { readExplicitNotebookScores, readExplicitNotebookRevision } from '../../src/correction/domain/voiceNotebookDictation.ts';
 
 const questions = [{ id: 'a', label: 'A', maxPoints: 2, numero: '1.2' }, { id: 'b', label: 'B', maxPoints: 3, numero: '1.1' }];
@@ -43,4 +43,18 @@ it('matches printed numbers in existing workbooks and uses them in new headers',
   header.columns.set(2, 'Q1.1');
   header.columns.set(3, 'Q1.2');
   expect(workbookTargets(header, notebook).slice(1).map(item => item.suggested)).toEqual([3, 2]);
+});
+
+it('identifies the exact invalid or duplicate rows without changing accepted numbers', () => {
+  const cases = [
+    { ...questions[0], numero: '0' },
+    { ...questions[1], numero: '1.2' },
+    { ...questions[0], id: 'c', numero: '1.2' },
+    { ...questions[0], id: 'd', numero: '7.1' },
+  ];
+  expect(notebookQuestionNumberIssues(cases).map(({ id, number, reason }) => [id, number, reason])).toEqual([
+    ['a', '0', 'format'], ['b', '1.2', 'duplicate'], ['c', '1.2', 'duplicate'],
+  ]);
+  expect(validQuestionNumbers(cases)).toBe(false);
+  expect(validQuestionNumbers(questions)).toBe(true);
 });

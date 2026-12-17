@@ -12,6 +12,13 @@ Lors de la préparation d'un devoir, l'enseignant peut lancer **une seule passe 
 
 Les propositions non traitées ou refusées ne sont **jamais** ajoutées. Les réponses restent enregistrées localement, associées à la signature du barème. Une modification manuelle rend l'audit précédent obsolète.
 
+Pour construire un barème à la main, **Nouvelle question** apparaît aussi
+après la dernière ligne sur ordinateur. Sur petit écran, la commande d’ajout
+est déjà placée après les questions. L’intitulé d’une sous-question s’agrandit
+uniquement pendant sa lecture ou sa modification au clavier. Si un numéro
+bloque l’accès aux notes, l’éditeur nomme la ligne concernée et distingue les
+doublons des formats non acceptés, comme le numéro 0.
+
 ## Distinction des informations
 
 - **Texte du professeur** : description inchangée pour les enrichissements scientifiques.
