@@ -371,16 +371,21 @@ describe('Ollama incremental grading with teacher-defined subcriteria', () => {
     expect(JSON.parse(result).criteria[0].points).toBe(1);
   });
 
-  it('repairs an incremental JSON score with missing evidence instead of accepting an unjustified grade', async () => {
+  it('still repairs a standalone incremental criterion with missing evidence', async () => {
+    const standaloneRubric = {
+      ...rubric,
+      criteria: rubric.criteria.map(criterion => ({ ...criterion, subcriteria: [] })),
+    };
+    const standaloneResponse = { ...validCriterion, subcriteria: [] };
     let calls = 0;
     const fetchImpl = vi.fn(async () => {
       calls += 1;
-      return streamResponse(JSON.stringify(calls === 1 ? { ...validCriterion, evidence: '' } : validCriterion));
+      return streamResponse(JSON.stringify(calls === 1 ? { ...standaloneResponse, evidence: '' } : standaloneResponse));
     }) as unknown as typeof fetch;
     const provider = createOllamaProvider({ ...settings, criterionByCriterion: true }, fetchImpl);
     const result = await provider.generate({
       question: 'Évaluer le schéma.',
-      rubric: JSON.stringify(rubric),
+      rubric: JSON.stringify(standaloneRubric),
       transcription: 'Membrane et noyau visibles.',
     });
     expect(calls).toBe(2);
