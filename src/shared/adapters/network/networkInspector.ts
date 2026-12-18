@@ -1,6 +1,6 @@
 import type { AiWave } from '../../domain/aiCallScheduling.ts';
 import { subscribeGradingDiagnostics } from '../../ports/gradingDiagnostics.ts';
-import { clearGradingHistory, findGradingTarget, recordGradingCall, recordGradingTarget } from './gradingHistory.ts';
+import { clearGradingHistory, releaseGradingHistory, findGradingTarget, recordGradingCall, recordGradingTarget } from './gradingHistory.ts';
 import { isTokenCount } from '../../domain/responsesOutput.ts';
 import { getNetworkRequestMetadata, getSessionNetworkRequest } from '../../ports/networkRequestMetadata.ts';
 import { isOllamaInferenceRequest, readOllamaNativeTimings } from '../../domain/ollamaTimings.ts';
@@ -11,6 +11,52 @@ import type { NetworkRequestRecord } from '../../ports/networkInspection.ts';
 export type { NetworkRequestRecord, NetworkRequestState } from '../../ports/networkInspection.ts';
 
 const STORAGE_KEY = 'companion-correcteur:network-inspector:v1';
+const CAPTURE_KEY = 'companion-correcteur:network-capture:v1';
+let stopCapture: (() => void) | undefined;
+let captureFetch: typeof window.fetch | undefined;
+let baseFetch: typeof window.fetch | undefined;
+
+export function isNetworkCaptureEnabled(): boolean {
+  return stopCapture !== undefined;
+}
+
+function enableCapture(): void {
+  if (stopCapture || !baseFetch) return;
+  const observer = observeNetwork(baseFetch);
+  captureFetch = observer.fetch;
+  stopCapture = observer.stop;
+}
+
+export function initializeNetworkCapture(): void {
+  if (baseFetch) return;
+  const nativeFetch = window.fetch;
+  baseFetch = nativeFetch;
+  // Stable beneath later adapters (e.g. the teacher's local-memory prompt bridge).
+  // Off means direct dispatch: no observer, JSON parsing, response clone or listener.
+  window.fetch = (input, init) => captureFetch
+    ? captureFetch(input, init)
+    : nativeFetch.call(window, input, init);
+  try { if (window.localStorage.getItem(CAPTURE_KEY) === 'true') enableCapture(); } catch { /* Opt-in only. */ }
+}
+
+export function setNetworkCaptureEnabled(enabled: boolean): boolean {
+  if (enabled) enableCapture();
+  if (!enabled && stopCapture) {
+    captureFetch = undefined;
+    stopCapture();
+    stopCapture = undefined;
+    liveRecords = [];
+    recentAiWaves = [];
+    initialized = false;
+    storageWarning = null;
+    releaseGradingHistory();
+  }
+  let saved = true;
+  try { window.localStorage.setItem(CAPTURE_KEY, String(enabled)); } catch { saved = false; }
+  publish(false);
+  return saved;
+}
+
 const EVENT_NAME = 'companion-correcteur:network-inspector:update';
 const MAX_RECORDS = 100;
 const MAX_BODY_LENGTH = 20_000;
@@ -178,10 +224,21 @@ export function clearNetworkHistory(): void {
   publish(false);
 }
 
-/** Installs a browser-wide fetch observer. Full response bodies remain in memory for this session. */
+/** Direct installation for embedders; the application uses the opt-in dispatcher. */
 export function installNetworkInspector(): () => void {
+  const originalFetch = window.fetch;
+  const observer = observeNetwork(originalFetch);
+  window.fetch = observer.fetch;
+  return () => {
+    observer.stop();
+    if (window.fetch === observer.fetch) window.fetch = originalFetch;
+  };
+}
+
+function observeNetwork(originalFetch: typeof window.fetch) {
   initialize();
-  const originalFetch = window.fetch.bind(window);
+  let active = true;
+  const readers = new Set<ReadableStreamDefaultReader<Uint8Array>>();
   const unsubscribe = subscribeGradingDiagnostics(event => {
     if (event.type === 'wave') {
       const row = { ...event.wave, correctionId: event.correctionId, assignmentId: event.assignmentId, copyId: event.copyId };
@@ -201,6 +258,7 @@ export function installNetworkInspector(): () => void {
     publish(false);
   });
   const observedFetch: typeof window.fetch = async (input, init) => {
+    if (!active) return originalFetch.call(window, input, init);
     const request = input instanceof Request ? input : null;
     const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
     const method = (init?.method ?? request?.method ?? 'GET').toUpperCase();
@@ -238,6 +296,7 @@ export function installNetworkInspector(): () => void {
     publish(!session);
 
     const update = (patch: Partial<NetworkRequestRecord>, persistNow = false) => {
+      if (!active) return;
       liveRecords = liveRecords.map((item) => item.id === id ? { ...item, ...patch } : item);
       publish(persistNow && !session);
     };
@@ -252,11 +311,13 @@ export function installNetworkInspector(): () => void {
     }
     const started = performance.now();
     try {
-      const response = await originalFetch(input, init);
+      const response = await originalFetch.call(window, input, init);
+      if (!active) return response;
       const responseHeaders = Object.fromEntries(Object.entries(sanitizeHeaders(response.headers)).map(([key, value]) => [key, redactSessionText(value)]));
       update({ status: response.status, statusText: redactSessionText(response.statusText), generationBudget, responseHeaders, state: response.ok || session ? 'pending' : 'error' });
       if (session) {
         session.complete = ({ body = '', error }) => {
+          if (!active) return;
           let safeBody = redactSessionText(body);
           try { safeBody = JSON.stringify(sanitizeValue(JSON.parse(safeBody))); } catch { /* Non-JSON errors are still useful. */ }
           const completion = isOpenAiCompletionRequest(url) ? new OpenAiCompletionStream(false) : null;
@@ -283,6 +344,7 @@ export function installNetworkInspector(): () => void {
       if (clone.body) {
         void (async () => {
           const reader = clone.body!.getReader();
+          readers.add(reader);
           const decoder = new TextDecoder();
           // Streaming Ollama emits many tiny events. Keep a bounded diagnostic preview
           // and the final event for native timings; never rerender for every token.
@@ -322,6 +384,7 @@ export function installNetworkInspector(): () => void {
           try {
             while (true) {
               const { done, value } = await reader.read();
+              if (!active) return;
               if (done) break;
               append(decoder.decode(value, { stream: true }));
               const now = performance.now();
@@ -344,6 +407,9 @@ export function installNetworkInspector(): () => void {
             update({ responseBody: body, ...diagnosticPatch(), ...(responses && response.ok ? { responsesDiagnostics: {
               ...completion?.responsesDiagnostics, outcome: 'interrupted',
             } } : {}), durationMs: Math.round(performance.now() - started), state: 'error', error: cause instanceof Error ? cause.message : 'Lecture de la réponse impossible.' }, true);
+          } finally {
+            readers.delete(reader);
+            reader.releaseLock();
           }
         })();
       } else {
@@ -362,8 +428,16 @@ export function installNetworkInspector(): () => void {
       throw cause;
     }
   };
-  window.fetch = observedFetch;
-  return () => { unsubscribe(); if (window.fetch === observedFetch) window.fetch = originalFetch; };
+  return {
+    fetch: observedFetch,
+    stop() {
+      active = false;
+      unsubscribe();
+      // Cancel only the cloned branches; the original fetch and grading keep running.
+      for (const reader of readers) void reader.cancel().catch(() => undefined);
+      readers.clear();
+    },
+  };
 }
 
 export const networkInspectorEvent = EVENT_NAME;

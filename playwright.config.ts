@@ -13,7 +13,8 @@ export default defineConfig({
       origins: ['http://127.0.0.1:4173', 'http://localhost:4173'].map(origin => ({
         origin,
         localStorage: [{ name: 'companion:workspace-visibility:v1',
-          value: JSON.stringify({ laboratory: true, radar: true, observability: true }) }],
+          value: JSON.stringify({ laboratory: true, radar: true, observability: true }) },
+          { name: 'companion-correcteur:network-capture:v1', value: 'true' }],
       })),
     },
   },
@@ -25,7 +26,7 @@ export default defineConfig({
     {
       name: 'webkit',
       testMatch: [
-        '**/gradebook.spec.ts', '**/voice-notebook.spec.ts',
+        '**/gradebook.spec.ts', '**/voice-notebook.spec.ts', '**/network-inspector.spec.ts',
         '**/application-theme.spec.ts', '**/teacher-navigation-accessibility.spec.ts', '**/subcriterion-review.spec.ts',
         '**/correction-mixed-methods.spec.ts', '**/lab-configuration-promotion.spec.ts', '**/radar-promotion.spec.ts', '**/radar-saved-configuration.spec.ts',
       ],

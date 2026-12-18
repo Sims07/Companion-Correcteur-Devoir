@@ -17,6 +17,10 @@ export function BrowserOperationsProvider({ operations, children }: { operations
   </BrowserContext.Provider>;
 }
 
+export function useNetworkCaptureSettings() {
+  return useContext(NetworkContext)?.capture;
+}
+
 export function useNetworkOperations(): NetworkInspection {
   const network = useContext(NetworkContext);
   if (!network) throw new Error('Port de diagnostic réseau non configuré.');

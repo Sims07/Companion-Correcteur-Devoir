@@ -1,6 +1,47 @@
 import { openCustomTests } from './helpers/evaluation-models.ts';
 import { expect, test } from '@playwright/test';
 
+test.describe('capture réseau facultative', () => {
+  test.use({ storageState: {
+    cookies: [],
+    origins: [{ origin: 'http://127.0.0.1:4173', localStorage: [
+      { name: 'companion:workspace-visibility:v1', value: JSON.stringify({ laboratory: true, radar: true, observability: true }) },
+    ] }],
+  } });
+
+  test('enregistre uniquement sur activation et conserve le réglage après F5', async ({ page }) => {
+    await page.route('**/capture-opt-in-*', route => route.fulfill({ contentType: 'text/plain', body: 'OK' }));
+    await page.goto('/#/reseau');
+    const capture = page.getByText('Capture désactivée.', { exact: false });
+    const settings = () => page.getByRole('button', { name: 'Paramètres généraux', exact: true }).click();
+    const toggle = page.getByLabel('Enregistrer les requêtes réseau');
+    const probe = (name: string) => page.evaluate(async marker => (await fetch('/capture-opt-in-' + marker)).text(), name);
+    await expect(capture).toBeVisible();
+    expect(await probe('avant')).toBe('OK');
+    await settings();
+    await expect(toggle).not.toBeChecked();
+    await toggle.check();
+    await page.keyboard.press('Escape');
+    expect(await probe('pendant')).toBe('OK');
+    await expect(page.getByRole('listitem').filter({ hasText: 'capture-opt-in-pendant' })).toBeVisible();
+    await expect(page.getByRole('listitem').filter({ hasText: 'capture-opt-in-avant' })).toHaveCount(0);
+    await page.reload();
+    await expect(page.getByRole('listitem').filter({ hasText: 'capture-opt-in-pendant' })).toBeVisible();
+    await settings();
+    await expect(toggle).toBeChecked();
+    await toggle.uncheck();
+    await page.keyboard.press('Escape');
+    expect(await probe('apres')).toBe('OK');
+    await page.reload();
+    await expect(capture).toBeVisible();
+    await settings();
+    await toggle.check();
+    await page.keyboard.press('Escape');
+    await expect(page.getByRole('listitem').filter({ hasText: 'capture-opt-in-pendant' })).toBeVisible();
+    await expect(page.getByRole('listitem').filter({ hasText: 'capture-opt-in-apres' })).toHaveCount(0);
+  });
+});
+
 test('Debug exposes live HTTP requests and their response details', async ({ page }) => {
   await page.addInitScript(() => {
     const startedAt = new Date().toISOString();

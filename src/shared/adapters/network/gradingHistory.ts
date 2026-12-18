@@ -23,6 +23,7 @@ function persistSoon() {
   scheduled = true;
   queueMicrotask(() => {
     scheduled = false;
+    if (!targets) return;
     try { window.localStorage.setItem(STORAGE_KEY, JSON.stringify(loadGradingHistory())); }
     catch { /* Keep the live history when local storage is unavailable. */ }
   });
@@ -35,6 +36,8 @@ export function loadGradingHistory(): GradingTargetDiagnostic[] {
 export function findGradingTarget(targetId: string) {
   return history().get(targetId);
 }
+
+export function releaseGradingHistory(): void { targets = undefined; }
 
 export function clearGradingHistory() {
   history().clear();
