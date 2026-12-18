@@ -39,6 +39,7 @@
     "tests/adapters/network/gradingDiagnostics.integration.test.ts",
     "tests/adapters/network/networkInspector.integration.test.ts",
     "tests/adapters/network/sessionRequests.integration.test.ts",
+    "tests/adapters/storage/CorrectionProjections.integration.test.ts",
     "tests/adapters/storage/ScientificDiagramDraft.integration.test.ts",
     "tests/adapters/voiceDictationPreferences.test.ts",
     "tests/adapters/voiceNotebook.test.ts",
