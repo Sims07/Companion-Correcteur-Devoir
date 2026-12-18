@@ -1478,22 +1478,32 @@ test('le barème localise le numéro refusé et permet la saisie longue depuis l
 });
 
 
-test('importer une grille Excel affiche ses groupes, ses vrais points et les écarts', async ({ page }) => {
-  await page.goto('/');
-  await page.getByRole('button', { name: /Créer un devoir/ }).click();
-  await page.getByLabel('Nom du devoir').fill('Épreuve sur table');
-  await page.getByLabel('Date du devoir').fill('2026-12-17');
-  await page.getByRole('button', { name: /Préparer le barème/ }).click();
-  await page.getByText('Importer un barème depuis un document', { exact: true }).click();
-  await page.locator('#rubric-file').setInputFiles({
-    name: 'grille.xlsx',
-    mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-    buffer: Buffer.from(detailedRubricXlsx()),
+test.describe('Barème dans le carnet de notes', () => {
+  test.use({ storageState: { cookies: [], origins: [] } });
+
+  test('importer une grille Excel affiche ses groupes, ses vrais points et les écarts', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: /Nouvelle correction/ }).click();
+    await page.getByLabel(/Intitulé du devoir/).fill('Épreuve sur table');
+    await page.getByLabel('Date de l’évaluation').fill('2026-12-17');
+    await page.getByRole('button', { name: /Créer la correction/ }).click();
+    await page.getByText('Importer un barème depuis un document', { exact: true }).click();
+    await page.locator('#rubric-file').setInputFiles({
+      name: 'grille.xlsx',
+      mimeType: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+      buffer: Buffer.from(detailedRubricXlsx()),
+    });
+    const result = page.getByRole('region', { name: 'Étapes de l’import du barème' });
+    await expect(result).toBeVisible();
+    await expect(page.getByRole('status').filter({ hasText: /les lignes notées donnent 3,75/ })).toBeVisible();
+    const rubric = page.locator('.gb-rubric').getByRole('region', { name: 'Questions et points' });
+    const part = rubric.getByRole('region', { name: 'Analyse', exact: true });
+    await expect(part.getByRole('heading', { name: 'Analyse', exact: true })).toHaveCSS('font-weight', '700');
+    await expect(part.getByText('Sous-total :', { exact: false })).toHaveCSS('font-weight', '700');
+    await expect(rubric.getByRole('heading', { name: 'Introduction', exact: true })).toHaveCSS('font-weight', '400');
+    const subquestion = part.getByLabel('Intitulé de la sous-question 2.2');
+    await expect(subquestion).toHaveValue('Méthode · Justifier les résultats');
+    await expect(subquestion).toHaveCSS('font-weight', '400');
+    await expect(page.getByRole('button', { name: 'Saisir les notes', exact: true })).toBeEnabled();
   });
-  const result = page.getByRole('region', { name: 'Étapes de l’import du barème' });
-  await expect(result).toBeVisible();
-  await expect(page.getByRole('status').filter({ hasText: /les lignes notées donnent 3,75/ })).toBeVisible();
-  const rubric = page.getByRole('region', { name: 'Questions et points' });
-  await expect(rubric.getByLabel(/Intitulé de la sous-question/).nth(1)).toHaveValue('Méthode · Justifier les résultats');
-  await expect(page.getByRole('button', { name: 'Saisir les notes', exact: true })).toBeEnabled();
 });
