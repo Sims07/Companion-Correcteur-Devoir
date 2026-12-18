@@ -108,6 +108,9 @@ for (const viewport of viewports) {
         await expect(dialog).toHaveCSS('color', lightPalette.text);
         await expect(dialog).toHaveCSS('color-scheme', lightOnly);
         await dialog.getByRole('switch', { name: 'Mode Laboratoire' }).check();
+        const networkCapture = dialog.getByRole('switch', { name: 'Enregistrer les requêtes réseau' });
+        await expect(networkCapture).not.toBeChecked();
+        await networkCapture.check();
         await capture('parametres-generaux');
         await dialog.getByRole('button', { name: 'Fermer' }).click();
 
