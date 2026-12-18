@@ -134,6 +134,8 @@
 .simple-rubric-group-title { min-width: 0; overflow-wrap: anywhere; }
 .simple-rubric-group-title p { margin: 0; font-size: .75rem; font-weight: 700; color: var(--ds-color-brand-700); }
 .simple-rubric-group-title h3 { margin: var(--ds-space-1) 0 0; font-size: 1.05rem; }
+.gb-rubric .simple-rubric-group-title p,
+.gb-rubric .simple-rubric-question:not(.is-group) .simple-rubric-group-title h3 { font-weight: normal; }
 .simple-rubric-subtotal { color: var(--ds-color-brand-700); font-weight: 700; }
 .simple-rubric-standalone-points { display: flex; align-items: center; gap: var(--ds-space-2); }
 .simple-rubric .simple-rubric-standalone-points input { inline-size: 4.25rem; }
