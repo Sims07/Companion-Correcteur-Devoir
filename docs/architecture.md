@@ -177,3 +177,11 @@ attribués par le professeur des propositions du moteur de correction. La compos
 injecte deux adaptateurs, stockage local et transport vocal. Whisper ne traite que
 l’extrait audio ; LM Studio ne reçoit que le texte et le contexte nécessaire à la
 saisie. L’aperçu n’écrit rien avant confirmation. Voir [ADR-0018](adr/0018-voice-notebook-pilot.md).
+
+### Contrôle local des performances
+
+L'historique persistant des essais est chargé à l'entrée des outils Laboratoire et suivi/diagnostic, puis relâché à la sortie (sauf expérience active). Les résultats dont la sauvegarde a échoué restent disponibles pendant la session. Les campagnes de schémas sont chargées uniquement dans les écrans qui les consultent.
+
+Pour vérifier la navigation, enregistrer une trace Performance dans le navigateur, ouvrir un devoir de 50 copies de 5 pages, alterner 30 fois entre carnet, copie et barème, puis comparer les snapshots du tas après une collecte de mémoire. La mesure User Timing `companion:navigation-post-commit-frame` indique le délai entre l'effet React et le prochain frame (pas entre le clic et l'affichage). Seul le dernier échantillon est conservé et aucun identifiant de copie n'y figure. Mesurer aussi la latence clic-affichage et le pic mémoire du processus avec les outils du navigateur ; les allocations natives des images ne sont pas toutes visibles dans le tas JS.
+
+Le test d'intégration de projections impose zéro lecture de copie complète durant 30 lectures de liste de 50 copies, puis une seule lecture pour le prochain travail. Les durées et la RAM réelles dépendent du navigateur, de la taille des scans et de l'appareil.

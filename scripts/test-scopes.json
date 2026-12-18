@@ -592,6 +592,7 @@
     "tests/ui/components/FilePicker.test.tsx",
     "tests/ui/dialog.test.tsx",
     "tests/ui/statusNotice.test.tsx",
-    "tests/ui/switch.test.tsx"
+    "tests/ui/switch.test.tsx",
+    "tests/ui/useScopedArchive.test.tsx"
   ]
 }

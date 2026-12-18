@@ -64,3 +64,29 @@ test('two compact local evaluations remain comparable after a page reload withou
   await expect(page.getByRole('heading', { name: 'Résultats du parcours complet' })).toBeVisible();
   await expect(page.getByText(/les images de cette expérience ne pourront pas être restaurées/)).toBeVisible();
 });
+
+test('teacher navigation never loads the model archive, which is read on demand on each lab visit', async ({ page }) => {
+  await page.addInitScript(() => {
+    const state = window as Window & { evaluationArchiveReads?: number };
+    state.evaluationArchiveReads = 0;
+    const original = IDBObjectStore.prototype.openCursor;
+    IDBObjectStore.prototype.openCursor = function (...args: Parameters<typeof original>) {
+      if (this.name === 'model-evaluations') state.evaluationArchiveReads!++;
+      return original.apply(this, args);
+    };
+  });
+  const reads = () => page.evaluate(() => (window as Window & { evaluationArchiveReads?: number }).evaluationArchiveReads ?? 0);
+  await page.goto('/');
+  await expect(page).toHaveURL(/#\/devoirs$/);
+  await page.getByRole('button', { name: /Reprendre le devoir/ }).click();
+  await page.getByRole('tab', { name: 'Barème' }).click();
+  await expect(page).toHaveURL(/\/bareme$/);
+  expect(await reads()).toBe(0);
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
+  await expect.poll(reads).toBeGreaterThan(0);
+  await page.getByRole('button', { name: 'Mes devoirs' }).click();
+  await expect(page).toHaveURL(/#\/devoirs$/);
+  const firstVisit = await reads();
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
+  await expect.poll(reads).toBeGreaterThan(firstVisit);
+});
