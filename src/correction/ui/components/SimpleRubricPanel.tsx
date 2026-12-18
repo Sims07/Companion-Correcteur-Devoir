@@ -9,6 +9,12 @@ import type { AssessmentType, locationOf } from '../../domain/gradebook.ts';
 import { RubricDictation, type RubricVoice } from './RubricDictation.tsx';
 import './SimpleRubricPanel.css';
 
+function LockedMaximum({ value, pending }: { value: number; pending?: boolean }) {
+  return <span className="simple-rubric-locked-maximum">
+    {!pending && Number.isFinite(value) ? value.toLocaleString('fr-FR') : '—'}
+  </span>;
+}
+
 function blankQuestion(): RubricCriterion {
   return { id: `criterion-${crypto.randomUUID()}`, title: '', description: '', maxPoints: 1 };
 }
@@ -84,7 +90,9 @@ export function SimpleRubricPanel({ notebook, dictation, roster, onResults, onAd
     disabled={disabled || locked} maxLength={320} placeholder="Intitulé de la question"
     ref={node => { if (node && addedIndex.current === index) { addedIndex.current = null; node.focus(); } }}
     onChange={event => onEdit(criterion.id, { title: event.currentTarget.value })} />;
-  const maximumField = (criterion: RubricCriterion, index: number) => <TextInput
+  const maximumField = (criterion: RubricCriterion, index: number) => locked
+    ? <LockedMaximum value={criterion.maxPoints} pending={criterion.pointsPending} />
+    : <TextInput
     aria-label={`Points max. question ${index + 1}`} type="number" min={0} max={10000} step="0.01"
     disabled={disabled || locked} aria-invalid={criterion.pointsPending} value={!criterion.pointsPending && Number.isFinite(criterion.maxPoints) ? criterion.maxPoints : ''}
     onChange={event => onEdit(criterion.id, { maxPoints: event.currentTarget.value === '' ? 0 : event.currentTarget.valueAsNumber })} />;
@@ -135,7 +143,9 @@ export function SimpleRubricPanel({ notebook, dictation, roster, onResults, onAd
             <div className="simple-rubric-group-actions">
               {grouped ? <output className="simple-rubric-subtotal" aria-label={`Sous-total · ${criterion.title || subtitle}`}>
                 Sous-total : {sumGradeScores(children.map(child => child.maxPoints)).toLocaleString('fr-FR')} pts
-              </output> : <label className="simple-rubric-standalone-points">Points max.
+              </output> : locked ? <span className="simple-rubric-standalone-points">Points max.
+                {maximumField(criterion, index)}
+              </span> : <label className="simple-rubric-standalone-points">Points max.
                 {maximumField(criterion, index)}
               </label>}
               {!locked && <Button variant="quiet" disabled={disabled} aria-expanded={opened}
@@ -165,12 +175,12 @@ export function SimpleRubricPanel({ notebook, dictation, roster, onResults, onAd
                     ref={node => { if (node && addedChildId.current === child.id) { addedChildId.current = null; node.focus(); } }}
                     onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) event.preventDefault(); }}
                     onChange={event => updateChild({ title: event.currentTarget.value.replace(/\r?\n/g, ' ') })} /></td>
-                  <td><TextInput aria-label={`Points max. sous-question ${index + 1}.${childIndex + 1}`}
+                  <td>{locked ? <LockedMaximum value={child.maxPoints} /> : <TextInput aria-label={`Points max. sous-question ${index + 1}.${childIndex + 1}`}
                     type="number" min={0} max={10000} step="0.01" value={child.maxPoints} disabled={disabled || locked}
                     onChange={event => {
                       const value = event.currentTarget.value === '' ? 0 : event.currentTarget.valueAsNumber;
                       if (Number.isFinite(value) && value >= 0 && value <= 10000) updateChild({ maxPoints: value });
-                    }} /></td>
+                    }} />}</td>
                   {!locked && <td><Button variant="quiet" disabled={disabled} aria-label={`Supprimer la sous-question ${childNumber}`}
                     onClick={() => updateChildren(criterion, children.filter(item => item.id !== child.id))}>Supprimer</Button></td>}
                 </tr>;
