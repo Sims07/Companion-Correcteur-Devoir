@@ -54,3 +54,29 @@ it('keeps a flat rubric in the classic editable table without a subtotal', async
     host.remove();
   }
 });
+
+it('renders locked maxima as readable French numbers without numeric controls', async () => {
+  const host = document.createElement('div');
+  document.body.append(host);
+  const root = createRoot(host);
+  const flat = { id: 'flat', title: 'Question indépendante', description: '', maxPoints: 1.75 };
+  const group: RubricCriterion = { id: 'group', title: 'Partie', description: '', maxPoints: 1, subcriteria: [
+    { id: 'a', title: 'Observer', description: '', maxPoints: 0.25 },
+    { id: 'b', title: 'Conclure', description: '', maxPoints: 0.75 },
+  ] };
+  const render = (criteria: RubricCriterion[]) => act(async () => root.render(<SimpleRubricPanel criteria={criteria}
+    disabled={false} locked importer={null} canOpenNotebook onReplace={vi.fn()} onEdit={vi.fn()} onRemove={vi.fn()} />));
+  const maxima = () => [...host.querySelectorAll('.simple-rubric-locked-maximum')].map(entry => entry.textContent?.trim());
+  try {
+    await render([flat]);
+    expect(maxima()).toEqual(['1,75']);
+    expect(host.querySelector('input[type="number"]')).toBeNull();
+    await render([group, flat]);
+    expect(maxima()).toEqual(['0,25', '0,75', '1,75']);
+    expect(host.querySelector('input[type="number"]')).toBeNull();
+    expect(host.querySelector('output')?.textContent).toContain('Sous-total : 1');
+  } finally {
+    await act(async () => root.unmount());
+    host.remove();
+  }
+});

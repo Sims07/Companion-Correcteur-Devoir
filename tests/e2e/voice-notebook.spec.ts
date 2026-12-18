@@ -229,6 +229,8 @@ test('a new devoir opens the simple rubric and the same questions feed the noteb
   await card.getByRole('button', { name: /Reprendre le devoir|Ouvrir le devoir/ }).click();
   await page.getByRole('tab', { name: 'Barème' }).click();
   await expect(panel.getByLabel('Intitulé de la question 1')).toBeDisabled();
+  await expect(panel.locator('.simple-rubric-locked-maximum')).toHaveText(['4', '4', '12']);
+  await expect(panel.locator('input[type="number"]')).toHaveCount(0);
   await expect(panel).toContainText('Ajuster le barème');
   await expect(clearAll).toBeHidden();
   await expect(importer).toBeHidden();
@@ -240,8 +242,8 @@ test('a PDF with a merged question cell reaches dictation as separately scored s
   await mockMicrophone(page);
   const spoken = 'Un point pour 1a, deux points pour 1b.';
   const children = [
-    { questionNumber: '1a', title: 'Observation', description: 'Relever le changement.', maxPoints: 2 },
-    { questionNumber: '1b', title: 'Justification', description: 'Relier au document.', maxPoints: 3 },
+    { questionNumber: '1a', title: 'Observation', description: 'Relever le changement.', maxPoints: 2.25 },
+    { questionNumber: '1b', title: 'Justification', description: 'Relier au document.', maxPoints: 2.75 },
   ];
   const groupTitle = 'Analyse du document de référence et comparaison argumentée des observations réalisées au cours de plusieurs expériences indépendantes';
   const extracted = { title: 'Barème fictif', criteria: [
@@ -329,6 +331,20 @@ test('a PDF with a merged question cell reaches dictation as separately scored s
   await expect(page.getByLabel(`1. ${groupTitle}`)).toHaveCount(0);
   await expect(page.getByLabel('Sous-total question 1')).toContainText('3 / 5');
   await expect(page.locator('.voice-total')).toContainText('3 / 5');
+  await page.getByRole('button', { name: 'Mes devoirs', exact: true }).last().click();
+  await page.locator('.assignment-overview-card').filter({ hasText: 'Exercice avec sous-questions' })
+    .getByRole('button', { name: /Reprendre le devoir|Ouvrir le devoir/ }).click();
+  await page.getByRole('tab', { name: 'Barème' }).click();
+  const lockedMaxima = panel.locator('.simple-rubric-locked-maximum');
+  await expect(lockedMaxima).toHaveText(['2,25', '2,75']);
+  await expect(panel.locator('input[type="number"]')).toHaveCount(0);
+  for (const width of [1440, 390]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const score of await lockedMaxima.all()) {
+      await expect(score).toBeVisible();
+      expect(await score.evaluate(el => el.scrollWidth)).toBeLessThanOrEqual(await score.evaluate(el => el.clientWidth));
+    }
+  }
 });
 
 async function microphoneAtRight(page: Page, name: string) {
