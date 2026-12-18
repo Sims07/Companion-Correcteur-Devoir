@@ -1819,8 +1819,10 @@ export function createOllamaProvider(
               }
               const reconciled = reconcileIncrementalScore(criterion, candidate);
               const { points, subcriteria: subcriteriaProposal } = reconciled;
-              const evidence = typeof (candidate.evidence ?? candidate.preuve) === 'string'
+              const parentEvidence = typeof (candidate.evidence ?? candidate.preuve) === 'string'
                 ? String(candidate.evidence ?? candidate.preuve).trim() : '';
+              // The parent score is the sum of already validated subcriteria.
+              const evidence = parentEvidence || reconciled.creditedEvidence;
               if (!evidence) throw new Error('Preuve manquante pour le critère : impossible de justifier une note sans preuve.');
               const rawConfidence = candidate.confidence ?? candidate.confiance;
               const confidence: 'low' | 'medium' | 'high' = rawConfidence === 'high' || rawConfidence === 'medium' || rawConfidence === 'low'

@@ -41,6 +41,38 @@ describe('incremental Ollama generative fallback without invented penalties', ()
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
+  it.each([false, true])('uses validated child evidence without a second model call (missing child=%s)', async (missingChildEvidence) => {
+    const testCriterion = { id: 'group', title: 'Analyse', description: 'Analyser une observation.', maxPoints: 2,
+      subcriteria: [0.5, 0.25, 1, 0.25].map((maxPoints, index) => ({
+        id: 'part-' + index, title: 'Attendu ' + index, description: 'Expliquer l’observation.', maxPoints,
+      })) };
+    const testRubric = { title: 'Données fictives', criteria: [testCriterion] };
+    const evidence = ['La solution devient bleue.', 'Le pH est mesuré.', 'La température reste stable.', 'Le témoin est incolore.'];
+    const payload = {
+      criterionId: testCriterion.id, points: 0.71, evidence: '', rationale: 'Résultats partiellement expliqués.',
+      confidence: 'medium', subcriteria: [0.2, 0.1, 0.3, 0.11].map((points, index) => ({
+        subcriterionId: 'part-' + index, points, evidence: missingChildEvidence && index === 1 ? '' : evidence[index],
+        rationale: 'Crédit partiel.',
+      })),
+    };
+    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async () => stream(payload));
+    const provider = createOllamaProvider({
+      endpoint: 'http://localhost:11434', visionModel: 'test',
+      analysisModel: 'test', correctionMethod: 'generative', criterionByCriterion: true,
+    }, fetchMock);
+    const generate = () => provider.generate({ question: 'Analyser.', rubric: JSON.stringify(testRubric), transcription: evidence.join(' ') });
+    if (missingChildEvidence) {
+      await expect(generate()).rejects.toThrow(/Analyse incomplète/);
+      expect(fetchMock).toHaveBeenCalledTimes(2);
+      return;
+    }
+    const scored = parseGradingProposal(await generate(), testRubric);
+    expect(scored.finalScore).toBe(0.71);
+    expect(scored.criteria[0]?.evidence).toBe(evidence[0]);
+    expect(scored.criteria[0]?.subcriteria?.map(sub => sub.evidence)).toEqual(evidence);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+
   it('recalculates the criterion from its exact subcriteria even when the model reports an invalid sum', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(stream({
       criterionId: criterion.id, points: 2, confidence: 'high',

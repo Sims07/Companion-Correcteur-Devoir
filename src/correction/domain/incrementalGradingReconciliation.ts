@@ -11,6 +11,8 @@ export interface ReconciledIncrementalScore {
     evidence: string;
     rationale?: string;
   }>;
+  /** An unchanged excerpt from a validated, credited subcriterion. */
+  creditedEvidence?: string;
   /** True when a model's numeric totals did not comply with the teacher's scale. */
   adjusted: boolean;
 }
@@ -71,5 +73,6 @@ export function reconcileIncrementalScore(
     typeof entry === 'object' && entry !== null && !Array.isArray(entry) &&
     typeof (entry as Record<string, unknown>).points === 'number' &&
     ((entry as Record<string, unknown>).points as number) < 0);
-  return { points, subcriteria, adjusted };
+  const creditedEvidence = subcriteria.find((subcriterion) => subcriterion.points > 0)?.evidence;
+  return { points, subcriteria, adjusted, ...(creditedEvidence ? { creditedEvidence } : {}) };
 }
