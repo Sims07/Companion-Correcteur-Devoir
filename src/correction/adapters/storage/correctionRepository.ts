@@ -1,5 +1,5 @@
 import type { LocalCorrection } from '../../domain/localCorrection.ts';
-import { type BackgroundCorrectionJob } from '../../domain/backgroundCorrection.ts';
+import { toBackgroundJobOverview, type BackgroundCorrectionJob } from '../../domain/backgroundCorrection.ts';
 import type { BackgroundCorrectionRepository } from '../../ports/backgroundCorrectionRepository.ts';
 import type { ImageInput } from '../../ports/aiProvider.ts';
 import type { LocalMemoryEntry, LocalMemoryQuery } from '../../domain/localMemory.ts';
@@ -219,6 +219,35 @@ export class IndexedDbBackgroundCorrectionRepository implements BackgroundCorrec
       const transaction = database.transaction(BACKGROUND_CORRECTION_STORE_NAME, 'readonly');
       const result = await requestToPromise(transaction.objectStore(BACKGROUND_CORRECTION_STORE_NAME).get(id)) as BackgroundCorrectionJob | undefined;
       return result ?? null;
+    } finally { database.close(); }
+  }
+
+  async reconcileJobOverview(id: string, update: (job: BackgroundCorrectionJob) => BackgroundCorrectionJob | undefined) {
+    const database = await openDatabase();
+    try {
+      const tx = database.transaction([BACKGROUND_CORRECTION_STORE_NAME, QUEUE_PROJECTION_STORE], 'readwrite');
+      const completion = transactionToPromise(tx);
+      const store = tx.objectStore(BACKGROUND_CORRECTION_STORE_NAME);
+      const result = new Promise<{ overview: BackgroundCorrectionJob; changed: boolean } | null>((resolve, reject) => {
+        const request = store.get(id);
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          try {
+            const job = request.result as BackgroundCorrectionJob | undefined;
+            if (!job) { resolve(null); return; }
+            const updated = update(job);
+            if (updated) {
+              store.put(updated);
+              writeCorrectionProjection(tx, BACKGROUND_CORRECTION_STORE_NAME, updated);
+            }
+            resolve({ overview: toBackgroundJobOverview(updated ?? job), changed: Boolean(updated) });
+          } catch (cause) {
+            tx.abort();
+            reject(cause);
+          }
+        };
+      });
+      return (await Promise.all([result, completion]))[0];
     } finally { database.close(); }
   }
 

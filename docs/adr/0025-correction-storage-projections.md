@@ -20,6 +20,8 @@ Produire un résumé en parcourant les copies complètes matérialise à répét
 
 IndexedDB v8 ajoute deux projections dérivées, mises à jour dans la même transaction que les originaux. Les listes consultent les projections, le traitement FIFO choisit une copie par ses métadonnées et charge uniquement l'original correspondant. La migration v7 construit les projections par curseur, sans altérer les originaux. Les sauvegardes portables restent au format canonique v7 ; la restauration reconstruit les projections lors de l'écriture. Les index ne contiennent pas les octets des images et restent locaux.
 
+La reprise d’une correction interrompue et la mise à jour des anciens libellés lisent uniquement les originaux signalés par les projections. Les vues ouvertes ensemble partagent ces réparations, effectuées une par une ; l’original et sa projection sont réécrits dans la même transaction, sans modifier les pages.
+
 ## Conséquences positives
 
 La navigation et les notifications ne rematérialisent plus toutes les images. Les formats d'appel IA et d'export demeurent inchangés.
