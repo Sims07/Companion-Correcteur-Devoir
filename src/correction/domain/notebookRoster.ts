@@ -1,4 +1,5 @@
-import { addNotebookCopy, createNotebook, matchesNotebookSource, type Notebook, type NotebookCopy, type NotebookQuestion } from './voiceNotebook.ts';
+import { addNotebookCopy, createNotebook, matchesNotebookSource, validNotebookQuestions, type Notebook, type NotebookCopy, type NotebookQuestion } from './voiceNotebook.ts';
+import { withNotebookProgress } from './voiceNotebookResults.ts';
 import type { RubricCriterion } from './rubric.ts';
 
 export function notebookQuestions(criteria: readonly RubricCriterion[], previous?: Notebook | null): NotebookQuestion[] {
@@ -31,6 +32,38 @@ export function alignEmptyRoster(book: Notebook, questions: NotebookQuestion[]):
   if (matchesNotebookSource(book, questions) || book.scaleRevision !== undefined ||
       book.copies.some(copy => Object.keys(copy.points).length)) return book;
   return { ...book, questions: createNotebook(book.assignmentId, questions).questions };
+}
+
+/** An appended question starts ungraded; all existing IDs, marks and local weights are retained. */
+export function alignNotebookQuestions(book: Notebook, questions: NotebookQuestion[]): Notebook {
+  const prior = book.sourceQuestions ?? book.questions;
+  const appended = questions.slice(prior.length);
+  if (!appended.length || !validNotebookQuestions(questions) || appended.some(q => q.parent)
+    || !matchesNotebookSource(book, questions.slice(0, prior.length))) return alignEmptyRoster(book, questions);
+  if (book.scaleRevision === undefined && !book.copies.some(copy => Object.keys(copy.points).length)) {
+    return alignEmptyRoster(book, questions);
+  }
+  const revision = book.revision + 1;
+  return withNotebookProgress(book, {
+    ...book, questions: [...book.questions, ...appended],
+    revision, scaleRevision: revision, sourceQuestions: questions,
+  });
+}
+
+/** Store a pending extension and the first subsequent edit as one optimistic write. */
+export function mergePendingNotebookExtension(before: Notebook | null, after: Notebook, expected: number | null): Notebook {
+  if (expected === null || before?.revision !== expected + 1
+    || before.scaleRevision !== before.revision || after.revision !== expected + 2) return after;
+  const revision = expected + 1;
+  const history = after.averageHistory;
+  const last = history?.at(-1);
+  return {
+    ...after, revision, scaleRevision: revision,
+    averageHistory: last && last.revision > expected ? [
+      ...history!.filter(entry => entry.revision <= expected),
+      { ...last, revision, scaleRevision: revision },
+    ] : history,
+  };
 }
 
 /** Reconcile by label only for ungraded entries. A graded entry cannot disappear or change identity. */

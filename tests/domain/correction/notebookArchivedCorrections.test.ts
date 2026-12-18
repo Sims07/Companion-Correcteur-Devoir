@@ -122,3 +122,18 @@ it('projects only archive children whose scale and sum match the validated paren
   criterion.maxPoints = 5;
   expect(projectNotebookCorrections(book, leaves, [saved])).toEqual({ notebook: book, notImported: 1 });
 });
+
+it('retains the old marks as partial when a question is added, then projects the full regraded result', () => {
+  const old = archive('original', 2);
+  const extended = [...questions, { id: 'q2', label: 'Question 2', maxPoints: 2 }];
+  const book = projectNotebookCorrections(createNotebook('devoir', extended), extended, [old]).notebook;
+  expect(book.copies[0].points).toEqual({ q1: 2 });
+  expect(readNotebookResults(book).average).toBeNull();
+
+  const later = archive('revision', 3, old.id);
+  later.snapshot!.rubric.criteria.push({ id: 'q2', title: 'Question 2', description: '', maxPoints: 2 });
+  later.snapshot!.review.push({ ...later.snapshot!.review[0], criterionId: 'q2', teacherPoints: 1 });
+  const result = projectNotebookCorrections(book, extended, [old, later]).notebook;
+  expect(result.copies).toMatchObject([{ id: book.copies[0].id, points: { q1: 3, q2: 1 } }]);
+  expect(readNotebookResults(result).average).toBe(4);
+});

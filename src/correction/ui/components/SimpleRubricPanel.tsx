@@ -1,6 +1,6 @@
 import { useId, useRef, useState, type ReactNode } from 'react';
-import { Button, Dialog, TextArea, TextInput } from '../../../shared/ui/design-system/index.ts';
-import { sumGradeScores } from '../../../shared/domain/scorePrecision.ts';
+import { Button, Dialog, Field, StatusNotice, TextArea, TextInput } from '../../../shared/ui/design-system/index.ts';
+import { normalizeGradeScore, sumGradeScores } from '../../../shared/domain/scorePrecision.ts';
 import type { RubricCriterion, RubricSubcriterion } from '../../domain/rubric.ts';
 import { notebookQuestions } from '../../domain/notebookRoster.ts';
 import { notebookQuestionNumberIssues } from '../../domain/voiceNotebook.ts';
@@ -34,13 +34,29 @@ type Props = {
   roster?: ReactNode;
   onResults?: () => void;
   onAdjustScale?: () => void;
+  onAppendQuestion?: (question: Pick<RubricCriterion, 'title' | 'description' | 'maxPoints'>) => void;
   details?: ReactNode;
   onOpenNotebook?: () => void;
 };
 
-export function SimpleRubricPanel({ notebook, dictation, roster, onResults, onAdjustScale, details, criteria, importer, disabled: externalBusy, locked, canOpenNotebook, onReplace, onEdit: editExisting, onRemove, onOpenNotebook }: Props) {
+export function SimpleRubricPanel({ notebook, dictation, roster, onResults, onAdjustScale, onAppendQuestion, details, criteria, importer, disabled: externalBusy, locked, canOpenNotebook, onReplace, onEdit: editExisting, onRemove, onOpenNotebook }: Props) {
   const title = useId();
   const numberFeedback = useId();
+  const appendId = useId();
+  const [append, setAppend] = useState<{ title: string; description: string; points: string }>();
+  const [appendError, setAppendError] = useState('');
+  const appendPoints = Number(append?.points.trim().replace(',', '.'));
+  const readyToAppend = Boolean(append?.title.trim() && /^\d+(?:[,.]\d{1,2})?$/.test(append.points.trim())
+    && appendPoints > 0 && appendPoints <= 10000);
+  function confirmAppend() {
+    if (!append || !onAppendQuestion || !readyToAppend || disabled) return;
+    try {
+      onAppendQuestion({ title: append.title.trim(), description: append.description.trim(), maxPoints: normalizeGradeScore(appendPoints) });
+      setAppend(undefined);
+    } catch (reason) {
+      setAppendError(reason instanceof Error ? reason.message : 'Impossible d’ajouter la question.');
+    }
+  }
   const [dictating, setDictating] = useState(false);
   const [changed, setChanged] = useState<readonly RubricCriterion[]>([]);
   const disabled = externalBusy || dictating;
@@ -111,7 +127,9 @@ export function SimpleRubricPanel({ notebook, dictation, roster, onResults, onAd
   const panel = <section className="panel simple-rubric" aria-label="Questions et points">
     <h2 id={title} tabIndex={-1}>Barème</h2>
     {locked ? <div className="ds-action-group">
-      <p>Des notes sont déjà saisies. Les questions sont verrouillées pour conserver les notes existantes.{!onAdjustScale && ' Pour modifier les points, utilisez « Ajuster le barème » dans les résultats détaillés.'}</p>
+      <p>Des notes sont déjà saisies. Les questions existantes sont verrouillées pour conserver les notes.{!onAdjustScale && ' Pour modifier les points, utilisez « Ajuster le barème » dans les résultats détaillés.'}</p>
+      {onAppendQuestion && <Button variant="secondary" disabled={disabled || criteria.length >= 100}
+        onClick={() => { setAppendError(''); setAppend({ title: '', description: '', points: '1' }); }}>Ajouter une question</Button>}
       {onAdjustScale && <Button variant="outline" disabled={disabled} onClick={onAdjustScale}>Ajuster le barème</Button>}
     </div> : <>
       <div className="ds-action-group simple-rubric-tools">
@@ -220,6 +238,24 @@ export function SimpleRubricPanel({ notebook, dictation, roster, onResults, onAd
       {onResults && <Button variant="outline" disabled={disabled} onClick={onResults}>{onAdjustScale ? 'Résultats du devoir' : 'Résultats et ajustement du barème'}</Button>}
       <Button disabled={disabled || !canOpenNotebook} onClick={onOpenNotebook}>Saisir les notes</Button>
     </div>}
+    {append && <Dialog title="Ajouter une question au barème" onClose={() => setAppend(undefined)}
+      actions={<><Button variant="secondary" onClick={() => setAppend(undefined)}>Annuler</Button>
+        <Button disabled={disabled || !readyToAppend} onClick={confirmAppend}>Ajouter la question</Button></>}>
+      <Field label="Intitulé" htmlFor={appendId + '-title'}>
+        <TextInput id={appendId + '-title'} autoFocus maxLength={320} value={append.title}
+          onChange={event => setAppend({ ...append, title: event.currentTarget.value })} />
+      </Field>
+      <Field label="Points maximum" htmlFor={appendId + '-points'} hint="Un maximum positif, avec deux décimales au plus.">
+        <TextInput id={appendId + '-points'} inputMode="decimal" maxLength={8} value={append.points}
+          onChange={event => setAppend({ ...append, points: event.currentTarget.value })} />
+      </Field>
+      <Field label="Éléments attendus (facultatif)" htmlFor={appendId + '-description'}>
+        <TextArea id={appendId + '-description'} rows={3} value={append.description}
+          onChange={event => setAppend({ ...append, description: event.currentTarget.value })} />
+      </Field>
+      <p>Les notes existantes restent en place. La nouvelle question reste sans note jusqu’à la saisie ou à la validation d’une nouvelle correction.</p>
+      {appendError && <StatusNotice tone="error">{appendError}</StatusNotice>}
+    </Dialog>}
     {confirmClear && <Dialog title="Supprimer toutes les questions ?" onClose={() => setConfirmClear(false)}
       actions={<><Button variant="secondary" autoFocus onClick={() => setConfirmClear(false)}>Annuler</Button>
         <Button variant="danger" disabled={disabled || locked || !criteria.length} onClick={() => {

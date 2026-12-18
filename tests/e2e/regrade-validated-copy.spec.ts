@@ -1,14 +1,16 @@
 import { expect, test } from '@playwright/test';
 
-for (const { staleAttempt, batch } of [
+for (const { staleAttempt, batch, append } of [
   { staleAttempt: false, batch: false }, { staleAttempt: true, batch: false }, { staleAttempt: true, batch: true },
+  { staleAttempt: true, batch: true, append: true },
 ]) {
-test(batch ? 'a batch reuses imported pages and sends the saved assignment instruction to every latest copy'
+test(append ? 'adds a question to a locked notebook and regrades the existing copies'
+  : batch ? 'a batch reuses imported pages and sends the saved assignment instruction to every latest copy'
   : `a validated copy uses the edited rubric (${staleAttempt ? 'existing stale attempt' : 'first attempt'})`, async ({ page }) => {
   await page.route('https://ai.example/**', (route) => route.abort());
   if (batch) await page.route('http://localhost:11434/**', route => route.abort());
   await page.goto('/');
-  await page.evaluate(async ({ staleAttempt, batch }) => {
+  await page.evaluate(async ({ staleAttempt, batch, append }) => {
     const request = indexedDB.open('companion-correcteur-devoir');
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
       request.onsuccess = () => resolve(request.result);
@@ -87,10 +89,19 @@ test(batch ? 'a batch reuses imported pages and sends the saved assignment instr
     });
     database.close();
 
+    if (append) {
+      localStorage.removeItem('companion:workspace-visibility:v1');
+      localStorage.setItem('companion-correcteur:voice-notebook:v1:assignment-default', JSON.stringify({
+        assignmentId: 'assignment-default', revision: 1, activeCopyId: 'archive:validated-copy',
+        questions: [{ id: 'old-criterion', label: 'Ancien critère', maxPoints: 4 }],
+        copies: [{ id: 'archive:validated-copy', label: 'Copie déjà validée', points: { 'old-criterion': 3 },
+          archivedCorrection: { rootId: 'validated-copy', id: 'validated-copy', manualQuestions: [] } }],
+      }));
+    }
     localStorage.setItem('companion-correcteur:assignments:v1', JSON.stringify([{
       id: 'assignment-default', title: 'Biologie', question: 'Consigne actuelle',
-      correctionMode: 'integrated', kind: 'standard',
-      rubric: {
+      correctionMode: 'integrated', kind: 'standard', simpleRubric: append === true,
+      rubric: append ? historicalRubric : {
         title: 'Barème actualisé',
         criteria: [{ id: 'new-criterion', title: 'Nouveau critère', description: '', maxPoints: 10 }],
       },
@@ -105,13 +116,35 @@ test(batch ? 'a batch reuses imported pages and sends the saved assignment instr
       endpoint: 'https://ai.example', apiCompatible: true,
       apiKey: 'test-token', visionModel: 'vision-model', analysisModel: 'analysis-model',
     }));
-  }, { staleAttempt, batch });
+  }, { staleAttempt, batch, append });
 
   await page.reload();
-  await page.getByRole('button', { name: /Reprendre le devoir/ }).click();
+  if (append) {
+    await page.getByRole('button', { name: 'Mon carnet de notes', exact: true }).click();
+    await page.getByRole('button', { name: 'Barème', exact: true }).click();
+    const rubric = page.getByRole('region', { name: 'Questions et points' });
+    await expect(rubric.getByLabel('Intitulé de la question 1')).toBeDisabled();
+    await rubric.getByRole('button', { name: 'Ajouter une question', exact: true }).click();
+    const form = page.getByRole('dialog', { name: 'Ajouter une question au barème' });
+    await expect(form.getByRole('button', { name: 'Ajouter la question' })).toBeDisabled();
+    await form.getByLabel('Intitulé').fill('Question supplémentaire');
+    await form.getByLabel('Points maximum').fill('1,25');
+    await form.getByLabel('Éléments attendus (facultatif)').fill('Justifier la réponse.');
+    await form.getByRole('button', { name: 'Ajouter la question' }).click();
+    await expect(form).toBeHidden();
+    await page.reload();
+    await expect(rubric.getByLabel('Intitulé de la question 2')).toHaveValue('Question supplémentaire');
+    await page.getByRole('button', { name: 'Saisie des notes', exact: true }).click();
+    await expect(page.locator('#voice-point-0')).toHaveValue('3');
+    await expect(page.locator('#voice-point-1')).toHaveValue('');
+    await page.getByRole('navigation', { name: 'Rubriques du devoir' }).getByRole('button', { name: 'Barème' }).click();
+    await page.getByRole('button', { name: 'Recorriger les copies', exact: true }).click();
+  } else {
+    await page.getByRole('button', { name: /Reprendre le devoir/ }).click();
+  }
   await expect(page.getByRole('heading', { name: 'Suivi des copies' })).toBeVisible();
   if (batch) {
-    await page.getByRole('button', { name: 'Consigne du devoir' }).click();
+    if (!append) await page.getByRole('button', { name: 'Consigne du devoir' }).click();
     const dialog = page.getByRole('dialog', { name: 'Consigne du devoir' });
     await expect(dialog.getByLabel('Consigne de correction')).toHaveValue('Consigne actuelle');
     await dialog.getByLabel('Consigne de correction').fill('Examen en temps limité. Ne pénalisez pas la forme si le sens est clair.');
@@ -136,12 +169,17 @@ test(batch ? 'a batch reuses imported pages and sends the saved assignment instr
         saved: profiles.find((row: { id: string }) => row.id === 'assignment-default')?.question,
         attempts: attempts.map(job => [job.regradeOfCorrectionId, job.question.includes('Examen en temps limité'),
           job.images.length, !job.holdForTeacher]).sort(([a], [b]) => String(a).localeCompare(String(b))),
+        rubrics: attempts.map(job => job.rubric.criteria.map((item: { title: string; maxPoints: number; description: string }) =>
+          [item.title, item.maxPoints, item.description])),
         originalScores: copies.filter(copy => ['validated-copy', 'other-copy'].includes(copy.id))
           .map(copy => copy.snapshot?.proposal.finalScore),
       };
     })).toEqual({
       saved: 'Examen en temps limité. Ne pénalisez pas la forme si le sens est clair.',
       attempts: [['other-copy', true, 1, true], ['validated-copy', true, 1, true]],
+      rubrics: Array.from({ length: 2 }, () => append
+        ? [['Ancien critère', 4, ''], ['Question supplémentaire', 1.25, 'Justifier la réponse.']]
+        : [['Nouveau critère', 10, '']]),
       originalScores: [3, 3],
     });
     return;

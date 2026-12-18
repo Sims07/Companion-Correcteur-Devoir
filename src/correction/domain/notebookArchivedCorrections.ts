@@ -19,8 +19,18 @@ export function correctionHistoryRoot(correction: LocalCorrection, byId: Readonl
 
 function sourceScores(correction: LocalCorrection, questions: readonly NotebookQuestion[]) {
   const snapshot = correction.snapshot;
+  if (!snapshot?.rubric.criteria.length) return;
+  const olderIds = new Set(snapshot.rubric.criteria.map(item => item.id));
+  const firstNewQuestion = questions.findIndex(q => !olderIds.has(q.parent?.id ?? q.id));
+  if (firstNewQuestion >= 0) {
+    // A prior correction can fill the unchanged prefix of an extended rubric,
+    // but never supply marks for added questions or a changed hierarchy.
+    const extra = questions.slice(firstNewQuestion);
+    if (extra.some(q => q.parent || olderIds.has(q.id))) return;
+    questions = questions.slice(0, firstNewQuestion);
+  }
   const sourceIds = new Set(questions.map(q => q.parent?.id ?? q.id));
-  if (!snapshot || snapshot.rubric.criteria.length !== sourceIds.size) return;
+  if (snapshot.rubric.criteria.length !== sourceIds.size) return;
   const manualIds = new Set(snapshot.notebookTextOnly
     ? partitionScientificRubric(snapshot.rubric).diagramCriteria.map(item => item.id) : []);
   if (!snapshot.review.length || snapshot.review.length + manualIds.size !== sourceIds.size) return;

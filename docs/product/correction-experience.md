@@ -197,3 +197,5 @@ réellement manquante, hors barème ou dont le total est incohérent bloque enco
 la validation.
 
 Dans **Suivi des copies → Consigne du devoir**, la consigne est enregistrée pour le devoir. **Enregistrer et recorriger** reprend les copies importées, y compris les corrections validées, sans demander les fichiers une seconde fois. Une correction déjà enregistrée reste consultable ; valider une nouvelle proposition fait de celle-ci la version courante. Les anciennes versions ne constituent pas des copies supplémentaires à traiter.
+
+Dans le barème verrouillé du carnet, **Ajouter une question** ajoute une ligne sans modifier les identifiants, les notes ou les plafonds existants. Avant validation d’une recorrection, les notes des questions inchangées restent consultables et la nouvelle question n’a pas de note. **Recorriger les copies**, depuis le barème, ouvre le même dialogue que **Consigne du devoir**.

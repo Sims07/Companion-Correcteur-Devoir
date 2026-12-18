@@ -22,7 +22,7 @@ import { resolveNotebookDictation, type DictatedPoint } from '../domain/voiceNot
 import { readNotebookResults, withNotebookProgress } from '../domain/voiceNotebookResults.ts';
 import type { LocalCorrection } from '../domain/localCorrection.ts';
 import { projectNotebookCorrections } from '../domain/notebookArchivedCorrections.ts';
-import { alignEmptyRoster } from '../domain/notebookRoster.ts';
+import { alignNotebookQuestions, mergePendingNotebookExtension } from '../domain/notebookRoster.ts';
 import { NotebookFrame, NotebookTabs } from './NotebookTabs.tsx';
 import type { AssessmentType, locationOf } from '../domain/gradebook.ts';
 import { CopyActionIcon } from './components/CopyActionIcon.tsx';
@@ -83,9 +83,9 @@ function fault(error: unknown) {
 function read(voice: VoiceNotebookPort, assignment: Assignment) {
   try {
     const saved = voice.load(assignment.id);
-    return { notebook: saved ? alignEmptyRoster(saved, assignment.questions) : createNotebook(assignment.id, assignment.questions), saved: saved !== null, error: '' };
+    return { notebook: saved ? alignNotebookQuestions(saved, assignment.questions) : createNotebook(assignment.id, assignment.questions), savedRevision: saved?.revision ?? null, error: '' };
   } catch (error) {
-    return { notebook: null, saved: false, error: fault(error) };
+    return { notebook: null, savedRevision: null, error: fault(error) };
   }
 }
 
@@ -98,7 +98,7 @@ export function VoiceNotebook({ visible, ...props }: Props) {
 }
 
 function OpenNotebook({ onCorrectCopies, pendingCopies, returnCorrectionId, gradebook, notebookActions, onChangeCategory, onRenameAssignment, onRubric, initialResults, initialAdjustment, assignment, voice, validatedCorrections, onOpenCorrection, onReturn, settings, onOpenSettings }: Omit<Props, 'visible'>) {
-  const [{ notebook: initial, saved, error: loadError }] = useState(() => read(voice, assignment));
+  const [{ notebook: initial, savedRevision, error: loadError }] = useState(() => read(voice, assignment));
   const [savedBook, setBook] = useState(initial);
   const [assignmentRename, setAssignmentRename] = useState<{ value: string; error?: string } | null>(null);
   const projection = useMemo(() => savedBook ? projectNotebookCorrections(savedBook, assignment.questions, validatedCorrections ?? [])
@@ -114,7 +114,7 @@ function OpenNotebook({ onCorrectCopies, pendingCopies, returnCorrectionId, grad
   const [excelRequest, setExcelRequest] = useState(false);
   const [showResults, setShowResults] = useState(Boolean(initialResults && initial));
   const [resultsOpened, setResultsOpened] = useState(Boolean(initialResults && initial));
-  const [persistedRevision, setPersistedRevision] = useState(() => saved ? initial?.revision ?? null : null);
+  const [persistedRevision, setPersistedRevision] = useState(savedRevision);
   const [search, setSearch] = useState('');
   const [name, setName] = useState('');
   const [copyToRemove, setCopyToRemove] = useState<string | null>(null);
@@ -171,7 +171,7 @@ function OpenNotebook({ onCorrectCopies, pendingCopies, returnCorrectionId, grad
   }
 
   function store(next: Notebook, success?: string, manual = false) {
-    const recorded = withNotebookProgress(book, next);
+    const recorded = mergePendingNotebookExtension(book, withNotebookProgress(book, next), persistedRevision);
     voice.save(recorded, persistedRevision);
     setPersistedRevision(recorded.revision);
     setRestoring(false); setBook(recorded);
