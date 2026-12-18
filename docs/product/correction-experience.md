@@ -195,3 +195,5 @@ propositions et revenir aux notes. La confirmation garde les points et conserve
 la trace des preuves incertaines, sans les marquer comme vérifiées. Une sous-note
 réellement manquante, hors barème ou dont le total est incohérent bloque encore
 la validation.
+
+Dans **Suivi des copies → Consigne du devoir**, la consigne est enregistrée pour le devoir. **Enregistrer et recorriger** reprend les copies importées, y compris les corrections validées, sans demander les fichiers une seconde fois. Une correction déjà enregistrée reste consultable ; valider une nouvelle proposition fait de celle-ci la version courante. Les anciennes versions ne constituent pas des copies supplémentaires à traiter.

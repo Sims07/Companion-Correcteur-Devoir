@@ -1,10 +1,14 @@
 import { expect, test } from '@playwright/test';
 
-for (const staleAttempt of [false, true]) {
-test(`a validated copy uses the edited rubric (${staleAttempt ? 'existing stale attempt' : 'first attempt'})`, async ({ page }) => {
+for (const { staleAttempt, batch } of [
+  { staleAttempt: false, batch: false }, { staleAttempt: true, batch: false }, { staleAttempt: true, batch: true },
+]) {
+test(batch ? 'a batch reuses imported pages and sends the saved assignment instruction to every latest copy'
+  : `a validated copy uses the edited rubric (${staleAttempt ? 'existing stale attempt' : 'first attempt'})`, async ({ page }) => {
   await page.route('https://ai.example/**', (route) => route.abort());
+  if (batch) await page.route('http://localhost:11434/**', route => route.abort());
   await page.goto('/');
-  await page.evaluate(async (staleAttempt) => {
+  await page.evaluate(async ({ staleAttempt, batch }) => {
     const request = indexedDB.open('companion-correcteur-devoir', 7);
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
       request.onsuccess = () => resolve(request.result);
@@ -54,6 +58,13 @@ test(`a validated copy uses the edited rubric (${staleAttempt ? 'existing stale 
         correctionMode: 'integrated', maximumPoints: 4,
       },
     });
+    if (batch) {
+      const store = transaction.objectStore('local-corrections');
+      const read = store.get('validated-copy');
+      read.onsuccess = () => store.put({ ...read.result, id: 'other-copy', label: 'Deuxième copie',
+        snapshot: { ...read.result.snapshot, images: [{ ...image, fileName: 'autre-copie.png' }] },
+      });
+    }
     if (staleAttempt) {
       transaction.objectStore('background-corrections').put({
         id: 'stale-attempt', assignmentId: 'assignment-default', regradeOfCorrectionId: 'validated-copy',
@@ -86,15 +97,55 @@ test(`a validated copy uses the edited rubric (${staleAttempt ? 'existing stale 
     }]));
     localStorage.setItem('companion-correcteur:active-assignment:v1', 'assignment-default');
     localStorage.setItem('companion-correcteur:auto-background-correction:v1', 'false');
+    if (batch) localStorage.setItem('companion:correction-ai:v1', JSON.stringify({
+      primary: { provider: 'ollama', model: 'analysis-model', address: 'http://localhost:11434', token: '' },
+      transcription: 'vision-model', adopted: [],
+    }));
     localStorage.setItem('companion-correcteur:ollama-configuration:v1', JSON.stringify({
       endpoint: 'https://ai.example', apiCompatible: true,
       apiKey: 'test-token', visionModel: 'vision-model', analysisModel: 'analysis-model',
     }));
-  }, staleAttempt);
+  }, { staleAttempt, batch });
 
   await page.reload();
   await page.getByRole('button', { name: /Reprendre le devoir/ }).click();
   await expect(page.getByRole('heading', { name: 'Suivi des copies' })).toBeVisible();
+  if (batch) {
+    await page.getByRole('button', { name: 'Consigne du devoir' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Consigne du devoir' });
+    await expect(dialog.getByLabel('Consigne de correction')).toHaveValue('Consigne actuelle');
+    await dialog.getByLabel('Consigne de correction').fill('Examen en temps limité. Ne pénalisez pas la forme si le sens est clair.');
+    await dialog.getByRole('button', { name: 'Enregistrer et recorriger (2)', exact: true }).click();
+    await expect(dialog).toBeHidden();
+    await expect.poll(async () => page.evaluate(async () => {
+      const db = await new Promise<IDBDatabase>((resolve, reject) => {
+        const request = indexedDB.open('companion-correcteur-devoir', 7);
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const transaction = db.transaction(['local-corrections', 'background-corrections'], 'readonly');
+      const read = (store: string) => new Promise<any[]>((resolve, reject) => {
+        const request = transaction.objectStore(store).getAll();
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => reject(request.error);
+      });
+      const [copies, attempts] = await Promise.all([read('local-corrections'), read('background-corrections')]);
+      db.close();
+      const profiles = JSON.parse(localStorage.getItem('companion-correcteur:assignments:v1') ?? '[]');
+      return {
+        saved: profiles.find((row: { id: string }) => row.id === 'assignment-default')?.question,
+        attempts: attempts.map(job => [job.regradeOfCorrectionId, job.question.includes('Examen en temps limité'),
+          job.images.length, !job.holdForTeacher]).sort(([a], [b]) => String(a).localeCompare(String(b))),
+        originalScores: copies.filter(copy => ['validated-copy', 'other-copy'].includes(copy.id))
+          .map(copy => copy.snapshot?.proposal.finalScore),
+      };
+    })).toEqual({
+      saved: 'Examen en temps limité. Ne pénalisez pas la forme si le sens est clair.',
+      attempts: [['other-copy', true, 1, true], ['validated-copy', true, 1, true]],
+      originalScores: [3, 3],
+    });
+    return;
+  }
   await page.locator('.copy-overview-filters').getByRole('button', { name: /Corrigées/ }).click();
   await expect(page.getByRole('button', { name: 'Recorriger', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Consulter la correction' }).click();

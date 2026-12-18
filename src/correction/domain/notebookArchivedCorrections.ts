@@ -4,7 +4,7 @@ import { getRubricSubcriteria } from './rubric.ts';
 import type { LocalCorrection } from './localCorrection.ts';
 import { matchesNotebookSource, type Notebook, type NotebookCopy, type NotebookQuestion } from './voiceNotebook.ts';
 
-function rootOf(correction: LocalCorrection, byId: ReadonlyMap<string, LocalCorrection>): string {
+export function correctionHistoryRoot(correction: LocalCorrection, byId: ReadonlyMap<string, LocalCorrection>): string {
   const visited = new Set([correction.id]);
   let root = correction.id;
   let previous = correction.previousCorrectionId;
@@ -71,7 +71,7 @@ export function projectNotebookCorrections(notebook: Notebook, questions: readon
   const superseded = new Set(matching.filter(item => item.snapshot).flatMap(item => item.previousCorrectionId ? [item.previousCorrectionId] : []));
   for (const correction of matching) {
     if (!correction.snapshot || superseded.has(correction.id)) continue;
-    const rootId = rootOf(correction, byId);
+    const rootId = correctionHistoryRoot(correction, byId);
     const previous = versions.get(rootId);
     if (!previous || correction.createdAt > previous.createdAt
       || (correction.createdAt === previous.createdAt && correction.id > previous.id)) versions.set(rootId, correction);

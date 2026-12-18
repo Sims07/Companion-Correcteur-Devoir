@@ -1,5 +1,6 @@
-import { createBackgroundCorrection, type BackgroundCorrectionJob } from '../domain/backgroundCorrection.ts';
+import { createBackgroundCorrection, type BackgroundCorrectionJob, type BackgroundJobSummary } from '../domain/backgroundCorrection.ts';
 import type { LocalCorrection } from '../domain/localCorrection.ts';
+import { correctionHistoryRoot } from '../domain/notebookArchivedCorrections.ts';
 import type { Rubric } from '../domain/rubric.ts';
 import type { CorrectionMethod } from '../../shared/domain/correctionMethod.ts';
 
@@ -70,4 +71,33 @@ export function createRegradingJob(
     createdAt: options.now,
     updatedAt: options.now,
   });
+}
+
+/** A previous correction is history, not another copy to regrade. */
+export function planBatchRegrading(assignmentId: string, corrections: readonly LocalCorrection[], jobs: readonly BackgroundJobSummary[]) {
+  // The caller has already matched legacy archives without an assignment ID.
+  const archives = corrections.filter(correction => correction.snapshot && (!correction.assignmentId || correction.assignmentId === assignmentId));
+  const retired = new Set(archives.flatMap(correction => correction.previousCorrectionId ? [correction.previousCorrectionId] : []));
+  const byId = new Map(archives.map(correction => [correction.id, correction]));
+  const byRoot = new Map<string, LocalCorrection>();
+  for (const correction of archives) {
+    if (retired.has(correction.id)) continue;
+    const root = correctionHistoryRoot(correction, byId);
+    const previous = byRoot.get(root);
+    if (!previous || correction.updatedAt > previous.updatedAt
+      || (correction.updatedAt === previous.updatedAt && correction.id > previous.id)) byRoot.set(root, correction);
+  }
+  const latest = [...byRoot.values()];
+  const latestIds = new Set(latest.map(correction => correction.id));
+  const open = jobs.filter(job => job.assignmentId === assignmentId && job.status !== 'completed');
+  const chosenRegrades = new Set<string>();
+  const queue = [...open].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt) || a.id.localeCompare(b.id))
+    .filter(job => {
+      if (!job.regradeOfCorrectionId) return true;
+      if (!latestIds.has(job.regradeOfCorrectionId) || chosenRegrades.has(job.regradeOfCorrectionId)) return false;
+      chosenRegrades.add(job.regradeOfCorrectionId);
+      return true;
+    });
+  const archived = latest.filter(correction => !chosenRegrades.has(correction.id));
+  return { archived, queue, count: queue.length + archived.length, busy: open.some(job => job.status === 'processing') };
 }
