@@ -15,7 +15,7 @@ import { sendLmStudioZoomDiagramTurn } from './shared/adapters/ai/lmStudioDiagra
 import { readArrowPixels } from './shared/adapters/image/arrowContext.ts';
 import { BrowserOperationsProvider } from './shell/ui/BrowserOperationsContext.tsx';
 import type { BrowserOperations } from './shell/ports/browserOperations.ts';
-import { clearNetworkHistory, getNetworkInspectorStatus, loadAiWaveHistory, loadNetworkHistory, networkInspectorEvent } from './shared/adapters/network/networkInspector.ts';
+import { clearNetworkHistory, getNetworkInspectorStatus, isNetworkCaptureEnabled, loadAiWaveHistory, loadNetworkHistory, networkInspectorEvent, setNetworkCaptureEnabled } from './shared/adapters/network/networkInspector.ts';
 import { loadGradingHistory } from './shared/adapters/network/gradingHistory.ts';
 import { createLocalBackup, parseLocalBackup, restoreLocalBackup, summarizeLocalBackup } from './shared/adapters/storage/localBackup.ts';
 import { restoreInspectedBackupSettings } from './shared/adapters/storage/largeBackupStream.ts';
@@ -123,6 +123,7 @@ const evaluationVision = createEvaluationVisionService({
 
 const browserOperations: BrowserOperations = {
   network: {
+    capture: { isEnabled: isNetworkCaptureEnabled, setEnabled: setNetworkCaptureEnabled },
     clearNetworkHistory, getNetworkInspectorStatus, loadAiWaveHistory, loadNetworkHistory, loadGradingHistory,
     subscribe(listener) {
       window.addEventListener(networkInspectorEvent, listener);

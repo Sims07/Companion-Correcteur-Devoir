@@ -3,6 +3,7 @@ import type { WorkspacePreferences } from '../domain/workspaceVisibility.ts';
 import { ConfigurationToggle } from '../../shared/ui/components/ConfigurationToggle.tsx';
 import { Button, Dialog } from '../../shared/ui/design-system/index.ts';
 import { AppVersionBadge } from '../../shared/ui/components/AppVersionBadge.tsx';
+import { useNetworkCaptureSettings } from './BrowserOperationsContext.tsx';
 import { BackupRestorePanel } from './BackupRestorePanel.tsx';
 
 export function WorkspaceSettings({ preferences, onChange, onClose, onOpenAiSettings }: {
@@ -11,7 +12,10 @@ export function WorkspaceSettings({ preferences, onChange, onClose, onOpenAiSett
   onClose: () => void;
   onOpenAiSettings?: () => void;
 }) {
+  const networkCapture = useNetworkCaptureSettings();
   const [saved, setSaved] = useState(true);
+  const [captureEnabled, setCaptureEnabled] = useState(() => networkCapture?.isEnabled() ?? false);
+  const [captureSaved, setCaptureSaved] = useState(true);
   function update(change: Partial<WorkspacePreferences>) {
     setSaved(onChange({ ...preferences, ...change }));
   }
@@ -20,6 +24,16 @@ export function WorkspaceSettings({ preferences, onChange, onClose, onOpenAiSett
     <div className="ai-config">
       {onOpenAiSettings && <section className="ai-config-section" aria-label="Intelligence artificielle">
         <Button variant="secondary" onClick={onOpenAiSettings}>Réglages IA</Button>
+      </section>}
+      {networkCapture && <section className="ai-config-section" aria-labelledby="network-capture-title">
+        <h3 id="network-capture-title">Diagnostic réseau</h3>
+        <ConfigurationToggle id="capture-network" label="Enregistrer les requêtes réseau" checked={captureEnabled}
+          description="Désactivé par défaut. Activez-le avant de reproduire un problème. Sans ce réglage, les corrections et le suivi des copies continuent normalement."
+          onChange={enabled => {
+            setCaptureSaved(networkCapture.setEnabled(enabled));
+            setCaptureEnabled(enabled);
+          }} />
+        {!captureSaved && <p role="alert">Le réglage est actif pour cette session seulement. Le stockage local est indisponible.</p>}
       </section>}
       <section className="ai-config-section" aria-labelledby="advanced-features-title">
         <h3 id="advanced-features-title">Fonctionnalités avancées</h3>

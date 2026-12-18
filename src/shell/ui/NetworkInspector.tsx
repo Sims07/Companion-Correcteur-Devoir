@@ -1,5 +1,5 @@
 import { gradingFailureLabels, gradingStopLabels } from '../../shared/domain/gradingDiagnostics.ts';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { NetworkRequestRecord } from '../../shared/ports/networkInspection.ts';
 import { useNetworkOperations } from './BrowserOperationsContext.tsx';
 import '../../shared/ui/networkInspector.css';
@@ -96,7 +96,22 @@ type NetworkInspectorProps = {
   onStopCorrections?: () => void;
 };
 
-export function NetworkInspector({ initialFilter = 'all', hasRunningCorrections = false, isStoppingCorrections = false, onStopCorrections }: NetworkInspectorProps) {
+export function NetworkInspector(props: NetworkInspectorProps) {
+  const network = useNetworkOperations();
+  const enabled = useSyncExternalStore(network.subscribe, () => network.capture?.isEnabled() ?? true);
+  if (!enabled) return <section className="network-inspector" aria-label="Inspecteur réseau">
+    <header className="network-inspector-heading">
+      <div><h1>Inspecteur réseau</h1><p>Capture désactivée. Dans Paramètres généraux, activez « Enregistrer les requêtes réseau », puis reproduisez le problème.</p></div>
+      {props.hasRunningCorrections && props.onStopCorrections && <button type="button" className="context-stop-button"
+        disabled={props.isStoppingCorrections} onClick={props.onStopCorrections} aria-label="Arrêter la correction en cours">
+        {props.isStoppingCorrections ? 'Arrêt en cours…' : 'Arrêter la correction'}
+      </button>}
+    </header>
+  </section>;
+  return <ActiveNetworkInspector {...props} />;
+}
+
+function ActiveNetworkInspector({ initialFilter = 'all', hasRunningCorrections = false, isStoppingCorrections = false, onStopCorrections }: NetworkInspectorProps) {
   const network = useNetworkOperations();
   const { clearNetworkHistory, getNetworkInspectorStatus, loadAiWaveHistory, loadNetworkHistory, loadGradingHistory } = network;
   const [records, setRecords] = useState<NetworkRequestRecord[]>(loadNetworkHistory);

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { clearNetworkHistory, getNetworkInspectorStatus, installNetworkInspector, loadNetworkHistory } from '../../../src/shared/adapters/network/networkInspector.ts';
+import { clearNetworkHistory, getNetworkInspectorStatus, initializeNetworkCapture, installNetworkInspector, isNetworkCaptureEnabled, loadNetworkHistory, setNetworkCaptureEnabled } from '../../../src/shared/adapters/network/networkInspector.ts';
 import { installLocalMemoryFetchBridge } from '../../../src/correction/adapters/ai/localMemoryFetchBridge.ts';
 import type { LocalCorrectionRepository } from '../../../src/correction/ports/localCorrectionRepository.ts';
 import { annotateNetworkRequest } from '../../../src/shared/ports/networkRequestMetadata.ts';
@@ -7,6 +7,58 @@ import { createOpenAiScientificDiagramAnalyzer } from '../../../src/correction/a
 
 describe('network inspector fetch integration', () => {
   afterEach(() => vi.unstubAllGlobals());
+
+  it('is opt-in and stops only the diagnostic reader when disabled during a response', async () => {
+    const values = new Map<string, string>();
+    let body!: ReadableStreamDefaultController<Uint8Array>;
+    let cloned = 0;
+    const fetch = vi.fn(async () => {
+      const response = new Response(new ReadableStream<Uint8Array>({
+        start(controller) { body = controller; },
+      }), { headers: { 'content-type': 'text/plain' } });
+      const clone = response.clone.bind(response);
+      response.clone = () => { cloned++; return clone(); };
+      return response;
+    });
+    vi.stubGlobal('window', {
+      fetch,
+      localStorage: {
+        getItem: (key: string) => values.get(key) ?? null,
+        setItem: (key: string, value: string) => { values.set(key, value); },
+        removeItem: (key: string) => { values.delete(key); },
+      },
+      dispatchEvent: vi.fn(),
+      location: { origin: 'http://localhost' },
+    });
+    vi.stubGlobal('CustomEvent', class { constructor(public type: string) {} });
+    clearNetworkHistory();
+    try {
+      initializeNetworkCapture();
+      expect(isNetworkCaptureEnabled()).toBe(false);
+      const adapter = window.fetch;
+      const outerFetch = vi.fn<typeof window.fetch>((input, init) => adapter(input, init));
+      window.fetch = outerFetch;
+      const off = await window.fetch('/off');
+      body.close();
+      await off.text();
+      expect(cloned).toBe(0);
+      expect(setNetworkCaptureEnabled(true)).toBe(true);
+      const response = await window.fetch('/pending');
+      expect(cloned).toBe(1);
+      expect(loadNetworkHistory()[0]?.state).toBe('pending');
+      expect(setNetworkCaptureEnabled(false)).toBe(true);
+      expect(window.fetch).toBe(outerFetch);
+      setNetworkCaptureEnabled(true);
+      body.enqueue(new TextEncoder().encode('caller keeps the original response'));
+      body.close();
+      expect(await response.text()).toContain('caller keeps the original response');
+      expect(loadNetworkHistory().some(record => record.state === 'success' && record.url.endsWith('/pending'))).toBe(false);
+      expect(cloned).toBe(1);
+    } finally {
+      setNetworkCaptureEnabled(false);
+      clearNetworkHistory();
+    }
+  });
 
   it('records a request and its response without consuming the caller response', async () => {
     const values = new Map<string, string>();

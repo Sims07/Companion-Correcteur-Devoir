@@ -49,6 +49,7 @@ export type NetworkRequestRecord = {
 };
 
 export interface NetworkInspection {
+  capture?: { isEnabled(): boolean; setEnabled(enabled: boolean): boolean };
   loadNetworkHistory(): NetworkRequestRecord[];
   loadGradingHistory(): GradingTargetDiagnostic[];
   loadAiWaveHistory(): Array<AiWave & { correctionId: string; assignmentId?: string; copyId?: string }>;

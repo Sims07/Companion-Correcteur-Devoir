@@ -95,7 +95,7 @@ describe('hexagonal architecture boundaries', () => {
     }
     const entrypoint = source('../src/main.tsx');
     expect(entrypoint.startsWith("import './instrumentation.ts';")).toBe(true);
-    expect(source('../src/instrumentation.ts')).toContain('installNetworkInspector();');
+    expect(source('../src/instrumentation.ts')).toContain('initializeNetworkCapture();');
   });
 
   it('keeps readable intents on every grading network phase', () => {

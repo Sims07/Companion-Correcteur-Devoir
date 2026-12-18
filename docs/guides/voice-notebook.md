@@ -175,7 +175,7 @@ Le remplissage du classeur Excel est disponible depuis les résultats détaillé
 
 ## Diagnostiquer une dictée
 
-Dans **Suivi & diagnostic → Inspecteur réseau**, les appels Whisper, LM Studio
+Pour enregistrer les prochains échanges, activez **Paramètres généraux → Diagnostic réseau → Enregistrer les requêtes réseau**. Dans **Suivi & diagnostic → Inspecteur réseau**, les appels Whisper, LM Studio
 et Excel se trouvent dans le même fil que la correction et les autres requêtes
 de l’application. Cherchez **Transcrire avec Whisper**, **Interpréter les notes**
 ou **Repérer le tableau de notes** pour retrouver l’opération.

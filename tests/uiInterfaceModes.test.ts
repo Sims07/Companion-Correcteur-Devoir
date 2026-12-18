@@ -188,7 +188,7 @@ describe('teacher and AI diagnostic interface modes', () => {
     expect(text).toContain("import { NetworkInspector } from './NetworkInspector.tsx'");
     expect(text).toContain('<NetworkInspector initialFilter={networkInitialFilter} hasRunningCorrections={hasRunningCorrections}');
     expect(bootstrap.startsWith("import './instrumentation.ts';")).toBe(true);
-    expect(source('../src/instrumentation.ts')).toContain('installNetworkInspector()');
+    expect(source('../src/instrumentation.ts')).toContain('initializeNetworkCapture()');
   });
 
   it('exposes an accessible switch whose buttons reflect the selected mode', () => {
