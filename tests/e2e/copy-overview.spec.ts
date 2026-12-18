@@ -222,7 +222,7 @@ test('a processing copy without an active worker is recovered as retryable after
     };
   });
   const imageReads = () => page.evaluate(() =>
-    (window as Window & { __queueCanonicalReads: string[] }).__queueCanonicalReads);
+    (window as Window & { __queueCanonicalReads?: string[] }).__queueCanonicalReads ?? []);
   await page.reload();
   await openActiveAssignment(page);
   await copyNavigation(page).click();
