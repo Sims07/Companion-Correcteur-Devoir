@@ -1,3 +1,5 @@
+import { useScopedArchive } from './useScopedArchive.ts';
+import { useNavigationPerformance } from './useNavigationPerformance.ts';
 import { NotebookCopyFrame } from '../../correction/ui/NotebookTabs.tsx';
 import { Gradebook } from '../../correction/ui/Gradebook.tsx';
 import { assessmentTypes, categoryOffset, levels, locationOf, orderGradebookItems, type GradebookSelection, type AssessmentType } from '../../correction/domain/gradebook.ts';
@@ -793,7 +795,6 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   const [diagramFixtureReport, setDiagramFixtureReport] = useState<(ReturnType<typeof buildScientificDiagramFixtureReport> & Pick<DiagramLabReport, 'resumeFingerprints' | 'resumeScope' | 'resumedFrom' | 'resumeHistory'>) | null>(null);
   const [diagramSensitivityReport, setDiagramSensitivityReport] = useState<ReturnType<typeof buildScientificDiagramSensitivityReport> | null>(null);
   const [diagramBlindGraphReport, setDiagramBlindGraphReport] = useState<ReturnType<typeof buildBlindVisualObservationReport> | null>(null);
-  const [dashboardEntries, setDashboardEntries] = useState<DiagramLabArchiveEntry[]>([]);
   const [diagramHistoryRevision, setDiagramHistoryRevision] = useState(0);
   const [diagramHistoryError, setDiagramHistoryError] = useState('');
   const diagramArchiveWriter = useMemo(() => createDiagramLabArchiveWriter(diagramArchive), [diagramArchive]);
@@ -833,8 +834,17 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   const pilotStopRef = useRef(false);
   const pilotMemoryErrorRef = useRef<string | null>(null);
   const [modelEvaluationResults, setModelEvaluationResults] = useState<ModelEvaluationResultSnapshot[]>([]);
-  const [savedModelEvaluations, setSavedModelEvaluations] = useState<ModelEvaluationRecord[]>([]);
-  const [sessionOnlyEvaluationIds, setSessionOnlyEvaluationIds] = useState<string[]>([]);
+  const [sessionEvaluations, setSessionEvaluations] = useState<ModelEvaluationRecord[]>([]);
+  const sessionOnlyEvaluationIds = useMemo(() => sessionEvaluations.map(record => record.id), [sessionEvaluations]);
+  const loadEvaluationHistory = useCallback(() => evaluationService.listSummaries?.() ?? evaluationService.list(), [evaluationService]);
+  const evaluationHistoryError = useCallback(() => setError('Impossible de lire l’historique local des évaluations.'), []);
+  const { rows: durableEvaluations, update: updateEvaluationHistory } = useScopedArchive(
+    interfaceMode !== 'teacher' || pilotBusy || evaluationActivity?.status === 'running',
+    loadEvaluationHistory, evaluationHistoryError);
+  const savedModelEvaluations = useMemo(() => [...sessionEvaluations,
+    ...durableEvaluations.filter(record => !sessionOnlyEvaluationIds.includes(record.id))]
+    .sort((left, right) => right.completedAt.localeCompare(left.completedAt)),
+    [durableEvaluations, sessionEvaluations, sessionOnlyEvaluationIds]);
   const [suggestedEvaluationComparisonIds, setSuggestedEvaluationComparisonIds] = useState<string[] | null>(null);
   const [evaluationProgress, setEvaluationProgress] = useState<ModelEvaluationProgress | null>(null);
   const [evaluationCriterion, setEvaluationCriterion] = useState('');
@@ -845,9 +855,11 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   const selectedEvaluationProfiles = selectPilotProfiles(aiModelProfiles, selectedEvaluationProfileIds);
   const visibleEvaluationHistoryRecords = savedModelEvaluations.filter((record) => evaluationHistoryStageFilter === 'all' || getModelEvaluationStage(record) === evaluationHistoryStageFilter);
   const selectedEvaluationHistoryRecords = visibleEvaluationHistoryRecords.filter((record) => selectedEvaluationHistoryIds.includes(record.id));
+  const historyOpenGeneration = useRef(0);
+  useEffect(() => { historyOpenGeneration.current++; }, [interfaceMode, evaluationWorkspaceStep]);
   const evaluationCancelledRef = useRef(false);
   const evaluationAbortController = useRef<AbortController | null>(null);
-  useEffect(() => { void (evaluationService.listSummaries?.() ?? evaluationService.list()).then(setSavedModelEvaluations).catch(() => setError('Impossible de lire l’historique local des évaluations.')); }, [evaluationService]);
+
   const [detectedModels, setDetectedModels] = useState<OllamaModel[]>([]);
   const availableModels = detectedModels.map(model => model.name);
   const [correctionMode, setCorrectionMode] = useLaboratoryInput<'integrated' | 'separate'>(inLaboratory, () => readActiveAssignmentProfile().correctionMode, 'integrated');
@@ -867,13 +879,11 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   const [backgroundJobs, setBackgroundJobs] = useState<BackgroundCorrectionJob[]>([]);
   const [selectedSeriesPreviewJob, setSelectedSeriesPreviewJob] = useState<BackgroundCorrectionJob | null>(null);
   const [queuedViewerFullJob, setQueuedViewerFullJob] = useState<BackgroundCorrectionJob | null>(null);
-  useEffect(() => {
-    if (interfaceMode !== 'diagnostic' || !['dashboard', 'campaigns'].includes(evaluationWorkspaceStep)) return;
-    let active = true;
-    void diagramArchive.list().then(rows => { if (active) setDashboardEntries(rows); })
-      .catch(cause => { if (active) setDiagramHistoryError(String(cause)); });
-    return () => { active = false; };
-  }, [interfaceMode, evaluationWorkspaceStep, diagramArchive, diagramHistoryRevision]);
+  const loadDashboardHistory = useCallback(() => diagramArchive.list(), [diagramArchive]);
+  const dashboardHistoryError = useCallback((cause: unknown) => setDiagramHistoryError(String(cause)), []);
+  const { rows: dashboardEntries } = useScopedArchive(
+    interfaceMode === 'diagnostic' && ['dashboard', 'campaigns'].includes(evaluationWorkspaceStep),
+    loadDashboardHistory, dashboardHistoryError, diagramHistoryRevision);
 
   useEffect(() => {
     if (interfaceMode !== 'diagnostic' || !evaluationJumpTarget) return;
@@ -2441,10 +2451,12 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
         setError('Impossible de charger les images de cet essai archivé.');
         return;
       }
+      const generation = ++historyOpenGeneration.current;
       void evaluationService.get(record.id).then((full) => {
+        if (generation !== historyOpenGeneration.current) return;
         if (full) openModelEvaluationHistoryRecord(full);
         else setError('Cet essai archivé est introuvable sur cet appareil.');
-      }).catch(() => setError('Impossible de charger cet essai depuis le stockage local.'));
+      }).catch(() => { if (generation === historyOpenGeneration.current) setError('Impossible de charger cet essai depuis le stockage local.'); });
       return;
     }
     setModelEvaluationResults(record.results);
@@ -2468,15 +2480,15 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
     setEvaluationArchiveError('');
     try {
       const outcome = await evaluationService.save(record);
-      setSavedModelEvaluations((current) => [toModelEvaluationSummary(outcome.record), ...current.filter((item) => item.id !== outcome.record.id)].sort((left, right) => right.completedAt.localeCompare(left.completedAt)));
-      setSessionOnlyEvaluationIds((current) => current.filter((id) => id !== outcome.record.id));
+      const summary = toModelEvaluationSummary(outcome.record);
+      updateEvaluationHistory((current) => [summary, ...current.filter((item) => item.id !== summary.id)].sort((left, right) => right.completedAt.localeCompare(left.completedAt)));
+      setSessionEvaluations((current) => current.filter((item) => item.id !== outcome.record.id));
       setPendingEvaluationArchive(null);
       setEvaluationArchiveStatus(outcome.imagesOmitted ? 'without-images' : 'saved');
     } catch (cause) {
       // Keep the completed run available for comparisons *in this session*.
       // Do not pretend that it was successfully persisted.
-      setSavedModelEvaluations((current) => [record, ...current.filter((item) => item.id !== record.id)].sort((left, right) => right.completedAt.localeCompare(left.completedAt)));
-      setSessionOnlyEvaluationIds((current) => current.includes(record.id) ? current : [...current, record.id]);
+      setSessionEvaluations((current) => [record, ...current.filter((item) => item.id !== record.id)].sort((left, right) => right.completedAt.localeCompare(left.completedAt)));
       setPendingEvaluationArchive(record);
       setEvaluationArchiveStatus('failed');
       const reason = cause instanceof Error ? (cause.name + (cause.message ? ' : ' + cause.message : '')) : String(cause);
@@ -5488,6 +5500,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
     diagramLabView, biologyRadarOpen,
   });
   const visibleBrowserHash = browserPageHash(visibleBrowserPage);
+  useNavigationPerformance(visibleBrowserHash);
 
   useEffect(() => {
     if (browserNavigationRequest) return;
@@ -7377,7 +7390,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
                 <div><span>Note</span><strong>{result.score === null ? '—' : result.score + ' / ' + record.rubricSnapshot.criteria.reduce((sum, criterion) => sum + criterion.maxPoints, 0)}</strong><small>Résultat de la configuration</small></div>
               </div>
             </article>)}</div>
-            <div className="evaluation-history-record-footer"><span>{record.results.length} configuration(s) évaluée(s){sessionOnlyEvaluationIds.includes(record.id) ? ' · Session uniquement' : record.originalImagesArchived === false ? ' · Archive allégée' : ''}</span>{sessionOnlyEvaluationIds.includes(record.id) && <button type="button" className="secondary-button" onClick={() => { void persistModelEvaluationRecord(record); }}>Réessayer la sauvegarde</button>}<button type="button" className="text-button" onClick={() => { if (sessionOnlyEvaluationIds.includes(record.id)) { setSavedModelEvaluations((current) => current.filter((item) => item.id !== record.id)); setSelectedEvaluationHistoryIds((current) => current.filter((id) => id !== record.id)); setSessionOnlyEvaluationIds((current) => current.filter((id) => id !== record.id)); return; } void evaluationService.delete(record.id).then(() => { setSavedModelEvaluations((current) => current.filter((item) => item.id !== record.id)); setSelectedEvaluationHistoryIds((current) => current.filter((id) => id !== record.id)); }).catch(() => setError('Impossible de supprimer cette expérience locale.')); }}>Supprimer l’expérience</button></div>
+            <div className="evaluation-history-record-footer"><span>{record.results.length} configuration(s) évaluée(s){sessionOnlyEvaluationIds.includes(record.id) ? ' · Session uniquement' : record.originalImagesArchived === false ? ' · Archive allégée' : ''}</span>{sessionOnlyEvaluationIds.includes(record.id) && <button type="button" className="secondary-button" onClick={() => { void persistModelEvaluationRecord(record); }}>Réessayer la sauvegarde</button>}<button type="button" className="text-button" onClick={() => { if (sessionOnlyEvaluationIds.includes(record.id)) { setSessionEvaluations((current) => current.filter((item) => item.id !== record.id)); setSelectedEvaluationHistoryIds((current) => current.filter((id) => id !== record.id)); return; } void evaluationService.delete(record.id).then(() => { updateEvaluationHistory((current) => current.filter((item) => item.id !== record.id)); setSelectedEvaluationHistoryIds((current) => current.filter((id) => id !== record.id)); }).catch(() => setError('Impossible de supprimer cette expérience locale.')); }}>Supprimer l’expérience</button></div>
           </article>)}
         </section>}
         {evaluationWorkspaceStep === 'results' && evaluationStageMode !== 'vision' && modelEvaluationResults.some((result) => result.proposal !== null) && (() => {

@@ -56,6 +56,26 @@ describe('correction projections', () => {
     expect(await repository.listJobOverviews('devoir')).toEqual([]);
   });
 
+  it('repeated navigation over 50 five-page copies does not read canonical payloads', async () => {
+    vi.stubGlobal('indexedDB', new IDBFactory());
+    const repository = new IndexedDbBackgroundCorrectionRepository();
+    const images = Array.from({ length: 5 }, (_, i) => ({ ...image, fileName: 'page-' + i, base64: 'x'.repeat(100_000) }));
+    for (let i = 0; i < 50; i++) await repository.saveJob({ ...job, id: 'job-' + i, images, originalImages: images });
+    const read = vi.spyOn(IDBObjectStore.prototype, 'get');
+    const all = vi.spyOn(IDBObjectStore.prototype, 'getAll');
+    const scan = vi.spyOn(IDBObjectStore.prototype, 'openCursor');
+    for (let visit = 0; visit < 30; visit++) {
+      const rows = await repository.listJobOverviews('devoir');
+      expect(rows).toHaveLength(50);
+      expect(rows.every(row => row.images.every(page => page.base64 === ''))).toBe(true);
+    }
+    expect(read).not.toHaveBeenCalled();
+    expect(scan).not.toHaveBeenCalled();
+    expect(all.mock.contexts.map(context => (context as IDBObjectStore).name)).not.toContain('background-corrections');
+    expect((await repository.getNextPendingJob('devoir'))?.images).toEqual(images);
+    expect(read).toHaveBeenCalledTimes(1);
+  });
+
   it('exports only canonical stores and restores their projections in the same transaction', async () => {
     vi.stubGlobal('indexedDB', new IDBFactory());
     const repository = new IndexedDbBackgroundCorrectionRepository();
