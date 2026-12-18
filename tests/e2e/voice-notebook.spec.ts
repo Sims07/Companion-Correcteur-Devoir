@@ -236,14 +236,16 @@ test('a new devoir opens the simple rubric and the same questions feed the noteb
 });
 
 test('a PDF with a merged question cell reaches dictation as separately scored subquestions', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
   await mockMicrophone(page);
   const spoken = 'Un point pour 1a, deux points pour 1b.';
   const children = [
     { questionNumber: '1a', title: 'Observation', description: 'Relever le changement.', maxPoints: 2 },
     { questionNumber: '1b', title: 'Justification', description: 'Relier au document.', maxPoints: 3 },
   ];
+  const groupTitle = 'Analyse du document de référence et comparaison argumentée des observations réalisées au cours de plusieurs expériences indépendantes';
   const extracted = { title: 'Barème fictif', criteria: [
-    { questionNumber: '1', title: 'Analyse du document', description: 'Analyser le document.', maxPoints: 5, subcriteria: children },
+    { questionNumber: '1', title: groupTitle, description: 'Analyser le document.', maxPoints: 5, subcriteria: children },
   ] };
   const phases: string[] = [];
   await page.route('http://localhost:11434/**', async route => {
@@ -296,18 +298,35 @@ test('a PDF with a merged question cell reaches dictation as separately scored s
   await page.locator('#rubric-file').setInputFiles({
     name: 'bareme-groupe.pdf', mimeType: 'application/pdf', buffer: Buffer.from(pdf.output('arraybuffer')),
   });
-  await expect(panel.getByRole('heading', { name: 'Analyse du document' })).toBeVisible({ timeout: 15_000 });
+  await expect(panel.getByRole('heading', { name: groupTitle })).toBeVisible({ timeout: 15_000 });
   await expect(panel.getByLabel('Points max. question 1')).toHaveCount(0);
-  await expect(panel.getByLabel('Sous-total · Analyse du document')).toHaveText('Sous-total : 5 pts');
+  await expect(panel.getByLabel(`Sous-total · ${groupTitle}`)).toHaveText('Sous-total : 5 pts');
   await expect(panel).toContainText('Total : 5 points');
   expect(phases).toEqual(['vision', 'structuration']);
   await panel.getByRole('button', { name: 'Saisir les notes', exact: true }).click();
   await addCopy(page, 'Copie fictive');
+  const group = page.locator('.voice-notebook-question-group');
+  const title = group.getByText(groupTitle, { exact: false });
+  const subtotal = group.getByLabel('Sous-total question 1');
+  await expect(title).toHaveCSS('font-weight', '700');
+  const leaf = page.locator('label').filter({ hasText: '1a. Observation' });
+  await expect(leaf).toHaveCSS('font-weight', '400');
+  const titleBox = (await title.boundingBox())!;
+  const subtotalBox = (await subtotal.boundingBox())!;
+  const groupBox = (await group.boundingBox())!;
+  expect(Math.abs(titleBox.y - subtotalBox.y)).toBeLessThan(8);
+  expect(titleBox.x + titleBox.width).toBeLessThan(subtotalBox.x);
+  expect(Math.abs(groupBox.x + groupBox.width - subtotalBox.x - subtotalBox.width)).toBeLessThan(2);
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await expect(subtotal).toBeVisible();
+  expect(await group.evaluate(el => el.scrollWidth)).toBeLessThanOrEqual(await group.evaluate(el => el.clientWidth));
+  await page.setViewportSize({ width: 1440, height: 900 });
   await configureVoice(page);
   await speak(page);
   await expect(page.getByLabel(/1a\. Observation/)).toHaveValue('1');
   await expect(page.getByLabel(/1b\. Justification/)).toHaveValue('2');
-  await expect(page.getByLabel(/1\. Analyse du document/)).toHaveCount(0);
+  await expect(page.getByLabel(`1. ${groupTitle}`)).toHaveCount(0);
   await expect(page.getByLabel('Sous-total question 1')).toContainText('3 / 5');
   await expect(page.locator('.voice-total')).toContainText('3 / 5');
 });
