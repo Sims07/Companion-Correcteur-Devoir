@@ -69,7 +69,7 @@ export interface BackgroundCorrectionService {
   pauseAndWait(modelToKeepWarm?: string): Promise<void>;
   stopAndWait(): Promise<void>;
   resume(assignmentId: string): void;
-  processPending(settings: OllamaSettings, assignmentId: string, releaseHeld?: boolean): Promise<void>;
+  processPending(settings: OllamaSettings, assignmentId: string, releaseHeld?: boolean | readonly string[], signal?: AbortSignal): Promise<void>;
   subscribe(listener: (jobs: BackgroundCorrectionJob[]) => void): () => void;
   subscribeOverviews?(listener: (jobs: BackgroundCorrectionJob[]) => void): () => void;
   subscribeSummaries(listener: (jobs: BackgroundJobSummary[]) => void): () => void;
@@ -78,7 +78,7 @@ export interface BackgroundCorrectionService {
   saveReviewDraft(jobId: string, reviewDraft: BackgroundCorrectionJob['reviewDraft'], teacherQuestionsDraft: string, copyAnnotations?: BackgroundCorrectionJob['copyAnnotations']): Promise<void>;
   markCompleted(jobId: string): Promise<void>;
   remove(jobId: string): Promise<void>;
-  retry(jobId: string, settings: OllamaSettings, gradingFlow?: BackgroundCorrectionJob['gradingFlow'], overrides?: { rubric: Rubric; question: string }): Promise<void>;
+  retry(jobId: string, settings: OllamaSettings, gradingFlow?: BackgroundCorrectionJob['gradingFlow'], overrides?: { rubric: Rubric; question: string; deferStart?: boolean }): Promise<void>;
   retryDiagramCriterion(jobId: string, criterionId: string, settings: OllamaSettings): Promise<void>;
   setAutomatic(enabled: boolean, settings: OllamaSettings, assignmentId: string): Promise<void>;
 }
@@ -839,14 +839,20 @@ export function createBackgroundCorrectionService(
       const settings = settingsByAssignment.get(assignmentId);
       if (autoEnabled && settings) void run(settings, assignmentId);
     },
-    async processPending(settings, assignmentId, releaseHeld = false) {
+    async processPending(settings, assignmentId, releaseHeld = false, signal) {
+      signal?.throwIfAborted();
       if (releaseHeld) {
-        const held = (await listOverviewJobs(assignmentId)).filter(job => job.status === 'pending' && job.holdForTeacher);
+        const selected = releaseHeld === true ? null : new Set(releaseHeld);
+        const held = (await listOverviewJobs(assignmentId))
+          .filter(job => job.status === 'pending' && job.holdForTeacher && (!selected || selected.has(job.id)));
         for (const { id } of held) {
+          signal?.throwIfAborted();
           const job = await readStoredJob(id);
+          signal?.throwIfAborted();
           if (job?.holdForTeacher && job.status === 'pending') await persist({ ...job, holdForTeacher: false });
         }
       }
+      signal?.throwIfAborted();
       // Manual launch explicitly resumes only the selected assignment's queue.
       foregroundPriority = false;
       paused = false;
@@ -942,7 +948,10 @@ export function createBackgroundCorrectionService(
       if (overrides && (job.status === 'processing' || (job.status === 'pending' && activeLoop))) {
         throw new Error('Arrêtez les corrections en cours avant de relancer cette copie avec le barème actuel.');
       }
-      if (!['failed', 'needs-review', 'reviewing', 'ready'].includes(job.status) && !(overrides && job.status === 'pending')) return;
+      if (!['failed', 'needs-review', 'reviewing', 'ready'].includes(job.status) && !(overrides && job.status === 'pending')) {
+        if (overrides?.deferStart) throw new Error('Cette copie ne peut plus être préparée pour une nouvelle correction.');
+        return;
+      }
       if ((gradingFlow ?? job.gradingFlow) === 'scientific-diagram-direct') {
         const issue = directDiagramAssignmentIssue(overrides?.rubric ?? job.rubric, directDiagramSettings(job, settings));
         if (issue) throw new Error(issue);
@@ -953,6 +962,7 @@ export function createBackgroundCorrectionService(
         // Never infer this from scientific rubric items: ordinary assignments can mix text and diagrams.
         ...(gradingFlow ? { gradingFlow } : {}),
         ...(overrides ? { rubric: structuredClone(overrides.rubric), question: overrides.question, totalCriteria: overrides.rubric.criteria.length } : {}),
+        ...(overrides?.deferStart ? { holdForTeacher: true } : {}),
         transcription: null,
         transcriptionPageNumbers: undefined,
         subjectTranscription: undefined,
@@ -975,7 +985,7 @@ export function createBackgroundCorrectionService(
         error: null,
         updatedAt: new Date().toISOString(),
       });
-      await runRetry(settings, job.assignmentId);
+      if (!overrides?.deferStart) await runRetry(settings, job.assignmentId);
     },
     async retryDiagramCriterion(jobId, criterionId, settings) {
       if (criterionRetries.has(jobId)) return;

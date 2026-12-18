@@ -16,6 +16,7 @@ type CurrentCopy = {
 };
 type Props = {
   children?: ReactNode;
+  assignmentActions?: ReactNode;
   jobs: BackgroundJobSummary[];
   corrections: LocalCorrection[];
   currentCopy: CurrentCopy | null;
@@ -99,7 +100,7 @@ function jobMessage(job: BackgroundJobSummary, status: CopyOverviewStatus): stri
   return ''; // The « À vérifier » status already explains that a complete proposal is available.
 }
 
-export function CorrectionOverview({ children, jobs, corrections, currentCopy, filter, query: controlledQuery, onQueryChange, onFilterChange, onAddCopy, addCopyExpanded, pendingCount, isStartingCorrections, isStoppingCorrections, onStopCorrections, onStartCorrections, onOpenJob, onRetryJob, onRemoveJob, notice, onOpenCorrection, onRegradeCorrection, regradingCorrectionId, onOpenCurrentCopy, onReviewNextCopy }: Props) {
+export function CorrectionOverview({ children, assignmentActions, jobs, corrections, currentCopy, filter, query: controlledQuery, onQueryChange, onFilterChange, onAddCopy, addCopyExpanded, pendingCount, isStartingCorrections, isStoppingCorrections, onStopCorrections, onStartCorrections, onOpenJob, onRetryJob, onRemoveJob, notice, onOpenCorrection, onRegradeCorrection, regradingCorrectionId, onOpenCurrentCopy, onReviewNextCopy }: Props) {
   const [localQuery, setLocalQuery] = useState('');
   const query = controlledQuery ?? localQuery;
   const setQuery = onQueryChange ?? setLocalQuery;
@@ -189,6 +190,7 @@ export function CorrectionOverview({ children, jobs, corrections, currentCopy, f
       <div className="copy-overview-primary-actions">
         {pendingCount > 0 && !processingItem && <Button variant="primary" onClick={onStartCorrections} disabled={isStartingCorrections}><CopyActionIcon name="start" />{isStartingCorrections ? 'Préparation en cours…' : `Démarrer les corrections (${pendingCount})`}</Button>}
         {counts.toReview > 0 && <Button variant="primary" onClick={onReviewNextCopy}><CopyActionIcon name="review" />Vérifier la copie suivante</Button>}
+        {assignmentActions}
         <Button variant="secondary" onClick={onAddCopy} aria-expanded={addCopyExpanded} aria-controls="teacher-copy-intake"><CopyActionIcon name={addCopyExpanded ? 'close' : 'add'} />{addCopyExpanded ? 'Fermer l’ajout' : 'Ajouter des copies'}</Button>
       </div>
     </header>

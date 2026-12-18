@@ -96,7 +96,7 @@ import { getReviewAlertReasons, getReviewFocus, hasUnreadableCopySignal } from '
 import { sumGradeScores } from '../../shared/domain/scorePrecision.ts';
 import { transcribeSubjectReference } from '../../correction/application/transcribeSubjectReference.ts';
 import { createBackgroundCorrection, backgroundCorrectionStatusLabel, type BackgroundCorrectionJob, type BackgroundJobSummary } from '../../correction/domain/backgroundCorrection.ts';
-import { createRegradingJob } from '../../correction/application/regradingJob.ts';
+import { createRegradingJob, planBatchRegrading } from '../../correction/application/regradingJob.ts';
 import { getBackgroundCorrectionResult } from '../../correction/domain/backgroundCorrectionResult.ts';
 import { getCopyNavigation, getNewlyAvailableReviewJob } from '../../correction/domain/backgroundCorrectionReviewNavigation.ts';
 import { prepareBatchCopies } from '../../correction/application/prepareBatchCopies.ts';
@@ -183,7 +183,7 @@ import { ZoomableImage } from '../../shared/ui/components/ZoomableImage.tsx';
 import { createQueuedCopyThumbnail } from '../../correction/ui/queuedCopyThumbnail.ts';
 import { ActiveCopyProcessingWorkspace } from '../../correction/ui/components/ActiveCopyProcessingWorkspace.tsx';
 import { TeacherWorkspaceNavigation } from '../../correction/ui/components/TeacherWorkspaceNavigation.tsx';
-import { Button, Checkbox, Dialog, Field, StatusNotice, Switch, TextInput, type StatusTone } from '../../shared/ui/design-system/index.ts';
+import { Button, Checkbox, Dialog, Field, StatusNotice, Switch, TextArea, TextInput, type StatusTone } from '../../shared/ui/design-system/index.ts';
 
 import { toModelEvaluationObservabilityTraces, toDiagramLabObservabilityTraces, toBlindGraphObservabilityTrace, type ObservabilityTrace } from '../domain/observability.ts';
 import { summarizeCriterionProgress } from '../../correction/domain/criterionProgress.ts';
@@ -1152,6 +1152,8 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   const finalizeReviewAction = useRef(createAsyncActionGuard());
   const [archivedCorrections, setArchivedCorrections] = useState<LocalCorrection[]>([]);
   const [regradingCorrectionId, setRegradingCorrectionId] = useState<string | null>(null);
+  const [assignmentInstructionDraft, setAssignmentInstructionDraft] = useState<{ assignmentId: string; value: string; error?: string }>();
+  const batchRegradeCancellation = useRef<AbortController | null>(null);
   const archivedCorrectionsForActiveAssignment = useMemo(
     () => getArchivedCorrectionsForAssignment(assignmentProfiles, archivedCorrections, activeAssignmentId),
     [assignmentProfiles, archivedCorrections, activeAssignmentId],
@@ -4777,6 +4779,110 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
     setCurrentTimingRecordId(null);
   }
 
+  function saveAssignmentInstruction(profile: AssignmentProfile, value: string) {
+    const next = assignmentProfiles.map(item => item.id === profile.id ? { ...item, question: value } : item);
+    window.localStorage.setItem(assignmentProfilesKey, JSON.stringify(next));
+    setAssignmentProfiles(next);
+    if (!(isFinalized && currentCorrectionId)) setQuestion(value);
+  }
+
+  async function applyAssignmentInstruction(regrade: boolean) {
+    const draft = assignmentInstructionDraft;
+    const profile = assignmentProfiles.find(item => item.id === draft?.assignmentId && item.id === activeAssignmentId);
+    if (!draft || !profile || isStartingSeriesCorrectionsRef.current) return;
+    if (regrade && (isAnalyzing || isPreparingSeriesCopies || regradingCorrectionId)) return;
+    const value = draft.value.trim();
+    const updateError = (error: string) => setAssignmentInstructionDraft(current =>
+      current?.assignmentId === profile.id ? { ...current, error } : current);
+    if (regrade) {
+      const validation = validateRubric(profile.rubric);
+      if (!validation.valid) { updateError(validation.errors.join(' ')); return; }
+      if (!teacherExecution) { updateError(teacherConfigurationIssue || 'Configurez votre modèle principal avant de recorriger.'); return; }
+    }
+    try { saveAssignmentInstruction(profile, value); }
+    catch { updateError('Impossible d’enregistrer la consigne sur cet appareil.'); return; }
+    if (!regrade) {
+      setAssignmentInstructionDraft(undefined);
+      setCopyOverviewNotice('Consigne du devoir enregistrée.');
+      return;
+    }
+    const controller = new AbortController();
+    batchRegradeCancellation.current = controller;
+    isStartingSeriesCorrectionsRef.current = true;
+    setIsStartingSeriesCorrections(true);
+    setAssignmentInstructionDraft(undefined);
+    setCopyOverviewNotice('Préparation des copies à recorriger…');
+    setError('');
+    const staged: string[] = [];
+    let unavailable = 0;
+    try {
+      const jobs = await backgroundService.listJobSummaries(profile.id);
+      const plan = planBatchRegrading(profile.id, archivedCorrectionsForActiveAssignment, jobs);
+      if (plan.busy) throw new Error('Arrêtez les corrections en cours avant de relancer les copies.');
+      if (!plan.count) throw new Error('Aucune copie importée à recorriger dans ce devoir.');
+      const currentQuestion = buildAssignmentContext({
+        title: profile.title, description: profile.description, educationLevel: profile.educationLevel, question: value,
+      });
+      const scientific = profile.kind === 'scientific-diagram';
+      const configuration = scientific ? teacherDiagramSettings : teacherSettings;
+      const settings = { ...teacherRunSettings, autoBackgroundCorrection: false };
+      const scientificIssue = scientific ? directDiagramAssignmentIssue(profile.rubric, {
+        endpoint: configuration.endpoint, analysisModel: configuration.analysisModel ?? '', correctionMethod: configuration.correctionMethod,
+      }) : null;
+      if (scientificIssue) throw new Error(scientificIssue);
+      const rubricFor = (textOnly: boolean) => textOnly
+        ? { ...profile.rubric, criteria: partitionScientificRubric(profile.rubric).textCriteria } : profile.rubric;
+      await annotationWrite.current;
+      for (const summary of plan.queue) {
+        controller.signal.throwIfAborted();
+        try {
+          const job = await loadFullQueuedJob(summary.id);
+          if (!job || job.assignmentId !== profile.id || !job.images.length || job.images.some(image => !image.base64)) {
+            unavailable += 1;
+            continue;
+          }
+          const currentRubric = rubricFor(job.notebookTextOnly === true);
+          if (!currentRubric.criteria.length) { unavailable += 1; continue; }
+          await backgroundService.retry(job.id, settings, scientific ? 'scientific-diagram-direct' : undefined,
+            { rubric: currentRubric, question: currentQuestion, deferStart: true });
+          staged.push(job.id);
+        } catch { unavailable += 1; }
+      }
+      for (const correction of plan.archived) {
+        controller.signal.throwIfAborted();
+        try {
+          const archived = correction.imagesDeferred ? await archiveService.getCorrection?.(correction.id) : correction;
+          if (!archived?.snapshot) { unavailable += 1; continue; }
+          const textOnly = !scientific && (archived.snapshot.notebookTextOnly === true || fromNotebook);
+          const job = createRegradingJob(archived, {
+            id: profile.id, question: currentQuestion, rubric: rubricFor(textOnly),
+            correctionMode: profile.correctionMode, isScientificDiagram: scientific,
+          }, {
+            id: `queued-copy-${crypto.randomUUID()}`, now: new Date().toISOString(),
+            visionModel: configuration.visionModel ?? '', analysisModel: configuration.analysisModel ?? '',
+            thinking: configuration.thinking ?? false, correctionMethod: configuration.correctionMethod,
+          });
+          await backgroundService.enqueue({ ...job, labelManuallyEdited: true, notebookTextOnly: textOnly, holdForTeacher: true }, settings);
+          staged.push(job.id);
+        } catch { unavailable += 1; }
+      }
+      controller.signal.throwIfAborted();
+      if (!staged.length) throw new Error('Consigne enregistrée, mais aucune copie n’a pu être récupérée pour la recorriger.');
+      setCopyOverviewFilterTouched(true);
+      setCopyOverviewFilter('all');
+      setCopyOverviewNotice(`Recorrection lancée pour ${staged.length} copie(s).${unavailable ? ` ${unavailable} copie(s) n’ont pas pu être préparées.` : ''}`);
+      await backgroundService.processPending(settings, profile.id, staged, controller.signal);
+      controller.signal.throwIfAborted();
+    } catch (cause) {
+      if (controller.signal.aborted) setCopyOverviewNotice('Recorrection interrompue. Les copies et les notes validées sont conservées.');
+      else setError(cause instanceof Error ? cause.message : 'Impossible de relancer les copies.');
+    } finally {
+      batchRegradeCancellation.current = null;
+      isStartingSeriesCorrectionsRef.current = false;
+      setIsStartingSeriesCorrections(false);
+    }
+  }
+
   async function regradeArchivedCorrection(correction: LocalCorrection) {
     const activeSettings = isScientificDiagramAssignment ? teacherDiagramSettings : teacherSettings;
     const { endpoint, visionModel = '', analysisModel = '', thinking: analysisThinking = false,
@@ -5291,6 +5397,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   }
 
   async function stopCurrentOperations() {
+    batchRegradeCancellation.current?.abort();
     // A synchronous guard also prevents a second stop before React re-renders.
     if (stoppingOperationRef.current) return;
     stoppingOperationRef.current = true;
@@ -6735,6 +6842,11 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
         jobs={allBackgroundJobs.filter((job) => job.assignmentId === activeAssignmentId)}
         notice={copyOverviewNotice}
         corrections={archivedCorrectionsForActiveAssignment}
+        assignmentActions={<Button variant="secondary" disabled={isStartingSeriesCorrections || isAnalyzing}
+          onClick={() => {
+            const profile = assignmentProfiles.find(item => item.id === activeAssignmentId);
+            if (profile) setAssignmentInstructionDraft({ assignmentId: profile.id, value: profile.question });
+          }}>Consigne du devoir</Button>}
         filter={copyOverviewFilter}
         query={copyOverviewQuery} onQueryChange={setCopyOverviewQuery}
         onFilterChange={(filter) => { setCopyOverviewFilterTouched(true); setCopyOverviewFilter(filter); }}
@@ -6774,6 +6886,27 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
         regradingCorrectionId={regradingCorrectionId}
         onOpenCurrentCopy={() => { setShowAiSettings(false); setTeacherStep(proposal ? 'review' : 'copy'); }}
       >
+        {assignmentInstructionDraft?.assignmentId === activeAssignmentId && (() => {
+          const plan = planBatchRegrading(activeAssignmentId, archivedCorrectionsForActiveAssignment, allBackgroundJobs);
+          return <Dialog title="Consigne du devoir" onClose={() => setAssignmentInstructionDraft(undefined)} size="wide"
+            actions={<>
+              <Button variant="quiet" onClick={() => setAssignmentInstructionDraft(undefined)}>Annuler</Button>
+              <Button variant={plan.count ? 'secondary' : 'primary'} onClick={() => { void applyAssignmentInstruction(false); }}>Enregistrer la consigne</Button>
+              {plan.count > 0 && <Button variant="primary" disabled={plan.busy || isAnalyzing || isPreparingSeriesCopies || Boolean(regradingCorrectionId)}
+                onClick={() => { void applyAssignmentInstruction(true); }}>Enregistrer et recorriger ({plan.count})</Button>}
+            </>}>
+            <Field label="Consigne de correction" htmlFor="assignment-batch-instruction">
+              <TextArea id="assignment-batch-instruction" rows={6} value={assignmentInstructionDraft.value}
+                onChange={event => {
+                  const value = event.currentTarget.value;
+                  setAssignmentInstructionDraft(current => current ? { ...current, value, error: undefined } : current);
+                }} />
+            </Field>
+            {plan.count > 0 && <p>Les copies déjà importées, même validées, seront recorrigées sans nouvel import. Les nouvelles propositions remplaceront les notes précédentes après validation.</p>}
+            {plan.busy && <p role="status">Attendez la fin de la correction en cours ou arrêtez-la pour relancer ce lot.</p>}
+            {assignmentInstructionDraft.error && <p className="validation" role="alert">{assignmentInstructionDraft.error}</p>}
+          </Dialog>;
+        })()}
         {showCopyIntake && <TeacherCopyIntake
         grouping={seriesGroupingMode}
         onGroupingChange={setSeriesGroupingMode}
