@@ -99,7 +99,7 @@ import { createBackgroundCorrection, backgroundCorrectionStatusLabel, type Backg
 import { createRegradingJob } from '../../correction/application/regradingJob.ts';
 import { getBackgroundCorrectionResult } from '../../correction/domain/backgroundCorrectionResult.ts';
 import { getCopyNavigation, getNewlyAvailableReviewJob } from '../../correction/domain/backgroundCorrectionReviewNavigation.ts';
-import { prepareBatchCopies } from '../../correction/application/prepareBatchCopies.ts';
+import { streamBatchCopies } from '../../correction/application/prepareBatchCopies.ts';
 import { autoRotateScientificPages } from '../../correction/application/autoRotateScientificPages.ts';
 import type { BackgroundCorrectionService } from '../../correction/application/backgroundCorrectionService.ts';
 import { aiModelRoles, correctionModelFor, defaultAiModelConfiguration, parseAiModelConfiguration, parseAiModelProfiles, removeAiModelProfiles, upsertAiModelProfile, type AiModelConfiguration, type AiModelProfile, type AnalysisReasoningEffort } from '../../shared/domain/aiModelProfiles.ts';
@@ -930,6 +930,17 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   }, [allBackgroundJobs]);
 
   const [selectedSeriesPreviewId, setSelectedSeriesPreviewId] = useState<string | null>(null);
+  useEffect(() => {
+    // Full-size preview ownership ends with the route, not only its close button.
+    previewLoadSequence.current += 1;
+    queuedViewerLoadSequence.current += 1;
+    setSelectedSeriesPreviewId(null);
+    setSelectedSeriesPreviewJob(null);
+    setQueuedViewer(null);
+    setQueuedViewerFullJob(null);
+    setCopyViewerPage(null);
+  }, [activeAssignmentId, interfaceMode, teacherStep, showAssignmentsHome, showAiSettings]);
+
   const [currentBackgroundJobId, setCurrentBackgroundJobId] = useState<string | null>(null);
   const [retryingDiagramCriterion, setRetryingDiagramCriterion] = useState<{ jobId: string; criterionId: string } | null>(null);
   const retryDiagramCriterionAction = useRef(createAsyncActionGuard());
@@ -1221,7 +1232,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
     `foreground-correction:${activeAssignmentId}`, foregroundDraftSnapshot, saved => {
       // Do not replace a copy already opened from the queue or the current
       // session, especially while changing assignments.
-      if (!saved.images.length || currentBackgroundJobId || currentCorrectionId ||
+      if ((!saved.images.length && !saved.subjectImages?.length && !saved.subjectTranscription) || currentBackgroundJobId || currentCorrectionId ||
           isFinalized || images.length || assignmentDrafts[activeAssignmentId]?.images.length) return;
       foregroundExecution.current = saved.executionSnapshot;
       setImages(saved.images);
@@ -4248,6 +4259,13 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
     setCorrectionMode(profile.correctionMode);
     setHasScientificDiagrams(profile.hasScientificDiagrams ?? false);
     const draft = assignmentDrafts[profile.id];
+    // The active editor now owns this fallback; do not retain a second cache entry.
+    setAssignmentDrafts(current => {
+      if (!current[profile.id]) return current;
+      const next = { ...current };
+      delete next[profile.id];
+      return next;
+    });
     foregroundExecution.current = draft?.executionSnapshot;
     setScientificDiagramAnalysis(draft?.scientificDiagramAnalysis ?? null);
     setPageClassifications(draft?.scientificPageClassifications ?? null);
@@ -4281,9 +4299,35 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
     setTeacherStep(getTeacherEntryStep(profile.rubric) === 'copies' ? 'overview' : 'rubric');
   }
 
+  function preserveDepartingDraft() {
+    if (!activeAssignmentId) return;
+    const id = activeAssignmentId;
+    const draft = captureActiveDraft();
+    // Keep an emergency fallback until the exact snapshot is durably saved.
+    // Never evict on a failed write or if a newer visit replaced the snapshot.
+    setAssignmentDrafts(current => ({ ...current, [id]: draft }));
+    const evict = () => setAssignmentDrafts(current => {
+      if (current[id] !== draft) return current;
+      const next = { ...current };
+      delete next[id];
+      return next;
+    });
+    if (interfaceMode !== 'teacher') return;
+    if (isFinalized && currentCorrectionId) {
+      // Finalized copies are already available from the archive by their route.
+      evict();
+    } else if (currentBackgroundJobId) {
+      void annotationWrite.current.then(() => backgroundService.saveReviewDraft(
+        currentBackgroundJobId, draft.review, draft.teacherQuestions, draft.copyAnnotations,
+      )).then(evict).catch(() => undefined);
+    } else if (foregroundDraft.ready && (draft.images.length || draft.subjectImages.length || draft.subjectTranscription)) {
+      void foregroundDraft.persistNow(draft).then(evict).catch(() => undefined);
+    }
+  }
+
   function switchAssignment(profile: AssignmentProfile) {
     if (isAnalyzing || profile.id === activeAssignmentId) return;
-    if (activeAssignmentId) setAssignmentDrafts((current) => ({ ...current, [activeAssignmentId]: captureActiveDraft() }));
+    preserveDepartingDraft();
     applyAssignment(profile);
   }
 
@@ -4378,7 +4422,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
 
   function createNewAssignment(details: NewAssignmentDetails) {
     if (isAnalyzing || !details.title.trim()) return;
-    if (activeAssignmentId) setAssignmentDrafts((current) => ({ ...current, [activeAssignmentId]: captureActiveDraft() }));
+    preserveDepartingDraft();
     const profile: AssignmentProfile = {
       id: 'assignment-' + crypto.randomUUID(),
       title: details.title.trim(),
@@ -4403,7 +4447,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
 
   function duplicateAssignment(source: AssignmentProfile) {
     if (isAnalyzing) return;
-    if (activeAssignmentId) setAssignmentDrafts((current) => ({ ...current, [activeAssignmentId]: captureActiveDraft() }));
+    preserveDepartingDraft();
     const duplicate = duplicateAssignmentProfile(source, 'assignment-' + crypto.randomUUID());
     setAssignmentProfiles((current) => [...current, duplicate]);
     applyAssignment(duplicate);
@@ -4434,7 +4478,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
       const fileGroups = seriesGroupingMode === 'group-files' ? [selectedFiles] : selectedFiles.map((file) => [file]);
       const now = new Date().toISOString();
       const firstCopyNumber = backgroundJobs.length + 1;
-      const jobs = await prepareBatchCopies(
+      const jobs = streamBatchCopies(
         fileGroups,
         (selected) => service.prepareFiles(selected),
         (group, prepared, index) => {
@@ -4453,9 +4497,9 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
             ...(fromNotebook ? { notebookTextOnly: true } : {}),
             correctionMode,
             ...(isScientificDiagramAssignment ? { gradingFlow: 'scientific-diagram-direct' as const } : {}),
-            images: structuredClone(prepared),
-            originalImages: structuredClone(prepared),
-            subjectImages: structuredClone(reference),
+            images: prepared,
+            originalImages: prepared,
+            subjectImages: reference,
             ...(referenceText ? { subjectTranscription: referenceText } : {}),
             detectTeacherAnnotations: isScientificDiagramAssignment ? false : backgroundCopyDetectTeacherAnnotations,
             annotationInkColor: 'none',
@@ -4469,30 +4513,36 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
           });
         },
       );
-      let preparedJobs = jobs;
+      let importedCount = 0;
+      let hasMultiPageCopy = false;
       let automaticRotationCount = 0;
       let automaticRotationUnavailable = false;
-      if (start !== false && autoRotateScientificDiagrams && !isScientificDiagramAssignment) {
-        try {
-          preparedJobs = [];
-          for (const job of jobs) {
-            const rotation = await autoRotateScientificPages(
-              job.images,
-              (pages) => diagramAnalysisService.classifyPages({ images: pages, model: visionModel, endpoint, apiKey: apiKey ?? '', apiCompatible }),
-              (image, degrees) => service.rotateImage(image, degrees),
-            );
-            automaticRotationCount += rotation.rotatedPages.length;
-            preparedJobs.push({ ...job, images: rotation.images, originalImages: job.images, rotationAngles: Object.fromEntries(rotation.rotatedPages.map(({ pageIndex, degrees }) => [pageIndex, degrees])) as Record<number, 0 | 90 | 180 | 270>, scientificPageClassifications: rotation.classifications });
+      async function* prepareJobs() {
+        for await (let job of jobs) {
+          if (start !== false && autoRotateScientificDiagrams && !isScientificDiagramAssignment) {
+            try {
+              const rotation = await autoRotateScientificPages(
+                job.images,
+                (pages) => diagramAnalysisService.classifyPages({ images: pages, model: visionModel, endpoint, apiKey: apiKey ?? '', apiCompatible }),
+                (image, degrees) => service.rotateImage(image, degrees),
+              );
+              automaticRotationCount += rotation.rotatedPages.length;
+              job = { ...job, images: rotation.images, originalImages: job.images, rotationAngles: Object.fromEntries(rotation.rotatedPages.map(({ pageIndex, degrees }) => [pageIndex, degrees])) as Record<number, 0 | 90 | 180 | 270>, scientificPageClassifications: rotation.classifications };
+            } catch { automaticRotationUnavailable = true; }
           }
-        } catch {
-          automaticRotationUnavailable = true;
-          preparedJobs = jobs;
+          importedCount += 1;
+          hasMultiPageCopy ||= job.images.length > 1;
+          yield job;
         }
       }
-      const settings = {
-        ...teacherRunSettings, autoBackgroundCorrection: start ?? autoBackgroundCorrection,
-      };
-      for (const job of preparedJobs) await backgroundService.enqueue(job, settings);
+      const settings = { ...teacherRunSettings, autoBackgroundCorrection: start ?? autoBackgroundCorrection };
+      if (backgroundService.enqueueBatch) await backgroundService.enqueueBatch(prepareJobs(), settings);
+      else {
+        // Compatibility with injected services without streaming capabilities.
+        const prepared: BackgroundCorrectionJob[] = [];
+        for await (const job of prepareJobs()) prepared.push(job);
+        for (const job of prepared) await backgroundService.enqueue(job, settings);
+      }
       if (intakeAssignment.current !== activeAssignmentId) return true;
       if (replacement) {
         setSubjectImages(replacement);
@@ -4505,20 +4555,20 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
       if (intakeAssignment.current !== activeAssignmentId) return true;
       setBackgroundJobs(updatedJobs);
       const rotationMessage = automaticRotationUnavailable
-        ? ' La détection d’orientation a échoué : les images originales sont conservées sans rotation.'
+        ? ' La détection d’orientation a échoué pour certaines copies : leurs images originales sont conservées sans rotation.'
         : automaticRotationCount > 0
           ? ` ${automaticRotationCount} page(s) de schéma tournée(s) automatiquement après vérification.`
           : start !== false && autoRotateScientificDiagrams ? ' Aucune rotation fiable nécessaire.' : '';
       const notice = (start ?? autoBackgroundCorrection
-        ? `${preparedJobs.length} copie(s) ajoutée(s). Les corrections démarrent automatiquement, l’une après l’autre.`
-        : `${preparedJobs.length} copie(s) ajoutée(s). Vérifiez la liste ci-dessous, puis démarrez les corrections lorsque vous êtes prêt.`) + rotationMessage;
+        ? `${importedCount} copie(s) ajoutée(s). Les corrections démarrent automatiquement, l’une après l’autre.`
+        : `${importedCount} copie(s) ajoutée(s). Vérifiez la liste ci-dessous, puis démarrez les corrections lorsque vous êtes prêt.`) + rotationMessage;
       setReviewMessage(notice);
       if (start !== undefined) {
         setCopyOverviewNotice(notice);
         setShowCopyIntake(false);
         setCopyOverviewFilter('all');
         setCopyOverviewFilterTouched(true);
-        if (!start && preparedJobs.some(job => job.images.length > 1)) setDetailsThumbnailsOpen(true);
+        if (!start && hasMultiPageCopy) setDetailsThumbnailsOpen(true);
       }
       return true;
     } catch (cause) {

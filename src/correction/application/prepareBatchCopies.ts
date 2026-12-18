@@ -12,11 +12,20 @@ export async function prepareBatchCopies(
   createJob: (files: readonly File[], images: ImageInput[], index: number) => BackgroundCorrectionJob,
 ): Promise<BackgroundCorrectionJob[]> {
   const jobs: BackgroundCorrectionJob[] = [];
+  for await (const job of streamBatchCopies(fileGroups, prepareFiles, createJob)) jobs.push(job);
+  return jobs;
+}
+
+/** Yield one job at a time; the consumer may persist before decoding the next. */
+export async function* streamBatchCopies(
+  fileGroups: readonly (readonly File[])[],
+  prepareFiles: (files: File[]) => Promise<ImageInput[]>,
+  createJob: (files: readonly File[], images: ImageInput[], index: number) => BackgroundCorrectionJob,
+): AsyncGenerator<BackgroundCorrectionJob> {
   for (const [index, group] of fileGroups.entries()) {
     if (!group.length) continue;
     const images = await prepareFiles([...group]);
     if (!images.length) throw new Error(`Aucune page exploitable dans « ${group.map((file) => file.name).join(', ')} ».`);
-    jobs.push(createJob(group, images, index));
+    yield createJob(group, images, index);
   }
-  return jobs;
 }

@@ -60,6 +60,7 @@ async function withModelInactivityTimeout<T>(
 
 export interface BackgroundCorrectionService {
   enqueue(job: BackgroundCorrectionJob, settings: OllamaSettings): Promise<void>;
+  enqueueBatch?(jobs: AsyncIterable<BackgroundCorrectionJob>, settings: OllamaSettings): Promise<void>;
   updateImages(jobId: string, images: BackgroundCorrectionJob['images'], rotationAngles: NonNullable<BackgroundCorrectionJob['rotationAngles']>, settings: OllamaSettings): Promise<void>;
   listJobs(assignmentId?: string): Promise<BackgroundCorrectionJob[]>;
   listJobOverviews?(assignmentId?: string): Promise<BackgroundCorrectionJob[]>;
@@ -162,6 +163,7 @@ export function createBackgroundCorrectionService(
   let prewarmFailureCount = 0;
   let prewarmRetryAt = 0;
   let activeRequestAbortController: AbortController | null = null;
+  const stagingIds = new Set<string>();
   const listeners = new Set<(jobs: BackgroundCorrectionJob[]) => void>();
   const overviewListeners = new Set<(jobs: BackgroundCorrectionJob[]) => void>();
   const summaryListeners = new Set<(jobs: BackgroundJobSummary[]) => void>();
@@ -171,12 +173,12 @@ export function createBackgroundCorrectionService(
     // to compact queue projections so progress writes do not getAll every photo.
     if (listeners.size) {
       const jobs = await repository.listJobs();
-      for (const listener of listeners) listener(jobs);
+      for (const listener of listeners) listener(jobs.filter(job => !stagingIds.has(job.id)));
     }
     if (overviewListeners.size || summaryListeners.size) {
-      const overviews = repository.listJobOverviews
+      const overviews = (repository.listJobOverviews
         ? await repository.listJobOverviews()
-        : (await repository.listJobs()).map(toBackgroundJobOverview);
+        : (await repository.listJobs()).map(toBackgroundJobOverview)).filter(job => !stagingIds.has(job.id));
       for (const listener of overviewListeners) listener(overviews);
       if (summaryListeners.size) {
         const summaries = overviews.map(toBackgroundJobSummary);
@@ -200,7 +202,7 @@ export function createBackgroundCorrectionService(
     if (!repository.listJobOverviews) {
       return (await listWithIdentifiedLabels(assignmentId)).map(toBackgroundJobOverview);
     }
-    const overviews = await repository.listJobOverviews(assignmentId);
+    const overviews = (await repository.listJobOverviews(assignmentId)).filter(job => !stagingIds.has(job.id));
     // On a reload, an orphaned processing state or an old filename still needs
     // the existing recovery logic. Only this exceptional path reads full jobs.
     const needsRecovery = overviews.some((job) =>
@@ -218,7 +220,7 @@ export function createBackgroundCorrectionService(
    * once per stale copy; running corrections are left untouched.
    */
   async function listWithIdentifiedLabels(assignmentId?: string): Promise<BackgroundCorrectionJob[]> {
-    const jobs = await repository.listJobs(assignmentId);
+    const jobs = (await repository.listJobs(assignmentId)).filter(job => !stagingIds.has(job.id));
     let changed = false;
     const normalized: BackgroundCorrectionJob[] = [];
     for (const job of jobs) {
@@ -711,41 +713,83 @@ export function createBackgroundCorrectionService(
     }
   }
 
+  async function pendingJob(job: BackgroundCorrectionJob, settings: OllamaSettings): Promise<BackgroundCorrectionJob> {
+    const executionSnapshot = job.executionSnapshot ?? settings.executionSnapshot;
+    const snapshot = executionSnapshot ? structuredClone(executionSnapshot) : undefined;
+    const fingerprint = await repository.fingerprintImages(job.images);
+    return {
+      ...job,
+      ...(snapshot ? { executionSnapshot: snapshot } : {}),
+      imageFingerprint: fingerprint,
+      transcription: null,
+      transcriptionPageNumbers: undefined,
+      subjectTranscription: job.subjectTranscription,
+      scientificPageClassifications: undefined,
+      scientificDiagramAnalysis: null,
+      studentIdentity: null,
+      partialCriteria: [],
+      completedPages: 0,
+      completedCriteria: 0,
+      proposal: null,
+      status: 'pending',
+      phase: 'preparation',
+      error: null,
+      updatedAt: new Date().toISOString(),
+    };
+  }
+
   return {
     async enqueue(job, settings) {
       if (!job.holdForTeacher) autoEnabled = settings.autoBackgroundCorrection !== false;
-      const executionSnapshot = job.executionSnapshot ?? settings.executionSnapshot;
-      const snapshot = executionSnapshot ? structuredClone(executionSnapshot) : undefined;
-      const fingerprint = await repository.fingerprintImages(job.images);
-      await persist({
-        ...job,
-        ...(snapshot ? { executionSnapshot: snapshot } : {}),
-        imageFingerprint: fingerprint,
-        transcription: null,
-        transcriptionPageNumbers: undefined,
-        subjectTranscription: job.subjectTranscription,
-        scientificPageClassifications: undefined,
-        scientificDiagramAnalysis: null,
-        studentIdentity: null,
-        partialCriteria: [],
-        completedPages: 0,
-        completedCriteria: 0,
-        proposal: null,
-        status: 'pending',
-        phase: 'preparation',
-        error: null,
-        updatedAt: new Date().toISOString(),
-      });
+      const pending = await pendingJob(job, settings);
+      await persist(pending);
       if (job.holdForTeacher) return;
       void (async () => {
         if (autoEnabled) {
           // The first useful OCR request itself loads the model.
           await run(settings, job.assignmentId);
-        } else if (job.gradingFlow !== 'scientific-diagram-direct' || !snapshot) {
+        } else if (job.gradingFlow !== 'scientific-diagram-direct' || !pending.executionSnapshot) {
           // Manual mode can prewarm reading while the teacher prepares a text batch.
           try { await this.prewarm(settings); } catch { /* The correction reports provider errors later. */ }
         }
       })();
+    },
+    async enqueueBatch(jobs, settings) {
+      const staged: Array<{ id: string; assignmentId: string; held: boolean; prewarm: boolean }> = [];
+      try {
+        // A staged job cannot be picked by the running worker. Until all files
+        // are prepared successfully there are no queue notifications or AI calls.
+        for await (const job of jobs) {
+          const pending = await pendingJob(job, settings);
+          stagingIds.add(job.id);
+          staged.push({ id: job.id, assignmentId: job.assignmentId, held: Boolean(job.holdForTeacher), prewarm: job.gradingFlow !== 'scientific-diagram-direct' || !pending.executionSnapshot });
+          await repository.saveJob({ ...pending, holdForTeacher: true });
+        }
+      } catch (cause) {
+        // Preserve the previous all-or-nothing behavior for invalid files.
+        try {
+          for (const { id } of staged) await repository.deleteJob(id);
+        } finally {
+          for (const { id } of staged) stagingIds.delete(id);
+        }
+        await notifySubscribers();
+        throw cause;
+      }
+      const released = staged.filter(job => !job.held);
+      if (released.length) autoEnabled = settings.autoBackgroundCorrection !== false;
+      try {
+        for (const { id } of released) {
+          const job = await readStoredJob(id);
+          if (job) await repository.saveJob({ ...job, holdForTeacher: false });
+        }
+      } finally {
+        for (const { id } of staged) stagingIds.delete(id);
+        await notifySubscribers();
+      }
+      for (const assignmentId of new Set(released.map(job => job.assignmentId))) {
+        if (autoEnabled) void run(settings, assignmentId);
+        else if (released.some(job => job.assignmentId === assignmentId && job.prewarm)) void this.prewarm(settings).catch(() => undefined);
+      }
     },
     listJobs: (assignmentId) => listWithIdentifiedLabels(assignmentId),
     listJobOverviews: (assignmentId) => listOverviewJobs(assignmentId),
