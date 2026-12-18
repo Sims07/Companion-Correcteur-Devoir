@@ -1,7 +1,9 @@
 import { workbookTargets, workbookCandidates } from '../../src/correction/domain/voiceNotebookWorkbook.ts';
 import { expect, it } from 'vitest';
-import { alignEmptyRoster, editRoster } from '../../src/correction/domain/notebookRoster.ts';
-import { createNotebook, parseStoredNotebook, notebookQuestionNumberIssues, validQuestionNumbers, notebookPrompt } from '../../src/correction/domain/voiceNotebook.ts';
+import { alignEmptyRoster, alignNotebookQuestions, editRoster, mergePendingNotebookExtension } from '../../src/correction/domain/notebookRoster.ts';
+import { createNotebook, parseStoredNotebook, notebookQuestionNumberIssues, validQuestionNumbers, notebookPrompt, reweightNotebook, applyNotebookCommands } from '../../src/correction/domain/voiceNotebook.ts';
+import { withNotebookProgress } from '../../src/correction/domain/voiceNotebookResults.ts';
+import { createVoiceNotebookStorage } from '../../src/correction/adapters/storage/voiceNotebook.ts';
 import { readExplicitNotebookScores, readExplicitNotebookRevision } from '../../src/correction/domain/voiceNotebookDictation.ts';
 
 const questions = [{ id: 'a', label: 'A', maxPoints: 2, numero: '1.2' }, { id: 'b', label: 'B', maxPoints: 3, numero: '1.1' }];
@@ -57,4 +59,39 @@ it('identifies the exact invalid or duplicate rows without changing accepted num
   ]);
   expect(validQuestionNumbers(cases)).toBe(false);
   expect(validQuestionNumbers(questions)).toBe(true);
+});
+
+it('extends a graded notebook without losing existing marks or the local adjustment', () => {
+  const initial = roster();
+  initial.copies[0].points = { a: 1, b: 2 };
+  const book = reweightNotebook(initial, new Map([['a', 8]]));
+  const extra = { id: 'c', label: 'C', maxPoints: 1.25, numero: '2' };
+  const aligned = parseStoredNotebook(alignNotebookQuestions(book, [...questions, extra]), 'ds');
+  expect(aligned.questions.map(q => q.maxPoints)).toEqual([8, 3, 1.25]);
+  expect(aligned.sourceQuestions?.map(q => q.maxPoints)).toEqual([2, 3, 1.25]);
+  expect(aligned.copies[0]).toMatchObject({ points: { a: 4, b: 2 }, scoreAnchors: { a: { maxPoints: 2, points: 1 } } });
+  expect(aligned.copies[0].points).not.toHaveProperty('c');
+  expect(alignNotebookQuestions(book, [questions[1], extra])).toBe(book);
+});
+
+it('saves the first new mark atomically from the prior stored revision', () => {
+  const values = new Map<string, string>();
+  const persistence = createVoiceNotebookStorage({
+    getItem: key => values.get(key) ?? null,
+    setItem: (key, value) => { values.set(key, value); },
+    removeItem: key => { values.delete(key); },
+  });
+  const old = roster();
+  old.copies[0].points = { a: 1, b: 2 };
+  persistence.save(old, null);
+  const extended = alignNotebookQuestions(old, [...questions, { id: 'c', label: 'C', maxPoints: 1.25, numero: '2' }]);
+  const edited = applyNotebookCommands(extended, {
+    needsClarification: false, commands: [{ type: 'score', copyId: extended.copies[0].id, questionId: 'c', points: 0.75 }],
+  });
+  const next = mergePendingNotebookExtension(extended, withNotebookProgress(extended, edited), old.revision);
+  persistence.save(next, old.revision);
+  const saved = persistence.load(old.assignmentId)!;
+  expect(saved.revision).toBe(old.revision + 1);
+  expect(saved.copies[0].points).toEqual({ a: 1, b: 2, c: 0.75 });
+  expect(saved.averageHistory?.map(entry => [entry.max, entry.completed])).toEqual([[5, 1], [6.25, 1]]);
 });

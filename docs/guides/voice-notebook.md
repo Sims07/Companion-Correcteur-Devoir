@@ -89,7 +89,11 @@ Un import réussi remplace les questions et sous-questions, sans modifier les
 informations du devoir. Une erreur ou une annulation conserve le barème précédent.
 Sur un barème encore modifiable, **Supprimer toutes les questions** permet aussi
 de repartir de zéro, après confirmation. Si des notes ont déjà été saisies,
-utilisez **Ajuster le barème** plutôt que de supprimer les questions.
+utilisez **Ajuster le barème** pour recalculer les points sans nouvelle correction.
+Pour ajouter une question sans modifier les lignes déjà notées, choisissez **Ajouter une question**
+dans le barème verrouillé. La question est ajoutée à la fin et ses notes restent vides.
+Avec des copies importées, **Recorriger les copies** ouvre la consigne et permet
+de relancer la série avec le barème étendu, sans réimporter les copies.
 
 Avec LM Studio ou une API compatible OpenAI, la structuration du barème
 utilise la limite de génération du serveur, sans plafond fixé par Companion.

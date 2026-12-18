@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Button, Dialog, Field, StatusNotice, TextArea } from '../../../shared/ui/design-system/index.ts';
-import { alignEmptyRoster, editRoster } from '../../domain/notebookRoster.ts';
+import { alignNotebookQuestions, editRoster, mergePendingNotebookExtension } from '../../domain/notebookRoster.ts';
 import { createNotebook, type Notebook, type NotebookQuestion } from '../../domain/voiceNotebook.ts';
 import type { VoiceNotebookPort } from '../../ports/voiceNotebook.ts';
 
@@ -13,7 +13,7 @@ export function RosterEditor({ voice, assignmentId, questions, disabled, count }
   function open() {
     try {
       const current = voice.load(assignmentId);
-      const book = current ? alignEmptyRoster(current, questions) : createNotebook(assignmentId, questions);
+      const book = current ? alignNotebookQuestions(current, questions) : createNotebook(assignmentId, questions);
       setDraft({ book, revision: current?.revision ?? null, text: book.copies.map(copy => copy.label).join('\n') });
       setError('');
     } catch (reason) { setError(String(reason)); }
@@ -22,7 +22,7 @@ export function RosterEditor({ voice, assignmentId, questions, disabled, count }
   function save() {
     if (!draft) return;
     try {
-      const next = editRoster(draft.book, draft.text, () => crypto.randomUUID());
+      const next = mergePendingNotebookExtension(draft.book, editRoster(draft.book, draft.text, () => crypto.randomUUID()), draft.revision);
       voice.save(next, draft.revision);
       setSavedCount(next.copies.length);
       close();

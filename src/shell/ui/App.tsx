@@ -172,9 +172,9 @@ import { RubricBaselineRestoreControl } from '../../correction/ui/components/Rub
 import { getRubricAuditTask, subscribeRubricAuditTask } from '../../correction/application/rubricAuditTask.ts';
 import { SimpleRubricPanel } from '../../correction/ui/components/SimpleRubricPanel.tsx';
 import { projectNotebookCorrections } from '../../correction/domain/notebookArchivedCorrections.ts';
-import { alignEmptyRoster, notebookQuestions } from '../../correction/domain/notebookRoster.ts';
+import { alignNotebookQuestions, notebookQuestions } from '../../correction/domain/notebookRoster.ts';
 import { RosterEditor } from '../../correction/ui/components/RosterEditor.tsx';
-import { createNotebook, validNotebookQuestions } from '../../correction/domain/voiceNotebook.ts';
+import { createNotebook, matchesNotebookSource, validNotebookQuestions } from '../../correction/domain/voiceNotebook.ts';
 import { RubricImportPanel } from '../../correction/ui/components/RubricImportPanel.tsx';
 import { SubcriteriaSuggestionPanel } from '../../correction/ui/components/SubcriteriaSuggestionPanel.tsx';
 import { CorrectionOverview } from '../../correction/ui/CorrectionOverview.tsx';
@@ -4848,6 +4848,38 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
     if (!(isFinalized && currentCorrectionId)) setQuestion(value);
   }
 
+  function openAssignmentInstruction() {
+    const profile = assignmentProfiles.find(item => item.id === activeAssignmentId);
+    if (profile) setAssignmentInstructionDraft({ assignmentId: profile.id, value: profile.question });
+  }
+
+  function appendQuestionToGradedAssignment(fields: Pick<RubricCriterion, 'title' | 'description' | 'maxPoints'>) {
+    if (busy || isStartingSeriesCorrectionsRef.current) throw new Error('Attendez la fin de la correction en cours.');
+    const saved = voiceNotebook?.load(activeAssignmentId) ?? null;
+    const existing = notebookQuestions(rubric.criteria, saved);
+    const numbers = new Set(existing.map((item, index) => item.numero ?? String(index + 1)));
+    let number = rubric.criteria.length + 1;
+    while (numbers.has(String(number))) number += 1;
+    const next = { ...rubric, criteria: [...rubric.criteria, {
+      ...fields, id: `criterion-${crypto.randomUUID()}`, questionNumber: String(number),
+    }] };
+    const questions = notebookQuestions(next.criteria, saved);
+    if (!validNotebookQuestions(questions)) {
+      throw new Error('Vérifiez les numéros, les intitulés et les points. Le carnet accepte au plus 100 questions à noter.');
+    }
+    const validation = validateRubric(next);
+    if (!validation.valid) throw new Error(validation.errors.join(' '));
+    if (saved && !matchesNotebookSource(alignNotebookQuestions(saved, questions), questions)) {
+      throw new Error('Le carnet et le barème ne correspondent plus. Aucun changement n’a été enregistré.');
+    }
+    const profiles = assignmentProfiles.map(item => item.id === activeAssignmentId ? { ...item, rubric: next } : item);
+    try { window.localStorage.setItem(assignmentProfilesKey, JSON.stringify(profiles)); }
+    catch { throw new Error('Impossible d’enregistrer le barème sur cet appareil.'); }
+    setAssignmentProfiles(profiles);
+    setRubric(next);
+    setProposal(null); setReview([]); setScientificDiagramAnalysis(null); setTeacherAnnotations('');
+  }
+
   async function applyAssignmentInstruction(regrade: boolean) {
     const draft = assignmentInstructionDraft;
     const profile = assignmentProfiles.find(item => item.id === draft?.assignmentId && item.id === activeAssignmentId);
@@ -5612,10 +5644,10 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   const readGradebookNotebook = useCallback((profile: AssignmentCardProfile) => {
     const saved = voiceNotebook?.load(profile.id) ?? null;
     const corrections = getArchivedCorrectionsForAssignment(assignmentProfiles, archivedCorrections, profile.id);
-    if (!corrections.length) return saved;
+    if (!corrections.length && !saved) return saved;
     const questions = notebookQuestions(profile.rubric.criteria, saved ?? undefined);
     if (!validNotebookQuestions(questions)) return saved;
-    const initial = saved ? alignEmptyRoster(saved, questions) : createNotebook(profile.id, questions);
+    const initial = saved ? alignNotebookQuestions(saved, questions) : createNotebook(profile.id, questions);
     return projectNotebookCorrections(initial, questions, corrections).notebook;
   }, [assignmentProfiles, archivedCorrections, voiceNotebook]);
   const voiceNotebookVisible = !showAiSettings && interfaceMode === 'teacher' && showingAssignmentLanding && Boolean(voiceNotebookProfile);
@@ -5904,7 +5936,12 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   const rubricCopiesNotice = rubricHasCopies && <section className="rubric-existing-copies-warning" role="note" aria-label="Conséquences des modifications du barème">
     <div><strong>Des copies sont déjà enregistrées pour ce devoir.</strong>
       <p>Le barème des copies en cours ou déjà corrigées ne change pas automatiquement. Pour appliquer de nouvelles règles de correction, recorrigez les copies concernées.</p></div>
-    <Button variant="secondary" onClick={() => { setShowCopyIntake(false); setTeacherStep('overview'); }}>Retourner au suivi des copies</Button>
+    <div className="ds-action-group rubric-regrade-actions">
+      <Button variant="secondary" onClick={() => { setShowCopyIntake(false); setTeacherStep('overview'); }}>Retourner au suivi des copies</Button>
+      {planBatchRegrading(activeAssignmentId, archivedCorrectionsForActiveAssignment, allBackgroundJobs).count > 0 &&
+        <Button variant="quiet" disabled={rubricActionsBusy || isStartingSeriesCorrections}
+          onClick={() => { setShowCopyIntake(false); setTeacherStep('overview'); openAssignmentInstruction(); }}>Recorriger les copies</Button>}
+    </div>
   </section>;
   const rubricCategory = <Field label="Type d’évaluation" htmlFor="rubric-category">
     <DesignSystemSelect id="rubric-category" value={assessmentType ?? ''} onChange={event => { setGradebookSelection(undefined); setAssessmentType(assessmentTypes.find(t => t === event.target.value)); }}>
@@ -6906,10 +6943,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
         notice={copyOverviewNotice}
         corrections={archivedCorrectionsForActiveAssignment}
         assignmentActions={<Button variant="secondary" disabled={isStartingSeriesCorrections || isAnalyzing}
-          onClick={() => {
-            const profile = assignmentProfiles.find(item => item.id === activeAssignmentId);
-            if (profile) setAssignmentInstructionDraft({ assignmentId: profile.id, value: profile.question });
-          }}>Consigne du devoir</Button>}
+          onClick={openAssignmentInstruction}>Consigne du devoir</Button>}
         filter={copyOverviewFilter}
         query={copyOverviewQuery} onQueryChange={setCopyOverviewQuery}
         onFilterChange={(filter) => { setCopyOverviewFilterTouched(true); setCopyOverviewFilter(filter); }}
@@ -7059,6 +7093,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
           setVoiceNotebookAssignmentId(activeAssignmentId);
           setShowAssignmentsHome(true);
         } : undefined}
+        onAppendQuestion={simpleRubricLocked ? appendQuestionToGradedAssignment : undefined}
         canOpenNotebook={notebookRubricReady}
         onEdit={updateCriterion}
         onReplace={criteria => {
