@@ -63,7 +63,7 @@ test('copy route is recovered from local IndexedDB after refresh', async ({ page
   await page.goto('/');
   await page.evaluate(async () => {
     localStorage.setItem('companion-correcteur:auto-background-correction:v1', 'false');
-    const request = indexedDB.open('companion-correcteur-devoir', 7);
+    const request = indexedDB.open('companion-correcteur-devoir');
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);

@@ -407,7 +407,7 @@ test('une correction archivée remonte dans le carnet, suit le barème de travai
     }));
     const total = tasks.reduce((sum, item) => sum + item.teacherPoints, 0);
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('companion-correcteur-devoir', 7);
+      const request = indexedDB.open('companion-correcteur-devoir');
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
@@ -525,14 +525,16 @@ test('biologie · importer un lot depuis la saisie et revenir sans changer le mo
       open.onsuccess = () => resolve(open.result);
       open.onerror = () => reject(open.error);
     });
-    const tx = db.transaction('background-corrections', 'readwrite');
+    const tx = db.transaction(['background-corrections', 'background-correction-overviews'], 'readwrite');
     const store = tx.objectStore('background-corrections');
     const read = store.getAll();
     read.onsuccess = () => {
       const job = read.result.find(item => item.label === 'Mia.png');
       const criteria = [{ criterionId: 'phase', points: 3, rationale: 'Correct', evidence: 'Condensation', pageNumber: 1, confidence: 'high' }];
-      store.put({ ...job, label: 'Mia', status: 'ready', phase: 'complete', completedCriteria: 1, completedPages: 1,
-        partialCriteria: criteria, proposal: { criteria, summary: 'Condensation', questionsForTeacher: [], finalScore: 3 } });
+      const updated = { ...job, label: 'Mia', status: 'ready', phase: 'complete', completedCriteria: 1, completedPages: 1,
+        partialCriteria: criteria, proposal: { criteria, summary: 'Condensation', questionsForTeacher: [], finalScore: 3 } };
+      store.put(updated);
+      tx.objectStore('background-correction-overviews').put({ ...updated, imagesDeferred: true, images: updated.images.map((image: { mimeType: string; fileName?: string }) => ({ mimeType: image.mimeType, fileName: image.fileName, base64: '' })), originalImages: [], subjectImages: [] });
     };
     await new Promise<void>((resolve, reject) => {
       tx.oncomplete = () => resolve();

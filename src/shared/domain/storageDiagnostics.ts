@@ -19,6 +19,8 @@ export interface StorageDiagnosticsSnapshot {
 
 const LABELS: Record<string,string> = {
   'local-corrections': 'Copies et corrections',
+  'local-correction-overviews': 'Index des corrections',
+  'background-correction-overviews': 'Index de la file de copies',
   'background-corrections': 'Corrections en attente',
   'background-transcriptions': 'Transcriptions temporaires',
   'scientific-diagram-drafts': 'Brouillons de schémas scientifiques',

@@ -1,5 +1,5 @@
 import type { LocalCorrection } from '../../domain/localCorrection.ts';
-import { toBackgroundJobOverview, type BackgroundCorrectionJob } from '../../domain/backgroundCorrection.ts';
+import { type BackgroundCorrectionJob } from '../../domain/backgroundCorrection.ts';
 import type { BackgroundCorrectionRepository } from '../../ports/backgroundCorrectionRepository.ts';
 import type { ImageInput } from '../../ports/aiProvider.ts';
 import type { LocalMemoryEntry, LocalMemoryQuery } from '../../domain/localMemory.ts';
@@ -7,6 +7,31 @@ import { rankLocalMemories } from '../../domain/localMemory.ts';
 
 import type { LocalCorrectionRepository } from '../../ports/localCorrectionRepository.ts';
 import { STORE_NAME, CORRECTION_STORE_NAME, BACKGROUND_CORRECTION_STORE_NAME, BACKGROUND_TRANSCRIPTION_STORE_NAME, openDatabase, requestToPromise, transactionToPromise } from '../../../shared/adapters/storage/indexedDbMemory.ts';
+
+import { ARCHIVE_PROJECTION_STORE, QUEUE_PROJECTION_STORE, rebuildCorrectionProjection, writeCorrectionProjection } from '../../../shared/adapters/storage/correctionProjections.ts';
+
+// A count check is cheap and repairs external/legacy raw imports that bypassed
+// the repository. Normal writes update the projection in the same transaction.
+async function ensureProjections(db: IDBDatabase, source: string, target: string): Promise<void> {
+  const probe = db.transaction([source, target], 'readonly');
+  const [originalCount, projectedCount] = await Promise.all([
+    requestToPromise(probe.objectStore(source).count()), requestToPromise(probe.objectStore(target).count()),
+  ]);
+  if (originalCount !== projectedCount) {
+    const repair = db.transaction([source, target], 'readwrite');
+    const completed = transactionToPromise(repair);
+    await rebuildCorrectionProjection(repair, source);
+    await completed;
+  }
+}
+
+async function readProjections<T>(db: IDBDatabase, source: string, target: string, assignmentId?: string): Promise<T[]> {
+  await ensureProjections(db, source, target);
+  const tx = db.transaction(target, 'readonly');
+  const store = tx.objectStore(target);
+  const rows = assignmentId ? store.index('assignmentId').getAll(IDBKeyRange.only(assignmentId)) : store.getAll();
+  return await requestToPromise(rows) as T[];
+}
 
 interface StoredMemoryEntry extends LocalMemoryEntry {
   searchText: string;
@@ -57,9 +82,10 @@ export async function deleteLocalMemoryForCorrection(correctionId: string): Prom
 export async function saveLocalCorrection(correction: LocalCorrection): Promise<void> {
   const database = await openDatabase();
   try {
-    const transaction = database.transaction(CORRECTION_STORE_NAME, 'readwrite');
+    const transaction = database.transaction([CORRECTION_STORE_NAME, ARCHIVE_PROJECTION_STORE], 'readwrite');
     const completion = transactionToPromise(transaction);
     transaction.objectStore(CORRECTION_STORE_NAME).put(correction);
+    writeCorrectionProjection(transaction, CORRECTION_STORE_NAME, correction);
     await completion;
   } finally { database.close(); }
 }
@@ -73,43 +99,11 @@ export async function listLocalCorrections(): Promise<LocalCorrection[]> {
   } finally { database.close(); }
 }
 
-/** Summaries deliberately retain grading/navigation fields but not the original
- * page payloads. This avoids pinning every archived student image in React RAM.
- * The complete correction remains intact in IndexedDB for on-demand retrieval. */
-function toCorrectionSummary(correction: LocalCorrection): LocalCorrection {
-  if (!correction.snapshot) return { ...correction, imagesDeferred: false };
-  return {
-    ...correction,
-    imagesDeferred: true,
-    pageCount: correction.snapshot.images.length,
-    snapshot: {
-      ...correction.snapshot,
-      images: [],
-      originalImages: undefined,
-      subjectImages: [],
-      transcription: null,
-      subjectTranscription: null,
-    },
-  };
-}
-
-/** Cursor iteration handles one archive at a time instead of materializing all images. */
+/** No full image record is read during a normal archive listing. */
 export async function listLocalCorrectionSummaries(): Promise<LocalCorrection[]> {
   const database = await openDatabase();
   try {
-    const transaction = database.transaction(CORRECTION_STORE_NAME, 'readonly');
-    const summaries = await new Promise<LocalCorrection[]>((resolve, reject) => {
-      const rows: LocalCorrection[] = [];
-      const cursor = transaction.objectStore(CORRECTION_STORE_NAME).openCursor();
-      cursor.onsuccess = () => {
-        const current = cursor.result;
-        if (!current) { resolve(rows); return; }
-        rows.push(toCorrectionSummary(current.value as LocalCorrection));
-        current.continue();
-      };
-      cursor.onerror = () => reject(cursor.error ?? new Error('Lecture des résumés de corrections impossible.'));
-      transaction.onabort = () => reject(transaction.error ?? new Error('Lecture des résumés interrompue.'));
-    });
+    const summaries = await readProjections<LocalCorrection>(database, CORRECTION_STORE_NAME, ARCHIVE_PROJECTION_STORE);
     return summaries.sort((left, right) => right.updatedAt.localeCompare(left.updatedAt));
   } finally { database.close(); }
 }
@@ -127,9 +121,10 @@ export async function deleteLocalCorrection(correctionId: string): Promise<void>
   await deleteLocalMemoryForCorrection(correctionId);
   const database = await openDatabase();
   try {
-    const transaction = database.transaction(CORRECTION_STORE_NAME, 'readwrite');
+    const transaction = database.transaction([CORRECTION_STORE_NAME, ARCHIVE_PROJECTION_STORE], 'readwrite');
     const completion = transactionToPromise(transaction);
     transaction.objectStore(CORRECTION_STORE_NAME).delete(correctionId);
+    transaction.objectStore(ARCHIVE_PROJECTION_STORE).delete(correctionId);
     await completion;
   } finally { database.close(); }
 }
@@ -181,9 +176,10 @@ export class IndexedDbBackgroundCorrectionRepository implements BackgroundCorrec
   async saveJob(job: BackgroundCorrectionJob): Promise<void> {
     const database = await openDatabase();
     try {
-      const transaction = database.transaction(BACKGROUND_CORRECTION_STORE_NAME, 'readwrite');
+      const transaction = database.transaction([BACKGROUND_CORRECTION_STORE_NAME, QUEUE_PROJECTION_STORE], 'readwrite');
       const completion = transactionToPromise(transaction);
       transaction.objectStore(BACKGROUND_CORRECTION_STORE_NAME).put(job);
+      writeCorrectionProjection(transaction, BACKGROUND_CORRECTION_STORE_NAME, job);
       await completion;
     } finally { database.close(); }
   }
@@ -191,9 +187,10 @@ export class IndexedDbBackgroundCorrectionRepository implements BackgroundCorrec
   async deleteJob(jobId: string): Promise<void> {
     const database = await openDatabase();
     try {
-      const transaction = database.transaction(BACKGROUND_CORRECTION_STORE_NAME, 'readwrite');
+      const transaction = database.transaction([BACKGROUND_CORRECTION_STORE_NAME, QUEUE_PROJECTION_STORE], 'readwrite');
       const completion = transactionToPromise(transaction);
       transaction.objectStore(BACKGROUND_CORRECTION_STORE_NAME).delete(jobId);
+      transaction.objectStore(QUEUE_PROJECTION_STORE).delete(jobId);
       await completion;
     } finally { database.close(); }
   }
@@ -202,7 +199,8 @@ export class IndexedDbBackgroundCorrectionRepository implements BackgroundCorrec
     const database = await openDatabase();
     try {
       const transaction = database.transaction(BACKGROUND_CORRECTION_STORE_NAME, 'readonly');
-      const jobs = await requestToPromise(transaction.objectStore(BACKGROUND_CORRECTION_STORE_NAME).getAll()) as BackgroundCorrectionJob[];
+      const store = transaction.objectStore(BACKGROUND_CORRECTION_STORE_NAME);
+      const jobs = await requestToPromise(assignmentId ? store.index('assignmentId').getAll(IDBKeyRange.only(assignmentId)) : store.getAll()) as BackgroundCorrectionJob[];
       return jobs.filter((job) => !assignmentId || job.assignmentId === assignmentId).sort((left, right) => left.createdAt.localeCompare(right.createdAt));
     } finally { database.close(); }
   }
@@ -210,20 +208,7 @@ export class IndexedDbBackgroundCorrectionRepository implements BackgroundCorrec
   async listJobOverviews(assignmentId?: string): Promise<BackgroundCorrectionJob[]> {
     const database = await openDatabase();
     try {
-      const transaction = database.transaction(BACKGROUND_CORRECTION_STORE_NAME, 'readonly');
-      const overviews = await new Promise<BackgroundCorrectionJob[]>((resolve, reject) => {
-        const rows: BackgroundCorrectionJob[] = [];
-        const cursor = transaction.objectStore(BACKGROUND_CORRECTION_STORE_NAME).openCursor();
-        cursor.onsuccess = () => {
-          const current = cursor.result;
-          if (!current) { resolve(rows); return; }
-          const job = current.value as BackgroundCorrectionJob;
-          if (!assignmentId || job.assignmentId === assignmentId) rows.push(toBackgroundJobOverview(job));
-          current.continue();
-        };
-        cursor.onerror = () => reject(cursor.error ?? new Error('Lecture des copies en attente impossible.'));
-        transaction.onabort = () => reject(transaction.error ?? new Error('Lecture de la file interrompue.'));
-      });
+      const overviews = await readProjections<BackgroundCorrectionJob>(database, BACKGROUND_CORRECTION_STORE_NAME, QUEUE_PROJECTION_STORE, assignmentId);
       return overviews.sort((left, right) => left.createdAt.localeCompare(right.createdAt));
     } finally { database.close(); }
   }
@@ -240,22 +225,23 @@ export class IndexedDbBackgroundCorrectionRepository implements BackgroundCorrec
   async getNextPendingJob(assignmentId: string): Promise<BackgroundCorrectionJob | null> {
     const database = await openDatabase();
     try {
-      const transaction = database.transaction(BACKGROUND_CORRECTION_STORE_NAME, 'readonly');
+      await ensureProjections(database, BACKGROUND_CORRECTION_STORE_NAME, QUEUE_PROJECTION_STORE);
+      // Choose from compact records and retrieve only the selected canonical
+      // job inside the same read transaction, preserving FIFO under updates.
+      const tx = database.transaction([QUEUE_PROJECTION_STORE, BACKGROUND_CORRECTION_STORE_NAME], 'readonly');
       return await new Promise<BackgroundCorrectionJob | null>((resolve, reject) => {
-        // Existing createdAt index preserves the exact FIFO order of the worker.
-        const cursor = transaction.objectStore(BACKGROUND_CORRECTION_STORE_NAME).index('createdAt').openCursor();
-        cursor.onsuccess = () => {
-          const current = cursor.result;
-          if (!current) { resolve(null); return; }
-          const job = current.value as BackgroundCorrectionJob;
-          if (job.assignmentId === assignmentId && !job.holdForTeacher && (job.status === 'pending' || job.status === 'processing')) {
-            resolve(job);
-            return;
-          }
-          current.continue();
+        const request = tx.objectStore(QUEUE_PROJECTION_STORE).index('assignmentId').getAll(IDBKeyRange.only(assignmentId));
+        request.onerror = () => reject(request.error);
+        request.onsuccess = () => {
+          const rows = request.result as BackgroundCorrectionJob[];
+          const next = rows.filter(job => !job.holdForTeacher && (job.status === 'pending' || job.status === 'processing'))
+            .sort((left, right) => left.createdAt.localeCompare(right.createdAt) || left.id.localeCompare(right.id))[0];
+          if (!next) { resolve(null); return; }
+          const get = tx.objectStore(BACKGROUND_CORRECTION_STORE_NAME).get(next.id);
+          get.onsuccess = () => resolve(get.result ?? null);
+          get.onerror = () => reject(get.error);
         };
-        cursor.onerror = () => reject(cursor.error ?? new Error('Recherche de la prochaine copie impossible.'));
-        transaction.onabort = () => reject(transaction.error ?? new Error('Recherche de la prochaine copie interrompue.'));
+        tx.onabort = () => reject(tx.error);
       });
     } finally { database.close(); }
   }

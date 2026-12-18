@@ -9,7 +9,7 @@ test(batch ? 'a batch reuses imported pages and sends the saved assignment instr
   if (batch) await page.route('http://localhost:11434/**', route => route.abort());
   await page.goto('/');
   await page.evaluate(async ({ staleAttempt, batch }) => {
-    const request = indexedDB.open('companion-correcteur-devoir', 7);
+    const request = indexedDB.open('companion-correcteur-devoir');
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
@@ -119,7 +119,7 @@ test(batch ? 'a batch reuses imported pages and sends the saved assignment instr
     await expect(dialog).toBeHidden();
     await expect.poll(async () => page.evaluate(async () => {
       const db = await new Promise<IDBDatabase>((resolve, reject) => {
-        const request = indexedDB.open('companion-correcteur-devoir', 7);
+        const request = indexedDB.open('companion-correcteur-devoir');
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => reject(request.error);
       });
@@ -173,7 +173,7 @@ test(batch ? 'a batch reuses imported pages and sends the saved assignment instr
   await page.getByRole('button', { name: 'Consulter la correction' }).click();
   await page.getByRole('button', { name: 'Recorriger la copie' }).click();
   await expect.poll(async () => page.evaluate(async () => {
-    const request = indexedDB.open('companion-correcteur-devoir', 7);
+    const request = indexedDB.open('companion-correcteur-devoir');
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);

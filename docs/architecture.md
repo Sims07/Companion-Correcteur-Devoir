@@ -70,7 +70,7 @@ La dépendance de code va d’Évaluation vers Correction. Pour un essai de nota
 
 Les décisions et les points d’intégration des lots 2 et 3 sont décrits dans [l’ADR du moteur](./adr/0006-ai-engine.md).
 
-Chaque contexte fonctionnel avec interface possède son `domain/`, ses cas d’usage dans `application/`, ses contrats dans `ports/`, ses implémentations dans `adapters/` et ses composants dans `ui/`. Les dépôts de correction et d’évaluation ouvrent la même base locale et conservent son schéma et ses clés.
+Chaque contexte fonctionnel avec interface possède son `domain/`, ses cas d’usage dans `application/`, ses contrats dans `ports/`, ses implémentations dans `adapters/` et ses composants dans `ui/`. Les dépôts de correction et d’évaluation ouvrent la même base locale et conservent son schéma et ses clés. Les listes de corrections et la file de travail consultent des projections IndexedDB dérivées, maintenues dans la transaction des originaux ([ADR-0025](adr/0025-correction-storage-projections.md)).
 
 ### API entre contextes
 
