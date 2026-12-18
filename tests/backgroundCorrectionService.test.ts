@@ -77,6 +77,36 @@ function fixture() {
 }
 
 describe('background correction service', () => {
+  it('stages each batch copy before preparing the next and rolls back only this batch on failure', async () => {
+    const f = fixture();
+    const service = createBackgroundCorrectionService(f.repository, f.workspace);
+    const settings = { endpoint: 'http://localhost:11434', autoBackgroundCorrection: true };
+    async function* invalidBatch() {
+      yield { ...f.job, id: 'batch-1' };
+      expect(f.jobs.get('batch-1')?.holdForTeacher).toBe(true);
+      expect((await service.listJobOverviews!()).map(job => job.id)).toEqual([f.job.id]);
+      expect(f.requests).toHaveLength(0);
+      throw new Error('PDF illisible');
+    }
+    await expect(service.enqueueBatch!(invalidBatch(), settings)).rejects.toThrow('PDF illisible');
+    expect([...f.jobs.keys()]).toEqual([f.job.id]);
+    expect(f.requests).toHaveLength(0);
+  });
+
+  it('keeps an imported manual batch held until explicitly started', async () => {
+    const f = fixture();
+    const service = createBackgroundCorrectionService(f.repository, f.workspace);
+    async function* batch() {
+      yield { ...f.job, id: 'batch-1', holdForTeacher: true };
+      yield { ...f.job, id: 'batch-2', holdForTeacher: true };
+    }
+    await service.enqueueBatch!(batch(), { endpoint: 'http://localhost:11434', autoBackgroundCorrection: true });
+    expect(f.jobs.get('batch-1')?.holdForTeacher).toBe(true);
+    expect(f.jobs.get('batch-2')?.holdForTeacher).toBe(true);
+    expect(f.requests).toHaveLength(0);
+    expect(f.workspace.prewarmModel).not.toHaveBeenCalled();
+  });
+
   it('does not warm or process a held copy until the teacher starts it', async () => {
     const f = fixture();
     const settings = { endpoint: 'http://localhost:11434', visionModel: 'vision:4b', analysisModel: 'analysis:4b', autoBackgroundCorrection: true };

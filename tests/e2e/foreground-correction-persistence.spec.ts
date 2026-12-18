@@ -83,8 +83,9 @@ test('foreground correction draft is stored separately for each assignment', asy
   await page.getByRole('button', { name: /Préparer le barème/ }).click();
   await expect(page.getByRole('heading', { name: 'Barème', exact: true })).toBeVisible();
 
-  await page.reload();
-  // Reload keeps the rubric of the second assignment; return to the library
+  // Return without reloading: the inactive draft must be recovered after eviction.
+  // Then reload as well to verify durable storage.
+  // Return to the library
   // explicitly to verify the first assignment's independent draft.
   await expect(page.getByRole('heading', { name: 'Barème', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Mes devoirs' }).click();
@@ -93,4 +94,6 @@ test('foreground correction draft is stored separately for each assignment', asy
   await first.getByRole('button', { name: /Reprendre le devoir|Ouvrir le devoir/ }).click();
   await expect(page.locator('.copy-overview-grid .correction-series-card').filter({ hasText: 'devoir-1.png' }))
     .toHaveCount(1);
+  await page.reload();
+  await expect(page.locator('.copy-overview-grid .correction-series-card').filter({ hasText: 'devoir-1.png' })).toHaveCount(1);
 });
