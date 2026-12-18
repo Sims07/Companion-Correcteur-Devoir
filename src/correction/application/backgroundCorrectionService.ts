@@ -198,57 +198,84 @@ export function createBackgroundCorrectionService(
     await notifySubscribers();
   }
 
+  function recoveredFields(job: BackgroundCorrectionJob) {
+    // No worker survives a reload. Do not recover a job owned by the active loop.
+    const interrupted = job.status === 'processing' && activeLoopAssignmentId !== job.assignmentId;
+    const label = job.studentIdentity && !job.labelManuallyEdited && (job.status !== 'processing' || interrupted)
+      ? resolveIdentifiedCopyLabel(job.label, job.studentIdentity, job.images[0]?.fileName)
+      : job.label;
+    return { interrupted, label };
+  }
+
+  function recoveredJob(job: BackgroundCorrectionJob): BackgroundCorrectionJob | undefined {
+    const { interrupted, label } = recoveredFields(job);
+    if (!interrupted && label === job.label) return undefined;
+    return {
+      ...job,
+      label,
+      ...(interrupted ? {
+        status: 'failed' as const,
+        activeCriterionId: null,
+        retryDiagramCriterionId: undefined,
+        error: 'La correction a été interrompue. Vous pouvez la relancer.',
+        ...(job.partialCriteria.length ? { proposal: createProposal(job.rubric, job.partialCriteria) } : {}),
+      } : {}),
+      updatedAt: new Date().toISOString(),
+    };
+  }
+
+  type Recovery = { overview: BackgroundCorrectionJob; changed: boolean } | null;
+  let recoveryTail = Promise.resolve();
+  const recovering = new Map<string, Promise<Recovery>>();
+  function recoverOverview(id: string): Promise<Recovery> {
+    const existing = recovering.get(id);
+    if (existing) return existing;
+    // Scoped and global lists can overlap at startup. Share each repair, and
+    // never bring more than one canonical job into memory at the same time.
+    const task = recoveryTail.then(() => repository.reconcileJobOverview!(id, job =>
+      stagingIds.has(id) ? undefined : recoveredJob(job))).finally(() => { recovering.delete(id); });
+    recoveryTail = task.then(() => undefined, () => undefined);
+    recovering.set(id, task);
+    return task;
+  }
+
   async function listOverviewJobs(assignmentId?: string): Promise<BackgroundCorrectionJob[]> {
     if (!repository.listJobOverviews) {
       return (await listWithIdentifiedLabels(assignmentId)).map(toBackgroundJobOverview);
     }
     const overviews = (await repository.listJobOverviews(assignmentId)).filter(job => !stagingIds.has(job.id));
-    // On a reload, an orphaned processing state or an old filename still needs
-    // the existing recovery logic. Only this exceptional path reads full jobs.
-    const needsRecovery = overviews.some((job) =>
-      (job.status === 'processing' && activeLoopAssignmentId !== job.assignmentId) ||
-      (job.studentIdentity && !job.labelManuallyEdited && job.status !== 'processing' &&
-        resolveIdentifiedCopyLabel(job.label, job.studentIdentity, job.images[0]?.fileName) !== job.label)
-    );
-    if (needsRecovery) return (await listWithIdentifiedLabels(assignmentId)).map(toBackgroundJobOverview);
-    return overviews;
+    const affected = overviews.filter(job => {
+      const { interrupted, label } = recoveredFields(job);
+      return interrupted || label !== job.label;
+    });
+    if (!affected.length) return overviews;
+    if (!repository.reconcileJobOverview) return (await listWithIdentifiedLabels(assignmentId)).map(toBackgroundJobOverview);
+    const repaired = new Map(await Promise.all(
+      affected.map(async job => [job.id, await recoverOverview(job.id)] as const),
+    ));
+    if ([...repaired.values()].some(result => result?.changed)) await notifySubscribers();
+    return overviews.flatMap(job => {
+      if (stagingIds.has(job.id)) return [];
+      if (repaired.has(job.id)) {
+        const repairedOverview = repaired.get(job.id)?.overview;
+        return repairedOverview && (!assignmentId || repairedOverview.assignmentId === assignmentId) ? [repairedOverview] : [];
+      }
+      return [job];
+    });
   }
 
-  /**
-   * Reconcile copies identified by an older version that saved the identity
-   * but retained the temporary filename. This is local and happens at most
-   * once per stale copy; running corrections are left untouched.
-   */
+  /** Compatibility for callers that explicitly request full jobs or alternative repositories. */
   async function listWithIdentifiedLabels(assignmentId?: string): Promise<BackgroundCorrectionJob[]> {
     const jobs = (await repository.listJobs(assignmentId)).filter(job => !stagingIds.has(job.id));
     let changed = false;
     const normalized: BackgroundCorrectionJob[] = [];
     for (const job of jobs) {
-      // No in-memory worker survives a reload. A persisted processing state
-      // without its owning worker must never leave the teacher blocked.
-      const interrupted = job.status === 'processing' && activeLoopAssignmentId !== job.assignmentId;
-      const nextLabel = job.studentIdentity && !job.labelManuallyEdited && (job.status !== 'processing' || interrupted)
-        ? resolveIdentifiedCopyLabel(job.label, job.studentIdentity, job.images[0]?.fileName)
-        : job.label;
-      if (nextLabel !== job.label || interrupted) {
-        const updated: BackgroundCorrectionJob = {
-          ...job,
-          label: nextLabel,
-          ...(interrupted ? {
-            status: 'failed' as const,
-            activeCriterionId: null,
-            retryDiagramCriterionId: undefined,
-            error: 'La correction a été interrompue. Vous pouvez la relancer.',
-            ...(job.partialCriteria.length ? { proposal: createProposal(job.rubric, job.partialCriteria) } : {}),
-          } : {}),
-          updatedAt: new Date().toISOString(),
-        };
+      const updated = recoveredJob(job);
+      if (updated) {
         await repository.saveJob(updated);
-        normalized.push(updated);
         changed = true;
-      } else {
-        normalized.push(job);
       }
+      normalized.push(updated ?? job);
     }
     if (changed) await notifySubscribers();
     return normalized;

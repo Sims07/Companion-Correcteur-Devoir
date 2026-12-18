@@ -1,10 +1,11 @@
 import { expect, test } from '@playwright/test';
 
-for (const { staleAttempt, batch, append } of [
+for (const { staleAttempt, batch, append, release } of [
   { staleAttempt: false, batch: false }, { staleAttempt: true, batch: false }, { staleAttempt: true, batch: true },
   { staleAttempt: true, batch: true, append: true },
+  { staleAttempt: false, batch: false, release: true },
 ]) {
-test(append ? 'adds a question to a locked notebook and regrades the existing copies'
+test(release ? 'a closed saved copy reloads only its archived pages on browser Back' : append ? 'adds a question to a locked notebook and regrades the existing copies'
   : batch ? 'a batch reuses imported pages and sends the saved assignment instruction to every latest copy'
   : `a validated copy uses the edited rubric (${staleAttempt ? 'existing stale attempt' : 'first attempt'})`, async ({ page }) => {
   await page.route('https://ai.example/**', (route) => route.abort());
@@ -188,6 +189,29 @@ test(append ? 'adds a question to a locked notebook and regrades the existing co
   await expect(page.getByRole('button', { name: 'Recorriger', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Consulter la correction' }).click();
   await expect(page.getByRole('button', { name: 'Recorriger la copie' })).toBeVisible();
+
+  if (release) {
+    await expect(page.getByRole('img', { name: "Page de travail 1 de la copie" }).first()).toBeVisible();
+    await page.evaluate(() => {
+      const instrumented = window as Window & { archivePageReads?: string[] };
+      instrumented.archivePageReads = [];
+      const get = IDBObjectStore.prototype.get;
+      IDBObjectStore.prototype.get = function (key) {
+        if (this.name === 'local-corrections') instrumented.archivePageReads!.push(String(key));
+        return get.call(this, key);
+      };
+    });
+    const archiveReads = () => page.evaluate(() => (window as Window & { archivePageReads?: string[] }).archivePageReads);
+    await page.getByRole('button', { name: 'Voir les copies corrigées' }).click();
+    await expect(page.getByRole('heading', { name: 'Suivi des copies' })).toBeVisible();
+    await expect(page.getByRole('img', { name: "Page de travail 1 de la copie" }).first()).toHaveCount(0);
+    expect(await archiveReads()).toEqual([]);
+    await page.goBack();
+    await expect(page.getByRole('button', { name: 'Recorriger la copie' })).toBeVisible();
+    await expect(page.getByRole('img', { name: "Page de travail 1 de la copie" }).first()).toBeVisible();
+    expect(await archiveReads()).toEqual(['validated-copy']);
+    return;
+  }
 
   // Merely opening an old archive must not revert the teacher's current rubric.
   const currentRubricBefore = await page.evaluate(() => {

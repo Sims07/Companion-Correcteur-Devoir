@@ -202,6 +202,27 @@ test('a processing copy without an active worker is recovered as retryable after
   await seedJobs(page, [
     { id: 'copy-processing', label: 'Copie en cours', status: 'processing', updatedAt: '2026-11-02T09:00:00.000Z' },
   ]);
+  await page.addInitScript(() => {
+    const operations: string[] = [];
+    Object.defineProperty(window, '__queueCanonicalReads', { value: operations });
+    const read = IDBObjectStore.prototype.get;
+    const all = IDBObjectStore.prototype.getAll;
+    const indexed = IDBIndex.prototype.getAll;
+    IDBObjectStore.prototype.get = function (key) {
+      if (this.name === 'background-corrections') operations.push(String(key));
+      return read.call(this, key);
+    };
+    IDBObjectStore.prototype.getAll = function (...args) {
+      if (this.name === 'background-corrections') operations.push('getAll');
+      return all.apply(this, args);
+    };
+    IDBIndex.prototype.getAll = function (...args) {
+      if (this.objectStore.name === 'background-corrections') operations.push('getAll/index');
+      return indexed.apply(this, args);
+    };
+  });
+  const imageReads = () => page.evaluate(() =>
+    (window as Window & { __queueCanonicalReads: string[] }).__queueCanonicalReads);
   await page.reload();
   await openActiveAssignment(page);
   await copyNavigation(page).click();
@@ -213,6 +234,11 @@ test('a processing copy without an active worker is recovered as retryable after
   await expect(interruptedCard).toContainText('Copie en cours');
   await expect(interruptedCard).toContainText('L’IA n’a pas terminé cette copie');
   await expect(interruptedCard.getByRole('button', { name: 'Relancer' })).toBeVisible();
+  await expect.poll(imageReads).toEqual(['copy-processing']);
+  await page.reload();
+  await page.locator('.copy-overview-filters').getByRole('button', { name: /À reprendre/ }).click();
+  await expect(interruptedCard.getByRole('button', { name: 'Relancer' })).toBeVisible();
+  expect(await imageReads()).toEqual([]);
   await interruptedCard.getByRole('button', { name: 'Ouvrir' }).click();
 
   await expect(page.getByRole('heading', { name: 'Correction interrompue' })).toBeVisible();

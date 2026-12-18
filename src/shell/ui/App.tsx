@@ -1205,6 +1205,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   const [copyAnnotationEdit, setCopyAnnotationEdit] = useState<CopyAnnotationEdit | null>(null);
   const [copyAnnotationListOpen, setCopyAnnotationListOpen] = useState(false);
   const annotationWrite = useRef<Promise<void>>(Promise.resolve());
+  const annotationWriteStatus = useRef(new Map<string, { failed: boolean }>());
   useEffect(() => {
     try { window.localStorage.setItem(COPY_ANNOTATIONS_SETTING_KEY, String(copyAnnotationsEnabled)); }
     catch { /* Available for the current session even if storage is full. */ }
@@ -4011,7 +4012,10 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
     setCopyAnnotations(next);
     const jobId = isFinalized ? null : currentBackgroundJobId;
     const correctionId = isFinalized ? currentCorrectionId : null;
-    if (!jobId && !correctionId) return;
+    const savedCopyId = jobId ?? correctionId;
+    if (!savedCopyId) return;
+    const write = { failed: false };
+    annotationWriteStatus.current.set(savedCopyId, write);
     annotationWrite.current = annotationWrite.current.then(async () => {
       if (jobId) {
         await backgroundService.saveReviewDraft(jobId, review, teacherQuestions, next);
@@ -4023,7 +4027,9 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
         await archiveService.saveCorrection(updated);
         setArchivedCorrections((records) => records.map((record) => record.id === correctionId && !record.imagesDeferred ? updated : record));
       }
+      if (annotationWriteStatus.current.get(savedCopyId) === write) annotationWriteStatus.current.delete(savedCopyId);
     }).catch((cause) => {
+      write.failed = true;
       setError(cause instanceof Error ? `Impossible de sauvegarder les annotations : ${cause.message}` : 'Impossible de sauvegarder les annotations.');
     });
   }
@@ -4807,8 +4813,33 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   }
 
   /** Return from historical review to the actual, editable assignment settings. */
+  // These are view-owned pages, not the canonical IndexedDB archive / queue.
+  // Never call this for an unsaved foreground copy.
+  function releaseStoredCopyEditor() {
+    setCurrentBackgroundJobId(null);
+    setCurrentCorrectionId(null);
+    setIsFinalized(false);
+    setStudentLabel('');
+    setStudentIdentity(null);
+    setCopyAnnotations([]);
+    setImages([]);
+    setOriginalImages([]);
+    setRotationSuggestions({});
+    setManualRotationAngles({});
+    setAnnotationInkColorPreview(null);
+    setProposal(null);
+    setReview([]);
+    setTeacherQuestions('');
+    setTranscription(null);
+    setScientificDiagramAnalysis(null);
+    setPageClassifications(null);
+    setTeacherAnnotations('');
+    setArchivedExecution(undefined);
+    setCurrentTimingRecordId(null);
+  }
+
   function restoreCurrentAssignmentSettings() {
-    if (!isFinalized || !currentCorrectionId) return;
+    if (!isFinalized || !currentCorrectionId || annotationWriteStatus.current.has(currentCorrectionId)) return;
     const profile = assignmentProfiles.find((item) => item.id === activeAssignmentId);
     if (!profile) return;
     setRubric(profile.rubric);
@@ -4819,27 +4850,31 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
     setAssignmentTitle(profile.title);
     setAssignmentDescription(profile.description ?? '');
     setEducationLevel(profile.educationLevel ?? '');
-    // Exit the archived editor. Otherwise later edits to the restored rubric
-    // would be ignored by the assignment persistence guard, or archived pages
-    // could be mistaken for an unvalidated foreground draft.
-    setCurrentCorrectionId(null);
-    setIsFinalized(false);
-    setStudentLabel('');
-    setStudentIdentity(null);
-    setCopyAnnotations([]);
-    setImages([]);
-    setOriginalImages([]);
-    setProposal(null);
-    setReview([]);
-    setTeacherQuestions('');
-    setTranscription(null);
+    // Exit the archived editor so historical pages cannot become a foreground draft.
+    releaseStoredCopyEditor();
     setSubjectImages([]);
     setSubjectTranscription(null);
-    setScientificDiagramAnalysis(null);
-    setPageClassifications(null);
-    setTeacherAnnotations('');
-    setCurrentTimingRecordId(null);
   }
+
+  const releaseClosedArchive = useEffectEvent((copyId: string) => {
+    if (teacherCorrectionId !== copyId) return;
+    restoreCurrentAssignmentSettings();
+  });
+  const archivedCopyClosed = interfaceMode === 'teacher' && !showAiSettings && !isAnalyzing
+    && annotationGeneration.state.status !== 'running'
+    && (showAssignmentsHome || teacherStep === 'overview' || teacherStep === 'rubric' || teacherStep === 'details');
+
+  useEffect(() => {
+    if (!archivedCopyClosed || !isFinalized || !currentCorrectionId) return;
+    // The correction was archived before it became finalized. Wait for any
+    // later annotation write, and ignore an obsolete exit if the copy reopens.
+    let stillClosed = true;
+    const closedId = currentCorrectionId;
+    void annotationWrite.current.then(() => {
+      if (stillClosed) releaseClosedArchive(closedId);
+    });
+    return () => { stillClosed = false; };
+  }, [archivedCopyClosed, isFinalized, currentCorrectionId]);
 
   function saveAssignmentInstruction(profile: AssignmentProfile, value: string) {
     const next = assignmentProfiles.map(item => item.id === profile.id ? { ...item, question: value } : item);
@@ -5234,6 +5269,10 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
     const { visionModel = '', analysisModel = '', thinking: analysisThinking = false,
       correctionMethod = 'generative' } = activeSettings;
     if (isAnalyzing) return false;
+    if (isFinalized && currentCorrectionId && annotationWriteStatus.current.has(currentCorrectionId)) {
+      await annotationWrite.current;
+      if (currentCopyIdRef.current !== currentCorrectionId || annotationWriteStatus.current.has(currentCorrectionId)) return false;
+    }
     restoreCurrentAssignmentSettings();
     const forceNew = options.forceNew ?? false;
     const readyExists = !forceNew && backgroundJobs.some((job) => job.assignmentId === activeAssignmentId && (job.status === 'ready' || (job.status === 'reviewing' && Boolean(job.proposal))) && job.id !== currentBackgroundJobId);
@@ -5355,11 +5394,9 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
 
     // Preserve an unregistered foreground copy in the local queue before switching away.
     if (currentCopyId === 'current-copy' && images.length > 0 && !currentBackgroundJobId && !currentCorrectionId) {
-      const previousJobIds = new Set(backgroundJobs.map((job) => job.id));
-      await startNextCopy({ forceNew: true });
-      const savedJobs = await backgroundService.listJobs(activeAssignmentId);
-      setBackgroundJobs(await loadQueueOverviews(activeAssignmentId));
-      if (!savedJobs.some((job) => !previousJobIds.has(job.id))) {
+      // startNextCopy only succeeds once enqueue has persisted the foreground copy.
+      // Checking all original pages in the queue would reload them unnecessarily.
+      if (!await startNextCopy({ forceNew: true })) {
         setReviewMessage('La copie courante n’a pas pu être sauvegardée. Vérifiez le barème et le stockage local avant de changer de copie.');
         return;
       }
@@ -5542,12 +5579,18 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
 
   async function leaveNotebookReview(destination: boolean | 'rubric' | 'copies' | 'home' = false) {
     if (savingNotebookDraft) return;
-    if (currentBackgroundJobId && !isFinalized && review.length && teacherStep === 'review') {
+    if (currentBackgroundJobId && !isFinalized && teacherStep === 'review') {
+      const queuedId = currentBackgroundJobId;
       setSavingNotebookDraft(true);
       try {
         await annotationWrite.current;
-        await backgroundService.saveReviewDraft(currentBackgroundJobId, review, teacherQuestions, copyAnnotations);
-        if (currentCopyIdRef.current !== currentBackgroundJobId) return;
+        if (review.length || teacherQuestions || copyAnnotations.length || annotationWriteStatus.current.get(queuedId)?.failed) {
+          await backgroundService.saveReviewDraft(queuedId, review, teacherQuestions, copyAnnotations);
+        }
+        if (currentCopyIdRef.current !== queuedId) return;
+        annotationWriteStatus.current.delete(queuedId);
+        releaseStoredCopyEditor();
+        // Keep the assignment's reference subject ready for the next copy.
       } catch {
         setError('Impossible de conserver votre vérification. Vérifiez le stockage local puis réessayez.');
         return;
@@ -5655,8 +5698,9 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
 
   useEffect(() => {
     const onLocationChange = () => {
-      // Direct hash edits and the browser's Previous/Next controls are both supported.
-      restoringCopyRef.current = null;
+      // A single history traversal may emit both events. Do not start a
+      // second full page read for the same in-flight copy route.
+      if (restoringCopyRef.current !== window.location.hash) restoringCopyRef.current = null;
       setVoiceNotebookAssignmentId(null);
       const destination = parseBrowserPage(window.location.hash) ?? { kind: 'assignments' };
       if (destination.kind === 'teacher') {
@@ -5822,8 +5866,9 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
               await navigateQueuedCopy(job.id);
               return;
             }
-            const archived = archivedCorrections.find((entry) => entry.id === destination.copyId)
-              ?? await archiveService.getCorrection?.(destination.copyId!);
+            const summary = archivedCorrections.find((entry) => entry.id === destination.copyId);
+            const archived = !summary || summary.imagesDeferred
+              ? await archiveService.getCorrection?.(destination.copyId!) : summary;
             if (window.location.hash !== copyRoute) return;
             if (archived?.snapshot && archived.assignmentId === destination.assignmentId) {
               navigateArchivedCopy(archived);
