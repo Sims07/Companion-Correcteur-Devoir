@@ -92,6 +92,9 @@ test('foreground correction draft is stored separately for each assignment', asy
   await expect(page.locator('.assignment-overview-card').filter({ hasText: 'Deuxième devoir indépendant' })).toBeVisible();
   const first = page.locator('.assignment-overview-card').filter({ hasNotText: 'Deuxième devoir indépendant' }).first();
   await first.getByRole('button', { name: /Reprendre le devoir|Ouvrir le devoir/ }).click();
+  // Resuming can return directly to the copy editor rather than the list.
+  // Open the list explicitly before checking the restored card.
+  await page.getByRole('tab', { name: 'Copies', exact: true }).click();
   await expect(page.locator('.copy-overview-grid .correction-series-card').filter({ hasText: 'devoir-1.png' }))
     .toHaveCount(1);
   await page.reload();
