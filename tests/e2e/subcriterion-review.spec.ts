@@ -5,7 +5,7 @@ test('the teacher can arbitrate only the doubtful subcriterion without erasing i
   await page.goto('/');
   await openActiveAssignment(page);
   await page.evaluate(async () => {
-    const request = indexedDB.open('companion-correcteur-devoir', 7);
+    const request = indexedDB.open('companion-correcteur-devoir');
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
@@ -97,7 +97,7 @@ test('the teacher can arbitrate only the doubtful subcriterion without erasing i
   await card.getByRole('button', { name: /Confirmer la note modifiée/ }).click();
   await page.locator('.copy-review-validation-bar').getByRole('button', { name: /^Valider et/ }).click();
   await expect.poll(() => page.evaluate(async () => {
-    const request = indexedDB.open('companion-correcteur-devoir', 7);
+    const request = indexedDB.open('companion-correcteur-devoir');
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);

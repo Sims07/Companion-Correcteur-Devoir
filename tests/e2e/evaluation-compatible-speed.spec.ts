@@ -56,7 +56,7 @@ test('a completed LM Studio scientific evaluation includes portable performance 
   await page.evaluate(async ({ profile, entries }) => {
     localStorage.setItem('companion-correcteur:ollama-profiles:v1', JSON.stringify([profile]));
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('companion-correcteur-devoir', 7);
+      const request = indexedDB.open('companion-correcteur-devoir');
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });

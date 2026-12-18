@@ -7,7 +7,7 @@ test('review workspace keeps original evidence beside grading criteria on deskto
   await openActiveAssignment(page);
 
   await page.evaluate(async () => {
-    const request = indexedDB.open('companion-correcteur-devoir', 7);
+    const request = indexedDB.open('companion-correcteur-devoir');
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
@@ -297,7 +297,7 @@ test('review workspace keeps original evidence beside grading criteria on deskto
   // visible teacher evidence / alert block.
   await page.evaluate(async () => {
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('companion-correcteur-devoir', 7);
+      const request = indexedDB.open('companion-correcteur-devoir');
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
@@ -331,7 +331,7 @@ test('review workspace keeps original evidence beside grading criteria on deskto
   await expect(page.locator('.review-analysis-summary')).toHaveCount(0);
 
   await page.evaluate(async () => {
-    const request = indexedDB.open('companion-correcteur-devoir', 7);
+    const request = indexedDB.open('companion-correcteur-devoir');
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);

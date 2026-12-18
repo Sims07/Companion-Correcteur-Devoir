@@ -204,7 +204,7 @@ test('a missing radar axis leads directly to its automatic fixture battery on th
   await page.evaluate(async ({ entry, profile, alternateProfile }) => {
     localStorage.setItem('companion-correcteur:ollama-profiles:v1', JSON.stringify([profile, alternateProfile]));
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('companion-correcteur-devoir', 7);
+      const request = indexedDB.open('companion-correcteur-devoir');
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
@@ -301,7 +301,7 @@ test('evaluating a new model continues both batteries after switching to Teacher
   releaseFirstRequest();
 
   await expect.poll(() => page.evaluate(async () => {
-    const open = indexedDB.open('companion-correcteur-devoir', 7);
+    const open = indexedDB.open('companion-correcteur-devoir');
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       open.onsuccess = () => resolve(open.result);
       open.onerror = () => reject(open.error);
@@ -372,7 +372,7 @@ test('partial observation radar targets A/B/C x3 to fill graphics and stability 
   await page.evaluate(async ({ entries: saved, profile: savedProfile }) => {
     localStorage.setItem('companion-correcteur:ollama-profiles:v1', JSON.stringify([savedProfile]));
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('companion-correcteur-devoir', 7);
+      const request = indexedDB.open('companion-correcteur-devoir');
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });

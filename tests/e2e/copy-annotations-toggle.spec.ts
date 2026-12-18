@@ -16,7 +16,7 @@ async function openAnnotationReview(page: Page, scan: { width: number; height: n
       },
     }));
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('companion-correcteur-devoir', 7);
+      const request = indexedDB.open('companion-correcteur-devoir');
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
@@ -119,7 +119,7 @@ test('teacher can opt in, place, move and hide a synthetic remark without any LL
 
   await expect.poll(() => page.evaluate(async () => {
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('companion-correcteur-devoir', 7);
+      const request = indexedDB.open('companion-correcteur-devoir');
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });

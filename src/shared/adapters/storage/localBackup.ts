@@ -1,3 +1,4 @@
+import { CORRECTION_PROJECTION_STORES, writeCorrectionProjection } from './correctionProjections.ts';
 import { openDatabase } from './indexedDbMemory.ts';
 
 import { LOCAL_BACKUP_FORMAT, LOCAL_BACKUP_VERSION, DATABASE_NAME, STORES, type StoreName, type LocalBackup, type BackupSummary, type RestoreMode, type RestoreSummary } from '../../domain/backupContracts.ts';
@@ -119,7 +120,8 @@ export async function createLocalBackup(storage: StorageAccess = window.localSto
     return {
       format: LOCAL_BACKUP_FORMAT, version: LOCAL_BACKUP_VERSION,
       createdAt: new Date().toISOString(), localStorage: settings,
-      indexedDb: { name: DATABASE_NAME, version: database.version, stores },
+      // Derived indexes are not exported; the canonical backup schema remains v7.
+      indexedDb: { name: DATABASE_NAME, version: 7, stores },
     };
   } finally { database.close(); }
 }
@@ -187,7 +189,7 @@ export async function restoreLocalBackup(
     try {
       for (const [key, value] of changes) storage.setItem(key, value);
       await new Promise<void>((resolve, reject) => {
-        const tx = database.transaction([...STORES], 'readwrite');
+        const tx = database.transaction([...STORES, ...CORRECTION_PROJECTION_STORES], 'readwrite');
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error ?? new Error('Import IndexedDB impossible.'));
         tx.onabort = () => reject(tx.error ?? new Error('Import IndexedDB interrompu.'));
@@ -197,12 +199,13 @@ export async function restoreLocalBackup(
             if (mode === 'update') {
               // A record with the same ID is updated, but no unrelated records are deleted.
               store.put(record);
+              writeCorrectionProjection(tx, name, record);
               summary.recordsUpdated += 1;
             } else {
               const request = store.getKey(record[keyPath(name)] as string);
               request.onsuccess = () => {
                 if (request.result !== undefined) summary.recordsPreserved += 1;
-                else { store.add(record); summary.recordsImported += 1; }
+                else { store.add(record); writeCorrectionProjection(tx, name, record); summary.recordsImported += 1; }
               };
             }
           }

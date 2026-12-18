@@ -1,5 +1,7 @@
+import { ARCHIVE_PROJECTION_STORE, QUEUE_PROJECTION_STORE, rebuildCorrectionProjection } from './correctionProjections.ts';
+
 const DATABASE_NAME = 'companion-correcteur-devoir';
-const DATABASE_VERSION = 7;
+const DATABASE_VERSION = 8;
 export const STORE_NAME = 'local-memory';
 export const CORRECTION_STORE_NAME = 'local-corrections';
 export const MODEL_EVALUATION_STORE_NAME = 'model-evaluations';
@@ -47,6 +49,17 @@ export function openDatabase(): Promise<IDBDatabase> {
         const store = database.createObjectStore(DIAGRAM_LAB_STORE, { keyPath: 'id' });
         store.createIndex('createdAt', 'createdAt', { unique: false });
         store.createIndex('protocol', 'protocol', { unique: false });
+      }
+      // Existing records stay byte-for-byte intact; the versionchange transaction
+      // either builds both projections completely or rolls the upgrade back.
+      if (!database.objectStoreNames.contains(ARCHIVE_PROJECTION_STORE)) {
+        database.createObjectStore(ARCHIVE_PROJECTION_STORE, { keyPath: 'id' });
+        void rebuildCorrectionProjection(request.transaction!, CORRECTION_STORE_NAME).catch(() => request.transaction?.abort());
+      }
+      if (!database.objectStoreNames.contains(QUEUE_PROJECTION_STORE)) {
+        const store = database.createObjectStore(QUEUE_PROJECTION_STORE, { keyPath: 'id' });
+        store.createIndex('assignmentId', 'assignmentId', { unique: false });
+        void rebuildCorrectionProjection(request.transaction!, BACKGROUND_CORRECTION_STORE_NAME).catch(() => request.transaction?.abort());
       }
       if (!database.objectStoreNames.contains(DIAGNOSTIC_HISTORY_STORE_NAME)) {
         const store = database.createObjectStore(DIAGNOSTIC_HISTORY_STORE_NAME, { keyPath: 'id' });

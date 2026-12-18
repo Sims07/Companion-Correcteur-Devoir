@@ -57,7 +57,7 @@ test('resumes only a failed radar passage after reload when the saved configurat
   await page.goto('/');
   await page.evaluate(async (entry) => {
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('companion-correcteur-devoir', 7);
+      const request = indexedDB.open('companion-correcteur-devoir');
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
@@ -81,7 +81,7 @@ test('resumes only a failed radar passage after reload when the saved configurat
   await expect.poll(async () => {
     const reportJson = await page.evaluate(async id => {
       const database = await new Promise<IDBDatabase>((resolve, reject) => {
-        const request = indexedDB.open('companion-correcteur-devoir', 7);
+        const request = indexedDB.open('companion-correcteur-devoir');
         request.onsuccess = () => resolve(request.result); request.onerror = () => reject(request.error);
       });
       const transaction = database.transaction('diagram-lab-archive', 'readonly');

@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 test('a saved correction always exposes every criterion and its evidence after navigating between archives', async ({ page }) => {
   await page.goto('/');
   await page.evaluate(async () => {
-    const request = indexedDB.open('companion-correcteur-devoir', 7);
+    const request = indexedDB.open('companion-correcteur-devoir');
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);

@@ -5,7 +5,7 @@ test(`a validated copy uses the edited rubric (${staleAttempt ? 'existing stale 
   await page.route('https://ai.example/**', (route) => route.abort());
   await page.goto('/');
   await page.evaluate(async (staleAttempt) => {
-    const request = indexedDB.open('companion-correcteur-devoir', 7);
+    const request = indexedDB.open('companion-correcteur-devoir');
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
@@ -122,7 +122,7 @@ test(`a validated copy uses the edited rubric (${staleAttempt ? 'existing stale 
   await page.getByRole('button', { name: 'Consulter la correction' }).click();
   await page.getByRole('button', { name: 'Recorriger la copie' }).click();
   await expect.poll(async () => page.evaluate(async () => {
-    const request = indexedDB.open('companion-correcteur-devoir', 7);
+    const request = indexedDB.open('companion-correcteur-devoir');
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);

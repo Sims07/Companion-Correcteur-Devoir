@@ -59,7 +59,7 @@ test('benchmark radar ranks complete scientific candidates and reveals the origi
   await page.getByRole('button', { name: 'Laboratoire' }).waitFor();
   const storeCampaigns = async (campaigns: typeof inputs) => page.evaluate(async (items) => {
     const database = await new Promise<IDBDatabase>((resolve, reject) => {
-      const request = indexedDB.open('companion-correcteur-devoir', 7);
+      const request = indexedDB.open('companion-correcteur-devoir');
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
     });
