@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { createRegradingJob } from '../../src/correction/application/regradingJob.ts';
+import { createRegradingJob, planBatchRegrading } from '../../src/correction/application/regradingJob.ts';
+import type { BackgroundJobSummary } from '../../src/correction/domain/backgroundCorrection.ts';
 import type { LocalCorrection } from '../../src/correction/domain/localCorrection.ts';
 import type { RegradingAssignment, RegradingOptions } from '../../src/correction/application/regradingJob.ts';
 
@@ -68,4 +69,27 @@ describe('createRegradingJob', () => {
     expect(() => createRegradingJob(archived, { ...assignment, rubric: { ...newRubric, criteria: [] } }, options)).toThrow('barème');
     expect(() => createRegradingJob(archived, { ...assignment, correctionMode: 'separate' }, options)).toThrow('sujet de référence');
   });
+});
+
+it('plans one new attempt per existing copy and never replays an obsolete archive', () => {
+  const latest = { ...archived, id: 'validated-2', previousCorrectionId: archived.id };
+  const second = { ...archived, id: 'different-copy', label: archived.label };
+  const third = { ...archived, id: 'third-copy' };
+  const baseJob: BackgroundJobSummary = { id: 'job', assignmentId: assignment.id, label: 'Copie',
+    status: 'failed', phase: 'complete', score: null, maximumPoints: 4, pageCount: 1,
+    progress: { completedPages: 1, totalPages: 1, completedCriteria: 0, totalCriteria: 1 },
+    error: null, createdAt: options.now, updatedAt: options.now };
+  const result = planBatchRegrading(assignment.id, [archived, latest, second, third], [
+    { ...baseJob, id: 'attempt', regradeOfCorrectionId: latest.id },
+    { ...baseJob, id: 'older-attempt', regradeOfCorrectionId: latest.id, updatedAt: archived.updatedAt },
+    { ...baseJob, id: 'superseded-attempt', regradeOfCorrectionId: archived.id },
+    { ...baseJob, id: 'archived-job', status: 'completed' },
+    { ...baseJob, id: 'another-assignment', assignmentId: 'other', status: 'processing' },
+    { ...baseJob, id: 'pending', status: 'pending' },
+  ]);
+  expect(result.archived.map(correction => correction.id)).toEqual(['different-copy', 'third-copy']);
+  expect(result.queue.map(job => job.id)).toEqual(['attempt', 'pending']);
+  expect(result.count).toBe(4);
+  expect(result.busy).toBe(false);
+  expect(planBatchRegrading(assignment.id, [latest], [{ ...baseJob, status: 'processing' }]).busy).toBe(true);
 });
