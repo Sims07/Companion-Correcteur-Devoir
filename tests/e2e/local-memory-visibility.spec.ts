@@ -31,3 +31,23 @@ test('teacher correction rules never overlay model evaluation or network diagnos
   await floatingRules.click();
   await expect(page.locator('.memory-panel')).toBeHidden();
 });
+
+test('three gradebook reloads and the rules selector never read the full archive', async ({ page }) => {
+  await page.addInitScript(() => {
+    const reads: string[] = [];
+    Object.assign(window, { archiveReads: reads });
+    const all = IDBObjectStore.prototype.getAll;
+    IDBObjectStore.prototype.getAll = function (...args) {
+      if (this.name === 'local-corrections') reads.push(this.name);
+      return all.apply(this, args);
+    };
+  });
+  await page.goto('/');
+  for (let reload = 0; reload < 3; reload++) {
+    await page.reload();
+    await expect(page.getByRole('heading', { name: 'Mes devoirs' })).toBeVisible();
+    await page.locator('.memory-fab').click();
+    await expect(page.locator('#memory-correction-select option').first()).toBeAttached();
+    expect(await page.evaluate(() => (window as Window & { archiveReads?: string[] }).archiveReads)).toEqual([]);
+  }
+});

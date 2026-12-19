@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useEffectEvent, useMemo, useReducer, useRef, useState } from 'react';
 import type { LocalCorrectionService } from '../application/localCorrectionService.ts';
 import { fingerprintRubric, LOCAL_MEMORY_CORRECTION_ID_KEY, LOCAL_MEMORY_RUBRIC_FINGERPRINT_KEY, LOCAL_MEMORY_RUBRIC_UPDATED_EVENT, LOCAL_MEMORY_UPDATED_EVENT, type LocalMemoryEntry } from '../domain/localMemory.ts';
 import type { LocalCorrection } from '../domain/localCorrection.ts';
 import { buildLocalMemoryContext, createTeacherMemoryEntry } from '../domain/localMemoryContext.ts';
 import './localMemory.css';
 import { Button, Dialog, StatusNotice, type StatusTone } from '../../shared/ui/design-system/index.ts';
+
+type CorrectionOption = Pick<LocalCorrection, 'id' | 'label' | 'rubricTitle'>;
 
 const CORRECTION_LABEL_KEY = 'companion-current-correction-label';
 
@@ -28,11 +30,11 @@ function readRubricFingerprint(): { title: string; fingerprint: string } {
 
 export function LocalMemoryCompanion({ service }: { service: LocalCorrectionService }) {
   const [open, setOpen] = useState(false);
-  const [pendingCorrectionDeletion, setPendingCorrectionDeletion] = useState<LocalCorrection | null>(null);
+  const [pendingCorrectionDeletion, setPendingCorrectionDeletion] = useState<CorrectionOption | null>(null);
   const [correctionId, setCorrectionId] = useState(getOrCreateCorrectionId);
   const [label, setLabel] = useState(() => window.localStorage.getItem(CORRECTION_LABEL_KEY) ?? 'Correction actuelle');
   const [rubric, setRubric] = useState(readRubricFingerprint);
-  const [corrections, setCorrections] = useState<LocalCorrection[]>([]);
+  const [corrections, setCorrections] = useState<CorrectionOption[]>([]);
   const [feedback, setFeedback] = useState('');
   const [promote, setPromote] = useState(false);
   const [entries, setEntries] = useState<LocalMemoryEntry[]>([]);
@@ -43,9 +45,20 @@ export function LocalMemoryCompanion({ service }: { service: LocalCorrectionServ
 
   const scope = useMemo(() => ({ correctionId, rubricFingerprint: rubric.fingerprint }), [correctionId, rubric.fingerprint]);
 
-  const refreshCorrections = useCallback(async () => {
-    setCorrections(await service.listCorrections());
-  }, [service]);
+  const [revision, refreshCorrections] = useReducer((value: number) => value + 1, 0);
+  useEffect(() => {
+    if (!open) return;
+    let active = true;
+    // Keep only selector fields. Metadata edits below still use the full record.
+    void (service.listCorrectionSummaries?.() ?? service.listCorrections()).then(rows => {
+      if (active) setCorrections(rows.map(({ id, label, rubricTitle }) => ({ id, label, rubricTitle })));
+    }).catch(() => {
+      if (!active) return;
+      setStatusTone('error');
+      setStatus('Impossible de charger les corrections. Fermez puis rouvrez le panneau pour réessayer.');
+    });
+    return () => { active = false; };
+  }, [open, revision, service]);
 
   const refresh = useCallback(async () => {
     try {
@@ -68,7 +81,7 @@ export function LocalMemoryCompanion({ service }: { service: LocalCorrectionServ
   // Listener registration follows the correction, not every feedback keystroke.
   const refreshFromEvent = useEffectEvent(() => {
     void refresh();
-    void refreshCorrections();
+    refreshCorrections();
   });
 
   useEffect(() => {
@@ -101,7 +114,7 @@ export function LocalMemoryCompanion({ service }: { service: LocalCorrectionServ
         ...current, id: correctionId, label, rubricTitle: rubric.title,
         rubricFingerprint: rubric.fingerprint, createdAt: current?.createdAt ?? now, updatedAt: now,
       });
-      if (active) await refreshCorrections();
+      if (active) refreshCorrections();
     })().catch(() => undefined);
     return () => { active = false; };
   }, [service, correctionId, label, rubric.fingerprint, rubric.title, refreshCorrections]);
@@ -148,7 +161,7 @@ export function LocalMemoryCompanion({ service }: { service: LocalCorrectionServ
       setStatusTone('success');
       setStatus(promote ? 'Règle enregistrée pour ce barème.' : 'Retour enregistré pour cette correction.');
       await refresh();
-      await refreshCorrections();
+      refreshCorrections();
     } catch (cause) {
       setStatusTone('error');
       setStatus(cause instanceof Error ? cause.message : 'Impossible d’enregistrer cette décision sur cet appareil.');
@@ -168,7 +181,7 @@ export function LocalMemoryCompanion({ service }: { service: LocalCorrectionServ
     if (!selected) return;
     await service.deleteCorrection(id);
     if (id === correctionId) startNewCorrection();
-    await refreshCorrections();
+    refreshCorrections();
     setStatusTone('success');
     setStatus(`Correction « ${selected.label} » supprimée.`);
   }
