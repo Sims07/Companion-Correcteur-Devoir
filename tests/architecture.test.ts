@@ -27,11 +27,14 @@ describe('hexagonal architecture boundaries', () => {
     }
   });
 
-  it('keeps application use cases dependent only on domain and ports', () => {
-    for (const file of ['../src/correction/application/localCorrectionService.ts', '../src/correction/application/correctionWorkspaceService.ts', '../src/evaluation/application/modelEvaluationService.ts', '../src/correction/application/scientificDiagramAnalysisService.ts', '../src/correction/application/backgroundCorrectionService.ts']) {
+  it('keeps application use cases and queue helpers dependent only on domain and ports', () => {
+    const queueHelpers = ['./backgroundRetry.ts', './modelInactivity.ts'];
+    for (const file of ['../src/correction/application/localCorrectionService.ts', '../src/correction/application/correctionWorkspaceService.ts', '../src/evaluation/application/modelEvaluationService.ts', '../src/correction/application/scientificDiagramAnalysisService.ts', '../src/correction/application/backgroundCorrectionService.ts',
+      ...queueHelpers.map(path => '../src/correction/application/' + path.slice(2))]) {
       const text = source(file);
-      expect(imports(text).every((path) => /^(?:\.\.\/)+(?:shared\/|correction\/|evaluation\/)?(?:domain|ports)\//.test(path) || path === './directScientificDiagramCorrection.ts'), file).toBe(true);
-      expect(text, file).not.toMatch(/\\b(window|document|indexedDB|React)\\b/);
+      expect(imports(text).every((path) => /^(?:\.\.\/)+(?:shared\/|correction\/|evaluation\/)?(?:domain|ports)\//.test(path)
+        || (file.endsWith('/backgroundCorrectionService.ts') && (path === './directScientificDiagramCorrection.ts' || queueHelpers.includes(path)))), file).toBe(true);
+      expect(text, file).not.toMatch(/\b(window|document|indexedDB|React)\b/);
     }
   });
 
