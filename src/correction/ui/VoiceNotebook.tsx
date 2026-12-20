@@ -1,3 +1,5 @@
+import { NotebookExplanation, NotebookPdf, type ReviewServices } from './NotebookReview.tsx';
+import { lostPoints } from '../domain/notebookReview.ts';
 import { useVoiceWarmup } from './useVoiceWarmup.ts';
 import { Fragment, useEffect, useEffectEvent, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { sumGradeScores } from '../../shared/domain/scorePrecision.ts';
@@ -36,7 +38,7 @@ import './voiceNotebook.css';
 const longDate = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeZone: 'UTC' });
 
 type Assignment = { id: string; title: string; context?: ReturnType<typeof locationOf>; date?: string; questions: NotebookQuestion[] };
-type Props = {
+type Props = ReviewServices & {
   assignment: Assignment;
   visible: boolean;
   onCorrectCopies?: () => void;
@@ -97,7 +99,7 @@ export function VoiceNotebook({ visible, ...props }: Props) {
   return visible ? <OpenNotebook key={props.assignment.id} {...props} /> : null;
 }
 
-function OpenNotebook({ onCorrectCopies, pendingCopies, returnCorrectionId, gradebook, notebookActions, onChangeCategory, onRenameAssignment, onRubric, initialResults, initialAdjustment, assignment, voice, validatedCorrections, onOpenCorrection, onReturn, settings, onOpenSettings }: Omit<Props, 'visible'>) {
+function OpenNotebook({ loadCorrection, exportPdf, onCorrectCopies, pendingCopies, returnCorrectionId, gradebook, notebookActions, onChangeCategory, onRenameAssignment, onRubric, initialResults, initialAdjustment, assignment, voice, validatedCorrections, onOpenCorrection, onReturn, settings, onOpenSettings }: Omit<Props, 'visible'>) {
   const [{ notebook: initial, savedRevision, error: loadError }] = useState(() => read(voice, assignment));
   const [savedBook, setBook] = useState(initial);
   const [assignmentRename, setAssignmentRename] = useState<{ value: string; error?: string } | null>(null);
@@ -135,6 +137,11 @@ function OpenNotebook({ onCorrectCopies, pendingCopies, returnCorrectionId, grad
   const pendingRef = useRef<Pending | null>(null);
   const previousStep = useRef<ReturnType<typeof setTimeout> | null>(null);
   const active = book?.copies.find(({ id }) => id === book.activeCopyId);
+  const [display, setDisplay] = useState<'all' | 'lost' | 'hidden'>('all');
+  const archive = active?.archivedCorrection && validatedCorrections?.find(item => item.id === active.archivedCorrection?.id);
+  const correction = archive?.snapshot ? archive : undefined;
+  const losses = active && book ? book.questions.filter(question => lostPoints(active, question)) : [];
+  const filtered = !!correction && display === 'lost';
   const nextCopy = book && active ? book.copies[book.copies.indexOf(active) + 1] : undefined;
   const validRubric = !!book && matchesNotebookSource(book, assignment.questions) && book.questions.length > 0;
   const locked = !validRubric || stage !== null;
@@ -663,8 +670,24 @@ function OpenNotebook({ onCorrectCopies, pendingCopies, returnCorrectionId, grad
                 <StatusNotice tone={message.tone}>{message.text}</StatusNotice>}
             </section>
             {active ? <>
+              {correction && <>
+                <div className="notebook-review-tools">
+                  <strong>Justifications de l’IA</strong>
+                  {(['all', 'lost', 'hidden'] as const).map(mode =>
+                    <Button key={mode} variant={mode === display ? 'primary' : 'quiet'} aria-pressed={mode === display}
+                      onClick={() => setDisplay(mode)}>
+                      {mode === 'all' ? 'Toutes' : mode === 'hidden' ? 'Masquer' : 'Points perdus (' + losses.length + ')'}
+                    </Button>)}
+                  <NotebookPdf key={correction.id} correction={correction} label={active.label} disabled={locked}
+                    loadCorrection={loadCorrection} exportPdf={exportPdf}
+                    changed={!!active.archivedCorrection?.manualQuestions.length || !!book.scaleRevision ||
+                      book.questions.some(q => !correction.snapshot?.rubric.criteria.some(c => c.id === (q.parent?.id ?? q.id)))} />
+                </div>
+                {filtered && !losses.length && <p role="status">Aucun point perdu sur les questions notées.</p>}
+              </>}
               <div className="voice-notebook-input-grid">
                 {book.questions.map((question, index) => {
+                  if (filtered && !lostPoints(active, question)) return null;
                   const value = point(active.points, question.id)?.toString().replace('.', ',') ?? '';
                   const inputId = `voice-point-${index}`;
                   const refused = rejectedPoints.find(point =>
@@ -675,7 +698,7 @@ function OpenNotebook({ onCorrectCopies, pendingCopies, returnCorrectionId, grad
                     state === 'missing' ? 'À compléter' : state === 'written' ? 'Saisi par dictée' : undefined;
                   const statusId = statusLabel ? `${inputId}-dictation-status` : undefined;
                   const parent = question.parent;
-                  const group = parent && book.questions[index - 1]?.parent?.id !== parent.id
+                  const group = parent && (filtered ? losses.find(q => q.parent?.id === parent.id) === question : book.questions[index - 1]?.parent?.id !== parent.id)
                     ? book.questions.filter(item => item.parent?.id === parent.id) : [];
                   const values = group.flatMap(item => {
                     const score = point(active.points, item.id);
@@ -702,6 +725,9 @@ function OpenNotebook({ onCorrectCopies, pendingCopies, returnCorrectionId, grad
                       {state === 'missing' ? <>{refused ? 'À vérifier' : 'À compléter'}{refused && <span className="visually-hidden">{statusLabel}</span>}</>
                         : value !== '' ? <><span aria-hidden="true">✓</span><span className="visually-hidden">{statusLabel ?? 'Noté'}</span></> : '—'}
                     </span>
+                    {correction && display !== 'hidden' && <NotebookExplanation key={correction.id}
+                      correction={correction} loadCorrection={loadCorrection} question={question} questions={book.questions}
+                      copy={active} disabled={locked} save={enterScore} />}
                   </div></Fragment>;
                 })}
               </div>

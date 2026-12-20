@@ -6235,6 +6235,8 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
         }}
         voice={voiceNotebook}
         validatedCorrections={notebookCorrections}
+        loadCorrection={archiveService.getCorrection}
+        exportPdf={service.exportCopyAnnotationPdf}
         returnCorrectionId={returnCorrectionId}
         pendingCopies={notebookJobs.length}
         onCorrectCopies={gradebookView && voiceNotebookProfile.kind !== 'scientific-diagram'

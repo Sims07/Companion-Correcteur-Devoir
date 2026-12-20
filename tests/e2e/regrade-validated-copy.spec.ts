@@ -40,7 +40,7 @@ test(release ? 'a closed saved copy reloads only its archived pages on browser B
     };
     const criterion = {
       criterionId: 'old-criterion', points: 3, teacherPoints: 3, teacherComment: '',
-      decision: 'accepted', confidence: 'high', evidence: 'Ancienne preuve', rationale: '',
+      decision: 'accepted', confidence: 'high', evidence: 'Ancienne preuve', rationale: append ? 'Le fuseau est absent.' : '',
     };
     const transaction = database.transaction(['local-corrections', 'background-corrections'], 'readwrite');
     transaction.objectStore('local-corrections').put({
@@ -138,6 +138,18 @@ test(release ? 'a closed saved copy reloads only its archived pages on browser B
     await page.getByRole('button', { name: 'Saisie des notes', exact: true }).click();
     await expect(page.locator('#voice-point-0')).toHaveValue('3');
     await expect(page.locator('#voice-point-1')).toHaveValue('');
+    const explanation = page.getByText('Le fuseau est absent.', { exact: true });
+    await expect(explanation).toBeVisible();
+    await page.getByRole('button', { name: 'Points perdus (1)' }).click();
+    await expect(page.locator('#voice-point-1')).toHaveCount(0);
+    await page.getByRole('button', { name: 'Voir sur la copie' }).click();
+    const comparison = page.getByRole('dialog', { name: 'Ancien critère' });
+    await expect(comparison.getByRole('img')).toBeVisible();
+    await comparison.getByRole('button', { name: 'Retour au carnet' }).click();
+    await expect(page.locator('#voice-point-0')).toHaveValue('3');
+    await page.getByRole('button', { name: 'Masquer', exact: true }).click();
+    await expect(explanation).toHaveCount(0);
+    await expect(page.locator('#voice-point-1')).toBeVisible();
     await page.getByRole('navigation', { name: 'Rubriques du devoir' }).getByRole('button', { name: 'Barème' }).click();
     await page.getByRole('button', { name: 'Recorriger les copies', exact: true }).click();
   } else {
