@@ -106,6 +106,36 @@ describe('PWA application shell', () => {
     expect(await request(scope, 'navigate')).toBe(cachedResponse);
   });
 
+  it('keeps the production notebook, workbook and laboratory chunks available offline', () => {
+    const directory = mkdtempSync(join(tmpdir(), 'companion-pwa-production-'));
+    temporaryDirectories.push(directory);
+    const script = (path: string, ...args: string[]) =>
+      execFileSync(process.execPath, [join(process.cwd(), path), ...args], { stdio: 'pipe' });
+    script('node_modules/vite/bin/vite.js', 'build', '--manifest', '--outDir', directory);
+    script('scripts/generatePwaServiceWorker.mjs', directory);
+    const manifest: Record<string, { file: string; isDynamicEntry?: boolean; css?: string[] }> =
+      JSON.parse(readFileSync(join(directory, '.vite/manifest.json'), 'utf8'));
+    const worker = readFileSync(join(directory, 'sw.js'), 'utf8');
+
+    // A static import elsewhere would silently undo the split even with React.lazy.
+    for (const entry of [
+      'src/correction/ui/VoiceNotebook.tsx',
+      'src/correction/adapters/workbook/voiceNotebookXlsx.ts',
+      'src/evaluation/ui/components/EvaluationCampaigns.tsx',
+      'src/evaluation/ui/components/EvaluationRadarHome.tsx',
+      'src/evaluation/ui/components/PilotEvaluationPanel.tsx',
+      'src/evaluation/ui/components/ScientificDiagramLabHistory.tsx',
+      'src/shell/ui/NetworkInspector.tsx',
+    ]) expect(manifest[entry]?.isDynamicEntry, entry).toBe(true);
+
+    // Check the emitted filenames, including shared dependencies and styles.
+    for (const chunk of Object.values(manifest)) {
+      for (const asset of [chunk.file, ...(chunk.css ?? [])]) {
+        if (/\.(?:m?js|css)$/.test(asset)) expect(worker).toContain(JSON.stringify(asset));
+      }
+    }
+  }, 60_000);
+
   it('revisions the offline cache when an HTML deployment changes', () => {
     const { directory, generate } = buildFixture();
     const first = generate();
