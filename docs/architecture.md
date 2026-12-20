@@ -185,3 +185,9 @@ L'historique persistant des essais est chargé à l'entrée des outils Laboratoi
 Pour vérifier la navigation, enregistrer une trace Performance dans le navigateur, ouvrir un devoir de 50 copies de 5 pages, alterner 30 fois entre carnet, copie et barème, puis comparer les snapshots du tas après une collecte de mémoire. La mesure User Timing `companion:navigation-post-commit-frame` indique le délai entre l'effet React et le prochain frame (pas entre le clic et l'affichage). Seul le dernier échantillon est conservé et aucun identifiant de copie n'y figure. Mesurer aussi la latence clic-affichage et le pic mémoire du processus avec les outils du navigateur ; les allocations natives des images ne sont pas toutes visibles dans le tas JS.
 
 Le test d'intégration de projections impose zéro lecture de copie complète durant 30 lectures de liste de 50 copies, puis une seule lecture pour le prochain travail. Les durées et la RAM réelles dépendent du navigateur, de la taille des scans et de l'appareil.
+
+### Adaptateur de correction locale
+
+Le point d’entrée `ollamaProvider.ts` conserve le contrat public du fournisseur ([ADR-0005](adr/0005-ai-provider-abstraction.md)). Dans le même adaptateur, `ollamaModels.ts` gère les sondes et le cycle de vie des modèles. `ollamaRubricImport.ts` traite les fichiers de barème. `gradingSchemas.ts` prépare les schémas de réponse et `gradingStream.ts` construit un transport par génération, avec ses propres rappels de diagnostic. `ollamaStream.ts` décode les événements sans dépendre de l’interface.
+
+Dans la couche application, `modelInactivity.ts` distingue l’arrêt du professeur de l’absence de réponse du modèle. `backgroundRetry.ts` construit la prochaine tentative sans écrire dans le stockage. Le service de file reste seul responsable de la persistance et du lancement du traitement.

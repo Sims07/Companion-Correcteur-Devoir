@@ -1,3 +1,5 @@
+import { withModelInactivityTimeout } from '../src/correction/application/modelInactivity.ts';
+import { prepareBackgroundRetry } from '../src/correction/application/backgroundRetry.ts';
 import { resolveOperationalExecution } from '../src/correction/domain/operationalConfiguration.ts';
 import { describe, expect, it, vi } from 'vitest';
 import { toReviewedCriteria } from '../src/correction/domain/grading.ts';
@@ -1806,5 +1808,40 @@ describe('diagram assignments share the resumable correction queue', () => {
     await processing;
     expect(signal?.aborted).toBe(true);
     expect(f.jobs.get('copy-1')).toMatchObject({ status: 'pending', proposal: null });
+  });
+});
+
+describe('background attempt lifecycle', () => {
+  it('does not start an already cancelled request', async () => {
+    const controller = new AbortController();
+    controller.abort();
+    const execute = vi.fn(async () => 'late');
+    await expect(withModelInactivityTimeout(controller, execute)).rejects.toMatchObject({ name: 'AbortError' });
+    expect(execute).not.toHaveBeenCalled();
+  });
+
+  it('ignores late progress from a finished call sharing a batch controller', async () => {
+    vi.useFakeTimers();
+    try {
+      const controller = new AbortController();
+      let late = () => {};
+      await withModelInactivityTimeout(controller, async mark => { late = mark; });
+      late();
+      expect(vi.getTimerCount()).toBe(0);
+      await vi.advanceTimersByTimeAsync(21 * 60_000);
+      expect(controller.signal.aborted).toBe(false);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('isolates a deferred retry and rejects replacing a running snapshot', () => {
+    const { job } = fixture();
+    const before = structuredClone(job);
+    const settings = { endpoint: 'http://localhost:11434' };
+    const overrides = { rubric: job.rubric, question: 'Nouvelle consigne', deferStart: true };
+    const next = prepareBackgroundRetry({ ...job, status: 'failed' }, settings, false, job.updatedAt, undefined, overrides);
+    expect(next).toMatchObject({ status: 'pending', holdForTeacher: true, proposal: null, question: overrides.question });
+    expect(next?.rubric).not.toBe(job.rubric);
+    expect(() => prepareBackgroundRetry({ ...job, status: 'processing' }, settings, true, job.updatedAt, undefined, overrides)).toThrow(/Arrêtez/);
+    expect(job).toEqual(before);
   });
 });

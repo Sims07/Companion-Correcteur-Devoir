@@ -1,3 +1,5 @@
+import { directDiagramSettings, prepareBackgroundRetry, type RetryOverrides } from './backgroundRetry.ts';
+import { ModelUnresponsiveError, withModelInactivityTimeout } from './modelInactivity.ts';
 import { correctScientificDiagramDirect } from './directScientificDiagramCorrection.ts';
 import { hasAdoptedDiagramStrategy, operationalAiConfiguration } from '../domain/operationalConfiguration.ts';
 import { supportsSharedResponsesContext } from '../../shared/domain/sharedResponsesContext.ts';
@@ -24,40 +26,6 @@ import type { ScientificDiagramAnalyzer } from '../ports/scientificDiagramAnalys
 
 // Abort requests that stop producing any response, without limiting slow but active
 // local inference. A single page or criterion can legitimately take several minutes.
-const MODEL_INACTIVITY_LIMIT_MS = 20 * 60_000;
-
-class ModelUnresponsiveError extends Error {}
-
-async function withModelInactivityTimeout<T>(
-  controller: AbortController,
-  execute: (markActivity: () => void) => Promise<T>,
-): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  let rejectTimeout!: (error: Error) => void;
-  const timeout = new Promise<never>((_resolve, reject) => { rejectTimeout = reject; });
-  let rejectCancellation!: (error: Error) => void;
-  const cancellation = new Promise<never>((_resolve, reject) => { rejectCancellation = reject; });
-  const onAbort = () => rejectCancellation(new DOMException('Traitement interrompu.', 'AbortError'));
-  controller.signal.addEventListener('abort', onAbort, { once: true });
-  const markActivity = () => {
-    if (timer) clearTimeout(timer);
-    if (controller.signal.aborted) return;
-    timer = setTimeout(() => {
-      // Reject before aborting so the service distinguishes inactivity from a
-      // deliberate stop and exposes a retry instead of re-queuing silently.
-      rejectTimeout(new ModelUnresponsiveError('Le modèle IA ne répond plus. Vous pouvez relancer la correction.'));
-      controller.abort();
-    }, MODEL_INACTIVITY_LIMIT_MS);
-  };
-  markActivity();
-  try {
-    return await Promise.race([execute(markActivity), timeout, cancellation]);
-  } finally {
-    if (timer) clearTimeout(timer);
-    controller.signal.removeEventListener('abort', onAbort);
-  }
-}
-
 export interface BackgroundCorrectionService {
   enqueue(job: BackgroundCorrectionJob, settings: OllamaSettings): Promise<void>;
   enqueueBatch?(jobs: AsyncIterable<BackgroundCorrectionJob>, settings: OllamaSettings): Promise<void>;
@@ -79,15 +47,9 @@ export interface BackgroundCorrectionService {
   saveReviewDraft(jobId: string, reviewDraft: BackgroundCorrectionJob['reviewDraft'], teacherQuestionsDraft: string, copyAnnotations?: BackgroundCorrectionJob['copyAnnotations']): Promise<void>;
   markCompleted(jobId: string): Promise<void>;
   remove(jobId: string): Promise<void>;
-  retry(jobId: string, settings: OllamaSettings, gradingFlow?: BackgroundCorrectionJob['gradingFlow'], overrides?: { rubric: Rubric; question: string; deferStart?: boolean }): Promise<void>;
+  retry(jobId: string, settings: OllamaSettings, gradingFlow?: BackgroundCorrectionJob['gradingFlow'], overrides?: RetryOverrides): Promise<void>;
   retryDiagramCriterion(jobId: string, criterionId: string, settings: OllamaSettings): Promise<void>;
   setAutomatic(enabled: boolean, settings: OllamaSettings, assignmentId: string): Promise<void>;
-}
-
-function directDiagramSettings(job: BackgroundCorrectionJob, settings: OllamaSettings) {
-  const visual = job.executionSnapshot?.diagram ?? settings.executionSnapshot?.diagram ?? settings;
-  return { endpoint: visual.endpoint, analysisModel: visual.analysisModel ?? job.analysisModel,
-    correctionMethod: visual.correctionMethod ?? job.correctionMethod ?? 'generative' };
 }
 
 function mergeCriteria(previous: BackgroundCorrectionJob['partialCriteria'], next: BackgroundCorrectionJob['partialCriteria']) {
@@ -1014,48 +976,9 @@ export function createBackgroundCorrectionService(
       if (criterionRetries.has(jobId)) return;
       const job = await readStoredJob(jobId);
       if (!job) return;
-      // A queued attempt can be refreshed before its first run, but never
-      // overwrite a snapshot the worker may already have picked up.
-      if (overrides && (job.status === 'processing' || (job.status === 'pending' && activeLoop))) {
-        throw new Error('Arrêtez les corrections en cours avant de relancer cette copie avec le barème actuel.');
-      }
-      if (!['failed', 'needs-review', 'reviewing', 'ready'].includes(job.status) && !(overrides && job.status === 'pending')) {
-        if (overrides?.deferStart) throw new Error('Cette copie ne peut plus être préparée pour une nouvelle correction.');
-        return;
-      }
-      if ((gradingFlow ?? job.gradingFlow) === 'scientific-diagram-direct') {
-        const issue = directDiagramAssignmentIssue(overrides?.rubric ?? job.rubric, directDiagramSettings(job, settings));
-        if (issue) throw new Error(issue);
-      }
-      await persist({
-        ...job,
-        // Migrate previously queued copies when their assignment now uses direct image grading.
-        // Never infer this from scientific rubric items: ordinary assignments can mix text and diagrams.
-        ...(gradingFlow ? { gradingFlow } : {}),
-        ...(overrides ? { rubric: structuredClone(overrides.rubric), question: overrides.question, totalCriteria: overrides.rubric.criteria.length } : {}),
-        ...(overrides?.deferStart ? { holdForTeacher: true } : {}),
-        transcription: null,
-        transcriptionPageNumbers: undefined,
-        subjectTranscription: undefined,
-        scientificPageClassifications: undefined,
-        scientificDiagramAnalysis: null,
-        studentIdentity: null,
-        partialCriteria: [],
-        retryDiagramCriterionId: undefined,
-        completedPages: 0,
-        completedCriteria: 0,
-        proposal: null,
-        // Old teacher decisions and suggestions must not mask the fresh result.
-        reviewDraft: undefined,
-        teacherQuestionsDraft: undefined,
-        copyAnnotations: restoreCopyAnnotations(job.copyAnnotations, job.reviewDraft ?? [])
-          .filter((annotation) => annotation.status === 'accepted' && !annotation.criterionId),
-        status: 'pending',
-        phase: 'preparation',
-        activeCriterionId: null,
-        error: null,
-        updatedAt: new Date().toISOString(),
-      });
+      const next = prepareBackgroundRetry(job, settings, Boolean(activeLoop), new Date().toISOString(), gradingFlow, overrides);
+      if (!next) return;
+      await persist(next);
       if (!overrides?.deferStart) await runRetry(settings, job.assignmentId);
     },
     async retryDiagramCriterion(jobId, criterionId, settings) {

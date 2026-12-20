@@ -1,3 +1,4 @@
+import { readOllamaStream } from '../src/correction/adapters/ai/ollamaStream.ts';
 import { describe, expect, it, vi } from 'vitest';
 import { buildStudentIdentityPrompt, buildTranscriptionPrompt, checkOllamaReady, createOllamaProvider, importRubricImageWithOllama, listOllamaModels } from '../src/correction/adapters/ai/ollamaProvider.ts';
 import type { GradingRequest } from '../src/correction/ports/aiProvider.ts';
@@ -1105,5 +1106,36 @@ describe('Ollama generation cancellation', () => {
     controller.abort();
     expect(requestSignal?.aborted).toBe(true);
     await expect(generation).rejects.toThrow('interrompu par l’enseignant');
+  });
+});
+
+describe('Ollama stream contract', () => {
+  it('assembles split UTF-8 bytes and preserves separately reported usage', async () => {
+    const bytes = new TextEncoder().encode([
+      JSON.stringify({ message: { content: 'Méiose' } }),
+      JSON.stringify({ usage: { prompt_tokens: 31, completion_tokens: 4 } }),
+      JSON.stringify({ done: true }),
+    ].join('\n'));
+    const stream = new ReadableStream({
+      start(controller) {
+        for (const byte of bytes) controller.enqueue(Uint8Array.of(byte));
+        controller.close();
+      },
+    });
+    await expect(readOllamaStream(new Response(stream))).resolves.toMatchObject({
+      content: 'Méiose', completed: true, promptTokens: 31, generatedTokens: 4,
+    });
+    expect(stream.locked).toBe(false);
+  });
+
+  it('cancels a malformed HTTP 200 response and preserves the parse failure', async () => {
+    const cancel = vi.fn(() => Promise.reject(new Error('already closed')));
+    const stream = new ReadableStream({
+      start(controller) { controller.enqueue(new TextEncoder().encode('bad-json\n')); },
+      cancel,
+    });
+    await expect(readOllamaStream(new Response(stream))).rejects.toBeInstanceOf(SyntaxError);
+    expect(cancel).toHaveBeenCalledOnce();
+    expect(stream.locked).toBe(false);
   });
 });
