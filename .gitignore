@@ -1,0 +1,12 @@
+node_modules/
+dist/
+coverage/
+coverage-unit*/
+storybook-static/
+test-results/
+playwright-report/
+*.tsbuildinfo
+__pycache__/
+.DS_Store
+.env.local
+.env.*.local

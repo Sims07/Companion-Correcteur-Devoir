@@ -3,6 +3,8 @@ name: Tests
 on:
   pull_request:
   workflow_dispatch:
+  schedule:
+    - cron: "15 3 * * 1"
   push:
     branches: [main]
     # Badge-only commits deploy Pages, but never start another full test cycle.
@@ -28,12 +30,15 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
           EVENT_NAME: ${{ github.event_name }}
         run: |
-          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+          if [ "$EVENT_NAME" = "workflow_dispatch" ] || [ "$EVENT_NAME" = "schedule" ]; then
             python3 scripts/ci_scope.py plan --full --output "$RUNNER_TEMP/test-plan.json"
           else
             python3 scripts/ci_scope.py plan --base "$BASE_SHA" --output "$RUNNER_TEMP/test-plan.json"
           fi
       - run: npm ci
+      - run: npm audit --omit=dev --audit-level=moderate
+      - run: npm audit --audit-level=moderate
+        if: github.event_name == 'schedule'
       - run: npm run lint
       - run: npm run typecheck
       - name: Check documentation links and ADR governance
