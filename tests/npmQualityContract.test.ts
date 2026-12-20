@@ -8,7 +8,7 @@ const read = (path: string) => readFileSync(new URL(path, root), 'utf8');
 type Dependencies = Record<string, string>;
 type Manifest = { dependencies: Dependencies; devDependencies: Dependencies; scripts: Record<string, string> };
 const manifest: Manifest = JSON.parse(read('package.json'));
-const lock: { lockfileVersion: number; packages: Record<string, { version?: string; dependencies?: Dependencies; devDependencies?: Dependencies }> } =
+const lock: { lockfileVersion: number; packages: Record<string, { name?: string; version?: string; dependencies?: Dependencies; devDependencies?: Dependencies }> } =
   JSON.parse(read('package-lock.json'));
 
 describe('reproducible npm and lint contracts', () => {
@@ -17,8 +17,15 @@ describe('reproducible npm and lint contracts', () => {
     for (const section of ['dependencies', 'devDependencies'] as const) {
       expect(lock.packages[''][section]).toEqual(manifest[section]);
       for (const [name, version] of Object.entries(manifest[section])) {
-        expect(version, name).toMatch(/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/);
-        expect(lock.packages['node_modules/' + name]?.version, name).toBe(version);
+        const entry = lock.packages['node_modules/' + name];
+        const pin = name === 'typescript-compiler' ? version.replace(/^npm:typescript@/, '') : version;
+        if (name === 'typescript-compiler') {
+          expect(version).toBe('npm:typescript@' + pin);
+          expect(entry.name).toBe('typescript');
+          expect(manifest.scripts.typecheck).toContain('node_modules/typescript-compiler/bin/tsc');
+        }
+        expect(pin, name).toMatch(/^\d+\.\d+\.\d+(?:-[\w.-]+)?$/);
+        expect(entry?.version, name).toBe(pin);
       }
     }
   });

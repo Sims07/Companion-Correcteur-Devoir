@@ -137,3 +137,9 @@ python3 scripts/ci_scope.py plan --base "$(git merge-base HEAD origin/main)" --o
 python3 scripts/ci_scope.py run unit --plan /tmp/companion-test-plan.json
 python3 scripts/ci_scope.py run e2e --plan /tmp/companion-test-plan.json
 ```
+
+## Outils de compilation et de contrôle
+
+Utiliser `npm ci`, puis `npm run typecheck` pour invoquer explicitement le compilateur TypeScript 7 installé sous l’alias `typescript-compiler`. Le parseur ESLint 8.76 et les tests d’architecture utilisent encore l’API de TypeScript 6. Retirer cet alias quand le parseur acceptera la version 7. Ne pas dépendre de l’ordre de création du lien `node_modules/.bin/tsc`.
+
+La CI contrôle les dépendances de production à chaque passage. Le lundi, elle inclut les outils de développement et sélectionne toute la suite. Relire les PR Dependabot par famille avant fusion.

@@ -10,6 +10,11 @@ spec.loader.exec_module(scope)
 
 
 class TestScope(unittest.TestCase):
+    def test_dependency_changes_require_full_suite(self):
+        for path in ("package.json", "package-lock.json", "eslint.config.mjs", ".github/dependabot.yml"):
+            with self.subTest(path=path):
+                self.assertTrue(scope.build_plan([path], self.owners)["full"])
+
     def setUp(self):
         self.shared = 'tests/e2e/application-theme.spec.ts'
         self.correction = 'tests/e2e/gradebook.spec.ts'
