@@ -468,3 +468,15 @@
 @media (max-width: 48rem) {
   .notebook-comparison { grid-template-columns: minmax(0, 1fr); }
 }
+.notebook-parent-explanation {
+  grid-column: 1 / -1;
+  color: var(--ds-color-text-muted);
+  overflow-wrap: anywhere;
+}
+.voice-notebook[data-gradebook=true] .voice-notebook-desk[data-review=true] {
+  padding: var(--ds-space-1) var(--ds-space-3);
+  background: var(--ds-color-surface-subtle);
+}
+.voice-notebook[data-gradebook=true] .voice-notebook-desk[data-review=true] h3 {
+  font-size: 1rem;
+}

@@ -1,5 +1,5 @@
 import { NotebookExplanation, NotebookPdf, type ReviewServices } from './NotebookReview.tsx';
-import { lostPoints } from '../domain/notebookReview.ts';
+import { lostPoints, notebookReview } from '../domain/notebookReview.ts';
 import { useVoiceWarmup } from './useVoiceWarmup.ts';
 import { Fragment, useEffect, useEffectEvent, useMemo, useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { sumGradeScores } from '../../shared/domain/scorePrecision.ts';
@@ -630,7 +630,7 @@ function OpenNotebook({ loadCorrection, exportPdf, onCorrectCopies, pendingCopie
                 </Button>
               </div>}
             </div>
-            <section className="voice-notebook-desk" aria-labelledby="voice-notebook-dictation">
+            <section className="voice-notebook-desk" data-review={!!correction && display !== 'hidden'} aria-labelledby="voice-notebook-dictation">
               <header className="voice-notebook-desk-heading">
                 <div className="voice-notebook-desk-title">
                   <div className="voice-notebook-title-line" data-busy={stage !== null}>
@@ -707,6 +707,9 @@ function OpenNotebook({ loadCorrection, exportPdf, onCorrectCopies, pendingCopie
                   const parent = question.parent;
                   const group = parent && (filtered ? losses.find(q => q.parent?.id === parent.id) === question : book.questions[index - 1]?.parent?.id !== parent.id)
                     ? book.questions.filter(item => item.parent?.id === parent.id) : [];
+                  const parentReview = parent && group.length && correction?.snapshot && display !== 'hidden'
+                    ? notebookReview(correction.snapshot, active, { ...parent, maxPoints: sumGradeScores(group.map(item => item.maxPoints)) })
+                    : undefined;
                   const values = group.flatMap(item => {
                     const score = point(active.points, item.id);
                     return score === undefined ? [] : [score];
@@ -718,6 +721,9 @@ function OpenNotebook({ loadCorrection, exportPdf, onCorrectCopies, pendingCopie
                         {values.length ? number.format(sumGradeScores(values)) : '—'} / {number.format(sumGradeScores(group.map(item => item.maxPoints)))}
                         {values.length < group.length && <small> · {values.length}/{group.length} renseignées</small>}
                       </span>
+                      {parentReview?.explanation && <div className="notebook-parent-explanation">
+                        {parentReview.explanation}
+                      </div>}
                     </div>}
                     <div key={`${active.id}/${index}/${value}`} className="voice-notebook-score" data-voice-score={state}>
                     <Field label={`${question.numero ?? index + 1}. ${question.label}`} htmlFor={inputId} hint={`Sur ${number.format(question.maxPoints)} ${question.maxPoints === 1 ? 'point' : 'points'}`}>
