@@ -142,6 +142,7 @@ function OpenNotebook({ loadCorrection, exportPdf, onCorrectCopies, pendingCopie
   const correction = archive?.snapshot ? archive : undefined;
   const losses = active && book ? book.questions.filter(question => lostPoints(active, question)) : [];
   const filtered = !!correction && display === 'lost';
+  const previousCopy = book && active ? book.copies[book.copies.indexOf(active) - 1] : undefined;
   const nextCopy = book && active ? book.copies[book.copies.indexOf(active) + 1] : undefined;
   const validRubric = !!book && matchesNotebookSource(book, assignment.questions) && book.questions.length > 0;
   const locked = !validRubric || stage !== null;
@@ -597,7 +598,13 @@ function OpenNotebook({ loadCorrection, exportPdf, onCorrectCopies, pendingCopie
               <div className="voice-student">
                 <h3 ref={studentHeading} tabIndex={-1} id="voice-notebook-points"
                   aria-label={active ? `Points · ${active.label}` : undefined}>{active?.label ?? 'Points par question'}</h3>
-                {active && <small>Copie {book.copies.indexOf(active) + 1} sur {book.copies.length}</small>}
+                {active && <div className="notebook-review-tools">
+                  {correction && <Button variant="quiet" aria-label="Élève précédent" disabled={locked || !previousCopy}
+                    onClick={() => { if (previousCopy && update(current => selectNotebookCopy(current, previousCopy.id), undefined, true)) setSearch(''); }}>‹</Button>}
+                  <small>Copie {book.copies.indexOf(active) + 1} sur {book.copies.length}</small>
+                  {correction && <Button variant="quiet" aria-label="Élève suivant" disabled={locked || !nextCopy}
+                    onClick={() => { if (nextCopy && update(current => selectNotebookCopy(current, nextCopy.id), undefined, true)) setSearch(''); }}>›</Button>}
+                </div>}
               </div>
               {active && <div className="voice-notebook-copy-actions">
                 <div className="voice-total">
