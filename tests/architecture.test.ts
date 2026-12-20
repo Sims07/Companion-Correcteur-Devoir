@@ -99,7 +99,8 @@ describe('hexagonal architecture boundaries', () => {
   });
 
   it('keeps readable intents on every grading network phase', () => {
-    const ollama = source('../src/correction/adapters/ai/ollamaProvider.ts');
+    const ollama = ['ollamaProvider', 'ollamaModels', 'ollamaRubricImport', 'gradingStream']
+      .map(name => source(`../src/correction/adapters/ai/${name}.ts`)).join('\n');
     for (const intent of [
       'Vérifier la disponibilité du modèle', 'Précharger le modèle', 'Lire et transcrire une page de copie',
       'Analyser le critère', 'Arbitrer les désaccords entre modèles', 'Lire et transcrire une page du barème',
