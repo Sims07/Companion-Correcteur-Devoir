@@ -1298,11 +1298,16 @@ test('target average previews a local scenario and leaves grades untouched on ca
   const goal = dialog.getByLabel('Moyenne souhaitée');
   await expect(dialog.getByText('Garder le devoir sur 20 points')).toBeVisible();
   await expect(dialog.getByText(/5 → 5,25 → 5,5 pts/)).toBeVisible();
+  // The initial automatic search can disable the stepper between pointerdown and click.
+  // Wait for a selectable result, as a teacher comparing successive scenarios would.
+  await expect(goal).toHaveValue('11,00');
+  await expect(dialog.getByRole('radio').first()).toBeChecked();
   await dialog.getByRole('button',{name:/Diminuer la moyenne/}).click();
   await expect(goal).toHaveValue('10,75');
   await goal.fill('9');
   await expect(dialog.getByText(/Pour viser moins de/)).toBeVisible();
   await goal.fill('10,75');
+  await expect(dialog.getByRole('radio').first()).toBeChecked();
   await dialog.getByRole('button',{name:/Augmenter la moyenne/}).click();
   await expect(goal).toHaveValue('11,00');
   await expect(dialog.getByRole('radio').first()).toBeChecked();
