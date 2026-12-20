@@ -214,14 +214,16 @@ test(release ? 'a closed saved copy reloads only its archived pages on browser B
       };
     });
     const archiveReads = () => page.evaluate(() => (window as Window & { archivePageReads?: string[] }).archivePageReads);
-    await page.getByRole('button', { name: 'Voir les copies corrigées' }).click();
-    await expect(page.getByRole('heading', { name: 'Suivi des copies' })).toBeVisible();
-    await expect(page.getByRole('img', { name: "Page de travail 1 de la copie" }).first()).toHaveCount(0);
-    expect(await archiveReads()).toEqual([]);
-    await page.goBack();
-    await expect(page.getByRole('button', { name: 'Recorriger la copie' })).toBeVisible();
-    await expect(page.getByRole('img', { name: "Page de travail 1 de la copie" }).first()).toBeVisible();
-    expect(await archiveReads()).toEqual(['validated-copy']);
+    for (let cycle = 0; cycle < 2; cycle++) {
+      await page.getByRole('button', { name: 'Voir les copies corrigées' }).click();
+      await expect(page.getByRole('heading', { name: 'Suivi des copies' })).toBeVisible();
+      await expect(page.getByRole('img', { name: "Page de travail 1 de la copie" }).first()).toHaveCount(0);
+      expect(await archiveReads()).toHaveLength(cycle);
+      await page.goBack();
+      await expect(page.getByRole('button', { name: 'Recorriger la copie' })).toBeVisible();
+      await expect(page.getByRole('img', { name: "Page de travail 1 de la copie" }).first()).toBeVisible();
+      expect(await archiveReads()).toEqual(Array(cycle + 1).fill('validated-copy'));
+    }
     return;
   }
 

@@ -1,9 +1,16 @@
+import { assignmentProfilesKey, activeAssignmentKey, assignmentTitleKey, noAssignment, defaultQuestion, initialRubric, type AssignmentProfile } from './useAssignmentWorkspace.ts';
+import { useAssignmentWorkspace } from './useAssignmentWorkspace.ts';
+import { useSeriesPreparation } from './useSeriesPreparation.ts';
+import { useNotebookNavigation } from './useNotebookNavigation.ts';
+import { useLaboratoryReports } from './useLaboratoryReports.ts';
+import { prepareFinalReview, persistFinalCorrection } from '../../correction/application/finalizeCorrection.ts';
+import { stageBatchRegrading } from '../../correction/application/stageBatchRegrading.ts';
 import { useScopedArchive } from './useScopedArchive.ts';
 import { useNavigationPerformance } from './useNavigationPerformance.ts';
 import { NotebookCopyFrame } from '../../correction/ui/NotebookTabs.tsx';
 import { Gradebook } from '../../correction/ui/Gradebook.tsx';
-import { assessmentTypes, categoryOffset, levels, locationOf, orderGradebookItems, type GradebookSelection, type AssessmentType } from '../../correction/domain/gradebook.ts';
-import { VoiceNotebook } from '../../correction/ui/VoiceNotebook.tsx';
+import { assessmentTypes, categoryOffset, levels, locationOf, orderGradebookItems, type AssessmentType } from '../../correction/domain/gradebook.ts';
+
 import { VoiceDictationSettingsPanel } from '../../correction/ui/VoiceDictationSettings.tsx';
 import type { VoiceDictationSettings, VoiceNotebookPort } from '../../correction/ports/voiceNotebook.ts';
 import type { RadarPromotions } from '../../evaluation/ports/radarPromotions.ts';
@@ -30,12 +37,12 @@ import { supportsLocalSystemOne, aiTransport, endpointForTransport, type AiTrans
 import { CopyActionIcon } from '../../correction/ui/components/CopyActionIcon.tsx';
 import { extractDiagramGraphEvidence, extractDiagramGraphEvidenceV2, graphGradingContext } from '../../evaluation/application/diagramGraphEvidence.ts';
 import { biologyPoints, campaignGroups, scienceMethods } from '../../evaluation/domain/radarTimeline.ts';
-import { EvaluationRadarHome, type RadarDomain } from '../../evaluation/ui/components/EvaluationRadarHome.tsx';
+import { type RadarDomain } from '../../evaluation/ui/components/EvaluationRadarHome.tsx';
 import type { BiologyMethod } from '../../evaluation/domain/radarRemainingMethods.ts';
 import { RadarBatteryContext } from '../../evaluation/ui/components/RadarBatteryContext.tsx';
 import { describeRadarBattery, type RadarBatteryExecution } from '../../evaluation/domain/radarBatteryExecution.ts';
 import { restoredModelId } from '../../evaluation/ui/components/ScientificDiagramRadar.tsx';
-import { EvaluationCampaigns, type CampaignFilter } from '../../evaluation/ui/components/EvaluationCampaigns.tsx';
+import { type CampaignFilter } from '../../evaluation/ui/components/EvaluationCampaigns.tsx';
 import { EvaluationIssueButton } from '../../evaluation/ui/components/EvaluationIssueButton.tsx';
 import { countedUsableBiologyGrades, buildEvaluationIssueReport } from '../../evaluation/domain/evaluationIssueReport.ts';
 import { NotificationCenter } from '../../shared/ui/components/NotificationCenter.tsx';
@@ -46,7 +53,7 @@ import { resolveEvaluationActivityOutcome, type EvaluationActivityStatus } from 
 import { awaitOrAbort } from '../../shared/domain/awaitOrAbort.ts';
 import { ContractPreparationPanel } from '../../correction/ui/components/ContractPreparationPanel.tsx';
 import { QuestionContractEditor, QuestionScopePreview } from '../../correction/ui/components/QuestionContractEditor.tsx';
-import { useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { FilePicker } from '../../shared/ui/components/FilePicker.tsx';
 import { DirectRubricExperiment } from '../../correction/ui/DirectRubricExperiment.tsx';
 import { useScientificDiagramDraft } from '../../shared/ui/useScientificDiagramDraft.ts';
@@ -73,7 +80,7 @@ import { createAsyncActionGuard } from '../../shared/domain/asyncActionGuard.ts'
 import { normalizeGradeScore, parseGradingProposal, subcriterionRationale, toReviewedCriteria, type GradingProposal, type ReviewedCriterion, type CriterionProposal } from '../../correction/domain/grading.ts';
 import { ReviewSubcriterionPoints } from '../../correction/ui/components/ReviewSubcriterionPoints.tsx';
 import { editReviewedSubcriterionPoints, editableReviewedSubcriteria, resolveReviewedSubcriterion, resolveManualCriterionOverride, type SubcriterionTeacherDecision } from '../../correction/domain/subcriterionReview.ts';
-import { prepareBulkEvidenceReview, validateReviewedCorrection } from '../../correction/domain/reviewFinalization.ts';
+import { prepareBulkEvidenceReview } from '../../correction/domain/reviewFinalization.ts';
 import { calculateReportedTokensPerSecondForStage, canCompareModelEvaluationRecords, toModelEvaluationSummary, getModelEvaluationStage, runModelEvaluation, sumReportedTokensForStage, sumReportedProviderDurationForRuns, sumReportedProviderDurationForStage, type ModelEvaluationProgress, type ModelEvaluationRecord, type ModelEvaluationResultSnapshot, type ModelEvaluationConfiguration } from '../../evaluation/domain/modelEvaluation.ts';
 import { getRubricSubcriteria, rubricEvaluationSignature, validateRubric, type Rubric, type RubricCriterion } from '../../correction/domain/rubric.ts';
 import { getTeacherEntryStep } from '../../correction/domain/teacherJourney.ts';
@@ -121,7 +128,7 @@ import { buildLocalDecisionBenchmark } from '../../evaluation/domain/localDecisi
 import { compareVisualDecisions, extractVisualDecisions, summarizeModelEvaluationScores, visualChoiceLabels } from '../../evaluation/domain/visualDecisionEvaluation.ts';
 import { isNativeDecisionModel } from '../../correction/domain/systemOneDecision.ts';
 import { PILOT_CASES, PILOT_PROTOCOL_ID, PILOT_QUESTION, PILOT_RUBRIC, PILOT_TITLE, buildPilotReport, isLocalPilotConfiguration, isLocalPilotProfile, isLoopbackPilotEndpoint, pilotSelectionIssue, selectPilotProfiles, type PilotCase, type PilotRun } from '../../evaluation/domain/pilotEvaluationProtocol.ts';
-import { PilotEvaluationPanel } from '../../evaluation/ui/components/PilotEvaluationPanel.tsx';
+
 import { BiologyTeacherRadar } from '../../evaluation/ui/components/BiologyTeacherRadar.tsx';
 import { describeAiConnectionFailure } from '../../shared/domain/aiConnectionDiagnostic.ts';
 import { biologyRadarObservations, loadBiologyRadarHistory, mergeBiologyRadarHistory, saveBiologyRadarHistory } from '../../evaluation/domain/biologyTeacherRadar.ts';
@@ -129,16 +136,15 @@ import type { DiagramThinkSetting, EvaluationVisionGateway } from '../../evaluat
 import { ScientificDiagramProtocolPanel, downloadScientificDiagramJson, type DiagramProtocolRequest } from '../../evaluation/ui/components/ScientificDiagramProtocolPanel.tsx';
 import { ResponsesCompatibilityPanel } from '../../evaluation/ui/components/ResponsesCompatibilityPanel.tsx';
 import { ZoomWitnessPanel } from '../../evaluation/ui/components/ZoomWitnessPanel.tsx';
-import { ScientificDiagramLabHistory } from '../../evaluation/ui/components/ScientificDiagramLabHistory.tsx';
+
 import type { RadarMissingTestRequest } from '../../evaluation/domain/diagramLabRadarLaunch.ts';
 import { type DiagramLabReport, type DiagramLabArchiveEntry } from '../../evaluation/domain/diagramLabHistory.ts';
 import type { DiagramDecisionCheckpoint } from '../../evaluation/domain/diagramLabHistory.ts';
-import { createDiagramLabArchiveWriter } from '../../evaluation/application/diagramLabArchiveWriter.ts';
 import { radarEvaluationOutcome, RADAR_TEST_PROTOCOL_NAMES } from '../../evaluation/domain/diagramLabRadarLaunch.ts';
 import { radarProfileThinking, scopeRadarEntries } from '../../evaluation/domain/radarConfigurations.ts';
 import { shouldRetryInvalidDiagramRecord } from '../../evaluation/domain/diagramRunRecovery.ts';
 import type { DiagramLabArchiveRepository } from '../../evaluation/ports/diagramLabArchiveRepository.ts';
-import { initialAssignmentRubric, type AssignmentKind } from '../../correction/domain/assignmentKind.ts';
+import { initialAssignmentRubric } from '../../correction/domain/assignmentKind.ts';
 import { DiagramRubricQuickAccess } from '../../correction/ui/components/DiagramRubricQuickAccess.tsx';
 import { evaluateLogprobRadar } from '../../evaluation/application/evaluateLogprobRadar.ts';
 import { createDecisionDiagramShortcut, decisionHybridDiagramMethod, type DiagramDecisionRun } from '../../correction/api/index.ts';
@@ -155,7 +161,7 @@ import { buildQuestionContractRepeatabilityReport, questionContractRepeatability
 import { runPilotCriterionConcurrency, type PilotConcurrencyRun } from '../../evaluation/application/pilotCriterionConcurrency.ts';
 import type { PilotModelMemoryRelease } from '../../evaluation/ports/pilotModelMemory.ts';
 import { ObservabilityDashboard } from './ObservabilityDashboard.tsx';
-import { NetworkInspector } from './NetworkInspector.tsx';
+
 import { availableBrowserPage, workspaceVisibility, type WorkspacePreferences } from '../domain/workspaceVisibility.ts';
 import type { WorkspacePreferencesStorage } from '../ports/workspacePreferences.ts';
 import { WorkspaceSettings } from './WorkspaceSettings.tsx';
@@ -215,35 +221,7 @@ interface PilotRunOptions {
   retainModelAfterRun?: boolean;
 }
 
-const initialRubric: Rubric = {
-  title: 'Barème de biologie — exemple',
-  criteria: [
-    { id: 'knowledge', title: 'Connaissances scientifiques', description: 'Exactitude des notions et du vocabulaire.', maxPoints: 8 },
-    { id: 'reasoning', title: 'Raisonnement', description: 'Qualité de l’argumentation et des liens logiques.', maxPoints: 7 },
-    { id: 'clarity', title: 'Clarté de la réponse', description: 'Structure et lisibilité de la réponse.', maxPoints: 5 },
-  ],
-};
-
-const defaultQuestion = 'Évaluez la réponse manuscrite à la question de biologie. Justifiez chaque attribution de points à partir des éléments visibles de la copie.';
-
 type DiagnosticCriterionScore = { criterionId: string; title: string; points: number; maxPoints: number };
-
-type AssignmentProfile = {
-  id: string;
-  title: string;
-  description?: string;
-  educationLevel?: string;
-  classLabel?: string;
-  assessmentDate?: string;
-  assessmentType?: AssessmentType;
-  simpleRubric?: boolean;
-  rubric: Rubric;
-  question: string;
-  correctionMode: 'integrated' | 'separate';
-  hasScientificDiagrams?: boolean;
-  kind?: AssignmentKind;
-  annotationInkColor?: TeacherAnnotationInkColor;
-};
 
 type AssignmentDraft = {
   executionSnapshot?: CorrectionExecutionSnapshot;
@@ -293,55 +271,6 @@ function readSelectedEvaluationProfileIds(): string[] {
   } catch { return []; }
 }
 
-const assignmentProfilesKey = 'companion-correcteur:assignments:v1';
-const activeAssignmentKey = 'companion-correcteur:active-assignment:v1';
-
-// Blank workspace state, never a stored assignment. Keep the legacy seed only for an uninitialized library.
-const noAssignment: AssignmentProfile = {
-  id: '', title: '', rubric: { title: '', criteria: [] }, question: defaultQuestion, correctionMode: 'integrated',
-};
-
-function readActiveAssignmentProfile(): AssignmentProfile {
-  const profiles = readAssignmentProfiles();
-  // A deep link is authoritative for the selected devoir, without changing
-  // the stored default when the user visits the home or another workspace.
-  const page = parseBrowserPage(window.location.hash);
-  if (page?.kind === 'teacher') {
-    const linked = profiles.find((profile) => profile.id === page.assignmentId);
-    if (linked) return linked;
-  }
-  try {
-    const savedId = window.localStorage.getItem(activeAssignmentKey);
-    const savedProfile = profiles.find((profile) => profile.id === savedId);
-    if (savedProfile) return savedProfile;
-  } catch { /* Use the first available assignment if local storage is unavailable. */ }
-  return profiles[0] ?? noAssignment;
-}
-
-function readAssignmentProfiles(): AssignmentProfile[] {
-  try {
-    const saved = window.localStorage.getItem(assignmentProfilesKey);
-    if (saved) {
-      const parsed: unknown = JSON.parse(saved);
-      if (Array.isArray(parsed)) {
-        const valid = parsed.filter((item): item is AssignmentProfile =>
-          typeof item?.id === 'string' && typeof item?.title === 'string' &&
-          typeof item?.question === 'string' &&
-          (item?.correctionMode === 'integrated' || item?.correctionMode === 'separate') &&
-          typeof item?.rubric?.title === 'string' && Array.isArray(item?.rubric?.criteria)
-        );
-        if (valid.length || parsed.length === 0) return valid;
-      }
-    }
-  } catch { /* Fall back to the single-devoir preference from earlier versions. */ }
-  return [{
-    id: 'assignment-default',
-    title: readAssignmentTitle(),
-    rubric: initialRubric,
-    question: defaultQuestion,
-    correctionMode: 'integrated',
-  }];
-}
 
 type TimingRecord = {
   id: string;
@@ -374,7 +303,6 @@ type TimingRecord = {
 };
 
 const timingHistoryKey = 'companion-correcteur:timing-history:v1';
-const assignmentTitleKey = 'companion-correcteur:assignment-title:v1';
 const timingHistoryLimit = 100;
 
 type DiagnosticUsageGroup = {
@@ -427,11 +355,6 @@ function formatTokenCount(value: number | undefined): string {
 
 function diagnosticStageLabel(stage: DiagnosticUsageGroup['stage']): string {
   return stage === 'reading' ? 'Lecture / transcription' : stage === 'arbitration' ? 'Arbitrage' : 'Analyse';
-}
-
-function readAssignmentTitle(): string {
-  try { return window.localStorage.getItem(assignmentTitleKey) || 'Devoir de biologie'; }
-  catch { return 'Devoir de biologie'; }
 }
 
 function readTimingHistory(): TimingRecord[] {
@@ -492,6 +415,12 @@ function useLaboratoryInput<T>(laboratory: boolean, initial: T | (() => T), test
   return [value, setValue, teacher[0]] as const;
 }
 
+const VoiceNotebook = lazy(() => import('../../correction/ui/VoiceNotebook.tsx').then(module => ({ default: module.VoiceNotebook })));
+const PilotEvaluationPanel = lazy(() => import('../../evaluation/ui/components/PilotEvaluationPanel.tsx').then(module => ({ default: module.PilotEvaluationPanel })));
+const ScientificDiagramLabHistory = lazy(() => import('../../evaluation/ui/components/ScientificDiagramLabHistory.tsx').then(module => ({ default: module.ScientificDiagramLabHistory })));
+const EvaluationCampaigns = lazy(() => import('../../evaluation/ui/components/EvaluationCampaigns.tsx').then(module => ({ default: module.EvaluationCampaigns })));
+const EvaluationRadarHome = lazy(() => import('../../evaluation/ui/components/EvaluationRadarHome.tsx').then(module => ({ default: module.EvaluationRadarHome })));
+const NetworkInspector = lazy(() => import('./NetworkInspector.tsx').then(module => ({ default: module.NetworkInspector })));
 export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorage, evaluationVision = {}, service, archiveService, evaluationService, backgroundCorrectionService, diagramAnalysisService, diagramLabArchive, storageDiagnosticsService, releasePilotModels, publishedExecutionProfiles, operationalStorage, experimentalLab }: { voiceNotebook?: VoiceNotebookPort; radarPromotions?: RadarPromotions; workspacePreferencesStorage: WorkspacePreferencesStorage; evaluationVision?: EvaluationVisionGateway; service: CorrectionWorkspaceService; archiveService: LocalCorrectionService; evaluationService: ModelEvaluationService; backgroundCorrectionService?: BackgroundCorrectionService; diagramAnalysisService: ScientificDiagramAnalysisService; diagramLabArchive?: DiagramLabArchiveRepository; storageDiagnosticsService?: StorageDiagnosticsService; releasePilotModels?: PilotModelMemoryRelease; publishedExecutionProfiles?: PublishedExecutionProfiles; operationalStorage?: OperationalConfigurationStorage; experimentalLab?: ExperimentalLabRepository }) {
   const diagramArchive = diagramLabArchive ?? inactiveDiagramLabArchive;
   const [workspacePreferences, setWorkspacePreferences] = useState(() => workspacePreferencesStorage.read());
@@ -530,39 +459,29 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
     retryDiagramCriterion: async () => undefined,
     setAutomatic: async () => undefined,
   }, [backgroundCorrectionService]);
-  const [assignmentProfiles, setAssignmentProfiles] = useState<AssignmentProfile[]>(readAssignmentProfiles);
-  const [activeAssignmentId, setActiveAssignmentId] = useState(() => readActiveAssignmentProfile().id);
-  const [simpleRubric, setSimpleRubric] = useState(() => readActiveAssignmentProfile().simpleRubric === true);
-  const [assignmentKind, setAssignmentKind] = useState<AssignmentKind>(() => readActiveAssignmentProfile().kind ?? 'standard');
-  const isScientificDiagramAssignment = assignmentKind === 'scientific-diagram';
-  const [showAssignmentsHome, setShowAssignmentsHome] = useState(
-    () => !activeAssignmentId || parseBrowserPage(window.location.hash)?.kind !== 'teacher');
+  const {
+    initialAssignment, assignmentProfiles, setAssignmentProfiles, activeAssignmentId, setActiveAssignmentId,
+    simpleRubric, setSimpleRubric, assignmentKind, setAssignmentKind,
+    isScientificDiagramAssignment, showAssignmentsHome, setShowAssignmentsHome, assignmentTitle,
+    setAssignmentTitle, assignmentDescription, setAssignmentDescription, educationLevel,
+    setEducationLevel, classLabel, setClassLabel, assessmentType, setAssessmentType,
+    assessmentDate, setAssessmentDate,
+  } = useAssignmentWorkspace();
   const [voiceDictationOverride, setVoiceDictationSettings] = useState<VoiceDictationSettings | null>(
     () => voiceNotebook?.preferences?.load() ?? null,
   );
-  const [startWithResults, setStartWithResults] = useState<boolean | 'scale'>(false);
-  const [savingNotebookDraft, setSavingNotebookDraft] = useState(false);
-  const [notebookSession, setNotebookSession] = useState<string | undefined>(() => {
-    const page = parseBrowserPage(window.location.hash);
-    return page?.kind === 'teacher' && page.notebook ? page.assignmentId : undefined;
-  });
-  const [returnCorrectionId, setReturnCorrectionId] = useState<string>();
-  const [lastNotebookId, setLastNotebookId] = useState<string>();
-  const [voiceNotebookAssignmentId, setVoiceNotebookAssignmentId] = useState<string | null>(null);
+  const {
+    startWithResults, setStartWithResults, savingNotebookDraft, setSavingNotebookDraft,
+    notebookSession, setNotebookSession, returnCorrectionId, setReturnCorrectionId,
+    lastNotebookId, setLastNotebookId, voiceNotebookAssignmentId, setVoiceNotebookAssignmentId,
+    expertGradebook, setExpertGradebook, gradebookSelection, setGradebookSelection,
+  } = useNotebookNavigation();
   const [assignmentRemovalError, setAssignmentRemovalError] = useState('');
   const [pendingRemoval, setPendingRemoval] = useState<{ kind: 'assignment'; profile: AssignmentProfile } | { kind: 'copy'; job: BackgroundCorrectionJob } | null>(null);
   const [showCopyIntake, setShowCopyIntake] = useState(
     () => { const page = parseBrowserPage(window.location.hash); return page?.kind === 'teacher' && page.section === 'add'; });
   const [copyOverviewNotice, setCopyOverviewNotice] = useState('');
   const [assignmentDrafts, setAssignmentDrafts] = useState<Record<string, AssignmentDraft>>({});
-  const [assignmentTitle, setAssignmentTitle] = useState(() => readActiveAssignmentProfile().title);
-  const [assignmentDescription, setAssignmentDescription] = useState(() => readActiveAssignmentProfile().description ?? '');
-  const [educationLevel, setEducationLevel] = useState(() => readActiveAssignmentProfile().educationLevel ?? '');
-  const [classLabel, setClassLabel] = useState(() => readActiveAssignmentProfile().classLabel ?? '');
-  const [expertGradebook, setExpertGradebook] = useState(Boolean(notebookSession));
-  const [gradebookSelection, setGradebookSelection] = useState<GradebookSelection>();
-  const [assessmentType, setAssessmentType] = useState(() => readActiveAssignmentProfile().assessmentType);
-  const [assessmentDate, setAssessmentDate] = useState(() => readActiveAssignmentProfile().assessmentDate ?? '');
   const [teacherStep, setTeacherStep] = useState<'details' | 'rubric' | 'overview' | 'copy' | 'progress' | 'review'>(() => {
     const page = parseBrowserPage(window.location.hash);
     if (page?.kind === 'teacher') {
@@ -570,14 +489,14 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
       if (page.section === 'new-copy') return 'copy';
       return 'overview'; // A selected copy must first be loaded from IndexedDB.
     }
-    return getTeacherEntryStep(readActiveAssignmentProfile().rubric) === 'copies' ? 'overview' : 'rubric';
+    return getTeacherEntryStep(initialAssignment.rubric) === 'copies' ? 'overview' : 'rubric';
   });
   const [showAiSettings, setShowAiSettings] = useState(() => parseBrowserPage(window.location.hash)?.kind === 'ai-settings');
   const { filter: copyOverviewFilter, setFilter: setCopyOverviewFilter, filterTouched: copyOverviewFilterTouched,
     setFilterTouched: setCopyOverviewFilterTouched, query: copyOverviewQuery, setQuery: setCopyOverviewQuery } =
     useCopyOverviewNavigation(activeAssignmentId, interfaceMode === 'teacher' && !showAssignmentsHome && !showAiSettings && teacherStep === 'overview');
   const lastTeacherPages = useRef(new Map<string, Extract<BrowserPage, { kind: 'teacher' }>>());
-  const [rubric, setRubric, teacherRubric] = useLaboratoryInput<Rubric>(inLaboratory, () => readActiveAssignmentProfile().rubric, () => structuredClone(initialRubric));
+  const [rubric, setRubric, teacherRubric] = useLaboratoryInput<Rubric>(inLaboratory, () => initialAssignment.rubric, () => structuredClone(initialRubric));
   const foregroundExecution = useRef<CorrectionExecutionSnapshot | undefined>(undefined);
   const [archivedExecution, setArchivedExecution] = useState<{ id: string; execution: ReturnType<typeof describeExecution> }>();
   const publishedProfileReader = useMemo(() => {
@@ -610,7 +529,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   const activeCorrectionAbortController = useRef<AbortController | null>(null);
   const rubricImportDiagnosticRuns = useRef<DiagnosticModelResult[]>([]);
   const [rubricFileImporting, setRubricFileImporting] = useState(false);
-  const [question, setQuestion] = useLaboratoryInput(inLaboratory, () => readActiveAssignmentProfile().question, defaultQuestion);
+  const [question, setQuestion] = useLaboratoryInput(inLaboratory, () => initialAssignment.question, defaultQuestion);
   const [endpoint, setEndpoint] = useState(() => readAiModelConfiguration().endpoint);
   const [apiCompatible, setApiCompatible] = useState(() => readAiModelConfiguration().apiCompatible);
   const [apiKey, setApiKey] = useState(() => readAiModelConfiguration().apiKey);
@@ -778,60 +697,16 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   useEffect(() => {
     if (!saveBiologyRadarHistory(biologyRadarHistory)) setError('Historique biologique non sauvegardé. Exportez les résultats du radar avant de quitter.');
   }, [biologyRadarHistory]);
-  const [pilotImages, setPilotImages] = useState<Record<string, ImageInput[]>>({});
-  const [pilotBusy, setPilotBusy] = useState(false);
-  const [pilotUploadingCase, setPilotUploadingCase] = useState<string | null>(null);
-  const [pilotCurrentCase, setPilotCurrentCase] = useState<string | null>(null);
-  const [pilotMessage, setPilotMessageState] = useState('');
-  const pilotMessageRef = useRef('');
-  function setPilotMessage(message: string) {
-    pilotMessageRef.current = message;
-    setPilotMessageState(message);
-  }
-  const [diagramProtocolProgress, setDiagramProtocolProgress] = useState('');
-  // Keep reports outside the conditionally mounted configuration workspace.
-  // Switching to the network inspector must not discard a completed or partial benchmark.
-  const [diagramProtocolReport, setDiagramProtocolReport] = useState<ReturnType<typeof buildScientificDiagramProtocolReport> | null>(null);
-  const [diagramFixtureReport, setDiagramFixtureReport] = useState<(ReturnType<typeof buildScientificDiagramFixtureReport> & Pick<DiagramLabReport, 'resumeFingerprints' | 'resumeScope' | 'resumedFrom' | 'resumeHistory'>) | null>(null);
-  const [diagramSensitivityReport, setDiagramSensitivityReport] = useState<ReturnType<typeof buildScientificDiagramSensitivityReport> | null>(null);
-  const [diagramBlindGraphReport, setDiagramBlindGraphReport] = useState<ReturnType<typeof buildBlindVisualObservationReport> | null>(null);
-  const [diagramHistoryRevision, setDiagramHistoryRevision] = useState(0);
-  const [diagramHistoryError, setDiagramHistoryError] = useState('');
-  const diagramArchiveWriter = useMemo(() => createDiagramLabArchiveWriter(diagramArchive), [diagramArchive]);
-  const radarTrial = useRef<NonNullable<RadarMissingTestRequest['trial']> | null>(null);
-  const activeDiagramReportRef = useRef<'fixture' | 'sensitivity' | 'graph' | 'personal' | null>(null);
-  // Intermediate updates remain visible in the local archive, but a completed
-  // battery is also saved explicitly before the next automatic battery starts.
-  // The writer serializes calls and prevents late partial effects from
-  // downgrading a finished report.
-  useEffect(() => {
-    const pending: Array<{ kind: 'fixture' | 'sensitivity' | 'graph' | 'personal'; report: DiagramLabReport }> = [];
-    if (diagramFixtureReport) pending.push({ kind: 'fixture', report: diagramFixtureReport });
-    if (diagramSensitivityReport) pending.push({ kind: 'sensitivity', report: diagramSensitivityReport });
-    if (diagramBlindGraphReport) pending.push({ kind: 'graph', report: diagramBlindGraphReport });
-    if (diagramProtocolReport) pending.push({ kind: 'personal', report: diagramProtocolReport });
-    if (!pending.length) return;
-    void Promise.all(pending.map(({ kind, report }) =>
-      diagramArchiveWriter.save(report, pilotBusy && activeDiagramReportRef.current === kind ? 'running' : 'finished')))
-      .then(() => {
-        setDiagramHistoryError('');
-        setDiagramHistoryRevision((value) => value + 1);
-      })
-      .catch((cause) => setDiagramHistoryError(cause instanceof Error ? cause.message : String(cause)));
-  }, [diagramFixtureReport, diagramSensitivityReport, diagramBlindGraphReport, diagramProtocolReport, pilotBusy, diagramArchiveWriter]);
-
-  async function persistFinishedDiagramReport(report: DiagramLabReport) {
-    try {
-      await diagramArchiveWriter.save(report, 'finished');
-      setDiagramHistoryError('');
-      setDiagramHistoryRevision((value) => value + 1);
-    } catch (cause) {
-      setDiagramHistoryError(cause instanceof Error ? cause.message : String(cause));
-      throw cause;
-    }
-  }
-  const blindGraphAbortRef = useRef<AbortController | null>(null);
-  const pilotStopRef = useRef(false);
+  const {
+    pilotImages, setPilotImages, pilotBusy, setPilotBusy, pilotUploadingCase,
+    setPilotUploadingCase, pilotCurrentCase, setPilotCurrentCase, pilotMessage, pilotMessageRef,
+    setPilotMessage, diagramProtocolProgress, setDiagramProtocolProgress, diagramProtocolReport,
+    setDiagramProtocolReport, diagramFixtureReport, setDiagramFixtureReport,
+    diagramSensitivityReport, setDiagramSensitivityReport, diagramBlindGraphReport,
+    setDiagramBlindGraphReport, diagramHistoryRevision, diagramHistoryError,
+    setDiagramHistoryError, diagramArchiveWriter, radarTrial, activeDiagramReportRef,
+    persistFinishedDiagramReport, blindGraphAbortRef, pilotStopRef,
+  } = useLaboratoryReports(diagramArchive);
   const pilotMemoryErrorRef = useRef<string | null>(null);
   const [modelEvaluationResults, setModelEvaluationResults] = useState<ModelEvaluationResultSnapshot[]>([]);
   const [sessionEvaluations, setSessionEvaluations] = useState<ModelEvaluationRecord[]>([]);
@@ -862,8 +737,8 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
 
   const [detectedModels, setDetectedModels] = useState<OllamaModel[]>([]);
   const availableModels = detectedModels.map(model => model.name);
-  const [correctionMode, setCorrectionMode] = useLaboratoryInput<'integrated' | 'separate'>(inLaboratory, () => readActiveAssignmentProfile().correctionMode, 'integrated');
-  const [hasScientificDiagrams, setHasScientificDiagrams] = useLaboratoryInput(inLaboratory, () => readActiveAssignmentProfile().hasScientificDiagrams ?? false, false);
+  const [correctionMode, setCorrectionMode] = useLaboratoryInput<'integrated' | 'separate'>(inLaboratory, () => initialAssignment.correctionMode, 'integrated');
+  const [hasScientificDiagrams, setHasScientificDiagrams] = useLaboratoryInput(inLaboratory, () => initialAssignment.hasScientificDiagrams ?? false, false);
   const [scientificDiagramAnalysis, setScientificDiagramAnalysis] = useLaboratoryInput<ScientificDiagramAnalysis | null>(inLaboratory, null, null);
   const [pageClassifications, setPageClassifications] = useLaboratoryInput<ScientificPageClassification[] | null>(inLaboratory, null, null);
   const [rotationSuggestions, setRotationSuggestions] = useLaboratoryInput<Record<number, { degrees: 90 | 180 | 270; preview: ImageInput }>>(inLaboratory, {}, {});
@@ -880,7 +755,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   const [selectedSeriesPreviewJob, setSelectedSeriesPreviewJob] = useState<BackgroundCorrectionJob | null>(null);
   const [queuedViewerFullJob, setQueuedViewerFullJob] = useState<BackgroundCorrectionJob | null>(null);
   const loadDashboardHistory = useCallback(() => diagramArchive.list(), [diagramArchive]);
-  const dashboardHistoryError = useCallback((cause: unknown) => setDiagramHistoryError(String(cause)), []);
+  const dashboardHistoryError = useCallback((cause: unknown) => setDiagramHistoryError(String(cause)), [setDiagramHistoryError]);
   const { rows: dashboardEntries } = useScopedArchive(
     interfaceMode === 'diagnostic' && ['dashboard', 'campaigns'].includes(evaluationWorkspaceStep),
     loadDashboardHistory, dashboardHistoryError, diagramHistoryRevision);
@@ -954,18 +829,15 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   const [currentBackgroundJobId, setCurrentBackgroundJobId] = useState<string | null>(null);
   const [retryingDiagramCriterion, setRetryingDiagramCriterion] = useState<{ jobId: string; criterionId: string } | null>(null);
   const retryDiagramCriterionAction = useRef(createAsyncActionGuard());
-  const [backgroundCopyLabel, setBackgroundCopyLabel] = useState('');
-  const [seriesPickerVersion, setSeriesPickerVersion] = useState(0);
-  const intakeAssignment = useRef(activeAssignmentId);
-  intakeAssignment.current = activeAssignmentId;
-  const [isPreparingSeriesCopies, setIsPreparingSeriesCopies] = useState(false);
-  const [isStartingSeriesCorrections, setIsStartingSeriesCorrections] = useState(false);
-  const [rotatingQueuedPage, setRotatingQueuedPage] = useState<string | null>(null);
-  const isStartingSeriesCorrectionsRef = useRef(false);
-  const [seriesGroupingMode, setSeriesGroupingMode] = useState<'each-file' | 'group-files'>('each-file');
-  const [correctionSessionMode, setCorrectionSessionMode] = useState<'individual' | 'series'>('individual');
-  const [backgroundCopyDetectTeacherAnnotations, setBackgroundCopyDetectTeacherAnnotations] = useState(false);
-  const [autoBackgroundCorrection, setAutoBackgroundCorrection] = useState(() => { try { return window.localStorage.getItem('companion-correcteur:auto-background-correction:v1') !== 'false'; } catch { return true; } });
+  const {
+    backgroundCopyLabel, setBackgroundCopyLabel, seriesPickerVersion, setSeriesPickerVersion,
+    intakeAssignment, isPreparingSeriesCopies, setIsPreparingSeriesCopies,
+    isStartingSeriesCorrections, setIsStartingSeriesCorrections, rotatingQueuedPage,
+    setRotatingQueuedPage, isStartingSeriesCorrectionsRef, seriesGroupingMode,
+    setSeriesGroupingMode, correctionSessionMode, setCorrectionSessionMode,
+    backgroundCopyDetectTeacherAnnotations, setBackgroundCopyDetectTeacherAnnotations,
+    autoBackgroundCorrection, setAutoBackgroundCorrection,
+  } = useSeriesPreparation(activeAssignmentId);
   // The queue only needs page counts, scores and statuses until a copy is opened.
   const loadQueueOverviews = useCallback(async (assignmentId?: string) => {
     return backgroundService.listJobOverviews?.(assignmentId) ?? backgroundService.listJobs(assignmentId);
@@ -1634,7 +1506,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
       } catch { /* Keep the current assignment usable when browser storage is unavailable. */ }
       return next;
     });
-  }, [activeAssignmentId, assignmentTitle, assignmentDescription, educationLevel, classLabel, assessmentDate, assessmentType, rubric, question, correctionMode, hasScientificDiagrams, assignmentKind, simpleRubric, isFinalized, currentCorrectionId, interfaceMode]);
+  }, [setAssignmentProfiles, activeAssignmentId, assignmentTitle, assignmentDescription, educationLevel, classLabel, assessmentDate, assessmentType, rubric, question, correctionMode, hasScientificDiagrams, assignmentKind, simpleRubric, isFinalized, currentCorrectionId, interfaceMode]);
 
   useEffect(() => {
     let active = true;
@@ -4128,19 +4000,19 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
       setReviewMessage('Le barème a changé. Relancez la correction avant de reporter les notes.');
       return;
     }
-    const reviewToValidate = bulkEvidenceReview?.review ?? review;
-    const reviewValidation = validateReviewedCorrection(manualPart ? writtenRubric : rubric, reviewToValidate);
-    if (!reviewValidation.valid) {
-      setReviewMessage(reviewValidation.errors[0] ?? 'Vérifiez les notes avant de valider la correction.');
+    const decision = prepareFinalReview({
+      rubric: manualPart ? writtenRubric : rubric, review, bulkReview: bulkEvidenceReview?.review,
+      flagged: flaggedCriteriaIds, teacher: interfaceMode === 'teacher', confirmed: acceptWithoutReview,
+    });
+    if (decision.status === 'invalid') {
+      setReviewMessage(decision.message ?? 'Vérifiez les notes avant de valider la correction.');
       return;
     }
-    if (!acceptWithoutReview && (bulkEvidenceReview || (interfaceMode === 'teacher' && flaggedCriteriaIds.size))) {
+    if (decision.status === 'confirm') {
       setReviewOverride({ copyId: currentCopyId, advance: advanceToNextCopy });
       return;
     }
-    const archivedReview = acceptWithoutReview
-      ? reviewToValidate.map(item => flaggedCriteriaIds.has(item.criterionId) ? { ...item, acceptedWithoutReview: true } : item)
-      : review;
+    const archivedReview = decision.review;
     const now = new Date().toISOString();
     const id = currentCorrectionId ?? `correction-${crypto.randomUUID()}`;
     const previous = archivedCorrections.find((item) => item.id === id);
@@ -4186,12 +4058,14 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
       snapshot,
     };
     try {
-      await annotationWrite.current;
-      await archiveService.saveCorrection(correction);
-      if (currentBackgroundJobId) await backgroundService.markCompleted(currentBackgroundJobId);
-      // The validated correction is already stored in the archive. Do not
-      // resurrect its individual in-progress draft after a future refresh.
-      else void foregroundDraft.discard().catch(() => undefined);
+      await persistFinalCorrection(correction, {
+        annotations: annotationWrite.current,
+        save: value => archiveService.saveCorrection(value),
+        complete: () => {
+          if (currentBackgroundJobId) return backgroundService.markCompleted(currentBackgroundJobId);
+          void foregroundDraft.discard().catch(() => undefined);
+        },
+      });
       const memoryCorrectionId = getLocalMemoryCorrectionId();
       const decisionEntries = createDecisionMemoryEntries({
         correctionId: memoryCorrectionId ?? id,
@@ -4942,8 +4816,6 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
     setAssignmentInstructionDraft(undefined);
     setCopyOverviewNotice('Préparation des copies à recorriger…');
     setError('');
-    const staged: string[] = [];
-    let unavailable = 0;
     try {
       const jobs = await backgroundService.listJobSummaries(profile.id);
       const plan = planBatchRegrading(profile.id, archivedCorrectionsForActiveAssignment, jobs);
@@ -4962,40 +4834,19 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
       const rubricFor = (textOnly: boolean) => textOnly
         ? { ...profile.rubric, criteria: partitionScientificRubric(profile.rubric).textCriteria } : profile.rubric;
       await annotationWrite.current;
-      for (const summary of plan.queue) {
-        controller.signal.throwIfAborted();
-        try {
-          const job = await loadFullQueuedJob(summary.id);
-          if (!job || job.assignmentId !== profile.id || !job.images.length || job.images.some(image => !image.base64)) {
-            unavailable += 1;
-            continue;
-          }
-          const currentRubric = rubricFor(job.notebookTextOnly === true);
-          if (!currentRubric.criteria.length) { unavailable += 1; continue; }
-          await backgroundService.retry(job.id, settings, scientific ? 'scientific-diagram-direct' : undefined,
-            { rubric: currentRubric, question: currentQuestion, deferStart: true });
-          staged.push(job.id);
-        } catch { unavailable += 1; }
-      }
-      for (const correction of plan.archived) {
-        controller.signal.throwIfAborted();
-        try {
-          const archived = correction.imagesDeferred ? await archiveService.getCorrection?.(correction.id) : correction;
-          if (!archived?.snapshot) { unavailable += 1; continue; }
-          const textOnly = !scientific && (archived.snapshot.notebookTextOnly === true || fromNotebook);
-          const job = createRegradingJob(archived, {
-            id: profile.id, question: currentQuestion, rubric: rubricFor(textOnly),
-            correctionMode: profile.correctionMode, isScientificDiagram: scientific,
-          }, {
-            id: `queued-copy-${crypto.randomUUID()}`, now: new Date().toISOString(),
-            visionModel: configuration.visionModel ?? '', analysisModel: configuration.analysisModel ?? '',
-            thinking: configuration.thinking ?? false, correctionMethod: configuration.correctionMethod,
-          });
-          await backgroundService.enqueue({ ...job, labelManuallyEdited: true, notebookTextOnly: textOnly, holdForTeacher: true }, settings);
-          staged.push(job.id);
-        } catch { unavailable += 1; }
-      }
-      controller.signal.throwIfAborted();
+      const { staged, unavailable } = await stageBatchRegrading({
+        plan, assignment: { id: profile.id, question: currentQuestion, rubric: profile.rubric,
+          correctionMode: profile.correctionMode, isScientificDiagram: scientific },
+        fromNotebook, signal: controller.signal, rubricFor, loadFullQueuedJob,
+        loadArchive: async id => archiveService.getCorrection?.(id),
+        options: () => ({
+          id: `queued-copy-${crypto.randomUUID()}`, now: new Date().toISOString(),
+          visionModel: configuration.visionModel ?? '', analysisModel: configuration.analysisModel ?? '',
+          thinking: configuration.thinking ?? false, correctionMethod: configuration.correctionMethod,
+        }),
+        retry: (id, flow, overrides) => backgroundService.retry(id, settings, flow, overrides),
+        enqueue: job => backgroundService.enqueue(job, settings),
+      });
       if (!staged.length) throw new Error('Consigne enregistrée, mais aucune copie n’a pu être récupérée pour la recorriger.');
       setCopyOverviewFilterTouched(true);
       setCopyOverviewFilter('all');
@@ -5738,7 +5589,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
       window.removeEventListener('popstate', onLocationChange);
       window.removeEventListener('hashchange', onLocationChange);
     };
-  }, []);
+  }, [setExpertGradebook, setNotebookSession, setVoiceNotebookAssignmentId]);
 
   useEffect(() => {
     if (browserNavigationRequest) {
@@ -5896,7 +5747,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
       }));
       setBrowserNavigationRequest(null);
     }
-  }, [browserNavigationRequest, visibleBrowserHash, visibility, interfaceMode, showAssignmentsHome,
+  }, [setShowAssignmentsHome, browserNavigationRequest, visibleBrowserHash, visibility, interfaceMode, showAssignmentsHome,
     activeAssignmentId, assignmentProfiles, isAnalyzing, showAiSettings, currentCopyId,
     proposal, isFinalized, currentBackgroundJobId, foregroundDraft.ready, images.length, archivedCorrections, archiveService, loadFullQueuedJob]);
 
@@ -6222,9 +6073,9 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
           </div>
         </details>
       </section>}
-      {!showAiSettings && interfaceMode === 'debug' && <NetworkInspector initialFilter={networkInitialFilter} hasRunningCorrections={hasRunningCorrections} isStoppingCorrections={isStoppingOperation} onStopCorrections={() => { void stopCurrentOperations(); }} />}
+      {!showAiSettings && interfaceMode === 'debug' && <Suspense fallback={<p role="status">Chargement…</p>}><NetworkInspector initialFilter={networkInitialFilter} hasRunningCorrections={hasRunningCorrections} isStoppingCorrections={isStoppingOperation} onStopCorrections={() => { void stopCurrentOperations(); }} /></Suspense>}
       {assignmentRemovalError && <p role="alert">{assignmentRemovalError}</p>}
-      {voiceNotebook && voiceNotebookProfile && <VoiceNotebook
+      {voiceNotebook && voiceNotebookProfile && <Suspense fallback={<p role="status">Chargement…</p>}><VoiceNotebook
         key={voiceNotebookProfile.id}
         assignment={{
           id: voiceNotebookProfile.id,
@@ -6274,7 +6125,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
         settings={voiceDictationSettings}
         onOpenSettings={() => setShowAiSettings(true)}
         onReturn={() => setVoiceNotebookAssignmentId(null)}
-      />}
+      /></Suspense>}
       {!showAiSettings && interfaceMode === 'teacher' && showingAssignmentLanding && !voiceNotebookVisible && <AssignmentLanding
         onToggleGradebook={visibility.laboratory ? () => setExpertGradebook(value => !value) : undefined}
         notebookActions={notebookActions}
@@ -6600,7 +6451,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
           <span> · {methodBatchProgress.label} · résultats conservés après chaque méthode.</span>
           <Button variant="secondary" onClick={stopPilotProtocol}>Arrêter toutes les méthodes</Button>
         </div>}
-        <PilotEvaluationPanel
+        <Suspense fallback={<p role="status">Chargement…</p>}><PilotEvaluationPanel
           selectedScenario={evaluationBiologyScenario} onSelectScenario={setEvaluationBiologyScenario}
           enabled={pilotEnabled} busy={pilotBusy} uploadingCase={pilotUploadingCase} currentCase={pilotCurrentCase}
           automaticRun={evaluationActivity?.status === 'running' && evaluationActivity.title === 'Biologie · évaluation complète du modèle'}
@@ -6629,7 +6480,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
           }, () => runPilotRepeatabilityBenchmark(count, suite)); }}
           onStop={stopPilotProtocol} onExport={exportPilotReport}
           onCopy={() => { void copyPilotReport(); }}
-        />
+        /></Suspense>
         </div>
         <div hidden={evaluationJourney !== 'custom'}>
         <div className="evaluation-stage-picker" role="group" aria-label="Type d’évaluation">
@@ -7304,7 +7155,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
         <div className="evaluation-run-actions evaluation-config-launch"><div><strong>{selectedEvaluationProfileIds.length} configuration(s) sélectionnée(s)</strong><p>Le lancement passera à l’espace Exécution pour afficher la progression en direct.</p></div><button type="button" className="primary-button" disabled={busy || selectedEvaluationProfileIds.length < 1 || (evaluationStageMode === 'analysis' ? !transcription?.trim() : !images.length) || !validation.valid} onClick={() => { setEvaluationWorkspaceStep('execution'); void startModelEvaluation(); }}>{busy ? 'Évaluation locale en cours…' : evaluationStageMode === 'vision' ? (selectedEvaluationProfileIds.length > 1 ? 'Comparer les modèles Vision' : 'Évaluer le modèle Vision') : evaluationStageMode === 'analysis' ? (selectedEvaluationProfileIds.length > 1 ? 'Comparer les modèles d’analyse' : 'Évaluer le modèle d’analyse') : (selectedEvaluationProfileIds.length > 1 ? 'Comparer les configurations' : 'Évaluer cette configuration')}</button></div>
       </section>}
       {interfaceMode === 'diagnostic' && visibility.radar && evaluationWorkspaceStep === 'dashboard' &&
-        <EvaluationRadarHome {...biologyProfileSelection} promotions={radarPromotions} activatePromotion={publishedExecutionProfiles ? adoptTeacherProfile : undefined} experimentalLab={experimentalLab} records={savedModelEvaluations} entries={dashboardEntries} history={biologyRadarHistory} profiles={aiModelProfiles}
+        <Suspense fallback={<p role="status">Chargement…</p>}><EvaluationRadarHome {...biologyProfileSelection} promotions={radarPromotions} activatePromotion={publishedExecutionProfiles ? adoptTeacherProfile : undefined} experimentalLab={experimentalLab} records={savedModelEvaluations} entries={dashboardEntries} history={biologyRadarHistory} profiles={aiModelProfiles}
           model={dashboardModel} choose={selectDashboardModel} busy={busy || pilotBusy || radarAutoBusy}
           manage={() => setManagingEvaluationProfiles(true)} details={(domain, model) => { selectDashboardModel(model); openCandidateRadar(domain); }}
           campaigns={(domain, model, ids) => showCampaigns({ domain, model, ids })}
@@ -7321,12 +7172,12 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
             if (!busy && !pilotBusy && !radarAutoBusy) void savedDiagramTask.start(profile);
           } : undefined}
           runScienceBatch={runRemainingScientificMethods} runBiologyBatch={runRemainingBiologyMethods}
-          initialLab={methodBatchReturnLab} />}
+          initialLab={methodBatchReturnLab} /></Suspense>}
       {interfaceMode === 'diagnostic' && evaluationWorkspaceStep === 'campaigns' &&
-        <EvaluationCampaigns key={JSON.stringify(campaignFilter)} filter={campaignFilter}
+        <Suspense fallback={<p role="status">Chargement…</p>}><EvaluationCampaigns key={JSON.stringify(campaignFilter)} filter={campaignFilter}
           diagrams={dashboardEntries} biology={biologyRadarHistory} records={savedModelEvaluations}
           onDiagram={id => { setReportId(id); setEvaluationJourney('diagrams'); setDiagramLabView('history'); setEvaluationWorkspaceStep('configuration'); }}
-          onCustom={id => { setEvaluationJourney('custom'); const record = savedModelEvaluations.find(item => item.id === id); if (record) { openModelEvaluationHistoryRecord(record); return; } setSelectedEvaluationHistoryIds([]); setEvaluationHistoryStageFilter('all'); setEvaluationWorkspaceStep('history'); }} />}
+          onCustom={id => { setEvaluationJourney('custom'); const record = savedModelEvaluations.find(item => item.id === id); if (record) { openModelEvaluationHistoryRecord(record); return; } setSelectedEvaluationHistoryIds([]); setEvaluationHistoryStageFilter('all'); setEvaluationWorkspaceStep('history'); }} /></Suspense>}
       {interfaceMode === 'diagnostic' && ['dashboard','campaigns'].includes(evaluationWorkspaceStep) && diagramHistoryError && <p role="alert">{diagramHistoryError}</p>}
       {interfaceMode === 'diagnostic' && visibility.radar && evaluationJourney === 'biology' && biologyRadarOpen && evaluationWorkspaceStep === 'configuration' &&
         <div id="evaluation-biology-radar"><BiologyTeacherRadar {...biologyProfileSelection}
@@ -7342,10 +7193,10 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
         visible={interfaceMode === 'diagnostic' && evaluationJourney === 'diagrams' && diagramLabView === 'protocols' && evaluationWorkspaceStep === 'configuration'} />
       {showingWorkspaceContent && <>
       {interfaceMode === 'diagnostic' && evaluationJourney === 'diagrams' && diagramLabView !== 'protocols' && evaluationWorkspaceStep === 'configuration' &&
-        <ScientificDiagramLabHistory repository={diagramArchive} revision={diagramHistoryRevision} archiveError={diagramHistoryError}
+        <Suspense fallback={<p role="status">Chargement…</p>}><ScientificDiagramLabHistory repository={diagramArchive} revision={diagramHistoryRevision} archiveError={diagramHistoryError}
           radarVisible={visibility.radar} view={diagramLabView === 'radar' && visibility.radar ? 'radar' : 'campaigns'} onViewChange={(view) => { if (view === 'radar') openCandidateRadar('diagrams'); else setDiagramLabView('history'); }}
           profileIds={aiModelProfiles.map((profile) => profile.id)} profiles={aiModelProfiles} busy={busy || pilotBusy || radarAutoBusy}
-          initialReportId={reportId} onRunMissing={runRadarPlan} onBack={() => showCampaigns(campaignFilter)} />}
+          initialReportId={reportId} onRunMissing={runRadarPlan} onBack={() => showCampaigns(campaignFilter)} /></Suspense>}
       {interfaceMode === 'diagnostic' && ['execution', 'results', 'history'].includes(evaluationWorkspaceStep) && <section id="evaluation-results" data-evaluation-step={evaluationWorkspaceStep} className="panel evaluation-results-workspace" aria-labelledby="evaluation-results-title">
         <div className="evaluation-section-heading"><div><p className="eyebrow">{evaluationWorkspaceStep === 'execution' ? 'ÉTAPE 2 · EXÉCUTION' : evaluationWorkspaceStep === 'results' ? 'ÉTAPE 3 · RÉSULTATS' : 'ÉTAPE 4 · ANALYSE & HISTORIQUE'}</p><h2 id="evaluation-results-title">{evaluationWorkspaceStep === 'execution' ? 'Exécution de l’expérience' : evaluationWorkspaceStep === 'results' ? (evaluationStageMode === 'vision' ? 'Résultats de la lecture Vision' : evaluationStageMode === 'analysis' ? 'Résultats de l’analyse' : 'Résultats du parcours complet') : 'Analyser et comparer les expériences'}</h2><p>{evaluationWorkspaceStep === 'execution' ? 'Suivez la progression des modèles et le détail de chaque étape de traitement.' : evaluationWorkspaceStep === 'results' ? (evaluationStageMode === 'vision' ? 'Examinez les transcriptions produites et les performances des modèles de lecture.' : evaluationStageMode === 'analysis' ? 'Examinez les notes proposées, les justifications et les écarts entre modèles à partir de la même transcription.' : 'Examinez successivement la transcription, la notation et les performances des deux étapes.') : 'Retrouvez les essais précédents et comparez leurs performances grâce aux indicateurs graphiques.'}</p></div><span className="evaluation-step-chip">{evaluationWorkspaceStep === 'history' ? savedModelEvaluations.length + ' essai(s)' : modelEvaluationResults.length + ' résultat(s)'}</span></div>
         {evaluationWorkspaceStep === 'results' && evaluationArchiveStatus !== 'idle' && <div className={`evaluation-archive-feedback is-${evaluationArchiveStatus}`} role={evaluationArchiveStatus === 'failed' ? 'alert' : 'status'}>

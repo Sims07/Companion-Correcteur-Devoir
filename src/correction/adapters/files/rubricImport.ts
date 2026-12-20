@@ -1,7 +1,5 @@
 import { parseCorrectionContract } from '../../domain/questionContract.ts';
-import { readSheet } from 'read-excel-file/browser';
 import { importDetailedRubricWorkbook } from '../../domain/detailedRubricWorkbook.ts';
-import { openVoiceWorkbook, readWorkbookVerticalMerges } from '../workbook/voiceNotebookXlsx.ts';
 import { validateRubric, type Rubric, type RubricCriterion } from '../../domain/rubric.ts';
 import type { ImportedRubric } from '../../ports/correctionWorkspace.ts';
 
@@ -124,6 +122,7 @@ export async function importRubricFile(file: File): Promise<ImportedRubric> {
   const extension = file.name.split('.').pop()?.toLowerCase();
   if (extension === 'json') return rubricFromJson(JSON.parse(await file.text()) as unknown, file.name);
   if (extension === 'xlsx') {
+    const { openVoiceWorkbook, readWorkbookVerticalMerges } = await import('../workbook/voiceNotebookXlsx.ts');
     // The existing lightweight reader still handles simple spreadsheets.
     // The detailed reader uses native merge bounds and never runs Excel formulas.
     let sheets: ReturnType<typeof openVoiceWorkbook>['sheets'] = [];
@@ -135,6 +134,7 @@ export async function importRubricFile(file: File): Promise<ImportedRubric> {
       name: sheet.name, rows: sheet.rows, merges: readWorkbookVerticalMerges(sheet),
     })), name);
     if (detailed) return detailed;
+    const { readSheet } = await import("read-excel-file/browser");
     const rows = await readSheet(file);
     return rubricFromRows(rows.map((row) => row.map((cell) => cell == null ? '' : String(cell))), name);
   }

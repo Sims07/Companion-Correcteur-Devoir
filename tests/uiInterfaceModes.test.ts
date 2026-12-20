@@ -43,7 +43,7 @@ describe('teacher and AI diagnostic interface modes', () => {
     const text = app();
     expect(text).toContain("useState<'details' | 'rubric' | 'overview' | 'copy' | 'progress' | 'review'>(() => {");
     expect(text).toContain("if (page?.kind === 'teacher')");
-    expect(text).toContain("getTeacherEntryStep(readActiveAssignmentProfile().rubric)");
+    expect(text).toContain("getTeacherEntryStep(initialAssignment.rubric)");
     expect(text).not.toContain("teacherStep === 'archive'");
     expect(text).toContain('filter={copyOverviewFilter}');
     expect(text).toContain('archivedCorrectionsForActiveAssignment');
@@ -51,7 +51,7 @@ describe('teacher and AI diagnostic interface modes', () => {
     expect(text).toContain("else { setCopyOverviewFilter('completed'); setCopyOverviewFilterTouched(true); setTeacherStep('overview'); }");
     expect(text).toContain('Corriger une autre copie');
     expect(text).toContain('Consulter la correction');
-    expect(text).toContain('archiveService.saveCorrection(correction)');
+    expect(text).toContain('persistFinalCorrection(correction,');
     expect(text).toContain("images: runStage === 'analysis' ? [] : structuredClone(runImages)");
     expect(text).toContain('snapshot.review');
     expect(text).toContain('<h3>Correction enregistrée</h3>');
@@ -184,8 +184,8 @@ describe('teacher and AI diagnostic interface modes', () => {
     expect(text).toContain('aria-label="Laboratoire"');
     expect(navigation).toContain('Inspecteur réseau');
     expect(navigation).toContain('aria-label="Détails du suivi"');
-    expect(text).toContain("{!showAiSettings && interfaceMode === 'debug' && <NetworkInspector initialFilter={networkInitialFilter} hasRunningCorrections={hasRunningCorrections}");
-    expect(text).toContain("import { NetworkInspector } from './NetworkInspector.tsx'");
+    expect(text).toContain("{!showAiSettings && interfaceMode === 'debug' && <Suspense");
+    expect(text).toContain("lazy(() => import('./NetworkInspector.tsx')");
     expect(text).toContain('<NetworkInspector initialFilter={networkInitialFilter} hasRunningCorrections={hasRunningCorrections}');
     expect(bootstrap.startsWith("import './instrumentation.ts';")).toBe(true);
     expect(source('../src/instrumentation.ts')).toContain('initializeNetworkCapture()');
@@ -249,7 +249,7 @@ describe('teacher and AI diagnostic interface modes', () => {
 
   it('offers integrated-question and separate-subject modes, with separate subject upload only when needed', () => {
     const text = app();
-    expect(text).toContain("useLaboratoryInput<'integrated' | 'separate'>(inLaboratory, () => readActiveAssignmentProfile().correctionMode, 'integrated')");
+    expect(text).toContain("useLaboratoryInput<'integrated' | 'separate'>(inLaboratory, () => initialAssignment.correctionMode, 'integrated')");
     expect(text).toContain('Où se trouvent les questions ?');
     expect(text).toContain('Questions intégrées à la copie');
     expect(text).toContain('Sujet fourni séparément');
