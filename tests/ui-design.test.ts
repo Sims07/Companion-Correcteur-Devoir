@@ -162,7 +162,7 @@ describe('UI design system', () => {
     expect(correctionFlowStylesheet).toContain('@media(prefers-reduced-motion:reduce)');
   });
   it('keeps the teacher entry journey focused on Devoir, Copies and Vérification', () => {
-    expect(appComponent).toContain("getTeacherEntryStep(readActiveAssignmentProfile().rubric)");
+    expect(appComponent).toContain("getTeacherEntryStep(initialAssignment.rubric)");
     expect(appComponent).toContain("teacherStep === 'rubric' && <>");
     expect(appComponent).toContain('className="assignment-details-collapsible"');
     expect(appComponent).toContain('className="copy-advanced-options"');

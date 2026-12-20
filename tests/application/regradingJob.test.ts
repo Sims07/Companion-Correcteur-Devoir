@@ -93,3 +93,67 @@ it('plans one new attempt per existing copy and never replays an obsolete archiv
   expect(result.busy).toBe(false);
   expect(planBatchRegrading(assignment.id, [latest], [{ ...baseJob, status: 'processing' }]).busy).toBe(true);
 });
+
+import { stageBatchRegrading } from '../../src/correction/application/stageBatchRegrading.ts';
+import { persistFinalCorrection, prepareFinalReview } from '../../src/correction/application/finalizeCorrection.ts';
+
+describe('teacher batch workflow', () => {
+  function stage(controller: AbortController, loadArchive: () => Promise<LocalCorrection | null>) {
+    const queued: string[] = [];
+    const result = stageBatchRegrading({
+      plan: planBatchRegrading(assignment.id, [{ ...archived, imagesDeferred: true }], []),
+      assignment, fromNotebook: true, signal: controller.signal, rubricFor: () => assignment.rubric,
+      loadArchive, loadFullQueuedJob: async () => null, options: () => options,
+      retry: async () => { throw new Error('unexpected retry'); },
+      enqueue: async job => { queued.push(job.id); },
+    });
+    return { queued, result };
+  }
+
+  it('never enqueues a page retrieved after cancellation', async () => {
+    const controller = new AbortController();
+    const { queued, result } = stage(controller, async () => { controller.abort(); return archived; });
+    await expect(result).rejects.toMatchObject({ name: 'AbortError' });
+    expect(queued).toEqual([]);
+  });
+
+  it('hydrates only available archives belonging to the assignment', async () => {
+    for (const archive of [null, { ...archived, assignmentId: 'other' }, archived]) {
+      const { result, queued } = stage(new AbortController(), async () => archive);
+      const staged = archive === archived ? [options.id] : [];
+      expect(await result).toEqual({ staged, unavailable: 1 - staged.length });
+      expect(queued).toEqual(staged);
+    }
+  });
+
+  it('requires valid teacher scores even after bulk confirmation', () => {
+    const criterionId = oldRubric.criteria[0].id;
+    const input = {
+      rubric: oldRubric, flagged: new Set([criterionId]), teacher: true, confirmed: false,
+      review: oldRubric.criteria.map(({ id }) => ({ criterionId: id, points: 0, teacherPoints: 0,
+        rationale: '', evidence: '', confidence: 'high' as const, teacherComment: '', decision: 'accepted' as const })),
+    };
+    expect(prepareFinalReview(input).status).toBe('confirm');
+    expect(prepareFinalReview({ ...input, confirmed: true, bulkReview: [] }).status).toBe('invalid');
+    const ready = prepareFinalReview({ ...input, confirmed: true });
+    expect(ready.status === 'ready' && ready.review[0].acceptedWithoutReview).toBe(true);
+    expect(input.review[0]).not.toHaveProperty('acceptedWithoutReview');
+  });
+
+  it('closes the job only after annotations and a successful archive write', async () => {
+    for (const failure of ['annotations', 'save', 'none']) {
+      const calls: string[] = [];
+      const record = (step: string) => {
+        calls.push(step);
+        if (step === failure) throw new Error(step);
+      };
+      const result = persistFinalCorrection(archived, {
+        annotations: Promise.resolve().then(() => record('annotations')),
+        save: async () => record('save'), complete: () => record('complete'),
+      });
+      if (failure !== 'none') await expect(result).rejects.toThrow(failure);
+      else await result;
+      expect(calls).toEqual(['annotations', 'save', 'complete'].slice(0, failure === 'annotations' ? 1 : failure === 'save' ? 2 : 3));
+    }
+  });
+});
