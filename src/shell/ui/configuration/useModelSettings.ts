@@ -13,7 +13,7 @@ export function useModelSettings() {
 
   const [initialSettings] = useState(readAiModelConfiguration);
   const [endpoint, setEndpoint] = useState(() => initialSettings.endpoint);
-  const [apiCompatible, setApiCompatible] = useState(() => initialSettings.apiCompatible);
+  const apiCompatible = true;
   const [apiKey, setApiKey] = useState(() => initialSettings.apiKey);
   const [visionModel, setVisionModel] = useState(() => initialSettings.visionModel);
   const [transcriptionTokenLimit, setTranscriptionTokenLimit] = useState(() => initialSettings.transcriptionTokenLimit);
@@ -68,7 +68,7 @@ export function useModelSettings() {
   return {
     visionModel, analysisModel, setGenerativeModel, generativeModel, setVisionModel, correctionMethod,
     setDecisionModel, aiModelProfiles, setDetectedModels, setEndpoint, endpoint, apiCompatible,
-    analysisThinking, setOmitReasoningParameter, setApiCompatible, setApiKey, setAnalysisThinking,
+    analysisThinking, setOmitReasoningParameter, setApiKey, setAnalysisThinking,
     setAnalysisReasoningEffort, apiKey, diagnosticThinking, omitReasoningParameter, decisionModel,
     transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty,
     transcriptionPenaltyParameter, transcriptionFrequencyPenalty, secondAnalysisModel, arbitratorModel,

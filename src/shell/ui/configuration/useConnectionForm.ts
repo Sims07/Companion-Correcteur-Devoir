@@ -7,7 +7,7 @@ import type { WorkspaceBindings } from '../workspaceBindings.ts';
 export function useConnectionForm({ modelSettings, copyPages }: Pick<WorkspaceBindings, 'modelSettings' | 'copyPages'>) {
   const {
     setDetectedModels, setEndpoint, endpoint, apiCompatible, setOmitReasoningParameter,
-    setApiCompatible, setApiKey, setAnalysisThinking, setAnalysisReasoningEffort,
+    setApiKey, setAnalysisThinking, setAnalysisReasoningEffort,
   } = modelSettings;
   const { setTranscription } = copyPages;
 
@@ -31,7 +31,6 @@ export function useConnectionForm({ modelSettings, copyPages }: Pick<WorkspaceBi
   }
   function updateAiTransport(transport: AiTransport) {
     updateAiEndpoint(endpointForTransport(endpoint, aiTransport(apiCompatible, endpoint), transport));
-    setApiCompatible(true);
   }
   function updateAiKey(value: string) {
     setApiKey(value);
@@ -40,7 +39,7 @@ export function useConnectionForm({ modelSettings, copyPages }: Pick<WorkspaceBi
   function updateReasoning(mode: ReasoningMode) {
     setOmitReasoningParameter(mode === 'default');
     setAnalysisThinking(mode !== 'default' && mode !== 'off');
-    if ((mode === 'on' && apiCompatible) || mode === 'low' || mode === 'medium' || mode === 'high') setAnalysisReasoningEffort(mode);
+    if (mode === 'on' || mode === 'low' || mode === 'medium' || mode === 'high') setAnalysisReasoningEffort(mode);
   }
   const [connectionTone, setConnectionTone] = useState<StatusTone>('success');
 

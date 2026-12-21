@@ -303,7 +303,7 @@ export function blindGraphProfileIssue(profile: AiModelProfile): string | null {
   const config = profile.configuration;
   if (isNativeDecisionModel(blindGraphVisionModel(profile))) {
     return 'Le graphe nécessite un modèle Vision génératif. Le modèle décisionnel « '
-      + blindGraphVisionModel(profile) + ' » ne prend pas en charge /api/chat.';
+      + blindGraphVisionModel(profile) + ' » ne prend pas en charge Chat Completions.';
   }
   if (!blindGraphVisionModel(profile)) {
     return 'Profil « ' + profile.name + ' » : aucun modèle Vision. Définissez un modèle génératif avec vision ou un modèle de lecture des images.';

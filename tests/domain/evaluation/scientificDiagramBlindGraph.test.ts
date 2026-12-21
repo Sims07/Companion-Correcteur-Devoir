@@ -154,7 +154,7 @@ describe('lecture graphe visuel sans barème', () => {
         analysisModel: 'd1:3b', correctionMethod: 'decision' },
     };
     expect(canObserveBlindGraph(candidate)).toBe(false);
-    expect(blindGraphProfileIssue(candidate)).toContain('/api/chat');
+    expect(blindGraphProfileIssue(candidate)).toContain('Chat Completions');
     expect(canObserveBlindGraph({ ...candidate, configuration: {
       ...candidate.configuration, visionModel: 'qwen3.5:4b',
     } })).toBe(true);
