@@ -578,7 +578,6 @@
     "tests/pwaBuild.test.ts",
     "tests/python/test_documentation.py",
     "tests/python/test_mac_https_keep_awake.py",
-    "tests/python/test_ollama_https.py",
     "tests/python/test_test_discovery.py",
     "tests/python/test_test_scope.py",
     "tests/scorePrecision.test.ts",
