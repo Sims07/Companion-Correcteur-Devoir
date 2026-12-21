@@ -8,7 +8,7 @@ import type { ModelEvaluationConfiguration } from '../../evaluation/domain/model
 import type { DiagnosticModelResult } from '../../correction/ports/aiProvider.ts';
 import type { AiModelProfile } from '../../shared/domain/aiModelProfiles.ts';
 import { buildAssignmentContext } from '../../correction/domain/assignmentContext.ts';
-import { PILOT_CASES, PILOT_QUESTION, PILOT_RUBRIC, PILOT_TITLE, buildPilotReport, isLocalPilotProfile, pilotSelectionIssue, selectPilotProfiles, type PilotCase, type PilotRun } from '../../evaluation/domain/pilotEvaluationProtocol.ts';
+import { PILOT_CASES, PILOT_QUESTION, PILOT_RUBRIC, PILOT_TITLE, buildPilotReport, isLocalPilotProfile, supportsPilotConcurrency, pilotSelectionIssue, selectPilotProfiles, type PilotCase, type PilotRun } from '../../evaluation/domain/pilotEvaluationProtocol.ts';
 import { biologyRadarObservations, loadBiologyRadarHistory, mergeBiologyRadarHistory, saveBiologyRadarHistory } from '../../evaluation/domain/biologyTeacherRadar.ts';
 import { ALL_QUESTION_CONTRACT_CASES, QUESTION_CONTRACT_CASES, buildQuestionContractReport, type QuestionContractRun, type QuestionContractVariant } from '../../evaluation/domain/questionContractPilot.ts';
 import { buildQuestionContractRepeatabilityReport, questionContractRepeatabilitySteps, type QuestionContractRepeatabilityRun, type RepeatabilityCount, type RepeatabilitySuite } from '../../evaluation/domain/questionContractRepeatability.ts';
@@ -250,13 +250,13 @@ export function useBiologyProtocols({
     const profiles = selectPilotProfiles(aiModelProfiles, selectedEvaluationProfileIds);
     const issue = pilotSelectionIssue(profiles, 'analysis');
     if (issue) { setPilotMessage(issue); return; }
-    const nonLocal = profiles.filter((profile) => !isLocalPilotProfile(profile));
+    const nonLocal = profiles.filter((profile) => !supportsPilotConcurrency(profile));
     if (nonLocal.length) {
-      setPilotMessage('Le benchmark CPU / parallélisme ne prend en charge que les modèles Ollama locaux : ' +
+      setPilotMessage('Le benchmark CPU / parallélisme ne prend en charge que les serveurs sur cette machine : ' +
         nonLocal.map((profile) => profile.name).join(', ') + '.');
       return;
     }
-    if (!releasePilotModels) { setPilotMessage('Gestionnaire de mémoire Ollama indisponible : benchmark bloqué pour protéger la RAM.'); return; }
+    if (profiles.some(isLocalPilotProfile) && !releasePilotModels) { setPilotMessage('Gestionnaire de mémoire Ollama indisponible : benchmark bloqué pour protéger la RAM.'); return; }
     const testCase = PILOT_CASES.find((item) => item.id === caseId);
     if (!testCase) return;
     pilotStopRef.current = false;
@@ -271,13 +271,13 @@ export function useBiologyProtocols({
         const config = profile.configuration;
         const configuration: ModelEvaluationConfiguration = {
           id: profile.id, name: profile.name, endpoint: config.endpoint,
-          apiCompatible: false, visionModel: config.visionModel, analysisModel: config.analysisModel,
+          apiCompatible: config.apiCompatible, visionModel: config.visionModel, analysisModel: config.analysisModel,
           thinking: config.analysisThinking, criterionByCriterion: true,
           correctionMethod: config.correctionMethod,
         };
         try {
           await awaitOrAbort(() => service.checkReady({
-            endpoint: config.endpoint, apiCompatible: false, model: config.analysisModel,
+            endpoint: config.endpoint, apiCompatible: config.apiCompatible, apiKey: config.apiKey, model: config.analysisModel,
           }, evaluationAbortController.current?.signal), evaluationAbortController.current!.signal);
           setPilotMessage('Préchauffage local de « ' + profile.name + ' » (non chronométré)…');
           const samples = await runPilotCriterionConcurrency({
@@ -289,7 +289,8 @@ export function useBiologyProtocols({
               // Fresh provider instance per concurrent request: no shared mutable
               // generation state, and the standard teacher pipeline is unchanged.
               const provider = service.createProvider({
-                endpoint: config.endpoint, apiCompatible: false,
+                endpoint: config.endpoint, apiCompatible: config.apiCompatible, apiKey: config.apiKey,
+                thinkingLevel: config.analysisReasoningEffort, omitReasoningParameter: config.omitReasoningParameter,
                 visionModel: config.visionModel, analysisModel: config.analysisModel,
                 thinking: config.analysisThinking, criterionByCriterion: true,
                 correctionMethod: config.correctionMethod, diagnosticStrategy: 'single',
@@ -335,14 +336,16 @@ export function useBiologyProtocols({
             (cause instanceof Error ? cause.message : String(cause)));
           pilotStopRef.current = true;
         } finally {
-          try {
-            setPilotMessage('Libération Ollama après « ' + profile.name + ' »…');
-            await releasePilotModels(configuration, 'analysis');
-          } catch (cause) {
-            pilotMemoryErrorRef.current = 'Impossible de libérer « ' + profile.name +
-              ' ». Benchmark interrompu pour protéger la RAM : ' +
-              (cause instanceof Error ? cause.message : String(cause));
-            pilotStopRef.current = true;
+          if (isLocalPilotProfile(profile) && releasePilotModels) {
+            try {
+              setPilotMessage('Libération Ollama après « ' + profile.name + ' »…');
+              await releasePilotModels(configuration, 'analysis');
+            } catch (cause) {
+              pilotMemoryErrorRef.current = 'Impossible de libérer « ' + profile.name +
+                ' ». Benchmark interrompu pour protéger la RAM : ' +
+                (cause instanceof Error ? cause.message : String(cause));
+              pilotStopRef.current = true;
+            }
           }
         }
       }

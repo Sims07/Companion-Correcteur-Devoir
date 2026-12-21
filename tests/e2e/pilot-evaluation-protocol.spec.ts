@@ -3,8 +3,8 @@ import { expect, test } from '@playwright/test';
 
 test('the guided biology protocol reuses the evaluator selection without creating fixed presets', async ({ page }) => {
   const configuration = {
-    endpoint: 'http://localhost:11434',
-    apiCompatible: false, apiKey: '', visionModel: 'qwen3.5:4b',
+    endpoint: 'http://localhost:1234',
+    apiCompatible: true, apiKey: '', visionModel: 'qwen3.5:4b',
     transcriptionTokenLimit: 2048, transcriptionPromptMode: 'auto',
     transcriptionRepeatPenalty: 1.05, transcriptionPenaltyParameter: 'none',
     transcriptionFrequencyPenalty: 0, analysisModel: 'gemma3:4b',
@@ -67,7 +67,7 @@ test('the guided biology protocol reuses the evaluator selection without creatin
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('companion-correcteur:ollama-profiles:v1') ?? '[]'))).toEqual(profiles);
 
   // A configured OpenAI-compatible provider is allowed in the guided analysis protocol;
-  // only the CPU concurrency experiment remains specific to native local Ollama.
+  // only the CPU concurrency experiment remains restricted to loopback servers.
   await setEvaluationModelChecked(page, 'Ma configuration distante', true);
   await expect(panel.getByRole('button', { name: 'Lancer les 3 analyses (sans image)' })).toBeEnabled();
   await expect(panel.getByRole('button', { name: 'Comparer 1, 2 et 4 appels parallèles' })).toBeDisabled();

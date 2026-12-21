@@ -3,7 +3,7 @@ import { buildRubricPageTranscriptionPrompt } from './prompts/visionPrompts.ts';
 import type { ImageInput, OllamaSettings } from '../../ports/aiProvider.ts';
 import { sumGradeScores } from '../../../shared/domain/scorePrecision.ts';
 import { type RubricCriterion } from '../../domain/rubric.ts';
-import { createOpenAiCompatibleFetch } from '../../../shared/adapters/ai/openAiCompatibleTransport.ts';
+import { sendChatCompletion, type CompletionRequest } from '../../../shared/adapters/ai/openAiCompatibleTransport.ts';
 import { currentFetch } from '../../../shared/adapters/ai/currentFetch.ts';
 import { annotateNetworkRequest } from '../../../shared/ports/networkRequestMetadata.ts';
 import { buildRubricStructuringPrompt, formatRubricTranscriptionChunk, hasRunawayRubricDecimal, RUBRIC_POINTS_DECIMAL_PATTERN, RUBRIC_STRUCTURING_CHUNK_OUTPUT_TOKENS, RUBRIC_STRUCTURING_MAX_OUTPUT_TOKENS, splitRubricTranscriptions } from './rubricStructuring.ts';
@@ -11,7 +11,7 @@ import { recoverRubricResponse } from './rubricResponseRecovery.ts';
 import { restoreExplicitRubricGroups } from './rubricExplicitGroups.ts';
 import { validateRubric, type Rubric } from '../../domain/rubric.ts';
 import type { ImportedRubric, RubricImportProgress } from '../../ports/correctionWorkspace.ts';
-import { hasTranscriptionDrift, readOllamaStream, cleanTranscription, type OllamaChatResponse } from './ollamaStream.ts';
+import { hasTranscriptionDrift, readGenerationStream, cleanTranscription, type GenerationEvent } from './generationStream.ts';
 import { normalizedEndpoint } from './ollamaModels.ts';
 
 function rubricSlug(value: string, index: number): string {
@@ -28,15 +28,28 @@ export async function importRubricImageWithOllama(
   signal?: AbortSignal,
 ): Promise<ImportedRubric> {
   const endpoint = normalizedEndpoint(settings.endpoint);
-  const requestFetch = settings.apiCompatible
-    ? createOpenAiCompatibleFetch({ endpoint: settings.endpoint, apiKey: settings.apiKey ?? '', repetitionPenaltyParameter: settings.transcriptionPenaltyParameter, frequencyPenalty: settings.transcriptionFrequencyPenalty, omitReasoningParameter: settings.omitReasoningParameter }, fetchImpl)
-    : fetchImpl;
+  const send = (payload: CompletionRequest, intent: string, context: string) => {
+    const init = annotateNetworkRequest({
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      signal,
+      body: settings.apiCompatible ? undefined : JSON.stringify(payload),
+    }, intent, context);
+    if (!settings.apiCompatible) return fetchImpl(`${endpoint}/api/chat`, init);
+    return sendChatCompletion({
+      endpoint: settings.endpoint,
+      apiKey: settings.apiKey ?? '',
+      repetitionPenaltyParameter: settings.transcriptionPenaltyParameter,
+      frequencyPenalty: settings.transcriptionFrequencyPenalty,
+      omitReasoningParameter: settings.omitReasoningParameter,
+    }, payload, init, fetchImpl);
+  };
   const visionModel = settings.visionModel?.trim() || settings.model?.trim() || '';
   const analysisModel = settings.analysisModel?.trim();
   const images = Array.isArray(inputImages) ? inputImages : [inputImages];
   if (images.length === 0) throw new Error('Aucune page du barème n’a pu être préparée.');
-  if (!visionModel) throw new Error('Choisissez un modèle de vision Ollama pour lire le barème.');
-  if (!analysisModel) throw new Error('Choisissez un modèle d’analyse Ollama pour structurer le barème.');
+  if (!visionModel) throw new Error('Choisissez un modèle de vision pour lire le barème.');
+  if (!analysisModel) throw new Error('Choisissez un modèle d’analyse pour structurer le barème.');
   if (images.some((image) => !image.base64 || !/^image\/(jpeg|png|webp)$/i.test(image.mimeType))) {
     throw new Error('L’import IA du barème attend des pages JPEG, PNG ou WebP.');
   }
@@ -56,39 +69,34 @@ export async function importRubricImageWithOllama(
     const visionStartedAt = Date.now();
     let response: Response;
     try {
-      response = await requestFetch(`${endpoint}/api/chat`, annotateNetworkRequest({
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal,
-        body: JSON.stringify({
-          model: visionModel,
-          stream: true,
-          think: false,
-          options: {
-            temperature: 0,
-            num_predict: Math.min(2048, Math.max(128, Math.floor(settings.transcriptionTokenLimit ?? 2048))),
-            stop: ['\n\n\n\n'],
-            repeat_penalty: settings.transcriptionRepeatPenalty ?? 1.05,
-          },
-          messages: [{
-            role: 'user',
-            content: buildRubricPageTranscriptionPrompt(page, images.length, image.fileName),
-            images: [settings.apiCompatible ? `data:${image.mimeType};base64,${image.base64}` : image.base64],
-          }],
-        }),
-      }, 'Lire et transcrire une page du barème', `${image.fileName ?? 'Barème'} · page ${page}/${images.length}`));
+      response = await send({
+        model: visionModel,
+        stream: true,
+        think: false,
+        options: {
+          temperature: 0,
+          num_predict: Math.min(2048, Math.max(128, Math.floor(settings.transcriptionTokenLimit ?? 2048))),
+          stop: ['\n\n\n\n'],
+          repeat_penalty: settings.transcriptionRepeatPenalty ?? 1.05,
+        },
+        messages: [{
+          role: 'user',
+          content: buildRubricPageTranscriptionPrompt(page, images.length, image.fileName),
+          images: [settings.apiCompatible ? `data:${image.mimeType};base64,${image.base64}` : image.base64],
+        }],
+      }, 'Lire et transcrire une page du barème', `${image.fileName ?? 'Barème'} · page ${page}/${images.length}`);
     } catch (cause) {
       if (signal?.aborted) throw new Error('Import du barème interrompu par l’enseignant.');
       const detail = cause instanceof Error ? cause.message : 'erreur réseau inconnue';
-      throw new Error(`Impossible de joindre le modèle de vision Ollama pour lire la page ${page}. Détail : ${detail}`);
+      throw new Error(`Impossible de joindre le modèle de vision pour lire la page ${page}. Détail : ${detail}`);
     }
     onProgress?.({ stage: 'vision-reading', page, totalPages: images.length, message: `Lecture de la page ${page} par le modèle de vision…` });
     if (!response.ok) throw new Error(`Le modèle de vision a refusé la page ${page} (HTTP ${response.status}).`);
     let rawTranscription = '';
-    const streamed = await readOllamaStream(response, (chunk) => {
+    const streamed = await readGenerationStream(response, (chunk) => {
       rawTranscription += chunk;
       return hasTranscriptionDrift(rawTranscription);
-    });
+    }, settings.apiCompatible ? 'sse' : 'ndjson');
     rawTranscription = streamed.content;
     const transcription = cleanTranscription(rawTranscription);
     if (!transcription) throw new Error(`Le modèle de vision n’a retourné aucune transcription pour la page ${page}.`);
@@ -174,24 +182,19 @@ export async function importRubricImageWithOllama(
     });
     let response: Response;
     try {
-      response = await requestFetch(`${endpoint}/api/chat`, annotateNetworkRequest({
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        signal,
-        body: JSON.stringify({
-          model: analysisModel,
-          stream: false,
-          think: settings.thinking ? (settings.thinkingLevel ?? true) : false,
-          // The old compact budgets protect native Ollama configurations with small
-          // context windows. Compatible servers (e.g. LM Studio) own their budget.
-          options: settings.apiCompatible ? { temperature: 0 } : { temperature: 0, num_predict: ollamaOutputTokens },
-          format: schema,
-          messages: [{
-            role: 'user',
-            content: buildRubricStructuringPrompt(mode, source, fileName),
-          }],
-        }),
-      }, mode === 'extract' ? 'Structurer le barème transcrit' : 'Consolider les critères du barème', `${fileName} · bloc ${requestNumber}/${chunks.length}`));
+      response = await send({
+        model: analysisModel,
+        stream: false,
+        think: settings.thinking ? (settings.thinkingLevel ?? true) : false,
+        // The old compact budgets protect native Ollama configurations with small
+        // context windows. Compatible servers (e.g. LM Studio) own their budget.
+        options: settings.apiCompatible ? { temperature: 0 } : { temperature: 0, num_predict: ollamaOutputTokens },
+        format: schema,
+        messages: [{
+          role: 'user',
+          content: buildRubricStructuringPrompt(mode, source, fileName),
+        }],
+      }, mode === 'extract' ? 'Structurer le barème transcrit' : 'Consolider les critères du barème', `${fileName} · bloc ${requestNumber}/${chunks.length}`);
     } catch (cause) {
       if (signal?.aborted) throw new Error('Import du barème interrompu par l’enseignant.');
       const detail = cause instanceof Error ? cause.message : 'erreur réseau inconnue';
@@ -228,7 +231,7 @@ export async function importRubricImageWithOllama(
       });
       throw new Error(`Le modèle d’analyse a refusé de structurer le barème (${failureMessage}).`);
     }
-    const payload = await response.json() as OllamaChatResponse;
+    const payload = await response.json() as GenerationEvent;
     if (payload.error) throw new Error('Le modèle d’analyse a signalé une erreur pendant la structuration du barème.');
     const result = payload.message?.content?.trim() ?? '';
     const trace = {

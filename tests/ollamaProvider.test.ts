@@ -1,4 +1,4 @@
-import { readOllamaStream } from '../src/correction/adapters/ai/ollamaStream.ts';
+import { readGenerationStream } from '../src/correction/adapters/ai/generationStream.ts';
 import { describe, expect, it, vi } from 'vitest';
 import { buildStudentIdentityPrompt, buildTranscriptionPrompt, checkOllamaReady, createOllamaProvider, importRubricImageWithOllama, listOllamaModels } from '../src/correction/adapters/ai/ollamaProvider.ts';
 import type { GradingRequest } from '../src/correction/ports/aiProvider.ts';
@@ -1122,7 +1122,7 @@ describe('Ollama stream contract', () => {
         controller.close();
       },
     });
-    await expect(readOllamaStream(new Response(stream))).resolves.toMatchObject({
+    await expect(readGenerationStream(new Response(stream))).resolves.toMatchObject({
       content: 'Méiose', completed: true, promptTokens: 31, generatedTokens: 4,
     });
     expect(stream.locked).toBe(false);
@@ -1134,7 +1134,7 @@ describe('Ollama stream contract', () => {
       start(controller) { controller.enqueue(new TextEncoder().encode('bad-json\n')); },
       cancel,
     });
-    await expect(readOllamaStream(new Response(stream))).rejects.toBeInstanceOf(SyntaxError);
+    await expect(readGenerationStream(new Response(stream))).rejects.toBeInstanceOf(SyntaxError);
     expect(cancel).toHaveBeenCalledOnce();
     expect(stream.locked).toBe(false);
   });

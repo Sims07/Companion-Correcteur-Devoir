@@ -122,6 +122,14 @@ export function isLocalPilotProfile(profile: AiModelProfile): boolean {
   return isLocalPilotConfiguration(profile.configuration);
 }
 
+/** Local compatible servers own their model lifecycle. Never probe their native memory APIs. */
+export function supportsPilotConcurrency(profile: AiModelProfile): boolean {
+  if (!profile.configuration.apiCompatible) return isLocalPilotProfile(profile);
+  if (!isSupportedPilotProfile(profile)) return false;
+  const url = new URL(profile.configuration.endpoint);
+  return ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
+}
+
 /** A profile can target the teacher-selected Ollama or OpenAI-compatible API.
  * Do not allow embedded URL credentials or unsupported schemes. */
 export function isSupportedPilotProfile(profile: AiModelProfile): boolean {

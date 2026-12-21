@@ -8,7 +8,7 @@ import { sendLmStudioZoomDiagramTurn } from '../../../shared/adapters/ai/lmStudi
 import { aiTransport } from '../../../shared/domain/lmStudioTransport.ts';
 import { annotateNetworkRequest } from '../../../shared/ports/networkRequestMetadata.ts';
 import { resizeVisionImage } from '../../../shared/adapters/image/resizeVisionImage.ts';
-import { readOllamaStream } from './ollamaProvider.ts';
+import { readGenerationStream } from './ollamaProvider.ts';
 
 export async function generateCopyAnnotations(
   images: readonly ImageInput[],
@@ -77,7 +77,7 @@ export async function generateCopyAnnotations(
   let content: string;
   let endReason: string | undefined;
   if (transport === 'lmstudio-chat' || transport === 'lmstudio-responses') {
-    const result = await readOllamaStream(response);
+    const result = await readGenerationStream(response);
     content = result.content;
     endReason = result.doneReason;
   } else {

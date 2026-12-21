@@ -5,7 +5,7 @@ import { Button } from '../../../shared/ui/design-system/components/Button.tsx';
 import type { PilotConcurrencyRun } from '../../application/pilotCriterionConcurrency.ts';
 import type { AiModelProfile } from '../../../shared/domain/aiModelProfiles.ts';
 import type { PilotCase, PilotRun } from '../../domain/pilotEvaluationProtocol.ts';
-import { PILOT_CASES, comparePilotTranscription, isLocalPilotProfile, pilotSelectionIssue, summarizePilotResult } from '../../domain/pilotEvaluationProtocol.ts';
+import { PILOT_CASES, comparePilotTranscription, supportsPilotConcurrency, pilotSelectionIssue, summarizePilotResult } from '../../domain/pilotEvaluationProtocol.ts';
 import { QUESTION_CONTRACT_CASES, buildQuestionContractReport, type QuestionContractRun } from '../../domain/questionContractPilot.ts';
 import { buildQuestionContractRepeatabilityReport, type QuestionContractRepeatabilityRun, type RepeatabilityCount, type RepeatabilitySuite } from '../../domain/questionContractRepeatability.ts';
 import './PilotEvaluationPanel.css';
@@ -219,10 +219,10 @@ export function PilotEvaluationPanel({
             onChange={(event) => setBenchmarkCase(event.target.value as PilotCase['id'])}>
             {PILOT_CASES.map((item) => <option key={item.id} value={item.id}>{item.label} ({item.referenceScore}/10)</option>)}
           </DesignSystemSelect>
-          <Button variant="secondary" disabled={busy || uploadingCase !== null || Boolean(analysisIssue) || selectedProfiles.some((profile) => !isLocalPilotProfile(profile))}
+          <Button variant="secondary" disabled={busy || uploadingCase !== null || Boolean(analysisIssue) || selectedProfiles.some((profile) => !supportsPilotConcurrency(profile))}
             onClick={() => onRunConcurrency(benchmarkCase)}>Comparer 1, 2 et 4 appels parallèles</Button>
         </div>
-        <small>Ce benchmark de parallélisme nécessite Ollama (les API compatibles OpenAI ne sont pas prises en charge). Une seule configuration est exécutée à la fois, puis libérée d’Ollama. Un essai par niveau : résultat exploratoire, non prédictif.
+        <small>Ce test compare les configurations de cette machine une par une. LM Studio et les serveurs compatibles gèrent eux-mêmes le déchargement des modèles. Un essai par niveau : résultat exploratoire, non prédictif.
           La consommation RAM maximale du processus n’est pas accessible depuis le navigateur ; utilisez le Moniteur d’activité sur votre Mac.
           Un appel de préchauffage non chronométré est effectué avant les séries pour limiter le biais du chargement à froid.</small>
       </section>

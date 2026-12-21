@@ -28,7 +28,7 @@ Tous les tests du projet vivent sous `tests/`.
 | --- | --- | --- |
 | Vitest | Sous-dossier correspondant au code testé, suffixe `.test.ts` ou `.test.tsx` | `src/correction/domain/scientificDiagram.ts` → `tests/domain/correction/scientificDiagram.test.ts` |
 | Playwright | `tests/e2e/*.spec.ts` | Parcours de correction enseignant |
-| unittest | `tests/python/test_*.py` | Lanceur HTTPS pour Ollama |
+| unittest | `tests/python/test_*.py` | Lanceur HTTPS pour LM Studio |
 
 Chaque suite est découverte directement par son outil. Importer les fonctions ou fixtures partagées depuis un module auxiliaire, jamais depuis une autre suite. La CI compare les fichiers de tests versionnés à la collecte de Vitest et de Playwright et vérifie la convention Python. Pour reproduire ce contrôle après avoir indexé les nouveaux fichiers, lancer `python3 scripts/check_test_discovery.py` depuis la racine.
 
@@ -56,7 +56,7 @@ Exemples de responsabilités adaptées aux tests d’architecture :
 Exemples qui **ne sont pas** des tests d’architecture :
 - vérifier que la vue enseignant est sélectionnée par défaut ;
 - vérifier qu’un bouton change le mode d’interface ;
-- vérifier qu’un panneau Ollama est visible ou masqué ;
+- vérifier qu’un panneau de configuration IA est visible ou masqué ;
 - vérifier qu’un texte d’accueil change selon l’état de l’interface.
 
 Ces derniers relèvent des tests unitaires, de composants ou d’interface, selon leur implémentation.
@@ -79,7 +79,7 @@ La validation doit porter sur le commit le plus récent de la branche. Si un nou
 
 - Préserver l’architecture hexagonale et ses règles de dépendance.
 - Maintenir la séparation entre l’interface destinée aux enseignants et les outils de diagnostic technique de l’IA lorsque ces deux modes sont concernés.
-- Préserver la confidentialité des copies : favoriser le traitement local via Ollama lorsque configuré et ne pas envoyer de copies vers un service cloud sans décision explicite et transparente de l’utilisateur.
+- Préserver la confidentialité des copies : favoriser le traitement local via LM Studio et ne pas envoyer de copies vers un service cloud sans décision explicite et transparente de l’utilisateur.
 - L’IA assiste l’enseignant ; elle doit signaler ses incertitudes et demander des précisions quand nécessaire. Le professeur garde la maîtrise du barème et de la décision finale.
 - Toute évolution de ces comportements doit être couverte par des tests adaptés.
 

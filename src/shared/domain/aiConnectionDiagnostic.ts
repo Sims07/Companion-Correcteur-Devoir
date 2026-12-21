@@ -1,4 +1,4 @@
-/** Actionable, browser-side feedback for the single Ollama connectivity button.
+/** Actionable, browser-side feedback for the AI connectivity button.
  * A failed fetch cannot reliably distinguish CORS, a browser permission,
  * mixed content or a stopped server. Never claim one is proven. */
 export function describeAiConnectionFailure(
@@ -15,10 +15,10 @@ export function describeAiConnectionFailure(
     const host = destination.hostname.toLowerCase();
     const loopback = host === 'localhost' || host === '127.0.0.1' || host === '[::1]';
     if (loopback) {
-      return 'Le navigateur n’a pas pu accéder à Ollama sur ce Mac. '
+      return 'Le navigateur n’a pas pu accéder au serveur IA sur cette machine. '
         + 'Depuis la PWA en HTTPS, Safari peut bloquer la connexion HTTP à localhost avant tout appel visible dans Réseau. '
         + 'Essaie la PWA dans Chrome ou Edge et autorise l’accès au réseau local si demandé. '
-        + 'Vérifie aussi que l’adresse est http://127.0.0.1:11434 et qu’Ollama est démarré avec OLLAMA_ORIGINS. '
+        + 'Vérifie que le serveur est démarré et que le port configuré correspond à celui du serveur. '
         + 'Un paramétrage CORS correct ne suffit pas si le navigateur bloque la requête.';
     }
     return 'Le navigateur a refusé ou n’a pas pu établir la connexion. '

@@ -4,7 +4,7 @@ import type { ModelEvaluationRecord, ModelEvaluationResultSnapshot } from '../..
 import { validateRubric } from '../../../src/correction/domain/rubric.ts';
 import {
   PILOT_CASES, PILOT_PROTOCOL_ID, PILOT_QUESTION, PILOT_RUBRIC,
-  buildPilotReport, comparePilotTranscription, isLocalPilotProfile, makePilotProfiles, pilotSelectionIssue, selectPilotProfiles, summarizePilotResult,
+  buildPilotReport, comparePilotTranscription, isLocalPilotProfile, supportsPilotConcurrency, makePilotProfiles, pilotSelectionIssue, selectPilotProfiles, summarizePilotResult,
 } from '../../../src/evaluation/domain/pilotEvaluationProtocol.ts';
 
 function resultFor(caseId: 'A' | 'B' | 'C', override?: Record<string, number>): ModelEvaluationResultSnapshot {
@@ -92,6 +92,20 @@ describe('protocole pilote de biologie', () => {
     expect(isLocalPilotProfile({ ...original, configuration: { ...original.configuration, apiCompatible: true } })).toBe(false);
     expect(isLocalPilotProfile({ ...original, configuration: { ...original.configuration, apiKey: 'secret' } })).toBe(false);
     expect(isLocalPilotProfile({ ...original, configuration: { ...original.configuration, endpoint: 'http://127.0.0.1.evil.example:11434' } })).toBe(false);
+  });
+
+  it('allows local Chat Completions benchmarks without granting model unload rights', () => {
+    const original = makePilotProfiles('http://localhost:11434', 'now')[0]!;
+    const profile = (endpoint: string) => ({ ...original, configuration: {
+      ...original.configuration, apiCompatible: true, apiKey: 'secret', endpoint,
+    } });
+    for (const endpoint of ['http://localhost:1234', 'https://127.0.0.1/v1', 'http://[::1]:1234']) {
+      expect(supportsPilotConcurrency(profile(endpoint))).toBe(true);
+      expect(isLocalPilotProfile(profile(endpoint))).toBe(false);
+    }
+    for (const endpoint of ['http://localhost.example', 'https://user@localhost', 'ftp://localhost', 'invalid']) {
+      expect(supportsPilotConcurrency(profile(endpoint))).toBe(false);
+    }
   });
 
   it('uses any saved evaluator profiles selected below the protocol, without replacing their settings', () => {

@@ -32,19 +32,18 @@ import { parseArbitrationDecisions } from '../../domain/arbitrationDecision.ts';
 import { parseModelJson } from '../../../shared/domain/modelJson.ts';
 import { sendLmStudioDiagramTurn } from '../../../shared/adapters/ai/lmStudioDiagramChat.ts';
 import { sendLmStudioZoomDiagramTurn, type ZoomConversation } from '../../../shared/adapters/ai/lmStudioDiagramZoom.ts';
-import { createOpenAiCompatibleFetch } from '../../../shared/adapters/ai/openAiCompatibleTransport.ts';
 import { currentFetch } from '../../../shared/adapters/ai/currentFetch.ts';
 import { cropStudentIdentityHeader } from './studentIdentityImage.ts';
 import { annotateNetworkRequest } from '../../../shared/ports/networkRequestMetadata.ts';
 import { formatTeacherAnnotations, isDeletionOnlyTranscription, parseTeacherAnnotationDetection, removeConfirmedTeacherAnnotation, type TeacherAnnotationReviewCandidate, type TeacherAnnotationReviewDecision } from '../../domain/teacherAnnotations.ts';
-import { readOllamaStream, cleanTranscription, type OllamaChatResponse } from './ollamaStream.ts';
+import { readGenerationStream, cleanTranscription, type GenerationEvent } from './generationStream.ts';
 import { normalizedEndpoint } from './ollamaModels.ts';
 import { gradingSchemas } from './gradingSchemas.ts';
 import { createGradingStream } from './gradingStream.ts';
 
 export { checkOllamaReady, unloadOllamaModel, prewarmOllamaModel, listOllamaModels } from './ollamaModels.ts';
-export { readOllamaStream } from './ollamaStream.ts';
-export { importRubricImageWithOllama } from './ollamaRubricImport.ts';
+export { readGenerationStream } from './generationStream.ts';
+export { importRubricImageWithOllama } from './rubricImportTransport.ts';
 export { buildTranscriptionPrompt, buildStudentIdentityPrompt, buildTeacherAnnotationPrompt };
 
 export function createOllamaProvider(
@@ -52,16 +51,6 @@ export function createOllamaProvider(
   fetchImpl: typeof fetch = currentFetch,
 ): GradingProvider {
   const requestedModels = new Set<string>();
-  const createProviderFetch = (activeRequestPayloads: unknown[]) => settings.apiCompatible
-    ? createOpenAiCompatibleFetch({
-        endpoint: settings.endpoint,
-        apiKey: settings.apiKey ?? '',
-        repetitionPenaltyParameter: settings.transcriptionPenaltyParameter,
-        frequencyPenalty: settings.transcriptionFrequencyPenalty,
-        omitReasoningParameter: settings.omitReasoningParameter,
-        onRequest: (payload) => { try { activeRequestPayloads?.push(JSON.parse(payload)); } catch { activeRequestPayloads?.push({ preview: payload }); } },
-      }, fetchImpl)
-    : fetchImpl;
   // A saved OFF always wins over a previously chosen effort level.
   const gradingOutputTokens = settings.apiCompatible ? settings.gradingOutputTokens : undefined;
   const analysisThink = settings.thinking ? (settings.thinkingLevel ?? true) : false;
@@ -86,7 +75,7 @@ export function createOllamaProvider(
             ? await sendLmStudioZoomDiagramTurn(endpoint, settings.apiKey ?? '', {}, turn, [], init, fetchImpl, () => {}, undefined, false)
             : await sendLmStudioDiagramTurn(endpoint, settings.apiKey ?? '', {}, turn, init, fetchImpl, () => {});
           if (!response.ok) throw new Error('Vérification du modèle de correction · HTTP ' + response.status);
-          await readOllamaStream(response);
+          await readGenerationStream(response);
           probeSignal.throwIfAborted();
         } catch (cause) {
           signal?.throwIfAborted();
@@ -271,7 +260,7 @@ export function createOllamaProvider(
         }
       };
       const sendStream = createGradingStream({
-        settings, request, fetchImpl, requestedModels, createProviderFetch, gradingOutputTokens,
+        settings, request, fetchImpl, requestedModels, gradingOutputTokens,
         nativeDiagramTransport, endpoint, providerName, directGenerativeVision, sharedParent,
         stablePrefix, chat, stableConversation, sharedConversation, usesResponses, originalDiagramImages,
         diagnosticTracking, onDiagnosticResult, onProgress, signal,
@@ -845,7 +834,7 @@ export function createOllamaProvider(
               signal: signal ? AbortSignal.any([signal, deadline]) : deadline, redirect: 'error', credentials: 'omit',
             }, 'Préparer le contexte mère · Biologie', analysisModel), fetchImpl, () => {}, undefined, false);
             if (!response.ok) throw new Error('Création du contexte mère · HTTP ' + response.status);
-            const confirmation = await response.json() as OllamaChatResponse;
+            const confirmation = await response.json() as GenerationEvent;
             signal?.throwIfAborted();
             if (confirmation.provider_status !== 'completed' || confirmation.message?.content?.trim() !== 'OK' || !conversation.responseId) {
               throw new Error('Contexte mère non confirmé par le serveur.');
