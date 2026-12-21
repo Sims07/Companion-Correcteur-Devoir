@@ -461,6 +461,7 @@
     "tests/ui/evaluationRadarCompatibleSpeed.test.tsx",
     "tests/ui/evaluationRadarThinkingConfigurations.test.tsx",
     "tests/ui/fullWidthWorkspaceLayout.test.ts",
+    "tests/ui/laboratoryProtocols.test.tsx",
     "tests/ui/localDecisionBenchmarkContract.test.ts",
     "tests/ui/methodRadarComparison.test.ts",
     "tests/ui/modelEvaluationHistoryResilience.test.ts",

@@ -33,6 +33,8 @@ Composition root : src/main.tsx
 
 Le domaine ne dépend d'aucune autre couche. L'application dépend du domaine et des ports. Les adaptateurs implémentent les ports et peuvent dépendre du domaine. L'UI appelle les services applicatifs et ne doit pas connaître les adaptateurs concrets. `src/main.tsx` est le **composition root** qui assemble les implémentations.
 
+Le shell conserve les rapports du laboratoire dans `useLaboratoryReports` pendant les changements de vue. `useBiologyProtocols` gère les essais de biologie, leur historique et leur export. `createDiagramProtocols` orchestre les séries de schémas, leur reprise et leur archivage. Les deux utilisent le même évaluateur et les mêmes signaux d’arrêt via `LaboratoryProtocol`.
+
 ## Contextes métier
 
 ### Carte des contextes

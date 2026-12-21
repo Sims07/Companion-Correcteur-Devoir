@@ -1,3 +1,6 @@
+import { useBiologyProtocols } from './useBiologyProtocols.ts';
+import { createDiagramProtocols } from './createDiagramProtocols.ts';
+import type { PilotRunOptions } from './laboratoryProtocol.ts';
 import { assignmentProfilesKey, activeAssignmentKey, assignmentTitleKey, noAssignment, defaultQuestion, initialRubric, type AssignmentProfile } from './useAssignmentWorkspace.ts';
 import { useAssignmentWorkspace } from './useAssignmentWorkspace.ts';
 import { useSeriesPreparation } from './useSeriesPreparation.ts';
@@ -27,7 +30,6 @@ import { TeacherAiSettings } from './TeacherAiSettings.tsx';
 import type { PublishedExecutionProfiles } from '../../evaluation/ports/publishedExecutionProfiles.ts';
 import { supportsSharedResponsesContext } from '../../shared/domain/sharedResponsesContext.ts';
 import { DiagramFactsEditor } from '../../correction/ui/components/DiagramFactsEditor.tsx';
-import { scientificDiagramFactTrialRubric } from '../../evaluation/domain/scientificDiagramFixtures.ts';
 import { diagramExecutionPlan } from '../../evaluation/application/diagramExecutionPlan.ts';
 import { isInspectionStrategy } from '../../evaluation/domain/inspectionStrategies.ts';
 import type { CriterionLevel, DiagramGranularity } from '../../shared/domain/criterionConcurrency.ts';
@@ -36,7 +38,7 @@ import { canTryVisualDecision } from '../../shared/domain/decisionModelCapabilit
 import { supportsLocalSystemOne, aiTransport, endpointForTransport, type AiTransport } from '../../shared/domain/lmStudioTransport.ts';
 import { CopyActionIcon } from '../../correction/ui/components/CopyActionIcon.tsx';
 import { extractDiagramGraphEvidence, extractDiagramGraphEvidenceV2, graphGradingContext } from '../../evaluation/application/diagramGraphEvidence.ts';
-import { biologyPoints, campaignGroups, scienceMethods } from '../../evaluation/domain/radarTimeline.ts';
+import { scienceMethods } from '../../evaluation/domain/radarTimeline.ts';
 import { type RadarDomain } from '../../evaluation/ui/components/EvaluationRadarHome.tsx';
 import type { BiologyMethod } from '../../evaluation/domain/radarRemainingMethods.ts';
 import { RadarBatteryContext } from '../../evaluation/ui/components/RadarBatteryContext.tsx';
@@ -44,7 +46,7 @@ import { describeRadarBattery, type RadarBatteryExecution } from '../../evaluati
 import { restoredModelId } from '../../evaluation/ui/components/ScientificDiagramRadar.tsx';
 import { type CampaignFilter } from '../../evaluation/ui/components/EvaluationCampaigns.tsx';
 import { EvaluationIssueButton } from '../../evaluation/ui/components/EvaluationIssueButton.tsx';
-import { countedUsableBiologyGrades, buildEvaluationIssueReport } from '../../evaluation/domain/evaluationIssueReport.ts';
+import { buildEvaluationIssueReport } from '../../evaluation/domain/evaluationIssueReport.ts';
 import { NotificationCenter } from '../../shared/ui/components/NotificationCenter.tsx';
 import { AppVersionBadge } from '../../shared/ui/components/AppVersionBadge.tsx';
 import { pushAppNotification, type AppNotification } from '../../shared/domain/appNotifications.ts';
@@ -127,22 +129,18 @@ import type { TeacherAnnotationReviewCandidate, TeacherAnnotationReviewDecision 
 import { buildLocalDecisionBenchmark } from '../../evaluation/domain/localDecisionBenchmark.ts';
 import { compareVisualDecisions, extractVisualDecisions, summarizeModelEvaluationScores, visualChoiceLabels } from '../../evaluation/domain/visualDecisionEvaluation.ts';
 import { isNativeDecisionModel } from '../../correction/domain/systemOneDecision.ts';
-import { PILOT_CASES, PILOT_PROTOCOL_ID, PILOT_QUESTION, PILOT_RUBRIC, PILOT_TITLE, buildPilotReport, isLocalPilotConfiguration, isLocalPilotProfile, isLoopbackPilotEndpoint, pilotSelectionIssue, selectPilotProfiles, type PilotCase, type PilotRun } from '../../evaluation/domain/pilotEvaluationProtocol.ts';
+import { PILOT_PROTOCOL_ID, PILOT_QUESTION, PILOT_RUBRIC, PILOT_TITLE, isLocalPilotConfiguration, selectPilotProfiles } from '../../evaluation/domain/pilotEvaluationProtocol.ts';
 
 import { BiologyTeacherRadar } from '../../evaluation/ui/components/BiologyTeacherRadar.tsx';
 import { describeAiConnectionFailure } from '../../shared/domain/aiConnectionDiagnostic.ts';
-import { biologyRadarObservations, loadBiologyRadarHistory, mergeBiologyRadarHistory, saveBiologyRadarHistory } from '../../evaluation/domain/biologyTeacherRadar.ts';
-import type { DiagramThinkSetting, EvaluationVisionGateway } from '../../evaluation/ports/evaluationVision.ts';
-import { ScientificDiagramProtocolPanel, downloadScientificDiagramJson, type DiagramProtocolRequest } from '../../evaluation/ui/components/ScientificDiagramProtocolPanel.tsx';
+import type { EvaluationVisionGateway } from '../../evaluation/ports/evaluationVision.ts';
+import { ScientificDiagramProtocolPanel, downloadScientificDiagramJson } from '../../evaluation/ui/components/ScientificDiagramProtocolPanel.tsx';
 import { ResponsesCompatibilityPanel } from '../../evaluation/ui/components/ResponsesCompatibilityPanel.tsx';
 import { ZoomWitnessPanel } from '../../evaluation/ui/components/ZoomWitnessPanel.tsx';
 
 import type { RadarMissingTestRequest } from '../../evaluation/domain/diagramLabRadarLaunch.ts';
-import { type DiagramLabReport, type DiagramLabArchiveEntry } from '../../evaluation/domain/diagramLabHistory.ts';
-import type { DiagramDecisionCheckpoint } from '../../evaluation/domain/diagramLabHistory.ts';
 import { radarEvaluationOutcome, RADAR_TEST_PROTOCOL_NAMES } from '../../evaluation/domain/diagramLabRadarLaunch.ts';
-import { radarProfileThinking, scopeRadarEntries } from '../../evaluation/domain/radarConfigurations.ts';
-import { shouldRetryInvalidDiagramRecord } from '../../evaluation/domain/diagramRunRecovery.ts';
+import { scopeRadarEntries } from '../../evaluation/domain/radarConfigurations.ts';
 import type { DiagramLabArchiveRepository } from '../../evaluation/ports/diagramLabArchiveRepository.ts';
 import { initialAssignmentRubric } from '../../correction/domain/assignmentKind.ts';
 import { DiagramRubricQuickAccess } from '../../correction/ui/components/DiagramRubricQuickAccess.tsx';
@@ -150,15 +148,10 @@ import { evaluateLogprobRadar } from '../../evaluation/application/evaluateLogpr
 import { createDecisionDiagramShortcut, decisionHybridDiagramMethod, type DiagramDecisionRun } from '../../correction/api/index.ts';
 import { isLogprobRadarMethod, type LogprobRadarTrace } from '../../evaluation/domain/logprobRadar.ts';
 import { correctScientificDiagramDirect, directDiagramAssignmentIssue } from '../../correction/application/directScientificDiagramCorrection.ts';
-import { SCIENTIFIC_DIAGRAM_PROTOCOL_ID, buildScientificDiagramProtocolReport, diagramMethodIssue, diagramMethodLabels, selectDiagramMethods, respectsDiagramProfileThinking, diagramResumeMethod, usesDirectDiagramVision, type DiagramMethod, type DiagramMethodSelection, type DiagramProtocolCount } from '../../evaluation/domain/scientificDiagramProtocol.ts';
-import { SCIENTIFIC_DIAGRAM_FIXTURE_CONTEXT, SCIENTIFIC_DIAGRAM_FIXTURE_RUBRIC, buildScientificDiagramFixtureReport, mergeScientificDiagramFixtureReports, type ScientificDiagramFixtureId, type ScientificDiagramFixtureRun } from '../../evaluation/domain/scientificDiagramFixtures.ts';
-import { identifyRadarResumeSlots, radarExecutionFingerprint, resumeFingerprintKey, radarProtocolCases, type RadarResumeSlot } from '../../evaluation/domain/radarCampaignResume.ts';
-import { DIAGRAM_SENSITIVITY_CASE_IDS, DIAGRAM_SENSITIVITY_CONTEXT, DIAGRAM_SENSITIVITY_RUBRIC, buildScientificDiagramSensitivityReport, type DiagramSensitivityCaseId, type DiagramSensitivityRun, type DiagramSensitivityPromptMode } from '../../evaluation/domain/scientificDiagramSensitivity.ts';
-import { buildBlindVisualObservationReport, compareBlindVisualGraph, explainBlindVisualGraph, blindGraphProfileIssue, blindGraphVisionModel, type DiagramGraphEvidence, type BlindGraphDiagnostic,
-  type BlindVisualObservationRun, type BlindGraphPromptVariant } from '../../evaluation/domain/scientificDiagramBlindGraph.ts';
-import { ALL_QUESTION_CONTRACT_CASES, QUESTION_CONTRACT_CASES, QUESTION_CONTRACT_PROTOCOL_ID, QUESTION_CONTRACT_QUESTION, QUESTION_CONTRACT_TITLE, buildQuestionContractReport, questionContractRubric, type QuestionContractRun, type QuestionContractVariant, type QuestionContractCase } from '../../evaluation/domain/questionContractPilot.ts';
-import { buildQuestionContractRepeatabilityReport, questionContractRepeatabilitySteps, type QuestionContractRepeatabilityRun, type RepeatabilityCount, type RepeatabilitySuite } from '../../evaluation/domain/questionContractRepeatability.ts';
-import { runPilotCriterionConcurrency, type PilotConcurrencyRun } from '../../evaluation/application/pilotCriterionConcurrency.ts';
+import { SCIENTIFIC_DIAGRAM_PROTOCOL_ID, diagramMethodLabels } from '../../evaluation/domain/scientificDiagramProtocol.ts';
+import { type DiagramGraphEvidence } from '../../evaluation/domain/scientificDiagramBlindGraph.ts';
+import { QUESTION_CONTRACT_CASES, QUESTION_CONTRACT_PROTOCOL_ID, QUESTION_CONTRACT_QUESTION, QUESTION_CONTRACT_TITLE, questionContractRubric, type QuestionContractVariant } from '../../evaluation/domain/questionContractPilot.ts';
+import { questionContractRepeatabilitySteps } from '../../evaluation/domain/questionContractRepeatability.ts';
 import type { PilotModelMemoryRelease } from '../../evaluation/ports/pilotModelMemory.ts';
 import { ObservabilityDashboard } from './ObservabilityDashboard.tsx';
 
@@ -193,7 +186,7 @@ import { ActiveCopyProcessingWorkspace } from '../../correction/ui/components/Ac
 import { TeacherWorkspaceNavigation } from '../../correction/ui/components/TeacherWorkspaceNavigation.tsx';
 import { Button, Checkbox, Dialog, Field, StatusNotice, Switch, TextArea, TextInput, type StatusTone } from '../../shared/ui/design-system/index.ts';
 
-import { toModelEvaluationObservabilityTraces, toDiagramLabObservabilityTraces, toBlindGraphObservabilityTrace, type ObservabilityTrace } from '../domain/observability.ts';
+import { toModelEvaluationObservabilityTraces, toDiagramLabObservabilityTraces, type ObservabilityTrace } from '../domain/observability.ts';
 import { summarizeCriterionProgress } from '../../correction/domain/criterionProgress.ts';
 import { estimateRemainingCorrectionSeconds } from '../../correction/domain/correctionTimeEstimate.ts';
 import { createReviewTraceMetrics, markGroupConfirmedCriterionModified, type ReviewTraceMetrics } from '../../correction/domain/reviewMetrics.ts';
@@ -210,16 +203,6 @@ type EvaluationActivity = {
   error?: string;
   radarBattery?: RadarBatteryExecution;
 };
-
-interface PilotRunOptions {
-  pilotCase: PilotCase | QuestionContractCase;
-  stage: 'vision' | 'analysis' | 'integrated';
-  profiles: AiModelProfile[];
-  caseImages: ImageInput[];
-  contractVariant?: QuestionContractVariant;
-  diagram?: { rubric: Rubric; question: string; method: DiagramMethod; caseId?: string; repetition?: number; imageCount?: number; thinkSetting?: DiagramThinkSetting; respectProfileThinking?: boolean; previousDecisionRun?: DiagramDecisionCheckpoint; inspectionCheckpoint?: DiagramDecisionCheckpoint['inspectionCheckpoint'] };
-  retainModelAfterRun?: boolean;
-}
 
 type DiagnosticCriterionScore = { criterionId: string; title: string; points: number; maxPoints: number };
 
@@ -270,7 +253,6 @@ function readSelectedEvaluationProfileIds(): string[] {
     return stored.filter((id): id is string => typeof id === 'string' && available.has(id)).slice(0, 3);
   } catch { return []; }
 }
-
 
 type TimingRecord = {
   id: string;
@@ -663,50 +645,17 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
   const [evaluationJumpTarget, setEvaluationJumpTarget] = useState<string | null>(null);
   const [evaluationStageMode, setEvaluationStageMode] = useState<EvaluationStageMode>('integrated');
   const [evaluationVisualDirect, setEvaluationVisualDirect] = useState(false);
-  const [pilotEnabled, setPilotEnabled] = useState(false);
-  const [pilotRuns, setPilotRuns] = useState<PilotRun[]>([]);
-  const [pilotContractRuns, setPilotContractRuns] = useState<QuestionContractRun[]>([]);
-  const [pilotRepeatabilityRuns, setPilotRepeatabilityRuns] = useState<QuestionContractRepeatabilityRun[]>([]);
-  const [pilotRepeatabilityPlanned, setPilotRepeatabilityPlanned] = useState<RepeatabilityCount>(3);
-  const [pilotRepeatabilitySuite, setPilotRepeatabilitySuite] = useState<RepeatabilitySuite>('baseline');
-  const [pilotRepeatabilityProgress, setPilotRepeatabilityProgress] = useState<{ completed: number; total: number } | null>(null);
-  const [pilotConcurrencyRuns, setPilotConcurrencyRuns] = useState<PilotConcurrencyRun[]>([]);
-  const [biologyRadarHistory, setBiologyRadarHistory] = useState(loadBiologyRadarHistory);
-  useEffect(() => {
-    const campaignByDate = new Map([...pilotRuns, ...pilotContractRuns, ...pilotRepeatabilityRuns].map(({ record }) => [record.completedAt, record.campaignId]));
-    const observations = biologyRadarObservations(pilotRuns, pilotContractRuns, pilotRepeatabilityRuns,
-      pilotRepeatabilityPlanned, pilotRepeatabilitySuite);
-    if (!observations.length) return;
-    setBiologyRadarHistory((existing) => {
-      const ids = new Set(existing.map((observation) => observation.id));
-      const additions = observations.filter((observation) => !ids.has(observation.id)).map(o => ({ ...o, campaignId: campaignByDate.get(o.recordedAt) }));
-      if (!additions.length) return existing;
-      const merged = mergeBiologyRadarHistory(existing, additions);
-      for (const group of campaignGroups(additions, row => row.campaignId ?? row.id)) {
-        const first = group[0]!;
-        const rows = merged.filter(row => first.campaignId ? row.campaignId === first.campaignId : row.id === first.id);
-        for (const point of biologyPoints(rows)) {
-          const owner = group.find(row => row.recordedAt === point.date && row.model === point.model &&
-            point.id === [row.campaignId ?? row.id, row.protocol, [row.provider, row.method, row.model].join('::')].join('|'));
-          if (owner) Object.assign(owner, { timeline: point });
-        }
-      }
-      return merged;
-    });
-  }, [pilotRuns, pilotContractRuns, pilotRepeatabilityRuns, pilotRepeatabilityPlanned, pilotRepeatabilitySuite]);
-  useEffect(() => {
-    if (!saveBiologyRadarHistory(biologyRadarHistory)) setError('Historique biologique non sauvegardé. Exportez les résultats du radar avant de quitter.');
-  }, [biologyRadarHistory]);
+  const reports = useLaboratoryReports(diagramArchive);
   const {
-    pilotImages, setPilotImages, pilotBusy, setPilotBusy, pilotUploadingCase,
-    setPilotUploadingCase, pilotCurrentCase, setPilotCurrentCase, pilotMessage, pilotMessageRef,
+    pilotImages, pilotBusy, setPilotBusy, pilotUploadingCase,
+    pilotCurrentCase, pilotMessage, pilotMessageRef,
     setPilotMessage, diagramProtocolProgress, setDiagramProtocolProgress, diagramProtocolReport,
     setDiagramProtocolReport, diagramFixtureReport, setDiagramFixtureReport,
     diagramSensitivityReport, setDiagramSensitivityReport, diagramBlindGraphReport,
     setDiagramBlindGraphReport, diagramHistoryRevision, diagramHistoryError,
-    setDiagramHistoryError, diagramArchiveWriter, radarTrial, activeDiagramReportRef,
-    persistFinishedDiagramReport, blindGraphAbortRef, pilotStopRef,
-  } = useLaboratoryReports(diagramArchive);
+    setDiagramHistoryError, radarTrial,
+    blindGraphAbortRef, pilotStopRef,
+  } = reports;
   const pilotMemoryErrorRef = useRef<string | null>(null);
   const [modelEvaluationResults, setModelEvaluationResults] = useState<ModelEvaluationResultSnapshot[]>([]);
   const [sessionEvaluations, setSessionEvaluations] = useState<ModelEvaluationRecord[]>([]);
@@ -2992,689 +2941,25 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
       ? 'evaluation-results' : evaluationActivity.targetId);
   }
 
-
-  function preparePilotProtocol() {
-    if (busy || pilotBusy) return;
-    setPilotEnabled(true);
-    setPilotRuns([]);
-    setPilotContractRuns([]);
-    setPilotRepeatabilityRuns([]);
-    setPilotRepeatabilityProgress(null);
-    setPilotConcurrencyRuns([]);
-    setPilotImages({});
-    setPilotMessage('Prêt : barème isolé et trois textes de référence. Utilisez les configurations sélectionnées dans « Configurations à exécuter » ci-dessous, ou sélectionnez-en de nouvelles.');
-    setPilotCurrentCase(null);
-    setEvaluationStageMode('analysis');
-    setEvaluationVisualDirect(false);
-  }
-
-  async function uploadPilotImages(caseId: PilotCase['id'], files: FileList | null) {
-    if (!files?.length || pilotBusy || busy) return;
-    setPilotUploadingCase(caseId);
-    try {
-      const prepared = await service.prepareFiles(files);
-      setPilotImages((current) => ({ ...current, [caseId]: prepared }));
-      setPilotMessage('Photos de la copie ' + caseId + ' prêtes pour l’évaluation.');
-    } catch (cause) {
-      setPilotMessage('Échec de lecture de la copie ' + caseId + ' : ' + (cause instanceof Error ? cause.message : String(cause)));
-    } finally { setPilotUploadingCase(null); }
-  }
-
-  async function runPilotProtocol(stage: 'vision' | 'analysis' | 'integrated') {
-    if (!pilotEnabled || pilotBusy || busy || pilotUploadingCase) return;
-    const profiles = selectPilotProfiles(aiModelProfiles, selectedEvaluationProfileIds);
-    const selectionIssue = pilotSelectionIssue(profiles, stage);
-    if (selectionIssue) { setPilotMessage(selectionIssue); return; }
-    if (profiles.some(isLocalPilotProfile) && !releasePilotModels) { setPilotMessage('Gestionnaire de mémoire Ollama indisponible : protocole bloqué pour éviter de saturer la RAM.'); return; }
-    if (stage !== 'analysis' && PILOT_CASES.some((testCase) => !pilotImages[testCase.id]?.length)) {
-      setPilotMessage('Ajoutez les photos des copies A, B et C avant de lancer le test Vision.');
-      return;
-    }
-    pilotStopRef.current = false;
-    evaluationAbortController.current = new AbortController();
-    pilotMemoryErrorRef.current = null;
-    setPilotBusy(true);
-    setEvaluationStageMode(stage);
-    setPilotRuns((current) => current.filter((run) => run.record.stage !== stage));
-    try {
-      for (const testCase of PILOT_CASES) {
-        if (pilotStopRef.current) break;
-        setPilotCurrentCase(testCase.id);
-        setPilotMessage('Évaluation séquentielle de la copie ' + testCase.id + ' sur ' + profiles.length + ' profil(s).');
-        const record = await startModelEvaluation({
-          pilotCase: testCase, stage, profiles,
-          caseImages: stage === 'analysis' ? [] : pilotImages[testCase.id] ?? [],
-        });
-        if (record) setPilotRuns((current) => [...current, { caseId: testCase.id, record }]);
-        if (evaluationCancelledRef.current) break;
-      }
-      setPilotMessage(pilotMemoryErrorRef.current ??
-        (pilotStopRef.current || evaluationCancelledRef.current
-          ? 'Protocole interrompu : les essais terminés restent exportables.'
-          : 'Campagne terminée. Les modèles du protocole ont été libérés de la mémoire Ollama. Exportez le rapport complet.'));
-    } catch (cause) {
-      setPilotMessage('Erreur du protocole : ' + (cause instanceof Error ? cause.message : String(cause)) + '. Les essais terminés restent exportables.');
-    } finally {
-      setPilotBusy(false);
-      setPilotCurrentCase(null);
-    }
-  }
-
-  async function runPilotQuestionContractBenchmark(profilesOverride?: AiModelProfile[], onlyVariant?: QuestionContractVariant) {
-    if (pilotBusy || busy || pilotUploadingCase) return;
-    const profiles = profilesOverride ?? selectPilotProfiles(aiModelProfiles, selectedEvaluationProfileIds);
-    const issue = pilotSelectionIssue(profiles, 'analysis');
-    if (issue) { setPilotMessage(issue); return; }
-    if (profiles.some(isLocalPilotProfile) && !releasePilotModels) { setPilotMessage('Gestionnaire de mémoire Ollama indisponible : comparaison bloquée pour protéger la RAM.'); return; }
-    pilotStopRef.current = false;
-    evaluationAbortController.current = new AbortController();
-    evaluationCancelledRef.current = false;
-    pilotMemoryErrorRef.current = null;
-    setPilotContractRuns([]);
-    setEvaluationBiologyScenario('contracts');
-    const variants: readonly QuestionContractVariant[] = onlyVariant ? [onlyVariant] : ['standard', 'contract'];
-    const planned = QUESTION_CONTRACT_CASES.length * variants.length * profiles.length;
-    let usable = 0;
-    setPilotBusy(true);
-    setEvaluationStageMode('analysis');
-    setEvaluationVisualDirect(false);
-    try {
-      for (const testCase of QUESTION_CONTRACT_CASES) {
-        for (const variant of variants) {
-          if (pilotStopRef.current || evaluationCancelledRef.current) break;
-          setPilotCurrentCase(testCase.id);
-          setPilotMessage('Contrats par question · copie ' + testCase.id + ' · ' +
-            (variant === 'contract' ? 'variante B enrichie' : 'barème standard') +
-            ' · ' + profiles.length + ' configuration(s).');
-          const record = await startModelEvaluation({
-            pilotCase: testCase, stage: 'analysis', profiles, caseImages: [], contractVariant: variant,
-          });
-          if (record) {
-            setPilotContractRuns((current) => [...current, { caseId: testCase.id, variant, record }]);
-            usable += countedUsableBiologyGrades(record.results);
-          }
-          if (pilotStopRef.current || evaluationCancelledRef.current) break;
-        }
-        if (pilotStopRef.current || evaluationCancelledRef.current) break;
-      }
-      const complete = !pilotStopRef.current && !evaluationCancelledRef.current &&
-        usable === planned;
-      setPilotMessage(pilotMemoryErrorRef.current ??
-        (pilotStopRef.current || evaluationCancelledRef.current
-          ? 'Comparaison interrompue : les résultats terminés restent exportables.'
-          : complete ? 'Comparaison standard / variante B terminée. Copiez le rapport JSON pour analyser les écarts.'
-            : 'Comparaison partielle : des notes ou sous-critères restent indéterminés.'));
-      return { usable, planned };
-    } catch (cause) {
-      setPilotMessage('Erreur de comparaison : ' + (cause instanceof Error ? cause.message : String(cause)) +
-        '. Les essais terminés restent exportables.');
-    } finally {
-      setPilotBusy(false);
-      setPilotCurrentCase(null);
-    }
-  }
-
-  async function runPilotRepeatabilityBenchmark(repetitions: RepeatabilityCount, suite: RepeatabilitySuite = 'baseline', profilesOverride?: AiModelProfile[], variant: QuestionContractVariant = 'contract') {
-    if (pilotBusy || busy || pilotUploadingCase || (repetitions !== 3 && repetitions !== 5)) return;
-    const profiles = profilesOverride ?? selectPilotProfiles(aiModelProfiles, selectedEvaluationProfileIds);
-    const issue = pilotSelectionIssue(profiles, 'analysis');
-    if (issue) { setPilotMessage(issue); return; }
-    if (profiles.some(isLocalPilotProfile) && !releasePilotModels) { setPilotMessage('Gestionnaire de mémoire Ollama indisponible : répétabilité bloquée pour protéger la RAM.'); return; }
-    const steps = questionContractRepeatabilitySteps(repetitions, suite);
-    // Snapshot the selected profiles once: edits to saved settings cannot change a running campaign.
-    pilotStopRef.current = false;
-    evaluationAbortController.current = new AbortController();
-    evaluationCancelledRef.current = false;
-    pilotMemoryErrorRef.current = null;
-    setPilotRepeatabilityRuns([]);
-    setEvaluationBiologyScenario('repeatability');
-    const planned = steps.length * profiles.length;
-    let usable = 0;
-    setPilotRepeatabilityPlanned(repetitions);
-    setPilotRepeatabilitySuite(suite);
-    setPilotRepeatabilityProgress({ completed: 0, total: steps.length });
-    setPilotBusy(true);
-    setEvaluationStageMode('analysis');
-    setEvaluationVisualDirect(false);
-    try {
-      for (const [index, step] of steps.entries()) {
-        if (pilotStopRef.current || evaluationCancelledRef.current) break;
-        const testCase = ALL_QUESTION_CONTRACT_CASES.find((item) => item.id === step.caseId)!;
-        setPilotCurrentCase(step.caseId);
-        setPilotMessage('Répétabilité ' + (suite === 'paired' ? 'paires A/H/I' : suite === 'stress' ? 'robustesse' : 'variante B') + ' · passage ' + step.repetition + '/' + repetitions +
-          ' · copie ' + step.caseId + ' · ' + profiles.length + ' profil(s) · série ' +
-          (index + 1) + '/' + steps.length + '.');
-        const record = await startModelEvaluation({
-          pilotCase: testCase, stage: 'analysis', profiles, caseImages: [], contractVariant: variant,
-        });
-        if (record) {
-          setPilotRepeatabilityRuns((current) => [...current, { repetition: step.repetition, caseId: step.caseId, variant, record }]);
-          usable += countedUsableBiologyGrades(record.results);
-          setPilotRepeatabilityProgress({ completed: index + 1, total: steps.length });
-        }
-        if (pilotStopRef.current || evaluationCancelledRef.current) break;
-      }
-      const complete = !pilotStopRef.current && !evaluationCancelledRef.current &&
-        usable === planned;
-      setPilotMessage(pilotMemoryErrorRef.current ??
-        (pilotStopRef.current || evaluationCancelledRef.current
-          ? 'Répétabilité interrompue : les passages terminés restent exportables, sans être présentés comme répétables.'
-          : complete ? 'Répétabilité terminée. Comparez les décisions et exportez le rapport JSON pour ChatGPT.'
-            : 'Répétabilité partielle : des notes ou sous-critères restent indéterminés.'));
-      return { usable, planned };
-    } catch (cause) {
-      setPilotMessage('Erreur de répétabilité : ' + (cause instanceof Error ? cause.message : String(cause)) +
-        '. Les passages terminés restent exportables.');
-    } finally {
-      setPilotBusy(false);
-      setPilotCurrentCase(null);
-    }
-  }
-
-  async function runPilotConcurrencyBenchmark(caseId: PilotCase['id']) {
-    if (!pilotEnabled || pilotBusy || busy || pilotUploadingCase) return;
-    const profiles = selectPilotProfiles(aiModelProfiles, selectedEvaluationProfileIds);
-    const issue = pilotSelectionIssue(profiles, 'analysis');
-    if (issue) { setPilotMessage(issue); return; }
-    const nonLocal = profiles.filter((profile) => !isLocalPilotProfile(profile));
-    if (nonLocal.length) {
-      setPilotMessage('Le benchmark CPU / parallélisme ne prend en charge que les modèles Ollama locaux : ' +
-        nonLocal.map((profile) => profile.name).join(', ') + '.');
-      return;
-    }
-    if (!releasePilotModels) { setPilotMessage('Gestionnaire de mémoire Ollama indisponible : benchmark bloqué pour protéger la RAM.'); return; }
-    const testCase = PILOT_CASES.find((item) => item.id === caseId);
-    if (!testCase) return;
-    pilotStopRef.current = false;
-    evaluationAbortController.current = new AbortController();
-    pilotMemoryErrorRef.current = null;
-    setPilotBusy(true);
-    setPilotCurrentCase(caseId);
-    setPilotConcurrencyRuns([]);
-    try {
-      for (const profile of profiles) {
-        if (pilotStopRef.current) break;
-        const config = profile.configuration;
-        const configuration: ModelEvaluationConfiguration = {
-          id: profile.id, name: profile.name, endpoint: config.endpoint,
-          apiCompatible: false, visionModel: config.visionModel, analysisModel: config.analysisModel,
-          thinking: config.analysisThinking, criterionByCriterion: true,
-          correctionMethod: config.correctionMethod,
-        };
-        try {
-          await awaitOrAbort(() => service.checkReady({
-            endpoint: config.endpoint, apiCompatible: false, model: config.analysisModel,
-          }, evaluationAbortController.current?.signal), evaluationAbortController.current!.signal);
-          setPilotMessage('Préchauffage local de « ' + profile.name + ' » (non chronométré)…');
-          const samples = await runPilotCriterionConcurrency({
-            testCase, warmup: true,
-            isStopped: () => pilotStopRef.current || evaluationAbortController.current?.signal.aborted === true,
-            onProgress: (level, done, total) => setPilotMessage(
-              profile.name + ' · ' + level + ' requête(s) simultanée(s) · ' + done + '/' + total + ' critère(s) terminés.'),
-            executeCriterion: async (criterion) => {
-              // Fresh provider instance per concurrent request: no shared mutable
-              // generation state, and the standard teacher pipeline is unchanged.
-              const provider = service.createProvider({
-                endpoint: config.endpoint, apiCompatible: false,
-                visionModel: config.visionModel, analysisModel: config.analysisModel,
-                thinking: config.analysisThinking, criterionByCriterion: true,
-                correctionMethod: config.correctionMethod, diagnosticStrategy: 'single',
-              });
-              const criterionRubric = { title: PILOT_RUBRIC.title, criteria: [criterion] };
-              const diagnosticRuns: DiagnosticModelResult[] = [];
-              const started = performance.now();
-              const raw = await awaitOrAbort(() => provider.generate({
-                question: buildAssignmentContext({
-                  title: PILOT_TITLE, description: '', educationLevel: 'Université', question: PILOT_QUESTION,
-                }),
-                rubric: rubricAsJson(criterionRubric),
-                transcription: testCase.transcription,
-                images: [],
-              }, undefined, undefined, undefined, (trace) => diagnosticRuns.push(trace), undefined, undefined, undefined, evaluationAbortController.current?.signal), evaluationAbortController.current!.signal);
-              const elapsedMs = performance.now() - started;
-              const proposal = parseGradingProposal(raw, criterionRubric,
-                config.correctionMethod === 'generative' ? testCase.transcription : undefined);
-              // Ignore synthetic aggregate traces when real per-request traces
-              // exist: otherwise a sequential native/chat call counts twice.
-              const calls = diagnosticRuns.filter((trace) => trace.stage === 'analysis' && !trace.requestCount);
-              const sum = (key: 'generatedTokens' | 'totalTokens' | 'loadMs'): number | null =>
-                calls.length > 0 && calls.every((trace) => typeof trace[key] === 'number')
-                  ? calls.reduce((total, trace) => total + (trace[key] ?? 0), 0) : null;
-              return {
-                proposal: proposal.criteria[0]!,
-                elapsedMs,
-                generatedTokens: sum('generatedTokens'),
-                totalTokens: sum('totalTokens'),
-                loadMs: sum('loadMs'),
-              };
-            },
-          });
-          setPilotConcurrencyRuns((current) => [...current, {
-            caseId, profileId: profile.id, profileName: profile.name,
-            analysisModel: config.analysisModel,
-            method: config.correctionMethod === 'decision' ? 'decision' : 'generative',
-            completedAt: new Date().toISOString(),
-            samples,
-          }]);
-        } catch (cause) {
-          setPilotMessage('Essai « ' + profile.name + ' » interrompu : ' +
-            (cause instanceof Error ? cause.message : String(cause)));
-          pilotStopRef.current = true;
-        } finally {
-          try {
-            setPilotMessage('Libération Ollama après « ' + profile.name + ' »…');
-            await releasePilotModels(configuration, 'analysis');
-          } catch (cause) {
-            pilotMemoryErrorRef.current = 'Impossible de libérer « ' + profile.name +
-              ' ». Benchmark interrompu pour protéger la RAM : ' +
-              (cause instanceof Error ? cause.message : String(cause));
-            pilotStopRef.current = true;
-          }
-        }
-      }
-      setPilotMessage(pilotMemoryErrorRef.current ??
-        (pilotStopRef.current ? 'Benchmark interrompu. Les mesures terminées restent exportables.'
-          : 'Benchmark terminé : comparez les durées et la qualité avant toute optimisation des corrections.'));
-    } finally {
-      setPilotCurrentCase(null);
-      setPilotBusy(false);
-    }
-  }
-
-  type DiagramCaseInput = {
-    id: 'manual' | ScientificDiagramFixtureId | DiagramSensitivityCaseId;
-    images: ImageInput[];
-    context?: string;
-    promptMode?: DiagramSensitivityPromptMode;
+  const laboratoryProtocol = {
+    busy, aiModelProfiles, selectedEvaluationProfileIds, releasePilotModels, startModelEvaluation,
+    evaluationAbortController, evaluationCancelledRef, pilotMemoryErrorRef, reports,
   };
-
-  /** Reuse the same evaluator/provider for the manual case and the three
-   * bundled teacher-reference cases. The model never receives the expected
-   * score, benchmark decisions or case label. */
-  async function executeScientificDiagramCases(
-    rubric: Rubric, context: string, cases: readonly DiagramCaseInput[], repetitions: DiagramProtocolCount,
-    methodSelection: DiagramMethodSelection,
-    onCompleted?: (runs: readonly { caseId: DiagramCaseInput['id']; repetition: number; record: ModelEvaluationRecord; clientDurationMs?: number; promptMode?: DiagramSensitivityPromptMode }[]) => void,
-    retryInvalidOnce = false,
-    resumeSlots?: readonly RadarResumeSlot[],
-    resumeProfileId?: string,
-    decisionCheckpoints?: Record<string, DiagramDecisionCheckpoint>,
-  ): Promise<Array<{ caseId: DiagramCaseInput['id']; repetition: number; record: ModelEvaluationRecord; clientDurationMs?: number }>> {
-    if (busy || pilotBusy) throw new Error('Une évaluation est déjà en cours.');
-    const profiles = resumeProfileId
-      ? aiModelProfiles.filter(profile => profile.id === resumeProfileId)
-      : selectPilotProfiles(aiModelProfiles, selectedEvaluationProfileIds);
-    if (resumeProfileId && profiles.length !== 1) throw new Error('Le profil local de cette campagne n’est plus disponible.');
-    if (!profiles.length) throw new Error('Sélectionnez une configuration dans l’évaluateur.');
-    const issue = profiles.map((profile) => diagramMethodIssue(profile, methodSelection)).find(Boolean);
-    if (issue) throw new Error(issue);
-    if (profiles.some(isLocalPilotProfile) && !releasePilotModels) {
-      throw new Error('Gestionnaire de mémoire Ollama indisponible : impossible de sécuriser les passages successifs.');
-    }
-    if (!cases.length || cases.some((testCase) => !testCase.images.length)) {
-      throw new Error('Chaque schéma doit contenir au moins une image.');
-    }
-    // The choice of fixture battery must never override the saved reasoning level.
-    const respectProfileThinking = respectsDiagramProfileThinking(methodSelection);
-    const runs: Array<{ caseId: DiagramCaseInput['id']; repetition: number; record: ModelEvaluationRecord; clientDurationMs?: number; promptMode?: DiagramSensitivityPromptMode }> = [];
-    pilotStopRef.current = false;
-    evaluationAbortController.current = new AbortController();
-    evaluationCancelledRef.current = false;
-    pilotMemoryErrorRef.current = null;
-    setPilotBusy(true);
-    setDiagramProtocolProgress('Préparation de l’évaluation des schémas…');
-    try {
-      // One profile loaded at a time; reuse it across all cases/repetitions
-      // before unloading. Each case is one independent image group.
-      for (const profile of profiles) {
-        try {
-          const methods = selectDiagramMethods(profile, methodSelection);
-          // Ask Ollama which Think control this exact model supports. Probe once
-          // before any image call (even the OFF control), not once per case.
-          let thinkSetting: DiagramThinkSetting = true;
-          if (methods.includes('direct-image-generative-thinking')) {
-            setDiagramProtocolProgress('Vérification Think · ' + profile.name + '…');
-            if (!evaluationVision.detectDiagramThinking) throw new Error('Vérification Think indisponible dans le service Ollama local.');
-            thinkSetting = await awaitOrAbort(() => evaluationVision.detectDiagramThinking!(
-              profile.configuration.endpoint, profile.configuration.analysisModel,
-              methodSelection === 'compare-thinking',
-            ), evaluationAbortController.current!.signal);
-          }
-          for (const method of methods) {
-            for (const testCase of cases) {
-              for (let repetition = 1; repetition <= repetitions; repetition++) {
-                if (pilotStopRef.current || evaluationCancelledRef.current) break;
-                if (resumeSlots && !resumeSlots.some(slot => slot.caseId === testCase.id && slot.repetition === repetition && slot.method === diagramResumeMethod(method, methodSelection, profile.configuration.analysisThinking === true))) continue;
-                setDiagramProtocolProgress('Schéma ' + testCase.id + ' · ' + profile.name + ' · passage '
-                  + repetition + '/' + repetitions + ' · ' + diagramMethodLabels[method]);
-                const checkpointKey = JSON.stringify([profile.id, testCase.id, testCase.promptMode ?? null, repetition]);
-                const previousCheckpoint = method === decisionHybridDiagramMethod ? decisionCheckpoints?.[checkpointKey] : undefined;
-                const inspectionCheckpoint = method === decisionHybridDiagramMethod
-                  ? previousCheckpoint?.inspectionCheckpoint ?? { copy: { used: 0, limit: profile.configuration.smartZoomCopyBudget ?? 12 }, leaves: {} }
-                  : undefined;
-                const rememberDecision = (record: ModelEvaluationRecord) => {
-                  if (method !== decisionHybridDiagramMethod || !decisionCheckpoints) return;
-                  const result = record.results[0];
-                  if (result?.proposal?.scoreIncomplete) {
-                    decisionCheckpoints[checkpointKey] = { proposal: result.proposal, decisionHybrid: result.decisionHybrid,
-                      analysisMs: result.analysisMs, inspectionCheckpoint,
-                      diagnosticRuns: result.diagnosticRuns?.map(({ raw: _raw, requestPrompt: _prompt, requestMetadata: _metadata, error: _error, ...call }) =>
-                        ({ ...call, raw: '' })) };
-                  } else if (result?.proposal) delete decisionCheckpoints[checkpointKey];
-                };
-                const evaluationRequest = {
-                  pilotCase: PILOT_CASES[0]!, stage: 'integrated' as const, profiles: [profile],
-                  caseImages: testCase.images, retainModelAfterRun: true,
-                  diagram: {
-                    rubric,
-                    caseId: testCase.id,
-                    repetition,
-                    imageCount: testCase.images.length,
-                    question: ((testCase.context ?? context) || 'Évalue uniquement les propriétés visibles du schéma scientifique selon le barème fourni.')
-                      + ' Vérifie chaque attendu sur le dessin original. N’invente pas de structures absentes ; signale les éléments incertains.',
-                    method, previousDecisionRun: previousCheckpoint, inspectionCheckpoint,
-                    ...(respectProfileThinking ? { respectProfileThinking: true } : {}),
-                    ...(method === 'direct-image-generative-thinking' ? { thinkSetting } : {}),
-                  },
-                };
-                const clientStarted = performance.now();
-                const record = await startModelEvaluation(evaluationRequest);
-                if (record) {
-                  rememberDecision(record);
-                  // Persist the first answer immediately, even when invalid.
-                  // A browser closing during its targeted retry must not discard it.
-                  runs.push({ caseId: testCase.id, repetition, record,
-                    clientDurationMs: Math.max(0, Math.round(performance.now() - clientStarted)),
-                    ...(testCase.promptMode ? { promptMode: testCase.promptMode } : {}) });
-                  onCompleted?.([...runs]);
-                  const previousDecisionRun = method === decisionHybridDiagramMethod && record.results[0]?.proposal?.scoreIncomplete
-                    ? record.results[0] : undefined;
-                  if ((previousDecisionRun || retryInvalidOnce && shouldRetryInvalidDiagramRecord(record))
-                    && !pilotStopRef.current && !evaluationCancelledRef.current) {
-                    setDiagramProtocolProgress('Schéma ' + testCase.id + ' · ' + profile.name +
-                      ' · reprise ciblée du passage ' + repetition + '/' + repetitions + ' après sortie invalide');
-                    // A single extra attempt, never a restart of the entire battery.
-                    // The initial error remains in observability and the local
-                    // checkpoint until a replacement result is available.
-                    const retried = await startModelEvaluation(previousDecisionRun
-                      ? { ...evaluationRequest, diagram: { ...evaluationRequest.diagram, previousDecisionRun } }
-                      : evaluationRequest);
-                    if (retried && (!previousDecisionRun || retried.results[0]?.proposal) && !pilotStopRef.current && !evaluationCancelledRef.current) {
-                      rememberDecision(retried);
-                      runs[runs.length - 1] = { caseId: testCase.id, repetition, record: retried,
-                        clientDurationMs: Math.max(0, Math.round(performance.now() - clientStarted)),
-                        ...(testCase.promptMode ? { promptMode: testCase.promptMode } : {}) };
-                      onCompleted?.([...runs]);
-                    }
-                  }
-                }
-                if (pilotStopRef.current || evaluationCancelledRef.current) break;
-              }
-              if (pilotStopRef.current || evaluationCancelledRef.current) break;
-            }
-            if (pilotStopRef.current || evaluationCancelledRef.current) break;
-          }
-        } finally {
-          if (isLocalPilotProfile(profile) && releasePilotModels) {
-            setDiagramProtocolProgress('Libération de la mémoire après « ' + profile.name + ' »…');
-            try {
-              await releasePilotModels({
-                id: profile.id, name: profile.name, endpoint: profile.configuration.endpoint,
-                apiCompatible: false, visionModel: profile.configuration.visionModel,
-                analysisModel: profile.configuration.analysisModel,
-                thinking: profile.configuration.analysisThinking,
-                correctionMethod: profile.configuration.correctionMethod,
-                directVisualDecision: usesDirectDiagramVision(profile),
-              }, 'integrated');
-            } catch (cause) {
-              pilotMemoryErrorRef.current = 'Impossible de libérer « ' + profile.name + ' » : ' +
-                (cause instanceof Error ? cause.message : String(cause));
-              pilotStopRef.current = true;
-              evaluationCancelledRef.current = true;
-            }
-          }
-        }
-        if (pilotStopRef.current || evaluationCancelledRef.current) break;
-      }
-      setDiagramProtocolProgress(pilotMemoryErrorRef.current ??
-        (pilotStopRef.current || evaluationCancelledRef.current
-          ? 'Essai arrêté. Les passages terminés restent exportables.'
-          : 'Série terminée.'));
-    } finally {
-      setPilotBusy(false);
-    }
-    return runs;
-  }
-
-  async function runScientificDiagramProtocol(request: DiagramProtocolRequest) {
-    const createdAt = new Date().toISOString();
-    activeDiagramReportRef.current = 'personal';
-    setDiagramProtocolReport(null);
-    const build = (runs: readonly { repetition: number; record: ModelEvaluationRecord; clientDurationMs?: number }[]) =>
-      buildScientificDiagramProtocolReport(
-        runs.map(({ repetition, record, clientDurationMs }) => ({ repetition, record, clientDurationMs })),
-        request.rubric, request.gold, request.repetitions, createdAt, request.images.length,
-      );
-    const runs = await executeScientificDiagramCases(
-      request.rubric, request.context, [{ id: 'manual', images: request.images }], request.repetitions,
-      request.methodSelection, (completed) => setDiagramProtocolReport(build(completed)),
-    );
-    const report = build(runs);
-    setDiagramProtocolReport(report);
-    await persistFinishedDiagramReport(report);
-    return report;
-  }
-
-  async function runScientificDiagramFixtures(
-    request: { cases: Array<{ id: ScientificDiagramFixtureId; images: ImageInput[] }>; repetitions: DiagramProtocolCount; methodSelection: DiagramMethodSelection; resume?: RadarMissingTestRequest['steps'][number]['resume'] },
-  ) {
-    let createdAt = new Date().toISOString();
-    let sourceEntry: DiagramLabArchiveEntry | undefined;
-    let previousReport: (ReturnType<typeof buildScientificDiagramFixtureReport> & Pick<DiagramLabReport, 'resumeFingerprints' | 'resumeScope' | 'resumedFrom' | 'resumeHistory'>) | undefined;
-    const profile = request.resume ? aiModelProfiles.find(item => item.id === request.resume?.profileId) : undefined;
-    const protocol: 'reference' | 'arrows' | 'classroom' = request.cases.every(item => ['A', 'B', 'C'].includes(item.id)) ? 'reference'
-      : request.cases.every(item => ['D', 'E'].includes(item.id)) ? 'arrows' : 'classroom';
-    const caseIds = request.cases.map(item => item.id).sort();
-    const canonicalCaseIds = radarProtocolCases[protocol].filter(id => ['A', 'B', 'C', 'D', 'E', 'R1', 'R2', 'R3'].includes(id)).sort();
-    const resumableScope = !radarTrial.current?.comparisonId && JSON.stringify(caseIds) === JSON.stringify(canonicalCaseIds);
-    if (request.resume) {
-      sourceEntry = (await diagramArchive.list()).find(entry => entry.id === request.resume!.reportId);
-      if (!sourceEntry || sourceEntry.report.format !== 'companion-scientific-diagram-fixture-report' || !profile) {
-        throw new Error('La campagne à reprendre ou sa configuration locale n’est plus disponible.');
-      }
-      previousReport = sourceEntry.report as NonNullable<typeof previousReport>;
-      const scope = previousReport.resumeScope;
-      if (!scope || scope.protocol !== protocol || scope.methodSelection !== request.methodSelection ||
-        scope.plannedRepetitions !== previousReport.plannedRepetitions ||
-        JSON.stringify([...scope.caseIds].sort()) !== JSON.stringify([...radarProtocolCases[scope.protocol]].filter(id => ['A','B','C','D','E','R1','R2','R3'].includes(id)).sort()) ||
-        request.repetitions !== previousReport.plannedRepetitions) {
-        throw new Error('La campagne ne contient pas les métadonnées nécessaires pour vérifier la reprise.');
-      }
-      const expected = identifyRadarResumeSlots(previousReport, profile.id, '', protocol);
-      const requestedKey = (slots: readonly RadarResumeSlot[]) => JSON.stringify(slots.map(({caseId,repetition,method}) => [caseId,repetition,method]).sort());
-      if (requestedKey(expected) !== requestedKey(request.resume.slots)) {
-        throw new Error('Les passages manquants ont changé depuis l’ouverture de la campagne. Actualisez son historique.');
-      }
-      if (caseIds.some(id => !request.resume!.slots.some(slot => slot.caseId === id))) {
-        throw new Error('La reprise contient un dessin sans passage manquant.');
-      }
-      const fingerprint = await radarExecutionFingerprint({ configuration: profile.configuration, protocol,
-        method: scope.methodSelection, plannedRepetitions: previousReport.plannedRepetitions,
-        caseIds: scope.caseIds, rubric: previousReport.rubric, protocolId: previousReport.protocolId });
-      if (!fingerprint || previousReport.resumeFingerprints?.[resumeFingerprintKey(profile.id, scope.methodSelection)] !== fingerprint) {
-        throw new Error('La configuration, le barème, la méthode ou le protocole a changé. Démarrez une nouvelle campagne pour éviter de mélanger les résultats.');
-      }
-      createdAt = previousReport.createdAt;
-    }
-    diagramArchiveWriter.register(createdAt, radarTrial.current);
-    activeDiagramReportRef.current = 'fixture';
-    setDiagramFixtureReport(null);
-    const profiles = selectPilotProfiles(aiModelProfiles, selectedEvaluationProfileIds);
-    const resumeFingerprints: Record<string, string> = {};
-    if (!request.resume && resumableScope) for (const selected of profiles) {
-      const fingerprint = await radarExecutionFingerprint({ configuration: selected.configuration, protocol,
-        method: request.methodSelection, plannedRepetitions: request.repetitions, caseIds,
-        rubric: SCIENTIFIC_DIAGRAM_FIXTURE_RUBRIC,
-        protocolId: 'scientific-diagram-generated-a-b-c-plus-label-pointers-classroom-raster-v9' });
-      if (fingerprint) resumeFingerprints[resumeFingerprintKey(selected.id, request.methodSelection)] = fingerprint;
-    }
-    const decisionCheckpoints: Record<string, DiagramDecisionCheckpoint> = structuredClone(sourceEntry?.decisionCheckpoints ?? {});
-    const build = (runs: readonly { caseId: DiagramCaseInput['id']; repetition: number; record: ModelEvaluationRecord; clientDurationMs?: number }[]) => {
-      const fresh = buildScientificDiagramFixtureReport(
-        runs.filter((run): run is ScientificDiagramFixtureRun => run.caseId !== 'manual'),
-        request.repetitions, createdAt,
-      );
-      const report = previousReport && request.resume ? mergeScientificDiagramFixtureReports(previousReport, fresh,
-        request.resume.slots, request.resume.reportId) : { ...fresh, resumeFingerprints,
-        ...(resumableScope ? { resumeScope: { protocol, methodSelection: request.methodSelection,
-          caseIds, plannedRepetitions: request.repetitions } } : {}) };
-      diagramArchiveWriter.attachDecisionCheckpoints(report, decisionCheckpoints);
-      return report;
-    };
-    const runs = await executeScientificDiagramCases(
-      radarTrial.current?.diagramFacts ? scientificDiagramFactTrialRubric() : SCIENTIFIC_DIAGRAM_FIXTURE_RUBRIC,
-      SCIENTIFIC_DIAGRAM_FIXTURE_CONTEXT, request.cases, request.repetitions, request.methodSelection,
-      (completed) => setDiagramFixtureReport(build(completed)), true,
-      request.resume?.slots,
-      request.resume?.profileId, decisionCheckpoints,
-    );
-    const report = build(runs);
-    setDiagramFixtureReport(report);
-    await persistFinishedDiagramReport(report);
-    return report;
-  }
-
-  async function runScientificDiagramSensitivity(
-    request: {
-      cases: Array<{ id: DiagramSensitivityCaseId; images: ImageInput[]; promptMode: DiagramSensitivityPromptMode; context: string }>;
-      promptModes: DiagramSensitivityPromptMode[];
-      repetitions: DiagramProtocolCount;
-      methodSelection: DiagramMethodSelection;
-    },
-  ) {
-    const createdAt = new Date().toISOString();
-    diagramArchiveWriter.register(createdAt, radarTrial.current);
-    activeDiagramReportRef.current = 'sensitivity';
-    setDiagramSensitivityReport(null);
-    const build = (runs: readonly { caseId: DiagramCaseInput['id']; repetition: number; record: ModelEvaluationRecord; clientDurationMs?: number; promptMode?: DiagramSensitivityPromptMode }[]) =>
-      buildScientificDiagramSensitivityReport(
-        runs.filter((run) => DIAGRAM_SENSITIVITY_CASE_IDS.some((id) => id === run.caseId))
-          .map((run): DiagramSensitivityRun => ({ caseId: run.caseId as DiagramSensitivityCaseId,
-            repetition: run.repetition, record: run.record, clientDurationMs: run.clientDurationMs, promptMode: run.promptMode })),
-        request.repetitions, createdAt, request.promptModes,
-      );
-    const runs = await executeScientificDiagramCases(
-      DIAGRAM_SENSITIVITY_RUBRIC, DIAGRAM_SENSITIVITY_CONTEXT,
-      request.cases, request.repetitions, request.methodSelection,
-      (completed) => setDiagramSensitivityReport(build(completed)), true,
-    );
-    const report = build(runs);
-    setDiagramSensitivityReport(report);
-    await persistFinishedDiagramReport(report);
-    return report;
-  }
-
-  async function runScientificDiagramBlindGraph(
-    request: { cases: Array<{ id: DiagramSensitivityCaseId; images: ImageInput[] }>; repetitions: DiagramProtocolCount; zoomUncertainArrows?: boolean; promptVariant?: BlindGraphPromptVariant },
-  ) {
-    if (busy || pilotBusy) throw new Error('Une évaluation est déjà en cours.');
-    if (!evaluationVision.extractBlindDiagramGraph) throw new Error('Lecteur de graphe indisponible.');
-    const profiles = selectPilotProfiles(aiModelProfiles, selectedEvaluationProfileIds);
-    if (!profiles.length) throw new Error('Sélectionnez une configuration Vision.');
-    const graphIssue = profiles.map(blindGraphProfileIssue).find((issue): issue is string => Boolean(issue));
-    if (graphIssue) throw new Error(graphIssue);
-    const choices = profiles.map((profile) => ({
-      profile, model: blindGraphVisionModel(profile),
-    }));
-    if (choices.some(({ model }) => !model)) {
-      throw new Error('Modèle Vision manquant pour une configuration sélectionnée.');
-    }
-    if (request.cases.length !== DIAGRAM_SENSITIVITY_CASE_IDS.length ||
-      request.cases.some((item) => !item.images.length)) {
-      throw new Error('Les six dessins doivent avoir une image préparée.');
-    }
-    activeDiagramReportRef.current = 'graph';
-    setDiagramBlindGraphReport(null);
-    const createdAt = new Date().toISOString();
-    diagramArchiveWriter.register(createdAt, radarTrial.current);
-    const runs: BlindVisualObservationRun[] = [];
-    let tracedRuns = 0;
-    const emit = () => {
-      if (runs.length > tracedRuns) {
-        retainDiagramObservability(runs.slice(tracedRuns).map((run) =>
-          toBlindGraphObservabilityTrace(run, new Date().toISOString())));
-        tracedRuns = runs.length;
-      }
-      const report = buildBlindVisualObservationReport(runs, request.repetitions, createdAt, request.promptVariant ?? 'baseline');
-      setDiagramBlindGraphReport(report);
-      return report;
-    };
-    const controller = new AbortController();
-    blindGraphAbortRef.current = controller;
-    pilotStopRef.current = false;
-    evaluationAbortController.current = new AbortController();
-    setPilotBusy(true);
-    try {
-      for (const { profile, model } of choices) {
-        for (const entry of request.cases) {
-          for (let repetition = 1; repetition <= request.repetitions; repetition++) {
-            if (controller.signal.aborted || pilotStopRef.current) break;
-            setDiagramProtocolProgress('Observation indépendante ' + entry.id +
-              ' · ' + profile.name + ' · ' + repetition + '/' + request.repetitions);
-            const started = performance.now();
-            let diagnostic: BlindGraphDiagnostic | undefined;
-            try {
-              const graph = await evaluationVision.extractBlindDiagramGraph(
-                profile.configuration.endpoint, model, entry.images[0]!, controller.signal,
-                (value) => { diagnostic = value; },
-                { apiCompatible: profile.configuration.apiCompatible, apiKey: profile.configuration.apiKey,
-                  omitReasoningParameter: profile.configuration.omitReasoningParameter,
-                  promptVariant: request.promptVariant ?? 'baseline',
-                  think: radarBatteryRef.current ? radarProfileThinking(profile.configuration) : false },
-                request.zoomUncertainArrows,
-              );
-              runs.push({
-                caseId: entry.id, repetition, profileId: profile.id, profileName: profile.name,
-                model, zoom: Boolean(request.zoomUncertainArrows), promptVariant: request.promptVariant ?? 'baseline', provider: profile.configuration.apiCompatible ? 'openai-compatible' : 'ollama-local',
-                remote: !isLoopbackPilotEndpoint(profile.configuration.endpoint),
-                status: 'success', durationMs: Math.round(performance.now() - started),
-                clientDurationMs: Math.max(0, Math.round(performance.now() - started)),
-                providerDurationMs: diagnostic?.providerDurationMs ?? null,
-                observations: compareBlindVisualGraph(graph), graph, diagnostic,
-                relationDetails: explainBlindVisualGraph(graph),
-                arrowCount: graph.arrows.length, containmentCount: graph.containment.length,
-              });
-            } catch (cause) {
-              const interrupted = controller.signal.aborted ||
-                (cause instanceof Error && cause.name === 'AbortError');
-              runs.push({
-                caseId: entry.id, repetition, profileId: profile.id, profileName: profile.name,
-                model, zoom: Boolean(request.zoomUncertainArrows), promptVariant: request.promptVariant ?? 'baseline', provider: profile.configuration.apiCompatible ? 'openai-compatible' : 'ollama-local',
-                remote: !isLoopbackPilotEndpoint(profile.configuration.endpoint),
-                status: interrupted ? 'aborted' : 'failed',
-                durationMs: Math.round(performance.now() - started),
-                observations: {}, arrowCount: 0, containmentCount: 0, diagnostic,
-                errorCategory: interrupted ? 'cancelled'
-                  : cause instanceof Error && /JSON|graphe|visuel|Sortie|observation/i.test(cause.message)
-                    ? 'invalid-output' : 'network',
-              });
-              if (interrupted) { emit(); break; }
-            }
-            emit();
-          }
-          if (controller.signal.aborted || pilotStopRef.current) break;
-        }
-        if (controller.signal.aborted || pilotStopRef.current) break;
-      }
-      const report = emit();
-      await persistFinishedDiagramReport(report);
-      return report;
-    } finally {
-      if (blindGraphAbortRef.current === controller) blindGraphAbortRef.current = null;
-      setDiagramProtocolProgress(controller.signal.aborted ? 'Observation interrompue.' : 'Observation terminée.');
-      setPilotBusy(false);
-    }
-  }
+  const {
+    pilotEnabled, pilotRuns, pilotContractRuns, pilotRepeatabilityRuns, pilotRepeatabilityPlanned,
+    pilotRepeatabilitySuite, pilotRepeatabilityProgress, pilotConcurrencyRuns, biologyRadarHistory,
+    preparePilotProtocol, uploadPilotImages, runPilotProtocol, runPilotQuestionContractBenchmark,
+    runPilotRepeatabilityBenchmark, runPilotConcurrencyBenchmark, exportPilotReport, copyPilotReport,
+  } = useBiologyProtocols({
+    ...laboratoryProtocol, service, setEvaluationStageMode, setEvaluationVisualDirect,
+    setEvaluationBiologyScenario, setError,
+  });
+  const {
+    runScientificDiagramProtocol, runScientificDiagramFixtures,
+    runScientificDiagramSensitivity, runScientificDiagramBlindGraph,
+  } = createDiagramProtocols({
+    ...laboratoryProtocol, diagramArchive, evaluationVision, radarBatteryRef, retainDiagramObservability,
+  });
 
   function stopPilotProtocol() {
     methodBatchStopped.current = true;
@@ -3770,47 +3055,6 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
           (traps ? questionContractRepeatabilitySteps(3, 'stress').length : 0),
       };
     });
-  }
-
-  function combinedPilotReport() {
-    const createdAt = new Date().toISOString();
-    const baseReport = buildPilotReport(pilotRuns, createdAt, pilotConcurrencyRuns);
-    const hasOtherPilotResults = pilotRuns.length || pilotConcurrencyRuns.length;
-    const contractReport = pilotContractRuns.length ? buildQuestionContractReport(pilotContractRuns, createdAt) : null;
-    const repeatabilityReport = pilotRepeatabilityRuns.length
-      ? buildQuestionContractRepeatabilityReport(pilotRepeatabilityRuns, createdAt, pilotRepeatabilityPlanned, pilotRepeatabilitySuite) : null;
-    if (repeatabilityReport && !contractReport && !hasOtherPilotResults) return repeatabilityReport;
-    if (contractReport && !repeatabilityReport && !hasOtherPilotResults) return contractReport;
-    return {
-      ...(hasOtherPilotResults ? { pilot: baseReport } : {}),
-      ...(contractReport ? { questionContractPilot: contractReport } : {}),
-      ...(repeatabilityReport ? { questionContractRepeatability: repeatabilityReport } : {}),
-    };
-  }
-
-  function exportPilotReport() {
-    if (!pilotRuns.length && !pilotConcurrencyRuns.length && !pilotContractRuns.length && !pilotRepeatabilityRuns.length) return;
-    const report = combinedPilotReport();
-    const blob = new Blob([JSON.stringify(report, null, 2)], { type: 'application/json;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url;
-    anchor.download = 'companion-protocole-biologie-' + new Date().toISOString().slice(0, 10) + '.json';
-    document.body.appendChild(anchor);
-    anchor.click();
-    anchor.remove();
-    URL.revokeObjectURL(url);
-    setPilotMessage('Rapport JSON exporté. Il ne contient ni images, ni identifiants de connexion.');
-  }
-
-  async function copyPilotReport() {
-    if (!pilotRuns.length && !pilotConcurrencyRuns.length && !pilotContractRuns.length && !pilotRepeatabilityRuns.length) return;
-    try {
-      await navigator.clipboard.writeText(JSON.stringify(combinedPilotReport(), null, 2));
-      setPilotMessage('Rapport copié dans le presse-papiers : collez-le dans notre conversation pour l’analyse.');
-    } catch {
-      setPilotMessage('Copie bloquée par le navigateur. Utilisez « Exporter JSON complet » pour joindre le fichier.');
-    }
   }
 
   function saveDiagnosticReference() {
@@ -5349,7 +4593,6 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
     setTeacherStep('review');
   }
 
-
   async function renameDisplayedCopy(value: string) {
     const label = value.trim();
     if (!label) {
@@ -5411,7 +4654,6 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
     || allBackgroundJobs.some((job) => job.status === 'processing');
   const showingBiologyRunMonitor = interfaceMode === 'diagnostic' && evaluationWorkspaceStep === 'configuration' &&
     evaluationJourney === 'biology' && !biologyRadarOpen && pilotBusy && evaluationBiologyScenario !== 'copies';
-
 
   const showingAssignmentLanding = showAssignmentsHome || !activeAssignmentId;
   const visibleBrowserPage: BrowserPage = showAiSettings ? { kind: 'ai-settings' } : appBrowserPage({
@@ -6145,8 +5387,6 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
         disabled={isAnalyzing}
       />}
 
-
-
       <div hidden={!showAiSettings}><section id="teacher-ai-settings-panel" className="global-ai-settings" aria-labelledby="teacher-model-title">
         <header>
           {!showingAssignmentLanding && <Button variant="secondary" onClick={() => setShowAiSettings(false)}><span aria-hidden="true">←</span> Retour à mon travail</Button>}
@@ -6821,7 +6061,6 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
         <p className="hint">Les durées sont arrondies à la seconde. Une lecture déjà en mémoire n’est pas comptée comme une nouvelle lecture ; le temps de vérification d’Ollama est inclus dans le total, pas dans les durées des étapes.</p>
       </section>}
 
-
         </details>
 </section> : (interfaceMode === 'diagnostic' || !showAiSettings) && <>
       {interfaceMode === 'teacher' && teacherStep === 'overview' &&
@@ -7147,7 +6386,6 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
 
       </section>
 
-
       </>}
       </>}
       {interfaceMode === 'diagnostic' && evaluationWorkspaceStep === 'configuration' && evaluationJourney === 'custom' && <section className="evaluation-launch-panel" aria-label="Lancer l’expérience">
@@ -7425,7 +6663,6 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
         </div>
       </section>}
 
-
       {interfaceMode === 'teacher' && teacherStep === 'copy' && (transcription || (correctionMode === 'separate' && subjectTranscription)) && <section className="transcription-review" aria-labelledby="transcription-review-title">
         <details>
           <summary id="transcription-review-title">
@@ -7670,7 +6907,6 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
               <p className="annotation-suggestion-text">{item.annotationSuggestion}</p>
             </section>}
             {explanation.rationale && <p className="rationale">{item.rationale}</p>}
-
 
             {explanation.subcriteria && item.subcriteria && <details className="scientific-diagram-quality-details review-quality-details">
               <summary>Sous-critères · {item.subcriteria.length} évalués</summary>
