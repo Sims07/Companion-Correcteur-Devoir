@@ -63,7 +63,9 @@ describe('scientific diagram observability wiring', () => {
   it('sends all diagram runs and graph observations to local observability history', () => {
     const app = readFileSync('src/shell/ui/App.tsx', 'utf8');
     expect(app).toContain('toDiagramLabObservabilityTraces(savedRecord');
-    expect(app).toContain('toBlindGraphObservabilityTrace(run');
+    const diagrams = readFileSync('src/shell/ui/createDiagramProtocols.ts', 'utf8');
+    expect(diagrams).toContain('toBlindGraphObservabilityTrace(run');
+    expect(diagrams).toContain('retainDiagramObservability(');
     expect(app).toContain('retainDiagramObservability(');
     expect(app).toContain('setTimingHistory((current)');
   });

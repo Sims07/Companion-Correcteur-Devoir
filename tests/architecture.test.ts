@@ -71,7 +71,10 @@ describe('hexagonal architecture boundaries', () => {
     expect(port).toContain('extractBlindDiagramGraph?(');
     expect(service).toContain('ollama.extractBlindDiagramGraph!');
     expect(service).toContain('ollama.extractBlindDiagramGraph!(endpoint, model, image, signal, onDiagnostic, provider)');
-    expect(app).toContain('evaluationVision.extractBlindDiagramGraph(');
+    const diagrams = source('../src/shell/ui/createDiagramProtocols.ts');
+    expect(app).toContain('createDiagramProtocols({');
+    expect(diagrams).toContain('evaluationVision.extractBlindDiagramGraph(');
+    expect(imports(diagrams).some((path) => path.includes('/adapters/'))).toBe(false);
     expect(imports(app).some((path) => path.includes('/adapters/'))).toBe(false);
     expect(entrypoint).toContain('extractBlindDiagramGraph: (endpoint, model, image, signal, onDiagnostic, provider, zoomUncertainArrows)');
     expect(entrypoint).toContain('extractBlindVisualGraph({ endpoint, model, image, signal, onDiagnostic, ...provider, zoomUncertainArrows })');
