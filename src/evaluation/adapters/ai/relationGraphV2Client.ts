@@ -43,7 +43,7 @@ export async function extractVisualRelationGraphV2(
             images:[`data:${request.image.mimeType};base64,${request.image.base64}`]},
         ],
         stream:false,format:'json',
-        think:request.think ?? false,keep_alive:0,
+        think:request.think ?? false,
         options:{temperature:0,num_predict:2400,num_ctx:4096},
       }),
     });

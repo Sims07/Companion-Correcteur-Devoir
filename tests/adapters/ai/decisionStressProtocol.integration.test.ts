@@ -36,7 +36,7 @@ describe('decision stress protocol: native scoring + contract evidence isolation
     });
 
     const raw = await createGradingProvider({
-      endpoint: 'http://localhost:11434', visionModel: 'vision:4b',
+      endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true, visionModel: 'vision:4b',
       analysisModel: 'tev1:4b', correctionMethod: 'decision',
     }, fetchMock).generate({
       question: QUESTION_CONTRACT_QUESTION, rubric: JSON.stringify(rubric),

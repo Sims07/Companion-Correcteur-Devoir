@@ -223,7 +223,7 @@ describe('vision + analyse générative directe (laboratoire scientifique)', () 
   it('refuse de lancer une méthode générative directe avec un profil décisionnel', async () => {
     const fetchMock = vi.fn<typeof fetch>();
     await expect(createGradingProvider({
-      endpoint: 'http://localhost:11434', visionModel: '', analysisModel: 'd1:3b', correctionMethod: 'decision',
+      endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true, visionModel: '', analysisModel: 'd1:3b', correctionMethod: 'decision',
     }, completionServer(fetchMock)).generate(request)).rejects.toThrow(/génératif direct/);
     expect(fetchMock).not.toHaveBeenCalled();
   });

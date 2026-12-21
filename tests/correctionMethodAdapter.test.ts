@@ -5,7 +5,7 @@ describe('correction method compatibility at the HTTP boundary', () => {
   it('refuses an empty decision rubric before any network request', async () => {
     const fetchMock = vi.fn<typeof fetch>();
     const provider = createGradingProvider({
-      endpoint: 'http://localhost:11434',
+      endpoint: 'http://localhost:1234/v1/responses', apiCompatible: true,
       visionModel: 'qwen3.5:4b',
       analysisModel: 'qwen3.5:4b',
       correctionMethod: 'decision',

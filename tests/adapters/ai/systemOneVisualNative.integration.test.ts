@@ -32,10 +32,10 @@ describe('experimental direct visual grading', () => {
   });
 
   it('sends the student image only once to D1 without any preceding OCR call', async () => {
-    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(ok());
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ models: [] })).mockResolvedValue(ok());
     const diagnostics = vi.fn();
     const provider = createGradingProvider({
-      endpoint: 'http://localhost:11434', visionModel: '', analysisModel: 'd1',
+      endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true, visionModel: '', analysisModel: 'd1',
       correctionMethod: 'decision',
     }, fetchImpl);
     const raw = await provider.generate({
@@ -45,9 +45,9 @@ describe('experimental direct visual grading', () => {
       directVisualDecision: true,
     }, undefined, undefined, undefined, diagnostics);
     const parsed = parseGradingProposal(raw, rubric);
-    expect(fetchImpl).toHaveBeenCalledTimes(1);
-    const [endpoint, init] = fetchImpl.mock.calls[0]!;
-    expect(endpoint).toBe('http://localhost:11434/v1/systemone');
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    const [endpoint, init] = fetchImpl.mock.calls[1]!;
+    expect(endpoint).toBe('http://localhost:1234/v1/systemone');
     const request = JSON.parse(String(init?.body));
     expect(request.images).toEqual(['data:image/png;base64,aGVsbG8=']);
     expect(request.state).toContain('PREUVE ÉTUDIANTE');
@@ -60,10 +60,10 @@ describe('experimental direct visual grading', () => {
   });
 
   it('runs a SINGLE System One request with the image and typed questions when the explicit visual-decision method is selected', async () => {
-    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(ok());
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ models: [] })).mockResolvedValue(ok());
     const diagnostics = vi.fn();
     const provider = createGradingProvider({
-      endpoint: 'http://localhost:11434', visionModel: '', analysisModel: 'clef-flash',
+      endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true, visionModel: '', analysisModel: 'clef-flash',
       correctionMethod: 'visual-decision',
     }, fetchImpl);
     const raw = await provider.generate({
@@ -72,9 +72,9 @@ describe('experimental direct visual grading', () => {
       images: [{ base64: 'aGVsbG8=', mimeType: 'image/png', fileName: 'mitose.png' }],
       // Deliberately omit directVisualDecision: the chosen method must control the pipeline.
     }, undefined, undefined, undefined, diagnostics);
-    expect(fetchImpl).toHaveBeenCalledTimes(1);
-    expect(fetchImpl.mock.calls[0]?.[0]).toBe('http://localhost:11434/v1/systemone');
-    const body = JSON.parse(String(fetchImpl.mock.calls[0]?.[1]?.body)) as Record<string, unknown>;
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(fetchImpl.mock.calls[1]?.[0]).toBe('http://localhost:1234/v1/systemone');
+    const body = JSON.parse(String(fetchImpl.mock.calls[1]?.[1]?.body)) as Record<string, unknown>;
     expect(body.model).toBe('clef-flash');
     expect(body.images).toEqual(['data:image/png;base64,aGVsbG8=']);
     expect(Object.keys(body.questions as Record<string, unknown>)).toEqual(['alignment', 'score']);
@@ -88,41 +88,43 @@ describe('experimental direct visual grading', () => {
   });
 
   it('rejects TEV1 for native image decisions BEFORE sending the diagram anywhere', async () => {
-    const fetchImpl = vi.fn<typeof fetch>();
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ models: [] }));
     const provider = createGradingProvider({
-      endpoint: 'http://localhost:11434', visionModel: '', analysisModel: 'tev1:4b',
+      endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true, visionModel: '', analysisModel: 'tev1:4b',
       correctionMethod: 'visual-decision',
     }, fetchImpl);
     await expect(provider.generate({
       question: 'Vérifier la mitose', rubric: JSON.stringify(rubric),
       images: [{ base64: 'aGVsbG8=', mimeType: 'image/png' }],
     })).rejects.toThrow(/TEV1 n’accepte pas les images/);
-    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(fetchImpl).toHaveBeenCalledOnce();
+    expect(fetchImpl.mock.calls[0]?.[1]).toMatchObject({ method: 'GET' });
+    expect(fetchImpl.mock.calls[0]?.[1]?.body).toBeUndefined();
   });
 
   it('never falls back to Chat when image System One fails and carries no image data to logs', async () => {
-    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response(
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ models: [] })).mockResolvedValue(new Response(
       JSON.stringify({ error: 'image inputs are not supported by this decision model' }),
       { status: 400 },
     ));
     const diagnostics = vi.fn();
     const provider = createGradingProvider({
-      endpoint: 'http://localhost:11434', analysisModel: 'clef-flash',
+      endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true, analysisModel: 'clef-flash',
       correctionMethod: 'visual-decision',
     }, fetchImpl);
     await expect(provider.generate({
       question: 'Vérifier les étapes', rubric: JSON.stringify(rubric),
       images: [{ base64: 'aGVsbG8=', mimeType: 'image/png' }],
     }, undefined, undefined, undefined, diagnostics)).rejects.toThrow(/HTTP 400/);
-    expect(fetchImpl).toHaveBeenCalledTimes(1);
-    expect(fetchImpl.mock.calls[0]?.[0]).toBe('http://localhost:11434/v1/systemone');
+    expect(fetchImpl).toHaveBeenCalledTimes(2);
+    expect(fetchImpl.mock.calls[1]?.[0]).toBe('http://localhost:1234/v1/systemone');
     expect(JSON.stringify(diagnostics.mock.calls)).not.toContain('aGVsbG8=');
   });
 
   it('does not silently enable image scoring for non-vision decision models', async () => {
-    const fetchImpl = vi.fn<typeof fetch>();
+    const fetchImpl = vi.fn<typeof fetch>().mockResolvedValueOnce(Response.json({ models: [] }));
     const provider = createGradingProvider({
-      endpoint: 'http://localhost:11434', analysisModel: 'tev1',
+      endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true, analysisModel: 'tev1',
       correctionMethod: 'decision',
     }, fetchImpl);
     await expect(provider.generate({
@@ -130,13 +132,15 @@ describe('experimental direct visual grading', () => {
       images: [{ base64: 'aGVsbG8=', mimeType: 'image/png' }],
       directVisualDecision: true,
     })).rejects.toThrow(/TEV1/);
-    expect(fetchImpl).not.toHaveBeenCalled();
+    expect(fetchImpl).toHaveBeenCalledOnce();
+    expect(fetchImpl.mock.calls[0]?.[1]).toMatchObject({ method: 'GET' });
+    expect(fetchImpl.mock.calls[0]?.[1]?.body).toBeUndefined();
   });
 
   it('keeps original text-first System One execution unchanged', async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(ok());
     const provider = createGradingProvider({
-      endpoint: 'http://localhost:11434', visionModel: 'gemma3:4b', analysisModel: 'd1',
+      endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true, visionModel: 'gemma3:4b', analysisModel: 'd1',
       correctionMethod: 'decision',
     }, fetchImpl);
     await provider.generate({

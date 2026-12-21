@@ -127,7 +127,7 @@ describe('System One question-scoped alignment regression (variant B)', () => {
       return new Response(JSON.stringify({ model: 'tev1:4b', answers }), { status: 200 });
     });
     const raw = await createGradingProvider({
-      endpoint: 'http://localhost:11434', visionModel: 'vision:4b',
+      endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true, visionModel: 'vision:4b',
       analysisModel: 'tev1:4b', correctionMethod: 'decision',
     }, fetchMock).generate({
       question: QUESTION_CONTRACT_QUESTION,

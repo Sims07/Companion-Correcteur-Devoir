@@ -39,8 +39,7 @@ export function isPrivateInferenceEndpoint(endpoint: string): boolean {
 
 /** Native decisions require a local LM Studio route. */
 export function supportsLocalSystemOne(config: { apiCompatible?: boolean; endpoint?: string }): boolean {
-  if (config.apiCompatible === false) return false;
-  if (config.apiCompatible === undefined) return true;
+  if (!config.apiCompatible) return false;
   const endpoint = config.endpoint ?? '';
   if (aiTransport(true, endpoint) === 'openai') return false;
   try {

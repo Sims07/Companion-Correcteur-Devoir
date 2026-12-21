@@ -31,7 +31,7 @@ describe('decision grading Ollama integration', () => {
     const mock = vi.fn<typeof fetch>().mockResolvedValue(nativeResponse('present', 'absent'));
     const updates: string[] = [];
     const provider = createGradingProvider({
-      endpoint: 'http://localhost:11434', visionModel: 'gemma4e:4b', analysisModel: 'kev:latest',
+      endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true, visionModel: 'gemma4e:4b', analysisModel: 'kev:latest',
       correctionMethod: 'decision',
     }, completionServer(mock));
     const raw = await provider.generate({
@@ -42,7 +42,7 @@ describe('decision grading Ollama integration', () => {
     expect(proposal.criteria[0].subcriteria?.map((item) => item.points)).toEqual([1.5, 0]);
     expect(updates).toEqual(['started', 'completed']);
     expect(mock).toHaveBeenCalledTimes(1);
-    expect(mock.mock.calls[0][0]).toBe('http://localhost:11434/v1/systemone');
+    expect(mock.mock.calls[0][0]).toBe('http://localhost:1234/v1/systemone');
     const request = readCompletionRequest(String(mock.mock.calls[0][1]?.body));
     expect(request.model).toBe('kev:latest');
     expect(request.questions).toHaveProperty('expected_1');
@@ -54,7 +54,7 @@ describe('decision grading Ollama integration', () => {
   it('keeps undecidable partial answers pending for the teacher instead of silently scoring them zero', async () => {
     const mock = vi.fn<typeof fetch>().mockResolvedValue(nativeResponse('present', 'partial'));
     const provider = createGradingProvider({
-      endpoint: 'http://localhost:11434', visionModel: 'vision', analysisModel: 'kev:latest',
+      endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true, visionModel: 'vision', analysisModel: 'kev:latest',
       correctionMethod: 'decision',
     }, completionServer(mock));
     const raw = await provider.generate({ question: 'Rôle des mitochondries', rubric: JSON.stringify(rubric), transcription });
@@ -68,13 +68,13 @@ describe('decision grading Ollama integration', () => {
   it('does not retry through Chat if System One rejects the model', async () => {
     const mock = vi.fn<typeof fetch>().mockResolvedValue(new Response('incompatible', { status: 400 }));
     const provider = createGradingProvider({
-      endpoint: 'http://localhost:11434', visionModel: 'vision', analysisModel: 'model-with-unknown-name',
+      endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true, visionModel: 'vision', analysisModel: 'model-with-unknown-name',
       correctionMethod: 'decision',
     }, completionServer(mock));
     await expect(provider.generate({ question: 'Rôle des mitochondries', rubric: JSON.stringify(rubric), transcription }))
       .rejects.toThrow(/Décision native indisponible.*HTTP 400/);
     expect(mock).toHaveBeenCalledTimes(1);
-    expect(mock.mock.calls[0][0]).toBe('http://localhost:11434/v1/systemone');
+    expect(mock.mock.calls[0][0]).toBe('http://localhost:1234/v1/systemone');
   });
 
   it('rejects an OpenAI-compatible provider for native decision mode rather than sending Chat', async () => {
