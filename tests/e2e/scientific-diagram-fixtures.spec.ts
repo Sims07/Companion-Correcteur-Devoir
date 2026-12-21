@@ -211,6 +211,9 @@ test('three bundled mitosis diagrams are visible and one click evaluates A/B/C w
   await fixtures.getByRole('button', { name: 'Tester ce schéma' }).nth(1).click();
   await expect(results.locator('tbody tr')).toHaveCount(1);
   expect(systemOneRequests).toHaveLength(4);
+  // Results are streamed before the archive write. The completion status is
+  // published only after persistFinishedDiagramReport has resolved.
+  await expect(fixtures.getByRole('status').filter({ hasText: /^1 passage\(s\) terminés\./ })).toBeVisible();
 
   // The new journal must restore the automatic protocol reports after a reload.
   await page.reload();
