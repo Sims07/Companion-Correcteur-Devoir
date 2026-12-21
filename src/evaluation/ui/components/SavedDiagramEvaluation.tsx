@@ -10,7 +10,7 @@ import { SCIENTIFIC_DIAGRAM_FIXTURES, SCIENTIFIC_DIAGRAM_FIXTURE_CONTEXT, SCIENT
 import { diagramTargetKey } from '../../domain/scientificDiagramProtocol.ts';
 import { planSavedDiagramEvaluation, savedDiagramMethodLabels } from '../../domain/savedDiagramEvaluation.ts';
 import type { ExperimentalLabRepository } from '../../ports/experimentalLabRepository.ts';
-import { prepareBundledDiagramFile } from './ScientificDiagramProtocolPanel.tsx';
+import { prepareBundledDiagramFile } from './diagramFixtureImages.ts';
 
 type Progress = { phase: string; current: number; total: number };
 

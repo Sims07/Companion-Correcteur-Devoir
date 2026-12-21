@@ -33,7 +33,7 @@ const fixturePreviews = {
 };
 import { DesignSystemSelect } from '../../../shared/ui/components/DesignSystemSelect.tsx';
 import { Button } from '../../../shared/ui/design-system/index.ts';
-import { downloadScientificDiagramJson } from './ScientificDiagramProtocolPanel.tsx';
+import { downloadJson as downloadScientificDiagramJson } from '../../../shared/ui/downloadJson.ts';
 import './ScientificDiagramLabHistory.css';
 
 function formatDate(value: string) {

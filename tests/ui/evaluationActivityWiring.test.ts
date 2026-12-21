@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 
 describe('persistent evaluation activity deep links', () => {
   const app = shellSource();
-  const scientific = readFileSync('src/evaluation/ui/components/ScientificDiagramProtocolPanel.tsx', 'utf8');
+  const scientific = ['ScientificDiagramProtocolPanel.tsx', 'DiagramFixtureResults.tsx', 'HistoricalDiagramProtocols.tsx', 'useDiagramBatteries.ts']
+    .map(file => readFileSync('src/evaluation/ui/components/' + file, 'utf8')).join('\n');
   const biology = readFileSync('src/evaluation/ui/components/PilotEvaluationPanel.tsx', 'utf8');
 
   it('keeps a compact in-page locator separate from the actual evaluation content', () => {

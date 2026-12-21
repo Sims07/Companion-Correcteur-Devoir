@@ -3,7 +3,8 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 describe('Scientific and biology protocol navigation', () => {
-  const diagram = readFileSync('src/evaluation/ui/components/ScientificDiagramProtocolPanel.tsx', 'utf8');
+  const diagram = ['ScientificDiagramProtocolPanel.tsx', 'DiagramFixtureResults.tsx', 'HistoricalDiagramProtocols.tsx', 'useDiagramBatteries.ts']
+    .map(file => readFileSync('src/evaluation/ui/components/' + file, 'utf8')).join('\n');
   const biology = readFileSync('src/evaluation/ui/components/PilotEvaluationPanel.tsx', 'utf8');
   const app = shellSource();
 

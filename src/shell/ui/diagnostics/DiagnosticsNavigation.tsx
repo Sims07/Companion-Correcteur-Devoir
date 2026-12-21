@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { downloadScientificDiagramJson } from '../../../evaluation/ui/components/ScientificDiagramProtocolPanel.tsx';
+import { downloadJson as downloadScientificDiagramJson } from '../../../shared/ui/downloadJson.ts';
 import { DeveloperToolsNavigation, type DeveloperTool } from '../DeveloperToolsNavigation.tsx';
 import { Button } from '../../../shared/ui/design-system/index.ts';
 import type { WorkspaceBindings } from '../workspaceBindings.ts';

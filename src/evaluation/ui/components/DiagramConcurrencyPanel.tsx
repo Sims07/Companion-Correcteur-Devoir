@@ -21,7 +21,7 @@ import type { ImageInput } from '../../../shared/domain/imageInput.ts';
 import { SCIENTIFIC_DIAGRAM_FIXTURES } from '../../domain/scientificDiagramFixtures.ts';
 import { measureDiagramConcurrency, orderedDiagnosticVariants, diagnosticVariants, diagramBenchmarkLevels, diagramBenchmarkPlan, sharedHybridBenchmarkIssue, type DiagramConcurrencySample } from '../../application/diagramConcurrencyBenchmark.ts';
 import { aiTransport } from '../../../shared/domain/lmStudioTransport.ts';
-import { prepareBundledDiagramFile } from './ScientificDiagramProtocolPanel.tsx';
+import { prepareBundledDiagramFile } from './diagramFixtureImages.ts';
 
 const prefixModeLabels: Record<MultimodalCampaignMode, string> = {
   parallel: 'Parallèle immédiat',

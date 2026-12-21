@@ -215,3 +215,7 @@ Le transport est déterminé par la route du serveur configuré. Le décodage de
 Le fournisseur choisit la stratégie puis délègue à `readSubmission`, `gradeDirectImage`, `gradeDecisions` ou `gradeCriteria`. La réparation d’une réponse complète et l’arbitrage ont chacun leur module. Les flux et rappels de diagnostic restent propres à la requête.
 
 Le service de file conserve la sélection des travaux, les abonnements et l’annulation. `processBackgroundCopy` exécute une seule copie et utilise la fonction de sauvegarde fournie par la file. Le cache de lecture du sujet est privé à la session. Voir [ADR-0030](adr/0030-grading-stages.md).
+
+### Laboratoire de schémas scientifiques
+
+Le panneau assemble les commandes de lancement, les résultats et le formulaire personnel. Le hook `useDiagramBatteries` gère les lancements manuels et ceux du radar, en conservant la même identité de requête pendant les rendus. `DiagramFixtureResults` affiche les résultats partiels ou complets et délègue les exports. Les comparaisons de concurrence et les campagnes sauvegardées importent directement `diagramFixtureImages` pour préparer les images intégrées. Les diagnostics utilisent l’utilitaire de téléchargement partagé sans importer le panneau scientifique.

@@ -176,3 +176,21 @@ it('reserves the retired transport name for shared persistent keys', () => {
     expect(String(source).replace(/companion-correcteur:ollama-(configuration|profiles):v1/g, ''), path).not.toMatch(/ollama/i);
   }
 });
+
+it('keeps the main orchestrators small and workflow code outside the diagram panel', () => {
+  const components = '../src/evaluation/ui/components/';
+  const panel = source(components + 'ScientificDiagramProtocolPanel.tsx');
+  for (const [file, text] of Object.entries({
+    panel,
+    grading: source('../src/correction/adapters/ai/gradingProvider.ts'),
+    queue: source('../src/correction/application/backgroundCorrectionService.ts'),
+    copy: source('../src/correction/application/processBackgroundCopy.ts'),
+    batteries: source(components + 'useDiagramBatteries.ts'),
+  })) expect(text.trimEnd().split('\n').length, file).toBeLessThanOrEqual(500);
+  expect(panel).not.toMatch(/\bfetch\(|\buseEffect\(|await onRun(?:Fixtures|Sensitivity|BlindGraph)\(/);
+  for (const name of ['DiagramConcurrencyPanel.tsx', 'SavedDiagramEvaluation.tsx', 'ScientificDiagramLabHistory.tsx']) {
+    expect(imports(source(components + name))).not.toContain('./ScientificDiagramProtocolPanel.tsx');
+  }
+  expect(imports(source(components + 'diagramFixtureImages.ts'))).not.toContain('react');
+  expect(source(components + 'DiagramFixtureResults.tsx')).not.toMatch(/\b(?:fetch|useEffect|useState)\(/);
+});
