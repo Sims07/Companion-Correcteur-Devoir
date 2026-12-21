@@ -113,7 +113,7 @@ import { getCopyNavigation, getNewlyAvailableReviewJob } from '../../correction/
 import { streamBatchCopies } from '../../correction/application/prepareBatchCopies.ts';
 import { autoRotateScientificPages } from '../../correction/application/autoRotateScientificPages.ts';
 import type { BackgroundCorrectionService } from '../../correction/application/backgroundCorrectionService.ts';
-import { aiModelRoles, correctionModelFor, defaultAiModelConfiguration, parseAiModelConfiguration, parseAiModelProfiles, removeAiModelProfiles, upsertAiModelProfile, type AiModelConfiguration, type AiModelProfile, type AnalysisReasoningEffort } from '../../shared/domain/aiModelProfiles.ts';
+import { aiModelRoles, correctionModelFor, defaultAiModelConfiguration, newLocalConfiguration, readInitialConfiguration, parseAiModelProfiles, removeAiModelProfiles, upsertAiModelProfile, type AiModelConfiguration, type AiModelProfile, type AnalysisReasoningEffort } from '../../shared/domain/aiModelProfiles.ts';
 import { AiConfigurationFields } from '../../shared/ui/components/AiConfigurationFields.tsx';
 import { observedConfiguration } from '../../shared/ui/components/aiConfigurationPresentation.ts';
 import { experimentalPositiveThreshold } from '../../correction/ports/hybridDiagramShortcut.ts';
@@ -235,8 +235,8 @@ const aiModelProfilesKey = 'companion-correcteur:ollama-profiles:v1';
 const evaluationSelectionKey = 'companion-correcteur:evaluation-selected-profiles:v1';
 
 function readAiModelConfiguration(): AiModelConfiguration {
-  try { return parseAiModelConfiguration(window.localStorage.getItem(EXPERT_CONFIGURATION_KEY)); }
-  catch { return defaultAiModelConfiguration; }
+  try { return readInitialConfiguration(window.localStorage.getItem(EXPERT_CONFIGURATION_KEY)); }
+  catch { return newLocalConfiguration; }
 }
 
 function readAiModelProfiles(): AiModelProfile[] {
@@ -1332,7 +1332,9 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
     setAiModelProfileName('');
     setAiModelProfileTone('info');
     setAiModelProfileMessage('Nouvelle configuration : renseignez les modèles puis enregistrez.');
-    setEndpoint(defaultAiModelConfiguration.endpoint);
+    setEndpoint(newLocalConfiguration.endpoint);
+    setApiCompatible(true);
+    setApiKey('');
     setVisionModel('');
     setGenerativeModel('');
     setDecisionModel('');
@@ -5230,7 +5232,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
       </aside>}
       </div>
 
-      {interfaceMode === 'teacher' && teacherRubricReady && <RubricAuditPanel key={activeAssignmentId} rubric={rubric} assignmentId={activeAssignmentId} endpoint={teacherSettings.endpoint} model={teacherGenerationModel} thinking={!teacherSettings.apiCompatible && teacherSettings.thinking === true} onApply={(clarified) => { setRubric(clarified); setProposal(null); setReview([]); setScientificDiagramAnalysis(null); }} />}
+      {interfaceMode === 'teacher' && teacherRubricReady && <RubricAuditPanel key={activeAssignmentId} rubric={rubric} assignmentId={activeAssignmentId} endpoint={teacherSettings.endpoint} apiKey={teacherSettings.apiKey} model={teacherGenerationModel} thinking={teacherSettings.thinking === true} onApply={(clarified) => { setRubric(clarified); setProposal(null); setReview([]); setScientificDiagramAnalysis(null); }} />}
 
       {interfaceMode === 'teacher' && <section className="panel atelier-rubric-secondary-tools" aria-labelledby="rubric-transfer-heading">
         <h3 id="rubric-transfer-heading" tabIndex={-1}>Réutiliser, importer ou exporter des critères</h3>
@@ -5758,7 +5760,7 @@ export function App({ voiceNotebook, radarPromotions, workspacePreferencesStorag
           {aiModelProfileMessage && <StatusNotice tone={aiModelProfileTone}>{aiModelProfileMessage}</StatusNotice>}
         </div>
           <label className="field-label" htmlFor="ollama-endpoint">Adresse du serveur</label>
-          <input id="ollama-endpoint" value={endpoint} disabled={connectingAi} onChange={(event) => updateAiEndpoint(event.target.value)} placeholder="http://localhost:11434" />
+          <input id="ollama-endpoint" value={endpoint} disabled={connectingAi} onChange={(event) => updateAiEndpoint(event.target.value)} placeholder="http://localhost:1234" />
           <label className="field-label" htmlFor="ollama-vision-model">Modèle de lecture (vision)</label>
           {availableModels.length > 0 ? <DesignSystemSelect id="ollama-vision-model" value={visionModel} onChange={(event) => { setVisionModel(event.target.value); setTranscription(null); }}>{availableModels.map((item) => <option key={item} value={item}>{item}</option>)}</DesignSystemSelect> : <input id="ollama-vision-model" value={visionModel} onChange={(event) => setVisionModel(event.target.value)} placeholder="ex. gemma3:4b, qwen2.5vl" />}
           <p className="hint">Ce modèle lit les images et transcrit la copie sans la corriger. Vous pouvez réutiliser la transcription pour relancer l’analyse sans relire la copie.</p>

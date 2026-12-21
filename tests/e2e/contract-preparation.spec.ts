@@ -3,14 +3,14 @@ import { openActiveAssignment } from './helpers/teacher-workspace';
 
 test('prepare from exam without correction, review provenance and apply contracts without changing points', async ({ page }) => {
   let calls = 0;
-  await page.route('**/api/chat', async route => {
+  await page.route('**/v1/chat/completions', async route => {
     calls++;
     const payload = route.request().postDataJSON();
     const prompt = payload.messages[0].content as string;
     const id = JSON.parse(prompt.match(/IDENTIFIANT EXACT : ("[^"\n]+")/)![1]);
     const empty = { value: '', source: 'missing', quote: '' };
     const proposal = { criterionId: id, scope: 'question', fields: { questionId: { value: '1', source: 'subject', quote: 'Question 1' }, instruction: { value: 'Expliquer le mécanisme.', source: 'subject', quote: 'Expliquer le mécanisme.' }, expectedRelation: { value: 'Relation proposée', source: 'suggestion', quote: '' }, acceptedAlternatives: empty, contradictions: empty }, warning: 'Aucun corrigé fourni.' };
-    await route.fulfill({ json: { message: { content: JSON.stringify(proposal) }, done: true } });
+    await route.fulfill({ json: { choices: [{ message: { content: JSON.stringify(proposal) }, finish_reason: 'stop' }] } });
   });
   await page.goto('/'); await openActiveAssignment(page);
   await page.getByRole('tab', { name: 'Barème' }).click();

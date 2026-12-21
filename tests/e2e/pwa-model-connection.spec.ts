@@ -10,13 +10,13 @@ async function openModelEditor(page: import('@playwright/test').Page) {
   return page.getByRole('dialog', { name: 'Créer ou modifier une configuration IA' });
 }
 
-test('configuration button calls Ollama /api/tags and shows the discovered models', async ({ page }) => {
+test('configuration button calls LM Studio /api/v1/models and shows the discovered models', async ({ page }) => {
   await page.goto('/');
   let calls = 0;
-  await page.route('http://localhost:11434/api/tags', async (route) => {
+  await page.route('http://localhost:1234/api/v1/models', async (route) => {
     calls += 1;
     await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({
-      models: [{ name: 'test-vision:4b' }, { name: 'test-decision:3b' }],
+      models: [{ type: 'llm', key: 'test-vision:4b' }, { type: 'llm', key: 'test-decision:3b' }],
     }) });
   });
   const editor = await openModelEditor(page);
@@ -28,7 +28,7 @@ test('configuration button calls Ollama /api/tags and shows the discovered model
 
 test('blocked browser connection is reported beside the button in the modal', async ({ page }) => {
   await page.goto('/');
-  await page.route('http://localhost:11434/api/tags', route => route.abort('blockedbyclient'));
+  await page.route('http://localhost:1234/**', route => route.abort('blockedbyclient'));
   const editor = await openModelEditor(page);
   await editor.getByRole('button', { name: 'Tester la connexion et détecter les modèles' }).click();
   await expect(editor.locator('.ds-status-notice--error')).toContainText('Impossible de joindre le serveur IA');
@@ -40,7 +40,7 @@ test('teacher settings reports connection failure inline instead of a distant er
   await page.locator('.assignment-overview-card').first()
     .getByRole('button', { name: /Reprendre le devoir/ }).click();
   await page.getByRole('button', { name: 'Réglages IA', exact: true }).click();
-  await page.route('http://localhost:11434/api/tags', route => route.abort('failed'));
+  await page.route('http://localhost:1234/**', route => route.abort('failed'));
   const panel = page.locator('#teacher-ai-settings-panel');
   await panel.getByRole('button', { name: 'Tester la connexion' }).click();
   await expect(panel.locator('.ds-status-notice--error')).toContainText('Impossible de joindre le serveur IA');
@@ -84,14 +84,14 @@ test('cancels catalogue discovery and keeps the configured model', async ({ page
   const editor = await openModelEditor(page);
   let releaseResponse!: () => void;
   const pendingResponse = new Promise<void>(resolve => { releaseResponse = resolve; });
-  await page.route('http://localhost:11434/api/tags', async route => {
+  await page.route('http://localhost:1234/api/v1/models', async route => {
     await pendingResponse;
-    await route.fulfill({ json: { models: [{ name: 'reponse-tardive' }] }, headers: { 'access-control-allow-origin': '*' } })
+    await route.fulfill({ json: { models: [{ type: 'llm', key: 'reponse-tardive' }] }, headers: { 'access-control-allow-origin': '*' } })
       .catch(() => {});
   });
   await editor.getByLabel('Modèle génératif', { exact: true }).fill('modele-manuel');
   try {
-    const request = page.waitForRequest('http://localhost:11434/api/tags');
+    const request = page.waitForRequest('http://localhost:1234/api/v1/models');
     await editor.getByRole('button', { name: 'Tester la connexion et détecter les modèles' }).click();
     await request;
     await editor.getByRole('button', { name: 'Annuler le test de connexion' }).click();

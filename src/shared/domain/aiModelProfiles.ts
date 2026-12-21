@@ -108,6 +108,15 @@ export const defaultAiModelConfiguration: AiModelConfiguration = {
   endpoint: 'http://localhost:11434', apiCompatible: false, apiKey: '', visionModel: '', transcriptionTokenLimit: 2048, transcriptionPromptMode: 'auto', transcriptionRepeatPenalty: 1.05, transcriptionPenaltyParameter: 'none', transcriptionFrequencyPenalty: 0, analysisModel: '', secondAnalysisModel: '', arbitratorModel: '', diagnosticStrategy: 'single', analysisThinking: false, analysisReasoningEffort: 'medium', omitReasoningParameter: false, criterionByCriterion: true, correctionMethod: DEFAULT_CORRECTION_METHOD,
 };
 
+// The old parser must not redirect a stored profile or its credentials.
+export const newLocalConfiguration: AiModelConfiguration = {
+  ...defaultAiModelConfiguration, endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true,
+};
+
+export function readInitialConfiguration(raw: string | null): AiModelConfiguration {
+  return raw ? parseAiModelConfiguration(raw) : { ...newLocalConfiguration };
+}
+
 function isStrategy(value: unknown): value is AiModelStrategy { return value === 'single' || value === 'compare' || value === 'arbitrate'; }
 
 export function parseAiModelConfiguration(raw: string | null): AiModelConfiguration {

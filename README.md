@@ -3,7 +3,7 @@
 [![Tests](https://github.com/Sims07/Companion-Correcteur-Devoir/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Sims07/Companion-Correcteur-Devoir/actions/workflows/tests.yml)
 [![Couverture unitaire](https://img.shields.io/endpoint?url=https%3A%2F%2Fraw.githubusercontent.com%2FSims07%2FCompanion-Correcteur-Devoir%2Fmain%2Fbadges%2Fcoverage.json)](https://github.com/Sims07/Companion-Correcteur-Devoir/actions/workflows/tests.yml)
 
-Application React + TypeScript pour aider les enseignants en biologie à corriger des copies manuscrites à partir d'un barème. Le professeur garde la décision finale ; l'application privilégie un traitement local via Ollama.
+Application React + TypeScript pour aider les enseignants en biologie à corriger des copies manuscrites à partir d'un barème. Le professeur garde la décision finale ; l'application privilégie un traitement local via LM Studio.
 
 ## Stack
 
@@ -11,7 +11,7 @@ Application React + TypeScript pour aider les enseignants en biologie à corrige
 - Vitest pour les tests unitaires et d'intégration
 - Playwright pour les parcours navigateur
 - PDF.js pour convertir les pages PDF en images dans le navigateur
-- Ollama comme fournisseur IA configurable
+- LM Studio par défaut et serveurs compatibles OpenAI
 - IndexedDB pour archiver localement des corrections et conserver les retours de l'enseignant
 
 ## Démarrage
@@ -53,9 +53,9 @@ La règle produit centrale est de rendre la correction nettement plus rapide à 
 
 ## Parcours de correction
 
-1. **Préparer le devoir.** Modifiez le barème ou importez-en un depuis un fichier pris en charge. Pour un barème photographié, le modèle de vision d'Ollama extrait une structure JSON que l'enseignant peut vérifier et ajuster. Les documents texte sont importés localement.
+1. **Préparer le devoir.** Modifiez le barème ou importez-en un depuis un fichier pris en charge. Pour un barème photographié, le modèle de vision configuré extrait une structure JSON que l'enseignant peut vérifier et ajuster. Les documents texte sont importés localement.
 2. **Choisir le format.** Les questions peuvent être intégrées aux copies, ou un sujet de référence peut être fourni séparément. Dans ce second mode, la transcription du sujet est réutilisée pendant la session.
-3. **Configurer l’IA.** Dans les réglages de Correction, choisissez Ollama, LM Studio ou un serveur compatible. Testez la connexion puis sélectionnez un modèle principal capable de lire les photos. Vous pouvez choisir un modèle distinct pour les schémas scientifiques et lui donner sa propre connexion. Le modèle décisionnel reste facultatif et sert aux profils compatibles adoptés explicitement.
+3. **Configurer l’IA.** Dans les réglages de Correction, choisissez LM Studio ou un serveur compatible. Testez la connexion puis sélectionnez un modèle principal capable de lire les photos. Vous pouvez choisir un modèle distinct pour les schémas scientifiques et lui donner sa propre connexion. Le modèle décisionnel reste facultatif et sert aux profils compatibles adoptés explicitement.
 4. **Lire puis analyser.** La lecture des images et l'analyse du barème sont deux étapes distinctes. La transcription obtenue reste consultable ; une nouvelle analyse peut réutiliser le texte déjà extrait sans relire les images. Le flux affiche l'avancement des étapes et leurs durées dans les diagnostics disponibles.
 5. **Réviser les propositions.** L'espace de révision maintient la copie originale à côté des critères, des justifications, des éléments de preuve et des niveaux de confiance. La transcription est consultable dans le panneau de référence. Une confiance faible ou un signal de lecture incertaine appelle une vérification ; le professeur ajuste les notes et commentaires.
 6. **Finaliser et retrouver une correction.** Les corrections finalisées peuvent être enregistrées dans le stockage local du navigateur, puis rouvertes pour consultation. Le professeur peut continuer avec une autre copie du devoir ou préparer un devoir distinct.
@@ -89,8 +89,8 @@ Depuis l’éditeur d’un barème, l’enseignant peut exporter un ou plusieurs
 - Les photos et PDF sont préparés dans le navigateur ; les PDF sont rendus en images localement. Aucun fichier n'est téléversé vers un service de stockage cloud par défaut.
 - Correction transmet les requêtes uniquement aux serveurs choisis pour le modèle principal et les rôles spécialisés. Les diagnostics techniques exportés par défaut excluent les jetons et les images.
 - À chaque correction, le modèle Vision classe les pages une par une, dans des requêtes isolées pour éviter les confusions entre pages : réponse rédigée, schéma scientifique ou page ambiguë. Seules les pages identifiées comme schémas sont ensuite envoyées à la correction scientifique spécialisée ; les pages ambiguës restent dans le parcours textuel et sont signalées au professeur. Les deux parcours restent séparés et les propositions graphiques ne sont pas ajoutées automatiquement au total.
-- **Vérifiez l'endpoint Ollama avant d'importer des copies.** Si vous le configurez sur une machine distante, les données envoyées à cet endpoint quittent l'appareil. Pour un usage strictement local, utilisez un serveur Ollama local que vous contrôlez.
-- Selon le navigateur et la configuration réseau, Ollama peut nécessiter une règle CORS autorisant l'origine de l'application.
+- **Vérifiez l’adresse du serveur IA avant d'importer des copies.** Si vous le configurez sur une machine distante, les données envoyées à cet endpoint quittent l'appareil. Pour un usage strictement local, utilisez un serveur Ollama local que vous contrôlez.
+- Selon le navigateur et la configuration réseau, le serveur peut nécessiter une règle CORS autorisant l'origine de l'application.
 - La qualité de lecture de l'écriture manuscrite varie selon le modèle, la résolution et la qualité des photos. Un score de confiance fourni par un modèle n'est pas une mesure statistique calibrée.
 - Les propositions, preuves et justifications générées peuvent être erronées. Contrôlez-les sur la copie originale ; aucune note n'est validée automatiquement.
 - Les corrections archivées, les images incluses dans leur instantané et les retours de l'enseignant sont conservés dans IndexedDB du profil de navigateur. Ils ne sont pas synchronisés par l'application, mais peuvent disparaître si les données du site sont effacées. Ce stockage local n'est pas un coffre-fort : protégez l'accès à l'appareil et au profil navigateur.
@@ -122,8 +122,8 @@ The shared UI foundations are documented in [`docs/reference/design-system.md`](
 
 New forms should use `Field`, `TextInput`, `TextArea`, `Checkbox` and `Button`. Existing native selects keep native keyboard and assistive-technology semantics; their closed control is styled consistently, while the operating-system option popup remains browser-controlled.
 
-## Safari HTTPS et Ollama local (macOS)
+## LM Studio sur macOS
 
-Le [lanceur macOS prêt à double-cliquer](tools/ollama-https-mac/README.md) permet à la PWA HTTPS d'utiliser un Ollama local avec un certificat de confiance et un CORS limité, sans envoyer les copies à un service cloud.
+Le [lanceur sans veille](tools/lmstudio-https-mac/README.md) exécute le lanceur HTTPS déjà installé sur le Mac. La configuration initiale pointe sur LM Studio en local. Pour un serveur sur une autre machine, renseignez son adresse dans les réglages. La vérification du barème nécessite une API Chat Completions sur la machine du navigateur.
 
 Pour mesurer le parallélisme local des schémas, voir [Ordonnancement des appels IA](docs/reference/ai-call-scheduling.md).

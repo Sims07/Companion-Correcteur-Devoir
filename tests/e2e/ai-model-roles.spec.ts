@@ -21,14 +21,16 @@ test('models stay independent across method switches, saved profiles, reload and
   await editor.getByText('Paramètres experts', { exact: true }).click();
   const reasoning = editor.getByLabel('Raisonnement', { exact: true });
   await expect(reasoning).toHaveValue('off');
-  await reasoning.selectOption('on');
+  await expect(editor.getByLabel('Connexion IA')).toHaveValue('lmstudio-chat');
+  await expect(editor.locator('option[value="ollama"]')).toHaveCount(0);
+  await reasoning.selectOption('medium');
   await editor.getByLabel('Connexion IA').selectOption('openai');
   await expect(reasoning).toHaveValue('medium');
   await reasoning.selectOption('off');
   await expect(reasoning).toHaveValue('off');
   await reasoning.selectOption('medium');
-  await editor.getByLabel('Connexion IA').selectOption('ollama');
-  await expect(reasoning).toHaveValue('on');
+  await editor.getByLabel('Connexion IA').selectOption('lmstudio-chat');
+  await expect(reasoning).toHaveValue('medium');
   await editor.getByText('Modèle décisionnel (facultatif)', { exact: true }).click();
   await editor.getByLabel('Modèle génératif', { exact: true }).fill('qwen3.5:4b');
   await editor.getByLabel('Modèle décisionnel', { exact: true }).fill('tev1:4b');
@@ -75,7 +77,7 @@ test('LM Studio high reasoning effort is saved and restored for biology evaluati
   await editor.getByLabel('Connexion IA').selectOption('lmstudio-chat');
   await editor.getByText('Paramètres experts', { exact: true }).click();
   const effort = editor.getByLabel('Raisonnement', { exact: true });
-  await expect(effort).toHaveValue('default');
+  await expect(effort).toHaveValue('off');
   await effort.selectOption('high');
   await editor.getByLabel('Plafond de sortie par correction (tokens)').fill('16384');
   await editor.getByLabel('Nom de la configuration').fill('Gemma high');

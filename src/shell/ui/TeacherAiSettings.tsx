@@ -54,7 +54,7 @@ export function TeacherAiSettings({ methods, catalogueIssue, configuration, feed
           const provider = event.target.value as TeacherProvider;
           change({ provider, address: defaultTeacherAddress[provider], token: '' });
         }}>
-          <option value="ollama">Ollama</option>
+          {item.provider === 'ollama' && <option disabled value="ollama">Ancienne connexion Ollama</option>}
           <option value="lmstudio">LM Studio</option>
           <option value="compatible">Serveur compatible</option>
         </DesignSystemSelect>

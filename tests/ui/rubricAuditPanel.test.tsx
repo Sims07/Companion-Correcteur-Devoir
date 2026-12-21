@@ -6,7 +6,7 @@ import type { Rubric } from '../../src/correction/domain/rubric.ts';
 import { parseRubricAudit } from '../../src/correction/domain/rubricAudit.ts';
 import { createClarifiedRubricVersion } from '../../src/correction/domain/rubricClarification.ts';
 
-vi.mock('../../src/correction/adapters/ai/rubricAuditOllama.ts', () => ({ auditRubricWithOllama: vi.fn() }));
+vi.mock('../../src/correction/adapters/ai/localRubricAudit.ts', () => ({ auditLocalRubric: vi.fn() }));
 const rubric: Rubric = { title: 'Mitose', criteria: [{ id: 'title', title: 'Titre principal', description: '', maxPoints: 2 }] };
 
 describe('panneau de clarification enseignant', () => {
@@ -25,7 +25,7 @@ describe('panneau de clarification enseignant', () => {
     const thinking = renderToStaticMarkup(<RubricAuditPanel {...props} thinking />);
     const normal = renderToStaticMarkup(<RubricAuditPanel {...props} thinking={false} />);
     expect(thinking).toMatch(/plafond de génération :.*16[^0-9]*384 tokens/);
-    expect(thinking).toMatch(/contexte : 24[^0-9]*576 tokens/);
+    expect(thinking).toMatch(/contexte recommandé : 24[^0-9]*576 tokens/);
     expect(normal).toMatch(/plafond de génération :.*3[^0-9]*584 tokens/);
     expect(normal).not.toContain('contexte :');
   });

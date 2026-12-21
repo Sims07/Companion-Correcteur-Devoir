@@ -96,25 +96,24 @@ for (const withDecision of [false, true]) {
     let discovery = 0;
     let releaseCatalogue!: () => void;
     const catalogue = new Promise<void>(resolve => { releaseCatalogue = resolve; });
-    await page.route('http://localhost:11434/**', async route => {
+    await page.route('http://localhost:1234/**', async route => {
       const path = new URL(route.request().url()).pathname;
-      if (path === '/api/tags') {
+      if (path === '/api/v1/models') {
         discovery++;
         if (discovery === 1) await catalogue;
-        return route.fulfill({ json: { models: [{ name: 'local:4b' }] } }).catch(() => undefined);
+        return route.fulfill({ json: { models: [{ type: 'llm', capabilities: { vision: true }, key: 'local:4b' }] } }).catch(() => undefined);
       }
-      if (path === '/api/show') return route.fulfill({ json: { capabilities: ['completion', 'vision'] } });
-      if (path !== '/api/chat') return route.fulfill({ status: 404, body: '{}' });
+      if (path !== '/v1/chat/completions') return route.fulfill({ status: 404, body: '{}' });
       const { model, stream, messages } = route.request().postDataJSON();
-      if (!stream) return route.fulfill({ json: { message: { content: 'OK' } } });
+      if (!stream) return route.fulfill({ json: { choices: [{ message: { content: 'OK' } }] } });
       calls.push(model);
       const criterion = { criterionId: 'membrane', points: 2, rationale: 'Le contrôle des échanges est identifié.',
         evidence: 'La membrane contrôle les échanges', confidence: 'high' };
-      const content = messages.some((message: { images?: string[] }) => message.images?.length)
+      const content = messages.some((message: { content: unknown }) => Array.isArray(message.content) && message.content.some(part => part.type === 'image_url'))
         ? 'La membrane contrôle les échanges avec le milieu.' : JSON.stringify({
           ...criterion, summary: 'Réponse correcte', questionsForTeacher: [], finalScore: 2, criteria: [criterion],
         });
-      return route.fulfill({ contentType: 'application/x-ndjson', body: JSON.stringify({ message: { content }, done: true }) + '\n' });
+      return route.fulfill({ contentType: 'text/event-stream', body: 'data: ' + JSON.stringify({ choices: [{ delta: { content }, finish_reason: 'stop' }] }) + '\n\ndata: [DONE]\n\n' });
     });
     const decisions: string[] = [];
     if (withDecision) await page.route('http://localhost:11435/**', route => {

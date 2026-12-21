@@ -27,7 +27,7 @@ export function AiConnectionFields(props: Props) {
       <label className="field-label" htmlFor={providerId}>Connexion IA</label>
       <DesignSystemSelect id={providerId} disabled={disabled}
         value={lmStudio ? 'lmstudio-chat' : transport} onChange={event => props.onTransport(event.target.value as AiTransport)}>
-        <option value="ollama">Ollama local</option>
+        {!apiCompatible && <option disabled value="ollama">Ancienne connexion Ollama</option>}
         <option value="lmstudio-chat">LM Studio</option>
         <option value="openai">Serveur compatible OpenAI</option>
       </DesignSystemSelect>

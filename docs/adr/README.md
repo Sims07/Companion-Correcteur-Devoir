@@ -32,3 +32,4 @@ Les ADR documentent le pourquoi des décisions durables. La date de formalisatio
 | [ADR-0024](0024-hierarchical-rubric-notebook.md) | Barème hiérarchique partagé avec le carnet | Accepté |
 | [ADR-0025](0025-correction-storage-projections.md) | Projections locales des corrections | Accepté |
 | [ADR-0026](0026-workspace-lifecycle.md) | Cycle de vie des écrans et validation | Accepté |
+| [ADR-0027](0027-local-generation.md) | Connexion locale et vérification du barème | Accepté |

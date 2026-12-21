@@ -1,5 +1,5 @@
 import { personalWorkloads, readPersonalMethod } from '../../domain/personalCorrectionMethod.ts';
-import { parseAiModelConfiguration } from '../../../shared/domain/aiModelProfiles.ts';
+import { readInitialConfiguration } from '../../../shared/domain/aiModelProfiles.ts';
 import { correctionWorkloads, migrateMethodAssignments, migrateOperationalConfiguration, type OperationalConfiguration, type ProfileRevision, type TeacherConnection, type TeacherModel } from '../../domain/operationalConfiguration.ts';
 
 import { LEGACY_AI_CONFIGURATION_KEY, type OperationalConfigurationStorage } from '../../ports/operationalConfigurationStorage.ts';
@@ -51,7 +51,7 @@ export function operationalConfigurationStorage(storage: LocalStorage): Operatio
           });
         }
       } catch { /* Missing or damaged settings can be rebuilt from the legacy configuration. */ }
-      return migrateOperationalConfiguration(parseAiModelConfiguration(legacy));
+      return migrateOperationalConfiguration(readInitialConfiguration(legacy));
     },
     save(configuration: OperationalConfiguration) {
       storage.setItem(OPERATIONAL_CONFIGURATION_KEY, JSON.stringify(configuration));
@@ -73,7 +73,7 @@ export function migrateOperationalBackupSettings(settings: Record<string, string
   try {
     const value: unknown = JSON.parse(legacy);
     if (!value || typeof value !== 'object' || Array.isArray(value)) return settings;
-    const configuration = migrateOperationalConfiguration(parseAiModelConfiguration(legacy));
+    const configuration = migrateOperationalConfiguration(readInitialConfiguration(legacy));
     return { ...settings, [OPERATIONAL_CONFIGURATION_KEY]: JSON.stringify(configuration) };
   } catch {
     return settings;
