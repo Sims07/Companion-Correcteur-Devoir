@@ -4,7 +4,7 @@ import { buildEvaluationIssueReport, countedUsableBiologyGrades } from '../../..
 
 const observation = (score: number | null, extra: Partial<BiologyRadarObservation> = {}): BiologyRadarObservation => ({
   id: 'obs-1', profileId: 'p', profile: 'Gemma', model: 'gemma4:e4b',
-  provider: 'ollama', method: 'generative', protocol: 'contract',
+  provider: 'openai-compatible', method: 'generative', protocol: 'contract',
   caseId: 'F', recordedAt: '2026-11-12T10:00:00Z', status: 'success',
   score, referenceScore: 7, decisions: [], ...extra,
 });

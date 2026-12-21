@@ -7,7 +7,7 @@ import type { ExperimentalLabRepository } from '../../../src/evaluation/ports/ex
 import type { PublishedExecutionProfiles } from '../../../src/evaluation/ports/publishedExecutionProfiles.ts';
 
 const profile = {version:1,roles:{generation:{connectionId:'primary',model:'test'}},strategy:'generative',fallback:'none',
-  concurrency:1,granularity:'criterion',validatedWorkload:'standard',validatedTransport:'ollama',scheduling:'continuous',required:[]} as const;
+  concurrency:1,granularity:'criterion',validatedWorkload:'standard',validatedTransport:'openai',scheduling:'continuous',required:[]} as const;
 const c: Candidate = {campaign:'a',date:'2026-12-01',model:'test',method:'standard',category:'standard',score:80,runs:3,errors:0,warnings:[],profile};
 const legacy = {revisions:async () => [],read:async () => undefined} as unknown as ExperimentalLabRepository & PublishedExecutionProfiles;
 afterEach(() => { vi.unstubAllGlobals(); localStorage.clear(); });

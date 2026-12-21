@@ -54,7 +54,7 @@ export function createGradingProvider(
   // A saved OFF always wins over a previously chosen effort level.
   const gradingOutputTokens = settings.gradingOutputTokens;
   const analysisThink = settings.thinking ? (settings.thinkingLevel ?? true) : false;
-  const diagramTransport = aiTransport(settings.apiCompatible === true, settings.endpoint);
+  const diagramTransport = aiTransport(settings.endpoint);
   const nativeDiagramTransport = diagramTransport === 'lmstudio-responses' || diagramTransport === 'lmstudio-chat';
   const provider: GradingProvider = {
     prepareVisionPages,
@@ -110,7 +110,7 @@ export function createGradingProvider(
     id: 'openai-compatible',
     async prepareDiagramContext(images, signal) {
       const endpoint = normalizedEndpoint(settings.endpoint);
-      const transport = aiTransport(settings.apiCompatible === true, endpoint);
+      const transport = aiTransport(endpoint);
       if (transport !== 'lmstudio-responses' && transport !== 'lmstudio-chat') return undefined;
       const conversation: { responseId?: string } = {};
       const photos: string[] = [];
@@ -139,7 +139,7 @@ export function createGradingProvider(
       const directVisualDecision = !visionOnly && (request.directVisualDecision === true || settings.correctionMethod === 'visual-decision');
       const decisionConnection = !directVisualDecision && settings.decisionConnection ? settings.decisionConnection : settings;
       const directGenerativeVision = !visionOnly && request.directGenerativeVision === true;
-      const transport = aiTransport(settings.apiCompatible === true, endpoint);
+      const transport = aiTransport(endpoint);
       const responses = transport === 'lmstudio-responses';
       const sharedParent = request.sharedDiagramParent;
       if (sharedParent && (!(request.syntheticDiagramExperiment || request.localSharedDiagramContext) || !directGenerativeVision || !supportsSharedResponsesContext(settings) ||

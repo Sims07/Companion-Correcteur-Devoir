@@ -75,7 +75,7 @@ function planExperiment(input: ExperimentalInput) {
       ...(projected.roles.transcription && { transcription: projected.roles.transcription }),
     },
     validatedWorkload: input.category === 'biology' ? 'standard' : input.category,
-    validatedTransport: aiTransport(configuration.apiCompatible, configuration.endpoint),
+    validatedTransport: aiTransport(configuration.endpoint),
   };
   // Publication only covers settings representable and executed by both use cases.
   const limitations: string[] = [];
@@ -166,7 +166,7 @@ async function fingerprint(value: unknown): Promise<string> {
 
 function snapshot(configuration: AiModelConfiguration) {
   const { apiKey: _key, endpoint, ...parameters } = configuration;
-  return { ...parameters, transport: aiTransport(configuration.apiCompatible, endpoint) };
+  return { ...parameters, transport: aiTransport(endpoint) };
 }
 
 export async function runExperimentalCorrection(

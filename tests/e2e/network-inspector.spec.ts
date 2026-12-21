@@ -64,7 +64,7 @@ test('Debug exposes live HTTP requests and their response details', async ({ pag
     }, {
       id: 'network-inspector-timeout-fixture',
       method: 'POST',
-      url: 'http://127.0.0.1:4173/ollama-timeout-fixture',
+      url: 'http://127.0.0.1:4173/model-timeout-fixture',
       intent: 'Évaluer les attendus du schéma',
       context: 'Modèle gemma4:12b',
       startedAt,
@@ -80,7 +80,7 @@ test('Debug exposes live HTTP requests and their response details', async ({ pag
     }, {
       id: 'network-inspector-thinking-fixture',
       method: 'POST',
-      url: 'https://localhost:11435/api/chat',
+      url: 'https://localhost:1234/v1/chat/completions',
       intent: 'Vérifier et clarifier le barème',
       context: 'Modèle local : gemma4:12b',
       startedAt,
@@ -91,9 +91,7 @@ test('Debug exposes live HTTP requests and their response details', async ({ pag
       requestHeaders: {},
       responseHeaders: {},
       requestBody: '{"think":true,"stream":true}',
-      responseBody: JSON.stringify({ message: { thinking: 'Je vérifie la cohérence scientifique.' }, done: false }) + '\n' +
-        JSON.stringify({ message: { content: '{"score":' }, done: false }) + '\n' +
-        JSON.stringify({ message: { content: '10}' }, done: false }) + '\n',
+      responseBody: 'data: ' + JSON.stringify({ choices: [{ delta: { content: '{"score":10}' } }] }) + '\n\n',
       thinkingBody: 'Je vérifie la cohérence scientifique.\n'.repeat(100),
       error: null,
     }]));
@@ -126,7 +124,7 @@ test('Debug exposes live HTTP requests and their response details', async ({ pag
   await expect(intentDetails).toContainText('Vérifier le détail réseau');
   await expect(intentDetails).toContainText('Test Playwright');
 
-  const abortedRequest = page.getByRole('listitem').filter({ hasText: 'ollama-timeout-fixture' });
+  const abortedRequest = page.getByRole('listitem').filter({ hasText: 'model-timeout-fixture' });
   await abortedRequest.click();
   await page.getByRole('button', { name: 'Payload' }).click();
   await expect(intentDetails.getByRole('alert')).toContainText('première réponse après 20 minutes');
@@ -172,7 +170,7 @@ test('Debug exposes live HTTP requests and their response details', async ({ pag
         messages: [{ role: 'user', content: 'Note la copie' }] }),
     }).then(response => response.text());
   });
-  const lmStudioRequest = page.getByRole('listitem').filter({ hasText: '/v1/chat/completions' });
+  const lmStudioRequest = page.getByRole('listitem').filter({ hasText: new URL('/v1/chat/completions', page.url()).href });
   await expect(lmStudioRequest).toBeVisible();
   await lmStudioRequest.click();
   await expect(intentDetails).toContainText('Raisonnement demandé');

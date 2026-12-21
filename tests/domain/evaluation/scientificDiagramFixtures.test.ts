@@ -18,7 +18,7 @@ function record(status: 'success' | 'failed' = 'success'): ModelEvaluationRecord
     diagnosticRuns: [{
       kind: 'model', stage: 'analysis', model: 'd1:3b', promptId: 'decision.system-one-visual',
       requestPrompt: 'PRIVATE_EXAM_PROMPT',
-      requestMetadata: { provider: 'ollama', endpoint: 'https://PRIVATE_ENDPOINT',
+      requestMetadata: { provider: 'openai-compatible', endpoint: 'https://PRIVATE_ENDPOINT',
         stream: false, think: false, imageCount: 1, keepAlive: 0,
         options: { contextTokens: 4096, generationTokenLimit: 32 } },
       requestPayload: 'PRIVATE_BASE64_IMAGE', raw: JSON.stringify({ answers: {

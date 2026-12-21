@@ -79,3 +79,18 @@ describe('comparing lightweight model-evaluation archives', () => {
     expect(modelEvaluationImageSignature(d1.images[0]!)).not.toBe(modelEvaluationImageSignature(other.images[0]!));
   });
 });
+
+it('projects archived runs without a subject or copy image list and preserves saved identities', () => {
+  const historical = JSON.parse(JSON.stringify(record('earlier')));
+  delete historical.subjectImages;
+  const summary = toModelEvaluationSummary(historical);
+  expect(summary.subjectImages).toEqual([]);
+  expect(summary.subjectImageSignatures).toBeUndefined();
+  expect(summary.imagesDeferred).toBe(true);
+  expect(summary.imageSignatures).toEqual([modelEvaluationImageSignature(historical.images[0])]);
+  delete historical.images;
+  historical.imageSignatures = summary.imageSignatures;
+  expect(toModelEvaluationSummary(historical)).toMatchObject({
+    images: [], subjectImages: [], imagesDeferred: false, imageSignatures: summary.imageSignatures,
+  });
+});

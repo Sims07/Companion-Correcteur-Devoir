@@ -32,7 +32,7 @@ function dataUrlToImage(dataUrl: string, fileName: string): ImageInput {
 
 /**
  * Keep JPEG and PNG files byte-for-byte unchanged. WebP is converted to PNG
- * because Ollama image support is more consistent for PNG/JPEG; PNG encoding
+ * because model image support is more consistent for PNG/JPEG; PNG encoding
  * preserves every decoded source pixel and never applies lossy compression.
  */
 async function prepareImage(file: File): Promise<ImageInput> {

@@ -10,7 +10,7 @@ test('legacy settings keep all tools, Teacher mode redirects old links and resto
   const radarHistory = ['A', 'B', 'C', 'D', 'E', 'F', 'G'].map(caseId => ({
     id: 'legacy-biology:' + caseId, campaignId: 'legacy-campaign', model: 'legacy-biology',
     profileId: 'legacy-biology', profile: 'Profil historique',
-    provider: 'ollama', method: 'generative', protocol: 'contract', caseId,
+    provider: 'openai-compatible', method: 'generative', protocol: 'contract', caseId,
     recordedAt: '2026-11-12T19:00:00Z', status: 'success', score: 5, referenceScore: 5,
     decisions: Array.from({ length: 10 }, (_, i) => ({
       id: 'criterion-' + i, expected: i < 5 ? 1 : 0, awarded: i < 5 ? 1 : 0,

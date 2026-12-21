@@ -13,7 +13,7 @@ export function AiTranscriptionFields({ prefix, configuration, models, section, 
   const direct = configuration.correctionMethod === 'visual-decision';
   if (section === 'model' && direct) return <p className="hint">Transcription non applicable aux décisions directes sur images.</p>;
   if (section === 'model') {
-    const id = prefix === 'ai' ? 'ollama-vision-model' : 'evaluation-vision-model';
+    const id = prefix === 'ai' ? 'ai-vision-model' : 'evaluation-vision-model';
     const modelIds = [...new Set([visionModel, ...models.map(model => model.name)].filter(Boolean))];
     return <div className="evaluation-config-field">
       <label className="field-label" htmlFor={id}>{prefix === 'ai' ? 'Modèle de lecture des copies' : 'Modèle de lecture des images'}</label>

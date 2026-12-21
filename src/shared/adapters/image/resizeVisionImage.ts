@@ -33,7 +33,7 @@ export async function resizeVisionImage(
     bitmap = await createImageBitmap(new Blob([bytes.buffer as ArrayBuffer], { type: image.mimeType }));
   } catch {
     // A few diagnostic integrations pass opaque/synthetic image payloads and
-    // delegate validation to Ollama. Keep their previous wire behavior rather
+    // delegate validation to model. Keep their previous wire behavior rather
     // than failing locally before the provider can report a meaningful error.
     // Real decodable student scans are still resized and cannot take this path.
     signal?.throwIfAborted();

@@ -119,7 +119,7 @@ export async function sendChatCompletion(
     ...(source.options?.temperature !== undefined ? { temperature: source.options.temperature } : {}),
     ...(source.options?.top_p !== undefined ? { top_p: source.options.top_p } : {}),
     // top_k is not a standard Chat Completions parameter. Native LM Studio
-    // chat and Ollama support it; omit here to avoid a 400 from strict servers.
+    // chat endpoints support it; omit here to avoid a 400 from strict servers.
     ...(source.options?.num_predict !== undefined
       ? source.generation_token_parameter === 'max_completion_tokens'
         ? { max_completion_tokens: source.options.num_predict }

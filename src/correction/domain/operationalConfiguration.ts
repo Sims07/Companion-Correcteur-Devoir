@@ -67,7 +67,7 @@ export const defaultTeacherAddress: Record<TeacherProvider, string> = {
 export function migrateOperationalConfiguration(legacy: AiModelConfiguration): OperationalConfiguration {
   if (!legacy.apiCompatible) legacy = defaultAiModelConfiguration;
   const { generativeModel, decisionModel } = aiModelRoles(legacy);
-  const transport = aiTransport(legacy.apiCompatible, legacy.endpoint);
+  const transport = aiTransport(legacy.endpoint);
   const provider = transport === 'openai' ? 'compatible' : 'lmstudio';
   return {
     primary: { provider, address: legacy.endpoint, token: legacy.apiKey, model: generativeModel || legacy.visionModel },
@@ -80,7 +80,7 @@ export function migrateOperationalConfiguration(legacy: AiModelConfiguration): O
 export function operationalTransport(connection: TeacherConnection) {
   const address = connection.address.trim();
   const apiCompatible = true;
-  const transport = aiTransport(apiCompatible, address);
+  const transport = aiTransport(address);
   const endpoint = !address ? '' : connection.provider === 'lmstudio'
     ? endpointForTransport(address, transport, transport === 'lmstudio-responses' ? 'lmstudio-responses' : 'lmstudio-chat')
     : connection.provider === 'compatible' && /\/v1\/?$/.test(address)
@@ -128,7 +128,7 @@ function catalogueFor(configuration: OperationalConfiguration, catalogues: Opera
   const model = models?.find(item => item.name === binding.model);
   if (models !== undefined && !model) return [];
   const decision = model?.decision ?? isNativeDecisionModel(binding.model);
-  const route = aiTransport(connection.apiCompatible, connection.endpoint);
+  const route = aiTransport(connection.endpoint);
   const lmStudio = route === 'lmstudio-chat' || route === 'lmstudio-responses';
   const visual = model?.vision ?? (!decision || isVisualDecisionModel(binding.model));
   return [
@@ -222,7 +222,7 @@ export function resolveSingleOperationalExecution(configuration: OperationalConf
     }
     if (transport && [...connectionIds].some(connectionId => {
       const connection = operationalTransport(connectionFor(configuration, { connectionId, model: '' }));
-      return aiTransport(connection.apiCompatible, connection.endpoint) !== transport;
+      return aiTransport(connection.endpoint) !== transport;
     })) throw new Error('Cette version requiert le protocole de connexion « ' + transport + ' ».');
     for (const role of ['generation', 'diagram', 'decision', 'transcription'] as const) {
       const expected = saved.profile.roles[role]?.model;

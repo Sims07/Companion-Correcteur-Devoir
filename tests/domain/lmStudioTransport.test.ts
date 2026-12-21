@@ -5,10 +5,10 @@ import { compatibleEndpoint } from '../../src/shared/adapters/ai/lmStudioDiagram
 describe('AI transport selection', () => {
   const host = 'https://mac-mini.test/proxy';
   it('reads legacy profiles without changing their stored endpoint', () => {
-    expect(aiTransport(true, host + '/api/v1/chat')).toBe('lmstudio-chat');
-    expect(aiTransport(true, host + '/v1/chat/completions')).toBe('openai');
-    expect(aiTransport(true, host + '/v1/responses/')).toBe('lmstudio-responses');
-    expect(aiTransport(false, 'http://localhost:11434')).toBe('ollama');
+    expect(aiTransport(host + '/api/v1/chat')).toBe('lmstudio-chat');
+    expect(aiTransport(host + '/v1/chat/completions')).toBe('openai');
+    expect(aiTransport(host + '/v1/responses/')).toBe('lmstudio-responses');
+    expect(aiTransport(host + '/v1')).toBe('openai');
   });
   it('keeps host and proxy path when changing protocols', () => {
     expect(endpointForTransport(host + '/api/v1/chat', 'lmstudio-chat', 'lmstudio-responses')).toBe(host + '/v1/responses');

@@ -3,8 +3,6 @@ import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import type { NetworkRequestRecord } from '../../shared/ports/networkInspection.ts';
 import { useNetworkOperations } from './BrowserOperationsContext.tsx';
 import '../../shared/ui/networkInspector.css';
-import { isOllamaInferenceRequest } from '../../shared/domain/ollamaTimings.ts';
-import { extractOllamaMessage, extractOllamaThinking } from '../../shared/domain/ollamaThinkingStream.ts';
 import { extractOpenAiCompletion, isLmStudioChat, isOpenAiCompletionRequest, isOpenAiResponsesRequest } from '../../shared/domain/openAiCompletionStream.ts';
 import type { ResponsesOutcome } from '../../shared/domain/responsesOutput.ts';
 import { buildNetworkErrorExport, isExportableNetworkError, isRecoveredNetworkAnomaly } from '../domain/networkErrorExport.ts';
@@ -161,27 +159,20 @@ function ActiveNetworkInspector({ initialFilter = 'all', hasRunningCorrections =
   }
   const liveDuration = (record: NetworkRequestRecord) => record.state === 'pending' ? Math.max(0, clock - Date.parse(record.startedAt)) : record.durationMs;
   const waitingForServer = (record: NetworkRequestRecord) => record.state === 'pending' && record.status === null && (liveDuration(record) ?? 0) >= 15_000;
-  const visibleDuration = (record: NetworkRequestRecord) => record.state === 'pending' ? liveDuration(record)
-    : isOllamaInferenceRequest(record.url) ? record.providerTimings?.totalMs ?? null : record.durationMs;
-  const modelDurationLabel = (record: NetworkRequestRecord) => isOllamaInferenceRequest(record.url) && record.state !== 'pending'
-    ? record.providerTimings ? 'Temps Ollama' : 'Temps Ollama indisponible' : record.state === 'pending' ? 'En cours' : 'Temps réseau';
+  const visibleDuration = liveDuration;
+  const modelDurationLabel = (record: NetworkRequestRecord) => record.state === 'pending' ? 'En cours' : 'Temps réseau';
   const tokenRateLabel = (record: NetworkRequestRecord) => {
     const rate = modelTokenRate(record);
     return rate ? `${rate.tokensPerSecond.toFixed(1)} tok/s` : null;
   };
   const selectedTokenRate = selected ? modelTokenRate(selected) : null;
-  const ollamaSelected = Boolean(selected && isOllamaInferenceRequest(selected.url));
   const completionSelected = Boolean(selected && (isOpenAiCompletionRequest(selected.url) || isOpenAiResponsesRequest(selected.url) || isLmStudioChat(selected.url)));
   const selectedResponseBody = selected?.responseBody;
   const legacyCompletion = useMemo(() => completionSelected && selectedResponseBody !== undefined
     ? extractOpenAiCompletion(selectedResponseBody) : null, [completionSelected, selectedResponseBody]);
-  const selectedThinking = ollamaSelected && selected
-    ? selected.thinkingBody || extractOllamaThinking(selected.responseBody)
-    : completionSelected && selected ? selected.thinkingBody ?? legacyCompletion?.thinking ?? '' : '';
-  const selectedMessage = ollamaSelected && selected
-    ? selected.messageBody ?? extractOllamaMessage(selected.responseBody)
-    : completionSelected && selected ? selected.messageBody ?? legacyCompletion?.message ?? '' : '';
-  const defaultTab = ollamaSelected || completionSelected ? 'message' : selected?.sessionOnly ? 'response' : 'headers';
+  const selectedThinking = completionSelected && selected ? selected.thinkingBody ?? legacyCompletion?.thinking ?? '' : '';
+  const selectedMessage = completionSelected && selected ? selected.messageBody ?? legacyCompletion?.message ?? '' : '';
+  const defaultTab = completionSelected ? 'message' : selected?.sessionOnly ? 'response' : 'headers';
   const tab = requestedTab === 'normalized' && !selected?.normalizedBody ? defaultTab : requestedTab ?? defaultTab;
   const thinkingRequested = selected ? requestedThinking(selected.requestBody) : null;
   const responsesSelected = Boolean(selected && isOpenAiResponsesRequest(selected.url));
@@ -196,8 +187,6 @@ function ActiveNetworkInspector({ initialFilter = 'all', hasRunningCorrections =
   const longRubricThinking = selected?.intent === 'Vérifier et clarifier le barème'
     && selected.state === 'pending' && selected.status !== null
     && Boolean(selectedThinking) && !selectedMessage && (liveDuration(selected) ?? 0) >= 300_000;
-  const unexplainedGap = selected?.providerTimings && selected.durationMs !== null
-    ? selected.durationMs - selected.providerTimings.totalMs : null;
 
   return <section className="network-inspector" aria-label="Inspecteur réseau">
     <header className="network-inspector-heading">
@@ -217,7 +206,7 @@ function ActiveNetworkInspector({ initialFilter = 'all', hasRunningCorrections =
         <div className="network-request-table" role="list" aria-label="Requêtes HTTP">
           <div className="network-request-columns" aria-hidden="true"><span>Heure</span><span>Méthode</span><span>URL</span><span>Intention</span><span>HTTP</span><span>Durée modèle / réseau</span></div>
           {filtered.map((record) => <button type="button" role="listitem" key={record.id} className={selected?.id === record.id ? 'network-request-row selected' : 'network-request-row'} onClick={() => setSelectedId(record.id)}>
-            <span className="network-request-time" title={new Date(record.startedAt).toLocaleString("fr-FR")}>{formatTime(record.startedAt)}</span><span className="network-method">{record.method}</span><span className="network-url" title={record.url}>{record.url}</span><span className="network-intent" title={record.context ? `${record.intent} · ${record.context}` : record.intent}><strong>{record.intent}</strong>{record.context && <small>{record.context}</small>}</span><span className={`network-state ${requestFilter(record) === 'recovered' ? 'success' : requestFilter(record)}`} title={record.state === 'success' && isExportableNetworkError(record) ? 'Correction en échec malgré une réponse HTTP réussie' : undefined}>{record.state === 'pending' ? '…' : record.status ?? 'ERR'}</span><span className="network-duration" title={modelDurationLabel(record)}>{formatDuration(visibleDuration(record))}{isOllamaInferenceRequest(record.url) && record.state !== 'pending' && <small>{record.providerTimings ? 'Ollama' : 'Non mesuré'}</small>}{tokenRateLabel(record) && <small className="network-token-rate" title={modelTokenRate(record)?.source === 'native' ? 'Vitesse native de génération Ollama' : 'Débit bout-en-bout, temps réseau inclus'}>{tokenRateLabel(record)}</small>}{waitingForServer(record) && <small className="network-waiting-hint">En attente du serveur (modèle en cours de chargement ?)</small>}</span>
+            <span className="network-request-time" title={new Date(record.startedAt).toLocaleString("fr-FR")}>{formatTime(record.startedAt)}</span><span className="network-method">{record.method}</span><span className="network-url" title={record.url}>{record.url}</span><span className="network-intent" title={record.context ? `${record.intent} · ${record.context}` : record.intent}><strong>{record.intent}</strong>{record.context && <small>{record.context}</small>}</span><span className={`network-state ${requestFilter(record) === 'recovered' ? 'success' : requestFilter(record)}`} title={record.state === 'success' && isExportableNetworkError(record) ? 'Correction en échec malgré une réponse HTTP réussie' : undefined}>{record.state === 'pending' ? '…' : record.status ?? 'ERR'}</span><span className="network-duration" title={modelDurationLabel(record)}>{formatDuration(visibleDuration(record))}{tokenRateLabel(record) && <small className="network-token-rate" title={'Débit bout-en-bout, temps réseau inclus'}>{tokenRateLabel(record)}</small>}{waitingForServer(record) && <small className="network-waiting-hint">En attente du serveur (modèle en cours de chargement ?)</small>}</span>
           </button>)}
           {!filtered.length && <p className="network-empty">Aucune requête. Les prochains appels HTTP apparaîtront ici.</p>}
         </div>
@@ -226,7 +215,7 @@ function ActiveNetworkInspector({ initialFilter = 'all', hasRunningCorrections =
         {selected ? <>
           <div className="network-selected-heading"><div><span className="network-method">{selected.method}</span><strong>{selected.url}</strong></div><span>HTTP {selected.status ?? '—'} · {formatTime(selected.startedAt)} · {formatDuration(visibleDuration(selected))} · {modelDurationLabel(selected)}</span></div>
           <section className="network-intent-detail" aria-label="Intention de la requête"><h3>Intention</h3><p>{selected.intent || 'Intention non renseignée'}</p>{selected.context && <small>{selected.context}</small>}{selected.sessionOnly && <small> · Cette session uniquement · non exporté</small>}{waitingForServer(selected) && <p className="network-waiting-hint" role="status">En attente du serveur (modèle en cours de chargement ?)</p>}
-            {(completionSelected || ollamaSelected || selected.smartZoom || target || selectedTokenRate) && <details key={selected.id} className="network-technical-diagnostics">
+            {(completionSelected || selected.smartZoom || target || selectedTokenRate) && <details key={selected.id} className="network-technical-diagnostics">
               <summary>Détails techniques{target && <> · <strong>{gradingLabels[target.result]}</strong></>}</summary>
                {completionSelected && thinkingRequested && <p className="network-stream-hint">Raisonnement demandé : <strong>{thinkingRequested.enabled ? 'activé' : 'désactivé'}</strong> ({thinkingRequested.detail}). Ce paramètre peut être ignoré par le serveur ou le modèle.</p>}
                {completionSelected && thinkingRequested?.enabled === false && thinkingReceived && <p className="network-waiting-hint" role="status">Le fournisseur transmet du raisonnement malgré la désactivation demandée.</p>}
@@ -263,13 +252,8 @@ function ActiveNetworkInspector({ initialFilter = 'all', hasRunningCorrections =
                    {usage?.reasoningTokens !== undefined && <p>Tokens de sortie hors raisonnement <strong>{usage.completionTokens - usage.reasoningTokens}</strong></p>}
                  </>}
                </div>}
-               {isOllamaInferenceRequest(selected.url) && selected.state !== 'pending' && <div className="network-native-timing" aria-label="Durées de la requête">
-                <p><strong>Temps Ollama : {formatDuration(selected.providerTimings?.totalMs ?? null)}</strong> · Temps navigateur : {formatDuration(selected.durationMs)}</p>
-                {selected.providerTimings && <p>Chargement : {formatDuration(selected.providerTimings.loadMs ?? null)} · Prompt : {formatDuration(selected.providerTimings.promptEvaluationMs ?? null)} · Génération : {formatDuration(selected.providerTimings.generationMs ?? null)}</p>}
-                {unexplainedGap !== null && unexplainedGap > 60_000 && unexplainedGap > selected.providerTimings!.totalMs * 2 && <p className="network-waiting-hint" role="status">Écart important entre Ollama et le navigateur : veille, attente ou interruption possible. Écart : {formatDuration(unexplainedGap)}.</p>}
-              </div>}
               {selectedTokenRate && <div className="network-token-metrics" aria-label="Débit des tokens">
-                 <p><strong>{selectedTokenRate.tokensPerSecond.toFixed(1)} tokens/s</strong> · {selectedTokenRate.source === 'native' ? 'Vitesse native de génération (Ollama)' : 'Débit bout-en-bout estimé (tokens générés / temps réseau, prétraitement inclus)'}</p>
+                 <p><strong>{selectedTokenRate.tokensPerSecond.toFixed(1)} tokens/s</strong> · {'Débit bout-en-bout estimé (tokens générés / temps réseau, prétraitement inclus)'}</p>
                  <p>Tokens générés : {selectedTokenRate.completionTokens}{selectedTokenRate.promptTokens !== undefined ? ` · Tokens du prompt : ${selectedTokenRate.promptTokens}` : ''}</p>
                </div>}
             </details>}
@@ -285,18 +269,16 @@ function ActiveNetworkInspector({ initialFilter = 'all', hasRunningCorrections =
           {tab === 'response' && <Detail title="Response body" value={selected.responseBody} raw={Boolean(selected.grading)} />}
           {tab === 'message' && (selectedMessage.trim()
             ? <Detail title="Message reçu du modèle" value={selectedMessage} />
-            : <p className="network-empty" role="status">{!ollamaSelected && !completionSelected
+            : <p className="network-empty" role="status">{!completionSelected
               ? 'La réponse de ce service ne comporte pas de flux de génération reconnu.'
               : selectedMessage.length > 0
                 ? 'Le modèle n’a transmis que des caractères blancs ; aucune réponse finale exploitable pour le moment.'
                 : selected.state === 'pending'
-                  ? ollamaSelected
-                    ? 'Aucun fragment de message.content reçu pour le moment. Le modèle peut encore réfléchir ou préparer sa réponse.'
-                    : 'Aucun fragment de réponse finale reçu pour le moment. Le modèle peut encore préparer sa réponse.'
+                  ? 'Aucun fragment de réponse finale reçu pour le moment. Le modèle peut encore préparer sa réponse.'
                   : 'Aucun texte de réponse finale transmis par le modèle pour cette requête.'}</p>)}
            {tab === 'thinking' && (selectedThinking
              ? <Detail title="Thinking reçu du modèle" value={selectedThinking} />
-             : <p className="network-empty" role="status">{!ollamaSelected && !completionSelected
+             : <p className="network-empty" role="status">{!completionSelected
                ? 'Le raisonnement n’est pas disponible pour ce type de requête.'
                : thinkingRequested?.enabled === false
                  ? 'Thinking désactivé demandé pour cette requête ; aucun raisonnement transmis.'

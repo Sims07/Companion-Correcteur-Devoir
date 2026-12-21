@@ -353,7 +353,7 @@ export function parseScientificDiagramAnalysis(
 
 
 /**
- * A length-limited Ollama response may contain complete rubric assessments
+ * A length-limited model response may contain complete rubric assessments
  * followed by an unfinished fourth criterion. Recover only JSON objects that
  * were fully generated; never guess missing scores or repair incomplete JSON.
  */

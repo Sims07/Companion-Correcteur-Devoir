@@ -21,7 +21,7 @@ export function AiModelRoleFields({ prefix, models, configuration, disabled, onC
   const { generativeModel, decisionModel } = aiModelRoles(configuration);
   const { apiCompatible, correctionMethod: method } = configuration;
   const [manualModels, setManualModels] = useState<Record<string, boolean>>({});
-  const generativeId = prefix === 'ai' ? 'ollama-analysis-model' : 'evaluation-analysis-model';
+  const generativeId = prefix === 'ai' ? 'ai-analysis-model' : 'evaluation-analysis-model';
   function modelField(id: string, label: string, value: string, onChange: (value: string) => void, hint: string) {
     const choices = Array.from(new Set([value, ...models.filter(model => model.decision === undefined || model.decision === (id !== generativeId)).map(model => model.name)].filter(Boolean)));
     const canToggleManual = apiCompatible && models.length > 0;
@@ -112,7 +112,7 @@ export function AiModelExpertFields({ prefix, models, configuration, disabled, o
         </DesignSystemSelect>
         <p className="hint">Les recadrages invalides ou répétés disposent d’un budget distinct. Un dernier tour sans outil permet au modèle de conclure.</p>
       </div>}
-      {transport === 'lmstudio-chat' && <div className="evaluation-config-field">
+      {apiCompatible && transport === 'lmstudio-chat' && <div className="evaluation-config-field">
         <label className="field-label" htmlFor={`${prefix}-context-length`}>Contexte LM Studio Chat (tokens, facultatif)</label>
         <input id={`${prefix}-context-length`} type="number" min="1" step="1" disabled={disabled}
           value={configuration.contextLength ?? ''} placeholder="Automatique (serveur)"

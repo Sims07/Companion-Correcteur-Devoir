@@ -6,7 +6,7 @@ import type { WorkspaceBindings } from '../workspaceBindings.ts';
 
 export function useConnectionForm({ modelSettings, copyPages }: Pick<WorkspaceBindings, 'modelSettings' | 'copyPages'>) {
   const {
-    setDetectedModels, setEndpoint, endpoint, apiCompatible, setOmitReasoningParameter,
+    setDetectedModels, setEndpoint, endpoint, setOmitReasoningParameter,
     setApiKey, setAnalysisThinking, setAnalysisReasoningEffort,
   } = modelSettings;
   const { setTranscription } = copyPages;
@@ -30,7 +30,7 @@ export function useConnectionForm({ modelSettings, copyPages }: Pick<WorkspaceBi
     setTranscription(null);
   }
   function updateAiTransport(transport: AiTransport) {
-    updateAiEndpoint(endpointForTransport(endpoint, aiTransport(apiCompatible, endpoint), transport));
+    updateAiEndpoint(endpointForTransport(endpoint, aiTransport(endpoint), transport));
   }
   function updateAiKey(value: string) {
     setApiKey(value);

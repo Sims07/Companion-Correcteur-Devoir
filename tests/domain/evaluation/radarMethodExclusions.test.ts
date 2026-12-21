@@ -72,7 +72,7 @@ describe('reversible, persisted method exclusions', () => {
 describe('observed method names, distinct from launch strategies', () => {
   it('keeps old strategy exclusions and permits persistent exclusions for archived labels', () => {
     const legacy = observedRadarMethodId('diagrams', 'Image → génératif direct');
-    const variant = observedRadarMethodId('biology', 'Contrats par question · generative · ollama');
+    const variant = observedRadarMethodId('biology', 'Contrats par question · generative · openai-compatible');
     const initial = parseRadarMethodExclusions({ diagrams: ['pixel-v1', legacy], biology: [variant] });
     expect(initial).toEqual({ diagrams: ['pixel-v1', legacy], biology: [variant] });
     expect(saveRadarMethodExclusions(initial)).toBe(true);
@@ -84,15 +84,15 @@ describe('observed method names, distinct from launch strategies', () => {
 
   it('excludes only the selected observed biology variant while respecting older protocol exclusions', () => {
     const generative = {
-      id: 'g', protocol: 'contract', method: 'generative', provider: 'ollama',
+      id: 'g', protocol: 'contract', method: 'generative', provider: 'openai-compatible',
     } as BiologyRadarObservation;
     const decision = { ...generative, id: 'd', method: 'decision' };
-    const variant = observedRadarMethodId('biology', 'Contrats par question · generative · ollama');
+    const variant = observedRadarMethodId('biology', 'Contrats par question · generative · openai-compatible');
     const excluded = { diagrams: [], biology: [variant] };
     expect(activeBiologyObservations([generative, decision], excluded).map(row => row.id)).toEqual(['d']);
     expect(activeTimelinePoints([
-      { id: 'g', label: 'Contrats par question · generative · ollama', biologyMethod: 'contract' },
-      { id: 'd', label: 'Contrats par question · decision · ollama', biologyMethod: 'contract' },
+      { id: 'g', label: 'Contrats par question · generative · openai-compatible', biologyMethod: 'contract' },
+      { id: 'd', label: 'Contrats par question · decision · openai-compatible', biologyMethod: 'contract' },
     ] as TimelinePoint[], 'biology', excluded).map(row => row.id)).toEqual(['d']);
     expect(activeBiologyObservations([generative, decision], { diagrams: [], biology: ['contract'] })).toEqual([]);
     expect(toggleRadarMethodExclusion(excluded, 'biology', variant)).toEqual({ diagrams: [], biology: [] });

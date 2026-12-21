@@ -115,7 +115,7 @@ function rubricFromText(text: string, title: string): ImportedRubric {
   if (!criteria.length) throw new Error('Aucun critère détecté dans ce fichier texte. Pour un barème PDF, utilisez le modèle de vision local.');
   return { rubric: { title, criteria }, warnings: ['Import du texte : vérifiez les critères et les points avant utilisation.'] };
 }
-/** Imports structured formats locally. PDFs are rendered by prepareLocalFiles and sent to Ollama vision. */
+/** Imports structured formats locally. PDFs are rendered by prepareLocalFiles and sent to model vision. */
 export async function importRubricFile(file: File): Promise<ImportedRubric> {
   if (file.size > MAX_FILE_BYTES) throw new Error('Le fichier de barème dépasse la limite de 15 Mo.');
   const name = file.name.replace(/\.[^.]+$/, '').trim() || 'Barème importé';

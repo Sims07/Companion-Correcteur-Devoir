@@ -71,7 +71,7 @@ export interface DiagnosticModelResult {
   /** Legacy standalone prompt preview. New traces keep the full sanitized request in requestPayload. */
   requestPrompt?: string;
   /** Effective non-sensitive provider settings; never contains image bytes or endpoint credentials. */
-  requestMetadata?: { provider?: 'ollama' | 'openai-compatible'; endpoint?: string; transport?: import('../../shared/domain/lmStudioTransport.ts').AiTransport | 'system-one'; reasoningControl?: 'default' | 'on' | 'off'; stream: boolean; think: boolean; thinkLevel?: string; format?: 'json' | 'json-schema'; imageCount: number; keepAlive: string | number; options: { contextTokens: number; generationTokenLimit: number; temperature?: number; topP?: number; topK?: number; stop?: string[]; repeatPenalty?: number; frequencyPenalty?: number } };
+  requestMetadata?: { provider?: 'openai-compatible'; endpoint?: string; transport?: import('../../shared/domain/lmStudioTransport.ts').AiTransport | 'system-one'; reasoningControl?: 'default' | 'on' | 'off'; stream: boolean; think: boolean; thinkLevel?: string; format?: 'json' | 'json-schema'; imageCount: number; keepAlive: string | number; options: { contextTokens: number; generationTokenLimit: number; temperature?: number; topP?: number; topK?: number; stop?: string[]; repeatPenalty?: number; frequencyPenalty?: number } };
   /** Sanitized JSON preview of the exact provider request; image bytes and credentials are always redacted. */
   requestPayload?: string;
   /** Raw response content returned by the model, including partial output when available. */
@@ -80,9 +80,9 @@ export interface DiagnosticModelResult {
   error?: string;
   /** Wall-clock duration for diagnostics only (may include system sleep). */
   elapsedMs: number;
-  /** Completed native Ollama total_duration, converted from nanoseconds to milliseconds. */
+  /** Completed native model total_duration, converted from nanoseconds to milliseconds. */
   providerDurationMs?: number;
-  /** Usage reported by Ollama's final streaming event; absent when unsupported. */
+  /** Usage reported by model's final streaming event; absent when unsupported. */
   promptTokens?: number;
   cachedPromptTokens?: number;
   generatedTokens?: number;
@@ -91,16 +91,16 @@ export interface DiagnosticModelResult {
   generationMs?: number;
   loadMs?: number;
   tokensPerSecond?: number;
-  /** Ollama's explicit termination reason (for example `stop` or `length`). */
+  /** model's explicit termination reason (for example `stop` or `length`). */
   doneReason?: string;
   localJsonRepair?: import('../../shared/domain/modelJson.ts').ModelJsonRepair;
-  /** True when Ollama emitted a separate message.thinking stream; its content is never exposed as the grading answer. */
+  /** True when model emitted a separate message.thinking stream; its content is never exposed as the grading answer. */
   thinkingPresent?: boolean;
-  /** Context window requested for this Ollama call. */
+  /** Context window requested for this model call. */
   contextTokens?: number;
-  /** Maximum number of generated tokens requested for this Ollama call. */
+  /** Maximum number of generated tokens requested for this model call. */
   generationTokenLimit?: number;
-  /** Number of sequential Ollama requests represented by this aggregated diagnostic result. */
+  /** Number of sequential model requests represented by this aggregated diagnostic result. */
   requestCount?: number;
 }
 

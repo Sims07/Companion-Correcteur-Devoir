@@ -81,7 +81,7 @@ export function parseObservedVisualGraph(raw: string): ObservedVisualGraph {
   return { labels, arrows, containment, arrowsComplete: parsed.arrowsComplete };
 }
 
-/** Ollama JSON-schema mode: the model cannot silently omit relation or tip fields. */
+/** model JSON-schema mode: the model cannot silently omit relation or tip fields. */
 export const BLIND_VISUAL_OBSERVATION_SCHEMA = {
   type: 'object',
   properties: {
@@ -257,7 +257,7 @@ export function compareBlindVisualGraph(graph: ObservedVisualGraph): Record<stri
 
 /** Only model output and fixed validation messages, never the request or server payload. */
 export interface BlindGraphDiagnostic {
-  /** The exact raster sent to Ollama, metadata only (no pixels). */
+  /** The exact raster sent to model, metadata only (no pixels). */
   imageAudit?: { mimeType: string; byteCount: number; width: number | null; height: number | null; pngSignatureValid: boolean };
   /** Diagnostic counters only; no crop pixels or endpoint are exported. */
   zoom?: { candidates: number; attempted: number; resolved: number; unavailable: number; failures: number };
@@ -277,10 +277,10 @@ export interface BlindGraphDiagnostic {
   doneReason?: string;
   outputTokens?: number;
   validationError?: string;
-  /** Sum of Ollama total_duration values (ns converted to ms) for ALL Vision calls.
+  /** Sum of model total_duration values (ns converted to ms) for ALL Vision calls.
    * Null if one call has no native timing; browser wall time is never substituted. */
   providerDurationMs?: number | null;
-  /** Number of individual Ollama responses carrying native timing. */
+  /** Number of individual model responses carrying native timing. */
   providerTimingCalls?: number;
   /** Total Vision requests for this graph (one or two). */
   attempts?: number;
@@ -334,12 +334,12 @@ export interface BlindVisualObservationRun {
   profileName: string;
   model: string;
   /** Safe provenance, excluding the URL and credentials. */
-  provider?: 'ollama-local' | 'openai-compatible';
+  provider?: 'openai-compatible';
   remote?: boolean;
   durationMs: number;
   /** Monotonic client-observed duration including all graph re-reads. */
   clientDurationMs?: number | null;
-  /** Native Ollama duration including second reads, when every call is measured. */
+  /** Native model duration including second reads, when every call is measured. */
   providerDurationMs?: number | null;
   status: 'success' | 'failed' | 'aborted';
   zoom?: boolean;

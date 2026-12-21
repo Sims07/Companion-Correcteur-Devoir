@@ -9,7 +9,7 @@ test('downloads a single analysis file for both radars, including older biology 
   await expect(downloadButton).toBeDisabled();
   await page.evaluate(() => localStorage.setItem('companion:biology-teacher-radar:v1', JSON.stringify(
     ['D1', 'Qwen'].map(model => ({
-      id: model, model, profileId: model, profile: model, provider: 'ollama', method: 'decision',
+      id: model, model, profileId: model, profile: model, provider: 'openai-compatible', method: 'decision',
       protocol: 'contract', caseId: 'D', recordedAt: '2026-11-12T12:00:00Z',
       status: 'failed', referenceScore: 0, score: null, decisions: [],
     }))

@@ -47,7 +47,7 @@ export function methodSelection(config: AiModelConfiguration, choice: Configurat
 }
 
 export function configurationTransport(config: AiModelConfiguration) {
-  const transport = aiTransport(config.apiCompatible, config.endpoint);
+  const transport = aiTransport(config.endpoint);
   const zoomAvailable = config.correctionMethod === 'generative' && (transport === 'lmstudio-chat' || transport === 'lmstudio-responses');
   return { transport, zoomAvailable, zoom: zoomAvailable && config.smartZoom === true };
 }
@@ -115,7 +115,7 @@ export function configurationCompatibility(config: AiModelConfiguration, context
     sharedContext = result('not-applicable', 'Le contexte mère partagé est réservé au laboratoire des schémas synthétiques.');
   } else if (!supportsSharedResponsesContext(config)) {
     const currentApi = transport === 'openai' ? 'Chat Completions' : transport === 'lmstudio-chat' ? 'Chat natif LM Studio'
-      : transport === 'ollama' ? 'Ollama' : 'une adresse Responses non locale';
+      : 'une adresse Responses non locale';
     sharedContext = result('incompatible', 'Ce profil utilise ' + currentApi + '. Le contexte mère requiert Responses sur un serveur local.', responsesAction);
   } else if (!generative || method === 'hybrid-logprobs' || method === 'hybrid-choice' && path !== 'laboratory') {
     sharedContext = result('incompatible', 'Le contexte mère nécessite une expérience générative sans sonde hybride.', 'generative');

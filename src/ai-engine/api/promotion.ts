@@ -32,7 +32,7 @@ export function promotionCompatibility(p: ExecutionProfile): string | undefined 
   try {
     if (!keysOnly(p,['version','validatedTransport','validatedWorkload','roles','strategy','scheduling','concurrency','granularity','parameters','required','fallback'])
       || !['standard','diagram','mixed'].includes(p.validatedWorkload ?? '')
-      || !['ollama','openai','lmstudio-chat','lmstudio-responses'].includes(p.validatedTransport ?? '')
+      || !['openai','lmstudio-chat','lmstudio-responses'].includes(p.validatedTransport ?? '')
       || !keysOnly(p.roles,['generation','diagram','decision','transcription'])
       || !Array.isArray(p.required) || p.required.some(c => !capabilities.includes(c))
       || Object.values(p.roles).some(b => b && (!keysOnly(b,['connectionId','model']) || b.connectionId !== 'primary'

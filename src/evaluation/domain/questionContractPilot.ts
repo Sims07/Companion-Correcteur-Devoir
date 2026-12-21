@@ -211,7 +211,7 @@ export function buildQuestionContractReport(runs: readonly QuestionContractRun[]
         radarProfile: recordedProfile(configuration),
         caseId, variant, profileId: result.profileId, profile: result.profileName,
         analysisModel: configuration?.analysisModel ?? '', method: configuration?.correctionMethod ?? 'generative',
-        provider: configuration?.apiCompatible ? 'openai-compatible' : 'ollama',
+        provider: 'openai-compatible',
         completedAt: record.completedAt, status: result.status, error: result.error ?? null,
         score: result.score, referenceScore: testCase.referenceScore,
         benchmark: summarizePilotResult(testCase, result),

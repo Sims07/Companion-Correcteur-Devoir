@@ -36,7 +36,7 @@ function resultFor(caseId: 'A' | 'B' | 'C', override?: Record<string, number>): 
       raw: '{"answers":{}}', elapsedMs: 1234,
       requestPayload: 'PRIVATE_BINARY_PAYLOAD',
       requestMetadata: {
-        provider: 'ollama', endpoint: 'https://PRIVATE_HOST.example',
+        provider: 'openai-compatible', endpoint: 'https://PRIVATE_HOST.example',
         stream: false, think: false, imageCount: 1, keepAlive: 0,
         options: { contextTokens: 4096, generationTokenLimit: 2048 },
       },

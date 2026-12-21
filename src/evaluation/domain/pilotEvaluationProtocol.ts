@@ -344,7 +344,7 @@ export function buildPilotReport(runs: readonly PilotRun[], createdAt: string, c
           visionModel: record.configurations.find((item) => item.id === result.profileId)?.visionModel ?? '',
           analysisModel: record.configurations.find((item) => item.id === result.profileId)?.analysisModel ?? '',
           method: record.configurations.find((item) => item.id === result.profileId)?.correctionMethod ?? 'generative',
-          provider: record.configurations.find((item) => item.id === result.profileId)?.apiCompatible ? 'openai-compatible' : 'ollama',
+          provider: 'openai-compatible',
           status: result.status, error: result.error ?? null, score: result.score,
           referenceScore: record.stage === 'vision' ? null : testCase.referenceScore,
           durationMs: { reading: result.readingMs, analysis: result.analysisMs, total: result.elapsedMs },

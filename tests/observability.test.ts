@@ -315,7 +315,7 @@ describe('scientific diagram laboratory observability', () => {
     const trace = toBlindGraphObservabilityTrace({
       caseId: 'S1', repetition: 1, profileId: 'qwen', profileName: 'Qwen',
       model: 'qwen3.5:4b', zoom: false, promptVariant: 'baseline',
-      provider: 'ollama-local', remote: false,
+      provider: 'openai-compatible', remote: false,
       status: 'failed', durationMs: 3500, observations: {},
       arrowCount: 0, containmentCount: 0, errorCategory: 'invalid-output',
       diagnostic: { rawResponse: '{"arrows":[]}', rawResponseTruncated: false,

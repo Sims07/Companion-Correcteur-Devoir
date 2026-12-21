@@ -205,3 +205,7 @@ Le test de parallélisme du laboratoire accepte les serveurs compatibles de la m
 ### Connexions de correction et du laboratoire
 
 Depuis l’[ADR-0029](adr/0029-retire-native-ollama.md), LM Studio local est proposé à la première connexion. Les réglages natifs Ollama sont ignorés. Les profils compatibles conservent leurs clés de stockage. Le serveur gère le chargement et la libération des modèles.
+
+### Diagnostics de génération
+
+Le transport est déterminé par la route du serveur configuré. Le décodage de Chat Completions, LM Studio Chat et Responses alimente directement deux extraits bornés indépendants, pour la réponse et le raisonnement. Le débit affiché utilise la durée réseau complète et les compteurs de sortie observés. Les noms historiques des clés de stockage partagées restent inchangés pour conserver les profils compatibles (ADR-0029).

@@ -78,8 +78,8 @@ export function createModelEvaluation({
     const controlledDiagram = Boolean(options?.diagram && radarTrial.current?.comparisonId);
     const hybridDiagram = decisionHybrid || diagramMethod === 'direct-image-hybrid' || diagramMethod === 'direct-image-hybrid-zoom';
     const evaluationEndpoint = (profile: AiModelProfile) => {
-      const { endpoint, apiCompatible } = profile.configuration;
-      const transport = aiTransport(apiCompatible, endpoint);
+      const { endpoint } = profile.configuration;
+      const transport = aiTransport(endpoint);
       return (controlledDiagram || (inspectionStrategy || decisionHybrid) && transport === 'lmstudio-chat')
         ? endpointForTransport(endpoint, transport, 'lmstudio-responses') : endpoint;
     };

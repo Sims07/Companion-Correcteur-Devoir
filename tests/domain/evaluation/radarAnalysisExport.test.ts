@@ -13,7 +13,7 @@ it('keeps historical campaigns, failures and undecided marks across models, excl
   const newer = summarizeDiagramLabReport({ ...fixture, createdAt: '2026-11-13T10:00:00Z' }, 'running');
   const personal = summarizeDiagramLabReport(buildScientificDiagramProtocolReport([], fixture.rubric, {}, 1, older.createdAt, 1), 'finished');
   const observation: BiologyRadarObservation = {
-    id: 'old', profileId: 'p', profile: 'p', model: 'first', provider: 'ollama', method: 'decision',
+    id: 'old', profileId: 'p', profile: 'p', model: 'first', provider: 'openai-compatible', method: 'decision',
     protocol: 'contract', caseId: 'D', recordedAt: older.createdAt, status: 'success', score: null,
     referenceScore: 0, decisions: [{ id: 'q1', expected: 0, awarded: null }],
   };
@@ -35,7 +35,7 @@ it('identifies changes of prompt version or model and omits raw request data', (
 it('exports only active method scores while retaining excluded raw observations for audit', () => {
   const row: BiologyRadarObservation = {
     id: 'old-contract', profileId: 'p', profile: 'p', model: 'contract-model',
-    provider: 'ollama', method: 'generative', protocol: 'contract',
+    provider: 'openai-compatible', method: 'generative', protocol: 'contract',
     caseId: 'A', recordedAt: '2026-11-15T10:00:00Z', status: 'success',
     score: 8, referenceScore: 8, decisions: [],
   };

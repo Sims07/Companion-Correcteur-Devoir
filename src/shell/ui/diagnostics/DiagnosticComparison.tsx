@@ -57,7 +57,7 @@ export function DiagnosticComparison({
         <div className="workspace-heading"><div><p className="eyebrow">OUTILS DE DIAGNOSTIC</p><h2 id="debug-workspace-title">Diagnostic des appels IA</h2><p className="workspace-description">Espace technique séparé : consultez les traces brutes d’une exécution déjà réalisée. Pour créer une expérience ou comparer les résultats, ouvrez le Laboratoire.</p></div></div>
         <section id="debug-advanced-settings" className="debug-advanced-settings" aria-label="Configuration avancée du diagnostic">
           <div className="workspace-heading"><div><p className="eyebrow">OUTILS AVANCÉS</p><h3>Configuration du diagnostic multi-modèles</h3><p>Ces réglages techniques servent aux essais de diagnostic et restent séparés de l’évaluation indépendante.</p></div></div>
-          <article className="panel ollama-panel">
+          <article className="panel ai-panel">
           <div className="panel-heading"><span className="number">03</span><div><h3>Modèles du diagnostic</h3><p>Configurez votre serveur et vérifiez les modèles installés.</p></div></div>
         <div className="diagnostic-ai-profile-controls" aria-label="Profils de configuration IA">
           <label className="field-label" htmlFor="debug-ai-model-profile">Configuration enregistrée</label>
@@ -71,13 +71,13 @@ export function DiagnosticComparison({
           <div className="ai-profile-actions"><Button variant="secondary" onClick={saveAiModelProfile}>Enregistrer cette configuration</Button><Button variant="secondary" disabled={!selectedAiModelProfileId || busy || pilotBusy} onClick={() => setPendingAiProfileRemoval(aiModelProfiles.find((profile) => profile.id === selectedAiModelProfileId) ?? null)}>Supprimer cette configuration</Button><Button variant="secondary" disabled={busy || pilotBusy || aiModelProfiles.length === 0} onClick={() => setManagingAiProfiles(true)}>Gérer les configurations ({aiModelProfiles.length})</Button></div>
           {aiModelProfileMessage && <StatusNotice tone={aiModelProfileTone}>{aiModelProfileMessage}</StatusNotice>}
         </div>
-          <label className="field-label" htmlFor="ollama-endpoint">Adresse du serveur</label>
-          <input id="ollama-endpoint" value={endpoint} disabled={connectingAi} onChange={(event) => updateAiEndpoint(event.target.value)} placeholder="http://localhost:1234" />
-          <label className="field-label" htmlFor="ollama-vision-model">Modèle de lecture (vision)</label>
-          {availableModels.length > 0 ? <DesignSystemSelect id="ollama-vision-model" value={visionModel} onChange={(event) => { setVisionModel(event.target.value); setTranscription(null); }}>{availableModels.map((item) => <option key={item} value={item}>{item}</option>)}</DesignSystemSelect> : <input id="ollama-vision-model" value={visionModel} onChange={(event) => setVisionModel(event.target.value)} placeholder="ex. gemma3:4b, qwen2.5vl" />}
+          <label className="field-label" htmlFor="ai-endpoint">Adresse du serveur</label>
+          <input id="ai-endpoint" value={endpoint} disabled={connectingAi} onChange={(event) => updateAiEndpoint(event.target.value)} placeholder="http://localhost:1234" />
+          <label className="field-label" htmlFor="ai-vision-model">Modèle de lecture (vision)</label>
+          {availableModels.length > 0 ? <DesignSystemSelect id="ai-vision-model" value={visionModel} onChange={(event) => { setVisionModel(event.target.value); setTranscription(null); }}>{availableModels.map((item) => <option key={item} value={item}>{item}</option>)}</DesignSystemSelect> : <input id="ai-vision-model" value={visionModel} onChange={(event) => setVisionModel(event.target.value)} placeholder="ex. gemma3:4b, qwen2.5vl" />}
           <p className="hint">Ce modèle lit les images et transcrit la copie sans la corriger. Vous pouvez réutiliser la transcription pour relancer l’analyse sans relire la copie.</p>
-          <label className="field-label" htmlFor="ollama-analysis-model">Modèle d’analyse et de notation</label>
-          {availableModels.length > 0 ? <DesignSystemSelect id="ollama-analysis-model" value={analysisModel} onChange={(event) => setAnalysisModel(event.target.value)}>{availableModels.map((item) => <option key={item} value={item}>{item}</option>)}</DesignSystemSelect> : <input id="ollama-analysis-model" value={analysisModel} onChange={(event) => setAnalysisModel(event.target.value)} placeholder="ex. qwen3.5:4b, phi4-mini" />
+          <label className="field-label" htmlFor="ai-analysis-model">Modèle d’analyse et de notation</label>
+          {availableModels.length > 0 ? <DesignSystemSelect id="ai-analysis-model" value={analysisModel} onChange={(event) => setAnalysisModel(event.target.value)}>{availableModels.map((item) => <option key={item} value={item}>{item}</option>)}</DesignSystemSelect> : <input id="ai-analysis-model" value={analysisModel} onChange={(event) => setAnalysisModel(event.target.value)} placeholder="ex. qwen3.5:4b, phi4-mini" />
           }
           <div className="diagnostic-experiment">
             <p className="eyebrow">EXPÉRIMENTAL · DIAGNOSTIC UNIQUEMENT</p>
@@ -101,8 +101,8 @@ export function DiagnosticComparison({
             <p className="hint">Ces options ne sont appliquées qu’en mode Diagnostic IA. Le mode Correction reste sur un seul modèle.</p>
           </div>
           <label className="analysis-thinking-option" htmlFor="debug-criterion-by-criterion"><input id="debug-criterion-by-criterion" type="checkbox" checked={criterionByCriterion} disabled={correctionMethod !== 'generative'} onChange={(event) => setCriterionByCriterion(event.target.checked)} /><span><strong>Analyser critère par critère</strong><small>Un appel séquentiel par critère. Désactivez pour envoyer tout le barème en une seule requête.</small></span></label>
-          <label className="analysis-thinking-option" htmlFor="ollama-analysis-thinking">
-            <input id="ollama-analysis-thinking" type="checkbox" checked={analysisThinking} onChange={(event) => setAnalysisThinking(event.target.checked)} />
+          <label className="analysis-thinking-option" htmlFor="ai-analysis-thinking">
+            <input id="ai-analysis-thinking" type="checkbox" checked={analysisThinking} onChange={(event) => setAnalysisThinking(event.target.checked)} />
             <span><strong>Activer le mode thinking pour l’analyse</strong><small>Désactivé par défaut. Peut améliorer le raisonnement, mais allonger fortement le temps de correction et ne fonctionne pas avec tous les modèles.</small></span>
           </label>
           <button type="button" className="secondary-button full-button" disabled={busy} onClick={() => void testAiConnection()}>{connectingAi ? 'Connexion en cours…' : 'Tester la connexion et lister les modèles'}</button>{connectingAi && <button type="button" className="secondary-button" onClick={stopAiConnection}>Annuler le test de connexion</button>}

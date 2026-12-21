@@ -39,7 +39,7 @@ test('a notification reopens its biological campaign after another run and a rel
     const date = new Date().toISOString();
     const histories = ['ancien', 'récent'].map((name, index) => ({
       campaignId: name, id: 'obs-' + name, model: 'LLM ' + name, profile: name, profileId: name,
-      method: 'generative', provider: 'ollama', protocol: 'contract', caseId: 'A', recordedAt: date,
+      method: 'generative', provider: 'openai-compatible', protocol: 'contract', caseId: 'A', recordedAt: date,
       status: 'success', score: index + 1, referenceScore: 8, decisions: [],
     }));
     localStorage.setItem('companion:biology-teacher-radar:v1', JSON.stringify(histories));
@@ -70,7 +70,7 @@ test('comparison overlays LLMs on both radar cards instead of pushing charts bel
     const rows = ['alpha:4b', 'beta:4b'].flatMap((model) =>
       ['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((caseId) => ({
         id: model + ':' + caseId, campaignId: model, model, profileId: model, profile: model,
-        provider: 'ollama', method: 'generative', protocol: 'contract', caseId,
+        provider: 'openai-compatible', method: 'generative', protocol: 'contract', caseId,
         recordedAt: '2026-11-12T08:00:00Z', status: 'success',
         score: model === 'alpha:4b' ? 8 : 6, referenceScore: 8,
         decisions: Array.from({ length: 10 }, (_, i) => {

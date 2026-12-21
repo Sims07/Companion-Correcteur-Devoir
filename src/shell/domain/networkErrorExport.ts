@@ -24,7 +24,7 @@ export interface ErrorExportRequest {
 }
 
 const failureOutcomes = ['json-invalid', 'no-verdict', 'length', 'interrupted', 'failed', 'incomplete', 'inconsistent'];
-const endpoints = ['/v1/responses', '/v1/chat/completions', '/api/v1/chat', '/api/chat', '/api/generate', '/v1/models', '/api/v1/models', '/api/tags'];
+const endpoints = ['/v1/responses', '/v1/chat/completions', '/api/v1/chat', '/v1/models', '/api/v1/models'];
 const safeMessages = [
   'Model does not exist.',
   'Model not found',

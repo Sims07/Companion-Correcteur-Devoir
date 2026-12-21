@@ -32,7 +32,13 @@ export async function listModelEvaluationSummaries(): Promise<ModelEvaluationRec
       cursor.onsuccess = () => {
         const current = cursor.result;
         if (!current) { resolve(rows); return; }
-        rows.push(toModelEvaluationSummary(current.value as ModelEvaluationRecord));
+        // An incomplete backup row must not interrupt the cursor or the diagnostics screen.
+        // Leave the original untouched so it remains available to a subsequent export.
+        const row = current.value as Partial<ModelEvaluationRecord> | null;
+        if (row && typeof row.completedAt === 'string' && Array.isArray(row.configurations)
+          && Array.isArray(row.results) && Array.isArray(row.rubricSnapshot?.criteria)) {
+          rows.push(toModelEvaluationSummary(row as ModelEvaluationRecord));
+        }
         current.continue();
       };
       cursor.onerror = () => reject(cursor.error ?? new Error('Lecture des résumés d’évaluations impossible.'));

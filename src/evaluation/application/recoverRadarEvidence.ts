@@ -36,13 +36,13 @@ function recoverRun(run: ArchivedRun, profile: AiModelProfile, legacy: boolean) 
     settings.temperature !== (config.analysisTemperature ?? null) || settings.topK !== (config.analysisTopK ?? null) ||
     settings.topP !== (config.analysisTopP ?? null) || settings.contextLength !== (config.contextLength ?? null))) return;
   if (!settings && typeof run.thinkingSetting !== 'string' && run.thinkingSetting !== run.thinkingRequested) return;
-  const transport = aiTransport(config.apiCompatible,config.endpoint);
+  const transport = aiTransport(config.endpoint);
   const inspection = run.method.startsWith('parallel-');
   const decision = run.method === 'direct-image-decision-hybrid-zoom';
   const hybrid = decision || run.method.startsWith('direct-image-hybrid');
   const endpoint = (inspection || decision) && transport === 'lmstudio-chat'
     ? endpointForTransport(config.endpoint,transport,'lmstudio-responses') : config.endpoint;
-  if (settings && aiTransport(config.apiCompatible,endpoint) !== settings.transport) return;
+  if (settings && aiTransport(endpoint) !== settings.transport) return;
   const shared = !legacy && !inspection && (!hybrid || decision) && config.sharedResponsesCorrection && supportsSharedResponsesContext({...config,endpoint});
   // Automatic concurrency depends on calibration at execution time. Only the archived resolved level is evidence.
   const fixedBatch = run.method === 'direct-image-batch';

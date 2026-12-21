@@ -240,7 +240,7 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
         setSchedulingSnapshot({ plan: schedulingPlan, settings: {
           context, method: configuredMethod(config), zoom, granularity: leafMode ? 'subcriterion' : 'criterion',
           cache: schedulingCache, repetitions, provider: 'API compatible OpenAI',
-          transport: aiTransport(config.apiCompatible, config.endpoint), model: generationModel,
+          transport: aiTransport(config.endpoint), model: generationModel,
           ...(hybrid ? { decisionModel } : {}),
           thinking: config.omitReasoningParameter ? 'provider-default' : config.analysisThinking ? config.analysisReasoningEffort : 'none',
           temperature: config.analysisTemperature, topP: config.analysisTopP, topK: config.analysisTopK,

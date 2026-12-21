@@ -1,7 +1,7 @@
 import { aiTransport, supportsLocalSystemOne } from './lmStudioTransport.ts';
 
 export function supportsSharedResponsesContext(config: { apiCompatible?: boolean; endpoint?: string }) {
-  return config.apiCompatible === true && aiTransport(true, config.endpoint ?? '') === 'lmstudio-responses'
+  return config.apiCompatible === true && aiTransport(config.endpoint ?? '') === 'lmstudio-responses'
     && supportsLocalSystemOne(config);
 }
 

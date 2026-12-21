@@ -308,20 +308,20 @@ describe('network inspector fetch integration', () => {
   });
 
 
-  it('limits inspector refreshes during long Ollama streams and keeps native final timings', async () => {
+  it('limits inspector refreshes during long LM Studio streams and keeps final usage', async () => {
     const values = new Map<string, string>();
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
         for (let index = 0; index < 300; index += 1) {
-          controller.enqueue(new TextEncoder().encode(JSON.stringify({ message: { thinking: 'longue analyse'.repeat(8) }, done: false }) + '\n'));
+          controller.enqueue(new TextEncoder().encode('data: ' + JSON.stringify({ choices: [{ delta: { reasoning_content: 'longue analyse'.repeat(8) } }] }) + '\n\n'));
         }
-        controller.enqueue(new TextEncoder().encode(JSON.stringify({ message: { thinking: 'Conclusion sur C4.S2' }, done: false }) + '\n'));
-        controller.enqueue(new TextEncoder().encode(JSON.stringify({ done: true, total_duration: 900_000_000, eval_duration: 700_000_000, eval_count: 70, prompt_eval_count: 23 }) + '\n'));
+        controller.enqueue(new TextEncoder().encode('data: ' + JSON.stringify({ choices: [{ delta: { reasoning_content: 'Conclusion sur C4.S2' } }] }) + '\n\n'));
+        controller.enqueue(new TextEncoder().encode('data: '+ JSON.stringify({ usage: { completion_tokens: 70, prompt_tokens: 23 } }) + '\n\n'));
         controller.close();
       },
     });
     const fakeWindow = {
-      fetch: vi.fn(async () => new Response(stream, { status: 200 })),
+      fetch: vi.fn(async () => new Response(stream, { status: 200, headers: { "content-type": "text/event-stream" } })),
       localStorage: { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value); }, removeItem: (key: string) => { values.delete(key); } },
       dispatchEvent: vi.fn(),
       location: { origin: 'http://localhost' },
@@ -330,7 +330,7 @@ describe('network inspector fetch integration', () => {
     vi.stubGlobal('CustomEvent', class { constructor(public type: string) {} });
     clearNetworkHistory();
     const restore = installNetworkInspector();
-    const response = await window.fetch('http://localhost:11434/api/chat');
+    const response = await window.fetch('http://localhost:1234/v1/chat/completions');
     await response.text();
     await new Promise((resolve) => setTimeout(resolve, 0));
     const record = loadNetworkHistory()[0];
@@ -344,7 +344,7 @@ describe('network inspector fetch integration', () => {
     expect(persisted[0].thinkingBody).toContain('Conclusion sur C4.S2');
     expect(persisted[0].thinkingCharacters).toBe(record.thinkingCharacters);
     expect(record.thinkingBody?.length).toBeLessThanOrEqual(20_000);
-    expect(record.providerTimings).toMatchObject({ totalMs: 900, generationMs: 700, evalCount: 70, promptEvalCount: 23 });
+    expect(record.tokenUsage).toMatchObject({ completionTokens: 70, promptTokens: 23 });
     expect(fakeWindow.dispatchEvent.mock.calls.length).toBeLessThan(30);
     restore();
   });
@@ -584,13 +584,13 @@ describe('network inspector fetch integration', () => {
 });
 
 describe('Ollama native timings in observed requests', () => {
-  it('retains native total_duration when a response was delayed, including after localStorage truncation', async () => {
+  it('retains final usage when a response was delayed, including after localStorage truncation', async () => {
     const values = new Map<string, string>();
     vi.stubGlobal('window', {
       fetch: vi.fn(async () => new Response(
-        JSON.stringify({ message: { content: 'x'.repeat(5000) }, done: false }) + '\n' +
-        JSON.stringify({ done: true, total_duration: 81_920_000_000, load_duration: 4_600_000_000, prompt_eval_duration: 46_050_000_000, eval_duration: 31_180_000_000, done_reason: 'length' }) + '\n',
-        { status: 200, headers: { 'content-type': 'application/x-ndjson' } },
+        'data: ' + JSON.stringify({ choices: [{ delta: { content: 'x'.repeat(5000) } }] }) + '\n\n' +
+        'data: '+ JSON.stringify({ usage: { completion_tokens: 70, prompt_tokens: 23 } }) + '\n\n',
+        { status: 200, headers: { 'content-type': 'text/event-stream' } },
       )),
       localStorage: { getItem: (key: string) => values.get(key) ?? null, setItem: (key: string, value: string) => { values.set(key, value); }, removeItem: (key: string) => { values.delete(key); } },
       dispatchEvent: vi.fn(),
@@ -599,20 +599,18 @@ describe('Ollama native timings in observed requests', () => {
     vi.stubGlobal('CustomEvent', class { constructor(public type: string) {} });
     clearNetworkHistory();
     const restore = installNetworkInspector();
-    await (await window.fetch('http://localhost:11434/api/chat', { method: 'POST' })).text();
+    await (await window.fetch('http://localhost:1234/v1/chat/completions', { method: 'POST' })).text();
     await new Promise((resolve) => setTimeout(resolve, 0));
     const [record] = loadNetworkHistory();
-    expect(record.providerTimings).toEqual({
-      totalMs: 81920, loadMs: 4600, promptEvaluationMs: 46050, generationMs: 31180, doneReason: 'length',
-    });
+    expect(record.tokenUsage?.completionTokens).toBe(70);
     const stored = JSON.parse(values.get('companion-correcteur:network-inspector:v1') ?? '[]');
-    expect(stored[0].providerTimings.totalMs).toBe(81920);
+    expect(stored[0].tokenUsage.completionTokens).toBe(70);
     expect(stored[0].responseBody.length).toBeLessThanOrEqual(4000);
     restore();
   });
 });
 
-describe('Thinking from local Ollama streams', () => {
+describe('Thinking from local LM Studio streams', () => {
   afterEach(() => vi.unstubAllGlobals());
 
   it('shows reasoning while streaming without consuming the caller response, then persists a bounded preview', async () => {
@@ -621,19 +619,19 @@ describe('Thinking from local Ollama streams', () => {
     let complete!: () => void;
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
-        const first = JSON.stringify({ message: { thinking: 'Je vérifie le barème' }, done: false }) + '\n';
+        const first = 'data: ' + JSON.stringify({ choices: [{ delta: { reasoning_content: 'Je vérifie le barème' } }] }) + '\n\n';
         controller.enqueue(encoder.encode(first.slice(0, 18)));
         controller.enqueue(encoder.encode(first.slice(18)));
-        controller.enqueue(encoder.encode(JSON.stringify({ message: { content: '{"cri' }, done: false }) + '\n'));
+        controller.enqueue(encoder.encode('data: ' + JSON.stringify({ choices: [{ delta: { content: '{"cri' } }] }) + '\n\n'));
         complete = () => {
-          controller.enqueue(encoder.encode(JSON.stringify({ message: { content: 'tères":2}' }, done: false }) + '\n'));
-          controller.enqueue(encoder.encode(JSON.stringify({ done: true, total_duration: 1_000_000_000 }) + '\n'));
+          controller.enqueue(encoder.encode('data: ' + JSON.stringify({ choices: [{ delta: { content: 'tères":2}' } }] }) + '\n\n'));
+          controller.enqueue(encoder.encode('data: '+ JSON.stringify({ usage: { completion_tokens: 70, prompt_tokens: 23 } }) + '\n\n'));
           controller.close();
         };
       },
     });
     vi.stubGlobal('window', {
-      fetch: vi.fn(async () => new Response(stream, { status: 200, headers: { 'content-type': 'application/x-ndjson' } })),
+      fetch: vi.fn(async () => new Response(stream, { status: 200, headers: { 'content-type': 'text/event-stream' } })),
       localStorage: {
         getItem: (key: string) => values.get(key) ?? null,
         setItem: (key: string, value: string) => { values.set(key, value); },
@@ -646,7 +644,7 @@ describe('Thinking from local Ollama streams', () => {
     clearNetworkHistory();
     const restore = installNetworkInspector();
     try {
-      const response = await window.fetch('https://localhost:11435/api/chat', {
+      const response = await window.fetch('https://localhost:1234/v1/chat/completions', {
         method: 'POST', body: JSON.stringify({ think: true, stream: true }),
       });
       await new Promise((resolve) => setTimeout(resolve, 0));
@@ -664,7 +662,7 @@ describe('Thinking from local Ollama streams', () => {
       expect(record.thinkingBody).toBe('Je vérifie le barème');
       expect(record.messageBody).toBe('{"critères":2}');
       expect(record.messageCharacters).toBe('{"critères":2}'.length);
-      expect(record.providerTimings?.totalMs).toBe(1000);
+      expect(record.tokenUsage?.completionTokens).toBe(70);
       const persisted = JSON.parse(values.get('companion-correcteur:network-inspector:v1') ?? '[]');
       expect(persisted[0].thinkingBody).toBe('Je vérifie le barème');
       expect(persisted[0].thinkingCharacters).toBe('Je vérifie le barème'.length);

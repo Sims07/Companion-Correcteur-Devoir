@@ -40,7 +40,7 @@ export function configurationPromotion(source: AiModelProfile, category: Configu
     incompatible = 'Cette méthode s’exécute par sous-critère. Choisissez « Par sous-critère » ou « Automatique » dans la configuration.';
   }
   const profile: ExecutionProfile = {
-    version: 1, validatedTransport: aiTransport(c.apiCompatible, c.endpoint), validatedWorkload: category,
+    version: 1, validatedTransport: aiTransport(c.endpoint), validatedWorkload: category,
     roles: {
       ...(decision ? { decision: bind(model) } : { generation: bind(model) }),
       ...(diagram && { diagram: bind(model) }),
