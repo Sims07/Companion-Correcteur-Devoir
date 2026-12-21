@@ -1,3 +1,4 @@
+import { readGenerationStream } from '../../../src/correction/adapters/ai/generationStream.ts';
 import { describe, expect, it, vi } from 'vitest';
 import { createOpenAiCompatibleFetch } from '../../../src/shared/adapters/ai/openAiCompatibleTransport.ts';
 
@@ -220,7 +221,7 @@ describe('OpenAI-compatible chat transport', () => {
     expect(preview).not.toContain('PRIVATE_IMAGE_BYTES');
     expect(preview).not.toContain('secret');
   });
-  it('converts OpenAI SSE deltas into the existing newline-delimited stream contract', async () => {
+  it('reads OpenAI SSE deltas directly from the original response', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response(
       'data: {"choices":[{"delta":{"content":"bon"}}]}\n\ndata: {"choices":[{"delta":{"content":"jour"},"finish_reason":"stop"}],"usage":{"prompt_tokens":2,"completion_tokens":2,"total_tokens":4}}\n\ndata: [DONE]\n',
       { status: 200, headers: { 'Content-Type': 'text/event-stream' } },
@@ -230,11 +231,10 @@ describe('OpenAI-compatible chat transport', () => {
       method: 'POST',
       body: JSON.stringify({ model: 'text', stream: true, messages: [{ role: 'user', content: 'test' }] }),
     });
-    const lines = (await response.text()).trim().split('\n').map((line) => JSON.parse(line));
-    expect(lines).toEqual([
-      { message: { content: 'bon' } },
-      { message: { content: 'jour' }, done_reason: 'stop', done: true, usage: { prompt_tokens: 2, completion_tokens: 2, total_tokens: 4 } },
-    ]);
+    const chunks: string[] = [];
+    const result = await readGenerationStream(response, chunk => { chunks.push(chunk); }, 'sse');
+    expect(chunks).toEqual(['bon', 'jour']);
+    expect(result).toMatchObject({ content: 'bonjour', completed: true, doneReason: 'stop', promptTokens: 2, generatedTokens: 2, totalTokens: 4 });
   });
 
   it('keeps the final SSE event when chunks split CRLF frames and the stream has no trailing newline', async () => {
@@ -258,11 +258,10 @@ describe('OpenAI-compatible chat transport', () => {
       method: 'POST',
       body: JSON.stringify({ model: 'text', stream: true, messages: [{ role: 'user', content: 'test' }] }),
     });
-    const lines = (await response.text()).trim().split('\n').map((line) => JSON.parse(line));
-    expect(lines).toEqual([
-      { message: { content: 'début' } },
-      { message: { content: ' fin' }, done_reason: 'stop', done: true, usage: { prompt_tokens: 3, completion_tokens: 2, total_tokens: 5 } },
-    ]);
+    const received: string[] = [];
+    const result = await readGenerationStream(response, chunk => { received.push(chunk); }, 'sse');
+    expect(received).toEqual(['début', ' fin']);
+    expect(result).toMatchObject({ content: 'début fin', completed: true, doneReason: 'stop', promptTokens: 3, generatedTokens: 2, totalTokens: 5 });
   });
 
   it('does not intercept unrelated requests', async () => {
@@ -308,13 +307,11 @@ describe('OpenAI-compatible chat transport', () => {
     const response = await request('http://localhost:11434/api/chat', {
       method: 'POST', body: JSON.stringify({ model: 'google/gemma-4-12b-qat', stream: true, think: false, messages: [{ role: 'user', content: 'Évaluer le schéma' }] }),
     });
-    const lines = (await response.text()).trim().split('\n').map((line) => JSON.parse(line));
-    expect(lines).toEqual([
-      { message: { thinking: '[raisonnement interne]' } },
-      { message: { content: '{"points":' } },
-      { message: { content: '2}' }, done: true, done_reason: 'stop' },
-    ]);
-    expect(JSON.stringify(lines)).not.toContain('Internal composition analysis');
+    const chunks: string[] = [];
+    const result = await readGenerationStream(response, chunk => { chunks.push(chunk); }, 'sse');
+    expect(chunks).toEqual(['{"points":', '2}']);
+    expect(result).toMatchObject({ content: '{"points":2}', completed: true, doneReason: 'stop', thinkingPresent: true });
+    expect(JSON.stringify(result)).not.toContain('Internal composition analysis');
     expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).toMatchObject({ reasoning_effort: 'none' });
   });
 
@@ -331,11 +328,10 @@ describe('OpenAI-compatible chat transport', () => {
     const response = await request('http://localhost:11434/api/chat', {
       method: 'POST', body: JSON.stringify({ model: 'gemma', stream: true, messages: [{ role: 'user', content: 'read' }] }),
     });
-    const lines = (await response.text()).trim().split('\n').map((line) => JSON.parse(line));
-    expect(lines).toEqual([
-      { message: { thinking: '[raisonnement interne]' } },
-      { done: true, done_reason: 'length' },
-    ]);
+    const chunks: string[] = [];
+    const result = await readGenerationStream(response, chunk => { chunks.push(chunk); }, 'sse');
+    expect(chunks).toEqual([]);
+    expect(result).toMatchObject({ content: '', completed: true, doneReason: 'length', thinkingPresent: true });
   });
 
   it('preserves reasoning-only diagnostics for non-streaming completions without exposing internal text', async () => {
@@ -444,4 +440,37 @@ describe('OpenAI-compatible chat transport', () => {
   });
 
 
+});
+
+describe('direct grading stream', () => {
+  it('retains usage after the finish frame and accepts multipart content', async () => {
+    const response = new Response([
+      'data: {"choices":[{"delta":{"content":[{"type":"text","text":"été"}]},"finish_reason":"stop"}]}',
+      'data: {"choices":[],"usage":{"prompt_tokens":12,"prompt_tokens_details":{"cached_tokens":5},"completion_tokens":2}}',
+      'data: [DONE]',
+    ].join('\n\n'));
+    await expect(readGenerationStream(response, undefined, 'sse')).resolves.toMatchObject({
+      completed: true, doneReason: 'stop', content: 'été', promptTokens: 12, cachedPromptTokens: 5, generatedTokens: 2,
+    });
+  });
+
+  it('distinguishes a truncated response from a terminal marker without a finish reason', async () => {
+    const prefix = 'data: {"choices":[{"delta":{"content":"partiel"}}]}\n\n';
+    for (const completed of [false, true]) {
+      const response = new Response(prefix + (completed ? 'data: [DONE]' : ''));
+      await expect(readGenerationStream(response, undefined, 'sse')).resolves.toMatchObject({ content: 'partiel', completed });
+    }
+  });
+
+  it('stops the upstream stream immediately on drift, even within one packet', async () => {
+    const cancel = vi.fn();
+    const response = new Response(new ReadableStream({
+      start(controller) {
+        controller.enqueue(new TextEncoder().encode('data: {"choices":[{"delta":{"content":"a"}}]}\n\ndata: {"choices":[{"delta":{"content":"b"}}]}\n\n'));
+      },
+      cancel,
+    }));
+    await expect(readGenerationStream(response, () => true, 'sse')).resolves.toMatchObject({ content: 'a', suspiciousStop: true });
+    expect(cancel).toHaveBeenCalledOnce();
+  });
 });

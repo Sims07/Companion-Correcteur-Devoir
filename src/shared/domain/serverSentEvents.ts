@@ -8,6 +8,7 @@ export class ServerSentEvents {
   constructor(
     private readonly onData: (data: string) => void,
     private readonly onOverflow: () => void = () => {},
+    private readonly onDone?: () => void,
   ) {}
 
   append(chunk: string): void {
@@ -51,6 +52,7 @@ export class ServerSentEvents {
     this.data = [];
     this.size = 0;
     this.overflow = false;
-    if (data.trim() && data.trim() !== '[DONE]') this.onData(data);
+    if (data.trim() === '[DONE]') this.onDone?.();
+    else if (data.trim()) this.onData(data);
   }
 }

@@ -4,7 +4,7 @@ import { compatibleEndpoint } from '../../../shared/adapters/ai/lmStudioDiagramC
 import { createOpenAiCompatibleFetch } from '../../../shared/adapters/ai/openAiCompatibleTransport.ts';
 import { currentFetch } from '../../../shared/adapters/ai/currentFetch.ts';
 import { annotateNetworkRequest } from '../../../shared/ports/networkRequestMetadata.ts';
-import { type OllamaChatResponse } from './ollamaStream.ts';
+import { type GenerationEvent } from './generationStream.ts';
 
 interface OllamaTagsResponse {
   models?: Array<{ name?: string; model?: string }>;
@@ -175,7 +175,7 @@ export async function prewarmOllamaModel(settings: OllamaSettings, model: string
     ...(signal ? { signal } : {}),
   }, 'Précharger le modèle de lecture', `Modèle ${model}`));
   if (!response.ok) throw new Error(`Le préchauffage du modèle de lecture a échoué (HTTP ${response.status}).`);
-  const data = await response.json() as OllamaChatResponse;
+  const data = await response.json() as GenerationEvent;
   if (data.error) throw new Error('Le modèle de lecture n’a pas pu être préchargé.');
 }
 

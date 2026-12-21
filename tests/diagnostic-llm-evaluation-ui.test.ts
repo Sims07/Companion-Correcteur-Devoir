@@ -46,7 +46,7 @@ describe('Diagnostic IA — correction de référence facultative', () => {
   });
 });
 
-describe('Diagnostic IA — consommation réelle des modèles Ollama', () => {
+describe('Diagnostic IA — consommation réelle des modèles', () => {
   it('shows token usage, per-model timing, generation speed and local hardware-loading time in history', () => {
     expect(appSource).toContain('Tokens consommés');
     expect(appSource).toContain('Usage par modèle');
@@ -58,13 +58,13 @@ describe('Diagnostic IA — consommation réelle des modèles Ollama', () => {
     expect(appSource).toContain('Limite atteinte (length)');
     expect(appSource).toContain('Contexte demandé');
     expect(appSource).toContain('Raisonnement séparé');
-    expect(appSource).toContain('Les tokens sont les compteurs remontés par Ollama');
+    expect(appSource).toContain('Les tokens sont les compteurs remontés par le serveur');
   });
 
   it('aggregates repeated calls per model and stage without treating missing metadata as zero usage', () => {
     expect(appSource).toContain('function groupDiagnosticUsage');
     expect(appSource).toContain('measuredCalls');
-    expect(appSource).toContain('Non fournis par Ollama pour cet essai');
+    expect(appSource).toContain('Non fournis par le serveur pour cet essai');
     expect(appSource).toContain('formatTokenCount');
   });
 
@@ -151,8 +151,8 @@ describe('Évaluation des modèles — comparaison graphique de l’historique',
     expect(appSource).toContain('Comparaison des modèles Vision');
     expect(appSource).toContain('Comparaison des modèles d’analyse');
     expect(appSource).toContain('Comparaison du parcours complet');
-    expect(appSource).toContain("title: 'Temps de lecture · Ollama'");
-    expect(appSource).toContain("title: 'Temps d’analyse · Ollama'");
+    expect(appSource).toContain("title: 'Temps de lecture · Serveur'");
+    expect(appSource).toContain("title: 'Temps d’analyse · Serveur'");
     expect(appSource).toContain("title: 'Tokens de lecture'");
     expect(appSource).toContain("title: 'Tokens d’analyse'");
     expect(appSource).toContain("title: 'Note proposée'");

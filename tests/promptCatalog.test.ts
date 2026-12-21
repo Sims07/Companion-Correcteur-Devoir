@@ -56,7 +56,7 @@ describe('catalogue des prompts', () => {
   });
 
   it('empêche le retour des longues consignes dans les adaptateurs de transport', () => {
-    const provider = ['ollamaProvider', 'ollamaModels', 'ollamaRubricImport', 'gradingStream']
+    const provider = ['ollamaProvider', 'ollamaModels', 'rubricImportTransport', 'gradingStream']
       .map(name => readFileSync(new URL(`../src/correction/adapters/ai/${name}.ts`, import.meta.url), 'utf8')).join('\n');
     const diagrams = readFileSync(new URL('../src/correction/adapters/ai/openAiScientificDiagramAnalyzer.ts', import.meta.url), 'utf8');
     expect(provider).not.toContain('RÔLE ET LIMITE : tu es un assistant de correction');

@@ -1,3 +1,4 @@
+import { sendChatCompletion } from '../../../shared/adapters/ai/openAiCompatibleTransport.ts';
 import { GradingResponseFailure, gradingFailureOf } from '../../../shared/domain/gradingDiagnostics.ts';
 import type { AiCallTiming } from '../../../shared/domain/aiCallScheduling.ts';
 import { SharedResponsesContextLost, type SharedResponsesParent } from '../../../shared/domain/sharedResponsesContext.ts';
@@ -13,7 +14,7 @@ import { sendLmStudioDiagramTurn } from '../../../shared/adapters/ai/lmStudioDia
 import { sendLmStudioZoomDiagramTurn, type ZoomConversation } from '../../../shared/adapters/ai/lmStudioDiagramZoom.ts';
 import { hasRepetitiveAnswerTail } from '../../../shared/domain/generationRepetition.ts';
 import { annotateNetworkRequest } from '../../../shared/ports/networkRequestMetadata.ts';
-import { hasTranscriptionDrift, readOllamaStream } from './ollamaStream.ts';
+import { hasTranscriptionDrift, readGenerationStream } from './generationStream.ts';
 import { diagnosticEndpoint, checkOllamaReady } from './ollamaModels.ts';
 
 interface StreamContext {
@@ -21,7 +22,6 @@ interface StreamContext {
   request: GradingRequest;
   fetchImpl: typeof fetch;
   requestedModels: Set<string>;
-  createProviderFetch: (payloads: unknown[]) => typeof fetch;
   gradingOutputTokens: number | undefined;
   nativeDiagramTransport: boolean;
   endpoint: string;
@@ -47,7 +47,7 @@ export function createGradingStream(context: StreamContext, events: {
   unverified(): void;
 }) {
   const {
-    settings, request, fetchImpl, requestedModels, createProviderFetch, gradingOutputTokens,
+    settings, request, fetchImpl, requestedModels, gradingOutputTokens,
     nativeDiagramTransport, endpoint, providerName, directGenerativeVision, sharedParent,
     stablePrefix, chat, stableConversation, sharedConversation, usesResponses, originalDiagramImages,
     diagnosticTracking, onDiagnosticResult, onProgress, signal,
@@ -228,7 +228,7 @@ export function createGradingStream(context: StreamContext, events: {
       const init = annotateNetworkRequest({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: turnChat ? undefined : JSON.stringify(requestBody),
+        body: turnChat || settings.apiCompatible ? undefined : JSON.stringify(requestBody),
         signal: requestAbortController.signal,
         ...(settings.textCriteriaExecution?.sharedContext || settings.hybridVisualChoice || request.syntheticDiagramExperiment || request.localSharedDiagramContext ? { redirect: 'error' as const, credentials: 'omit' as const } : {}),
       }, request.diagramCriterionLabel
@@ -246,7 +246,16 @@ export function createGradingStream(context: StreamContext, events: {
             originalDiagramImages ?? [], init, fetchImpl, payload => activeRequestPayloads?.push(payload), undefined, turnZoom)
         : turnChat
           ? await sendLmStudioDiagramTurn(endpoint, settings.apiKey ?? '', turnChat, { ...requestBody, omitReasoningParameter: settings.omitReasoningParameter, contextLength: settings.contextLength }, init, fetchImpl, payload => activeRequestPayloads?.push(payload))
-          : await createProviderFetch(activeRequestPayloads)(`${endpoint}/api/chat`, init);
+          : settings.apiCompatible
+            ? await sendChatCompletion({
+                endpoint: settings.endpoint,
+                apiKey: settings.apiKey ?? '',
+                repetitionPenaltyParameter: settings.transcriptionPenaltyParameter,
+                frequencyPenalty: settings.transcriptionFrequencyPenalty,
+                omitReasoningParameter: settings.omitReasoningParameter,
+                onRequest: (payload) => { try { activeRequestPayloads?.push(JSON.parse(payload)); } catch { activeRequestPayloads?.push({ preview: payload }); } },
+              }, requestBody, init, fetchImpl)
+            : await fetchImpl(`${endpoint}/api/chat`, init);
       if (!timing) clearFirstResponseTimeout();
     } catch (cause) {
       finishRequest();
@@ -294,7 +303,7 @@ export function createGradingStream(context: StreamContext, events: {
     try {
       let firstTokenReported = false;
       let lastTokenAt: number | undefined;
-      const result = await readOllamaStream(response, (chunk) => {
+      const result = await readGenerationStream(response, (chunk) => {
         partialContent += chunk;
         if (chunk && timing) {
           const now = performance.now();
@@ -315,7 +324,7 @@ export function createGradingStream(context: StreamContext, events: {
         return tracking?.stage === 'reading'
           ? hasTranscriptionDrift(partialContent)
           : tracking?.stage === 'analysis' && hasRepetitiveAnswerTail(partialContent);
-      });
+      }, requestTransport === 'openai' ? 'sse' : 'ndjson');
       signal?.throwIfAborted();
       if (timing) Object.assign(timing, {
         prefillMs: result.promptEvaluationMs, generationMs: result.generationMs,

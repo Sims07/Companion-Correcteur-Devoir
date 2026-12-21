@@ -192,6 +192,12 @@ Le test d'intégration de projections impose zéro lecture de copie complète du
 
 ### Adaptateur de correction locale
 
-Le point d’entrée `ollamaProvider.ts` conserve le contrat public du fournisseur ([ADR-0005](adr/0005-ai-provider-abstraction.md)). Dans le même adaptateur, `ollamaModels.ts` gère les sondes et le cycle de vie des modèles. `ollamaRubricImport.ts` traite les fichiers de barème. `gradingSchemas.ts` prépare les schémas de réponse et `gradingStream.ts` construit un transport par génération, avec ses propres rappels de diagnostic. `ollamaStream.ts` décode les événements sans dépendre de l’interface.
+Le point d’entrée `ollamaProvider.ts` conserve le contrat public du fournisseur ([ADR-0005](adr/0005-ai-provider-abstraction.md)). Dans le même adaptateur, `ollamaModels.ts` gère les sondes et le cycle de vie des modèles. `rubricImportTransport.ts` traite les fichiers de barème. `gradingSchemas.ts` prépare les schémas de réponse et `gradingStream.ts` construit un transport par génération, avec ses propres rappels de diagnostic. `generationStream.ts` décode les événements sans dépendre de l’interface.
 
 Dans la couche application, `modelInactivity.ts` distingue l’arrêt du professeur de l’absence de réponse du modèle. `backgroundRetry.ts` construit la prochaine tentative sans écrire dans le stockage. Le service de file reste seul responsable de la persistance et du lancement du traitement.
+
+### Flux de génération locale
+
+Pour la correction et l’import de barèmes, la requête Chat Completions reste un objet jusqu’à l’envoi HTTP. `generationStream.ts` consomme les événements SSE directement, sans fabriquer une seconde réponse NDJSON. Les fragments de raisonnement sont écartés. Le lecteur conserve les mesures de consommation même lorsqu’elles arrivent après la réponse. Les anciens profils natifs conservent leur protocole et leur adresse.
+
+Le test de parallélisme du laboratoire accepte les serveurs compatibles de la machine locale. Ces serveurs gèrent la durée de vie de leurs modèles. Les commandes historiques de libération mémoire restent réservées aux anciens profils natifs locaux sans jeton.

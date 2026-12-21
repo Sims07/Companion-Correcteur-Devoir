@@ -1,5 +1,6 @@
+import { ServerSentEvents } from '../../../shared/domain/serverSentEvents.ts';
 
-export interface OllamaChatResponse {
+export interface GenerationEvent {
   message?: { content?: string; thinking?: string };
   error?: string;
   done?: boolean;
@@ -17,7 +18,7 @@ export interface OllamaChatResponse {
   usage?: { prompt_tokens?: number; prompt_tokens_details?: { cached_tokens?: number }; completion_tokens?: number; total_tokens?: number };
 }
 
-interface OllamaStreamResult {
+interface GenerationStreamResult {
   content: string;
   providerDurationMs?: number;
   promptTokens?: number;
@@ -59,18 +60,33 @@ export function hasTranscriptionDrift(content: string): boolean {
   return repeats >= 2;
 }
 
-export async function readOllamaStream(response: Response, onChunk?: (chunk: string) => boolean | void): Promise<OllamaStreamResult> {
-  if (!response.body) throw new Error('Ollama n’a pas fourni de flux de réponse lisible.');
+function completionDelta(data: string): GenerationEvent | undefined {
+  type Delta = { content?: string | Array<{ type?: string; text?: string }>; reasoning?: string; reasoning_content?: string };
+  let event: { choices?: Array<{ delta?: Delta; finish_reason?: string }>; usage?: GenerationEvent['usage']; error?: unknown };
+  try { event = JSON.parse(data); } catch { return; }
+  if (event?.error) throw new Error('Le fournisseur signale une erreur pendant la génération.');
+  const choice = event?.choices?.[0];
+  const delta = choice?.delta;
+  const value = delta?.content;
+  const content = typeof value === 'string' ? value : Array.isArray(value)
+    ? value.filter(part => part?.type === 'text' && typeof part.text === 'string').map(part => part.text).join('') : '';
+  return {
+    message: { content, thinking: delta?.reasoning_content || delta?.reasoning ? '[raisonnement interne]' : undefined },
+    ...(choice?.finish_reason ? { done: true, done_reason: choice.finish_reason } : {}),
+    ...(event?.usage ? { usage: event.usage } : {}),
+  };
+}
+
+export async function readGenerationStream(response: Response, onChunk?: (chunk: string) => boolean | void, protocol: 'ndjson' | 'sse' = 'ndjson'): Promise<GenerationStreamResult> {
+  if (!response.body) throw new Error('Le fournisseur n’a pas fourni de flux de réponse lisible.');
   const reader = response.body.getReader();
   const decoder = new TextDecoder();
   let buffer = '';
   let content = '';
   let thinkingPresent = false;
   let suspiciousStop = false;
-  let finalEvent: OllamaChatResponse | undefined;
-  const consumeLine = (line: string) => {
-    if (!line.trim()) return;
-    const event = JSON.parse(line) as OllamaChatResponse;
+  let finalEvent: GenerationEvent | undefined;
+  const consume = (event: GenerationEvent) => {
     if (event.error) throw new Error('Ollama signale une erreur pendant la génération.');
     const chunk = event.message?.content ?? '';
     if (event.message?.thinking?.trim()) thinkingPresent = true;
@@ -95,10 +111,26 @@ export async function readOllamaStream(response: Response, onChunk?: (chunk: str
       };
     }
   };
+  const consumeLine = (line: string) => {
+    if (line.trim()) consume(JSON.parse(line) as GenerationEvent);
+  };
+  const events = protocol === 'sse' ? new ServerSentEvents(data => {
+    if (suspiciousStop) return;
+    const event = completionDelta(data);
+    if (event) consume(event);
+  }, () => { throw new Error('Événement de génération trop volumineux.'); }, () => consume({ done: true })) : undefined;
   try {
     while (true) {
       const { value, done } = await reader.read();
       if (done) break;
+      if (events) {
+        events.append(decoder.decode(value, { stream: true }));
+        if (suspiciousStop) {
+          await reader.cancel('Dérive de transcription détectée côté client.');
+          break;
+        }
+        continue;
+      }
       buffer += decoder.decode(value, { stream: true });
       const lines = buffer.split('\n');
       buffer = lines.pop() ?? '';
@@ -111,7 +143,10 @@ export async function readOllamaStream(response: Response, onChunk?: (chunk: str
       }
       if (suspiciousStop) break;
     }
-    if (!suspiciousStop) {
+    if (!suspiciousStop && events) {
+      events.append(decoder.decode());
+      events.finish();
+    } else if (!suspiciousStop) {
       buffer += decoder.decode();
       consumeLine(buffer);
     }

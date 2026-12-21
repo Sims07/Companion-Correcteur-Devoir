@@ -271,7 +271,7 @@ describe('rubric import progress', () => {
       image('bareme.png'),
       { endpoint: 'http://localhost:11434', visionModel: 'qwen3-vl:4b' },
       fetchMock,
-    )).rejects.toThrow('Choisissez un modèle d’analyse Ollama pour structurer le barème.');
+    )).rejects.toThrow('Choisissez un modèle d’analyse pour structurer le barème.');
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
