@@ -186,7 +186,7 @@ dialog.gradebook-dialog { margin:0 0 0 auto; height:100dvh; max-height:100dvh; }
 .gb-open .voice-notebook-score .ds-field__label { font-size:1rem; }
 .gb-open .voice-notebook-score input { font-size:1.125rem; }
 @media (min-width:1101px) {
-  .gb-open .voice-notebook-score .ds-field { grid-template-columns:minmax(0,1fr) 6rem minmax(5rem,auto); }
+  .gb-open .voice-notebook-score .ds-field { grid-template-columns:minmax(0,1fr) 5rem 7rem; }
 }
 @media (max-width:960px) {
   .gb-open .voice-notebook-overview { order:1; flex-basis:100%; justify-content:space-between; }
@@ -223,7 +223,7 @@ dialog.gradebook-dialog { margin:0 0 0 auto; height:100dvh; max-height:100dvh; }
     background-image:var(--ds-book-ring);
   }
 }
-.gb-open .voice-notebook-score { min-height:62px; border-color:var(--ds-color-progress-border); }
+.gb-open .voice-notebook-score { min-height:52px; border-color:var(--ds-color-progress-border); }
 @media (max-width:1100px) {
   .gb-open :is(.voice-notebook,.gb-rubric) { padding:16px; }
   .gb-open .voice-notebook-roster { padding-right:26px; }
@@ -263,7 +263,3 @@ dialog.gradebook-dialog { margin:0 0 0 auto; height:100dvh; max-height:100dvh; }
 .gb-questions .ds-button { display:grid; text-align:start; justify-content:stretch; white-space:normal; overflow-wrap:anywhere; }
 .gb-questions small { font-weight:400; }
 .gb-open .voice-notebook-desk { padding:var(--ds-space-2); }
-.gb-open .voice-notebook-score { min-height:52px; }
-@media (min-width:1101px) {
-  .gb-open .voice-notebook-score .ds-field { grid-template-columns:minmax(0,1fr) 5rem 7rem; }
-}

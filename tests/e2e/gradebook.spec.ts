@@ -649,6 +649,7 @@ test('le titre et l’œil ouvrent la même saisie pour un barème simple déjà
 });
 
 test('sujet séparé · joindre le sujet après les copies et réutiliser ses pages sans les compter comme copies', async ({ page }) => {
+  test.setTimeout(60_000);
   await page.goto('/');
   await waitForSavedDemo(page);
   await page.evaluate(() => {
@@ -697,10 +698,32 @@ test('sujet séparé · joindre le sujet après les copies et réutiliser ses pa
   expect(saved).toEqual([['separate', 1, 'Sujet.png', 1], ['separate', 1, 'Sujet.png', 1]]);
   await page.locator('.copy-overview-heading').getByRole('button', { name: /Ajouter des copies/ }).click();
   await expect(panel).toContainText('Sujet déjà disponible');
+  await panel.getByRole('button', { name: 'Voir le sujet' }).click();
+  const viewer = page.getByRole('dialog', { name: 'Visualiseur de la page 1' });
+  await expect(viewer).toContainText('Sujet.png');
+  await expect(viewer.getByRole('button', { name: /Tourner/ })).toHaveCount(0);
+  await viewer.getByRole('button', { name: 'Fermer le visualiseur' }).click();
   await panel.locator('#teacher-copy-intake-files').setInputFiles(image('Paul.png'));
   await expect(add).toBeEnabled();
   await add.click();
   await expect(page.locator('.copy-overview-grid .correction-series-card')).toHaveCount(3);
+  await page.getByRole('navigation', { name: 'Fil d’Ariane' }).getByText('Mon carnet de notes').click();
+  await expect(page.locator('.gb-queue')).toContainText('3 en attente');
+  await page.getByRole('button', { name: 'Suivre', exact: true }).click();
+  await expect(page.locator('.copy-overview-grid .correction-series-card')).toHaveCount(3);
+  await page.reload();
+  await page.locator('.copy-overview-heading').getByRole('button', { name: /Ajouter des copies/ }).click();
+  await expect(panel.getByRole('button', { name: 'Voir le sujet' })).toBeVisible();
+  await subject.setInputFiles(image('Sujet-revu.png'));
+  await panel.locator('#teacher-copy-intake-files').setInputFiles(image('Nina.png'));
+  await add.click();
+  const copies = page.locator('.copy-overview-grid .correction-series-card');
+  await expect(copies).toHaveCount(4);
+  await copies.filter({ hasText: 'Paul.png' }).getByRole('button', { name: 'Ouvrir', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Correction IA', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Retour aux copies', exact: true }).first().click();
+  await page.locator('.copy-overview-heading').getByRole('button', { name: /Ajouter des copies/ }).click();
+  await expect(panel).toContainText('Sujet-revu.png');
 });
 
 test('carnet · confirmer en bloc les sous-notes dont la preuve est incertaine', async ({ page }) => {

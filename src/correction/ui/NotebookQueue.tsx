@@ -18,10 +18,10 @@ export function NotebookQueue({ jobs, assignmentId, onOpen }: {
   ].filter(Boolean).join(' · ');
   return <div className="gb-queue">
     <div role="status">
-      {running && <><strong>En cours · {running.label || 'Copie sans nom'}</strong>
+      {running && progress && <><strong>En cours · {running.label || 'Copie sans nom'}</strong>
         <small>{running.phase === 'preparation' ? 'Préparation' : running.phase === 'reading'
-          ? `Lecture · ${progress?.completedPages}/${progress?.totalPages} pages`
-          : `${progress?.completedCriteria}/${progress?.totalCriteria} critères évalués`}</small></>}
+          ? `Lecture · ${progress.completedPages}/${progress.totalPages} pages`
+          : `${progress.completedCriteria}/${progress.totalCriteria} critères évalués`}</small></>}
       {details && <span>{details}</span>}
     </div>
     {onOpen && <Button variant="outline" onClick={onOpen}>Suivre</Button>}
