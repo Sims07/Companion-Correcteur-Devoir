@@ -209,3 +209,9 @@ Depuis l’[ADR-0029](adr/0029-retire-native-ollama.md), LM Studio local est pro
 ### Diagnostics de génération
 
 Le transport est déterminé par la route du serveur configuré. Le décodage de Chat Completions, LM Studio Chat et Responses alimente directement deux extraits bornés indépendants, pour la réponse et le raisonnement. Le débit affiché utilise la durée réseau complète et les compteurs de sortie observés. Les noms historiques des clés de stockage partagées restent inchangés pour conserver les profils compatibles (ADR-0029).
+
+### Étapes de la correction
+
+Le fournisseur choisit la stratégie puis délègue à `readSubmission`, `gradeDirectImage`, `gradeDecisions` ou `gradeCriteria`. La réparation d’une réponse complète et l’arbitrage ont chacun leur module. Les flux et rappels de diagnostic restent propres à la requête.
+
+Le service de file conserve la sélection des travaux, les abonnements et l’annulation. `processBackgroundCopy` exécute une seule copie et utilise la fonction de sauvegarde fournie par la file. Le cache de lecture du sujet est privé à la session. Voir [ADR-0030](adr/0030-grading-stages.md).
