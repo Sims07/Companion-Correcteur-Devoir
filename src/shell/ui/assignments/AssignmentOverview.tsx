@@ -142,7 +142,7 @@ export function AssignmentOverview({
         key={activeAssignmentId}
         subject={isScientificDiagramAssignment ? undefined : {
           mode: correctionMode, onChange: setCorrectionMode, ready: subjectReady && correctionMode === 'separate',
-          label: subjectImages[0]?.fileName,
+          label: subjectImages[0]?.fileName, pages: subjectImages,
         }}
         onImport={enqueueBackgroundCopy}
         canStart={Boolean(teacherExecution) && !diagramIssue}

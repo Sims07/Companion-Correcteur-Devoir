@@ -123,6 +123,15 @@ export function RubricWorkspace({
           setRubric(current => ({ ...current, criteria: current.criteria.filter(criterion => criterion.id !== id) }));
           setProposal(null); setReview([]); setScientificDiagramAnalysis(null); setTeacherAnnotations('');
         }}
+        onCorrectCopies={assistedRubric && !teacherWorkspace.isScientificDiagramAssignment
+          && correctionOverview.writtenRubric.criteria.length && teacherRubricReady ? () => {
+          setNotebookSession(activeAssignmentId);
+          teacherWorkspace.setCopyOverviewQuery('');
+          teacherWorkspace.setCopyOverviewFilter('all');
+          teacherWorkspace.setCopyOverviewFilterTouched(true);
+          teacherWorkspace.setShowCopyIntake(!rubricHasCopies);
+          setTeacherStep('overview');
+        } : undefined}
         onOpenNotebook={voiceNotebook ? () => {
           setStartWithResults(false);
           setLastNotebookId(activeAssignmentId);

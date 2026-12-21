@@ -64,8 +64,9 @@ export function NotebookFrame({ context, onReturn, actions, onChangeCategory, ch
   </div>;
 }
 
-export function NotebookTabs({ active, onEntry, onStats, onRubric, busy }: {
-  active: 'entry' | 'stats' | 'rubric';
+export function NotebookTabs({ active, onCopies, onEntry, onStats, onRubric, busy }: {
+  active: 'entry' | 'stats' | 'rubric' | 'copies';
+  onCopies?: () => void;
   onEntry?: () => void;
   onStats?: () => void;
   onRubric?: () => void;
@@ -73,6 +74,7 @@ export function NotebookTabs({ active, onEntry, onStats, onRubric, busy }: {
 }) {
   const tabs = [
     { id: 'entry', label: 'Saisie des notes', action: onEntry },
+    { id: 'copies', label: 'Correction IA', action: onCopies },
     { id: 'stats', label: 'Statistiques', action: onStats },
     { id: 'rubric', label: 'Barème', action: onRubric },
   ];
@@ -82,11 +84,11 @@ export function NotebookTabs({ active, onEntry, onStats, onRubric, busy }: {
   </nav>;
 }
 
-/** The batch queue is part of grade entry. Keep the existing tabs and settings. */
-export function NotebookCopyFrame({ active, activeTab = 'entry', context, actions, title, onReturn, onEntry, onStats, onRubric, onCopies,
+/** Intake, queue and individual review share the correction tab. */
+export function NotebookCopyFrame({ active, activeTab = 'copies', context, actions, title, onReturn, onEntry, onStats, onRubric, onCopies,
   onSettings, busy, children }: {
   active: boolean;
-  activeTab?: 'entry' | 'rubric';
+  activeTab?: 'copies' | 'rubric';
   onCopies?: () => void;
   context?: ReturnType<typeof locationOf>;
   actions?: ReactNode;
@@ -102,7 +104,7 @@ export function NotebookCopyFrame({ active, activeTab = 'entry', context, action
   if (!active) return <>{children}</>;
   return <NotebookFrame context={context} onReturn={onReturn} actions={actions}>
     <section className="voice-notebook" aria-label={title}>
-      <NotebookTabs active={activeTab} onEntry={busy ? undefined : onEntry} onStats={onStats} onRubric={onRubric} busy={busy} />
+      <NotebookTabs active={activeTab} onCopies={busy ? undefined : onCopies ?? (() => document.getElementById('copy-overview-title')?.scrollIntoView())} onEntry={busy ? undefined : onEntry} onStats={onStats} onRubric={onRubric} busy={busy} />
       <div className="voice-notebook-navigation">
         <div className="gb-title"><h2>{title}</h2></div>
         <div className="ds-action-group">

@@ -6,7 +6,7 @@ type CopyPageViewerProps = {
   pages: ImageInput[];
   pageIndex: number;
   onPageChange: (pageIndex: number) => void;
-  onRotate: (pageIndex: number, degrees: 90 | 270) => void;
+  onRotate?: (pageIndex: number, degrees: 90 | 270) => void;
   onClose: () => void;
   copyLabel?: string;
   rotationDisabled?: boolean;
@@ -32,8 +32,10 @@ export function CopyPageViewer({
     onClose={onClose}
   >
     <div className="copy-image-viewer-toolbar">
-      <button type="button" onClick={() => onRotate(pageIndex, 270)} disabled={rotationDisabled} aria-label="Tourner l’image à gauche de 90 degrés">↶ 90°</button>
-      <button type="button" onClick={() => onRotate(pageIndex, 90)} disabled={rotationDisabled} aria-label="Tourner l’image à droite de 90 degrés">↷ 90°</button>
+      {onRotate && <>
+        <button type="button" onClick={() => onRotate(pageIndex, 270)} disabled={rotationDisabled} aria-label="Tourner l’image à gauche de 90 degrés">↶ 90°</button>
+        <button type="button" onClick={() => onRotate(pageIndex, 90)} disabled={rotationDisabled} aria-label="Tourner l’image à droite de 90 degrés">↷ 90°</button>
+      </>}
       {rotationDegrees !== 0 && <span className="copy-image-viewer-orientation">Tournée de {rotationDegrees}°</span>}
       <button type="button" onClick={() => setZoom((value) => Math.max(1, Number((value - 0.25).toFixed(2))))} disabled={zoom <= 1} aria-label="Dézoomer">−</button>
       <span aria-label="Niveau de zoom">{Math.round(zoom * 100)} %</span>

@@ -72,14 +72,19 @@ export function createNotebookReview({
     setShowAssignmentsHome(true);
   }
 
-  function resumeAssignment(profile: AssignmentProfile, destination?: 'rubric') {
+  function resumeAssignment(profile: AssignmentProfile, destination?: 'rubric' | 'copies') {
     setNotebookSession(undefined);
-    if (destination === 'rubric' || (profile.simpleRubric && gradebookView)) {
+    if (destination || (profile.simpleRubric && gradebookView)) {
       if (gradebookView) setNotebookSession(profile.id);
       if (profile.id === activeAssignmentId) restoreCurrentAssignmentSettings();
       else switchAssignment(profile);
       setShowCopyIntake(false);
-      setTeacherStep('rubric');
+      if (destination === 'copies') {
+        teacherWorkspace.setCopyOverviewQuery('');
+        teacherWorkspace.setCopyOverviewFilter('all');
+        teacherWorkspace.setCopyOverviewFilterTouched(true);
+      }
+      setTeacherStep(destination === 'copies' ? 'overview' : 'rubric');
       setShowAssignmentsHome(false);
       return;
     }

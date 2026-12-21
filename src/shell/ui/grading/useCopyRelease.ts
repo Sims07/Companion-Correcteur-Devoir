@@ -1,4 +1,4 @@
-import { useEffect, useEffectEvent } from 'react';
+import { useEffect, useEffectEvent, useRef } from 'react';
 import type { WorkspaceBindings } from '../workspaceBindings.ts';
 
 export function useCopyRelease({
@@ -29,10 +29,30 @@ export function useCopyRelease({
   const { setQuestion } = rubricImportState;
   const { interfaceMode } = workspaceRoute;
 
+  // Keep only the live assignment reference, never a student's pages or an archive's subject.
+  const { subjectImages, subjectTranscription, correctionMode } = copyPages;
+  const { currentBackgroundJobId } = queueWorkspace;
+  const reference = useRef<{ id: string; mode: typeof correctionMode; pages: typeof subjectImages; text: typeof subjectTranscription } | null>(null);
+  useEffect(() => {
+    if (reference.current?.id !== activeAssignmentId) reference.current = null;
+    if (interfaceMode === 'teacher' && !currentBackgroundJobId && !isFinalized) {
+      reference.current = { id: activeAssignmentId, mode: correctionMode, pages: subjectImages, text: subjectTranscription };
+    }
+  }, [activeAssignmentId, correctionMode, currentBackgroundJobId, interfaceMode, isFinalized, subjectImages, subjectTranscription]);
+
   /** Return from historical review to the actual, editable assignment settings. */
   // These are view-owned pages, not the canonical IndexedDB archive / queue.
   // Never call this for an unsaved foreground copy.
   function releaseStoredCopyEditor() {
+    const saved = reference.current;
+    if (saved && saved.id === activeAssignmentId) {
+      setSubjectImages(saved.pages);
+      setSubjectTranscription(saved.text);
+      setCorrectionMode(saved.mode);
+    } else if (isFinalized) {
+      setSubjectImages([]);
+      setSubjectTranscription(null);
+    }
     setCurrentBackgroundJobId(null);
     setCurrentCorrectionId(null);
     setIsFinalized(false);
@@ -69,8 +89,6 @@ export function useCopyRelease({
     setEducationLevel(profile.educationLevel ?? '');
     // Exit the archived editor so historical pages cannot become a foreground draft.
     releaseStoredCopyEditor();
-    setSubjectImages([]);
-    setSubjectTranscription(null);
   }
 
   const releaseClosedArchive = useEffectEvent((copyId: string) => {

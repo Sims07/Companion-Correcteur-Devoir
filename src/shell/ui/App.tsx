@@ -261,7 +261,7 @@ export function App(props: AppServices) {
 
       <div hidden={!showingWorkspaceContent} className={notebookDetail ? (compactReview ? 'compact-review' : undefined) : notebookOverview ? undefined : interfaceMode === 'teacher' ? 'teacher-content-column' + (compactReview ? ' compact-review' : '') : 'diagnostic-content-column'}>
       <NotebookCopyFrame active={notebookDetail}
-        activeTab={teacherStep === 'rubric' ? 'rubric' : 'entry'}
+        activeTab={teacherStep === 'rubric' ? 'rubric' : 'copies'}
         context={notebookDetail ? locationOf({ assessmentDate, classLabel, educationLevel, assessmentType }) : undefined}
         actions={notebookActions} title={assignmentTitle} busy={isPreparingSeriesCopies || isAnalyzing || savingNotebookDraft}
         onReturn={() => void leaveNotebookReview('home')}

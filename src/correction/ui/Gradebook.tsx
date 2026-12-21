@@ -6,6 +6,7 @@ import { gradingProgress, notebookSummary } from '../domain/notebookSummary.ts';
 import { validNotebookQuestions } from '../domain/voiceNotebook.ts';
 import { readNotebookResults } from '../domain/voiceNotebookResults.ts';
 import type { AssignmentHomeProps } from './AssignmentsHome.tsx';
+import { NotebookQueue } from './NotebookQueue.tsx';
 import { GradebookForm } from './GradebookForm.tsx';
 import { notebookGroupLabel } from './notebookGroup.ts';
 import './gradebook.css';
@@ -47,7 +48,7 @@ type Props = AssignmentHomeProps & {
   onSelect: (value: GradebookSelection) => void;
 };
 
-export function Gradebook({ notebookActions, onToggleGradebook, selection, onSelect, assignments, lastNotebookId, activeAssignmentId, voice, readNotebook,
+export function Gradebook({ backgroundJobs, notebookActions, onToggleGradebook, selection, onSelect, assignments, lastNotebookId, activeAssignmentId, voice, readNotebook,
   onOpenVoiceNotebook, onCreate, onDelete, onDuplicate, onOpen, disabled }: Props) {
   const [creating, setCreating] = useState(false);
   const [query, setQuery] = useState('');
@@ -216,7 +217,10 @@ export function Gradebook({ notebookActions, onToggleGradebook, selection, onSel
                   </th>
                   <td>{profile.assessmentDate ? <time dateTime={profile.assessmentDate}>{profile.assessmentDate.split('-').reverse().join('/')}</time> : 'Sans date'}</td>
                   <td>{book?.count ? <><span className="assignment-count">{book.completed}/{book.count} {book.count === 1 ? 'copie notée' : 'copies notées'}</span>
-                    <progress max={book.count} value={book.completed} aria-label="Copies entièrement notées" /></> : '—'}</td>
+                    <progress max={book.count} value={book.completed} aria-label="Copies entièrement notées" /></> : backgroundJobs.some(job => job.assignmentId === profile.id && job.status !== 'completed') ? null : '—'}
+                    <NotebookQueue jobs={backgroundJobs} assignmentId={profile.id}
+                      onOpen={disabled ? undefined : () => { onSelect(cursor); onOpen(profile, 'copies'); }} />
+                  </td>
                   <td><strong>{average(book)}</strong></td>
                   <td>{buttons(card)}</td>
                 </tr>;

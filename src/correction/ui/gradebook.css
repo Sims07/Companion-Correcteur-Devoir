@@ -186,7 +186,7 @@ dialog.gradebook-dialog { margin:0 0 0 auto; height:100dvh; max-height:100dvh; }
 .gb-open .voice-notebook-score .ds-field__label { font-size:1rem; }
 .gb-open .voice-notebook-score input { font-size:1.125rem; }
 @media (min-width:1101px) {
-  .gb-open .voice-notebook-score .ds-field { grid-template-columns:minmax(0,1fr) 6rem minmax(5rem,auto); }
+  .gb-open .voice-notebook-score .ds-field { grid-template-columns:minmax(0,1fr) 5rem 7rem; }
 }
 @media (max-width:960px) {
   .gb-open .voice-notebook-overview { order:1; flex-basis:100%; justify-content:space-between; }
@@ -195,7 +195,7 @@ dialog.gradebook-dialog { margin:0 0 0 auto; height:100dvh; max-height:100dvh; }
 .gb-sections { position:absolute; left:100%; top:5rem; flex-direction:column; }
 .gb-sections button { writing-mode:vertical-rl; padding:20px 12px; width:48px; border-radius:0 12px 12px 0; font-size:1rem; }
 .gb-sections button:not([aria-pressed=true]) { background:var(--ds-color-border); }
-.gb-sections button:nth-child(2)[aria-pressed=false] { background:var(--ds-book-lilac); }
+.gb-sections button:nth-child(3)[aria-pressed=false] { background:var(--ds-book-lilac); }
 .gb-sections button:hover { text-decoration:underline; }
 .gb-open .voice-notebook-grid { gap:0; grid-template-columns:minmax(18rem,37%) minmax(0,1fr); }
 .gb-open .voice-notebook-grid > .voice-notebook-panel { border:none; border-radius:0; min-height:26rem; }
@@ -223,7 +223,7 @@ dialog.gradebook-dialog { margin:0 0 0 auto; height:100dvh; max-height:100dvh; }
     background-image:var(--ds-book-ring);
   }
 }
-.gb-open .voice-notebook-score { min-height:62px; border-color:var(--ds-color-progress-border); }
+.gb-open .voice-notebook-score { min-height:52px; border-color:var(--ds-color-progress-border); }
 @media (max-width:1100px) {
   .gb-open :is(.voice-notebook,.gb-rubric) { padding:16px; }
   .gb-open .voice-notebook-roster { padding-right:26px; }
@@ -251,3 +251,15 @@ dialog.gradebook-dialog { margin:0 0 0 auto; height:100dvh; max-height:100dvh; }
 .gb-notebook-heading > .gb-notebook-actions { position:absolute; inset-block-start:0; inset-inline-end:0; }
 .gb-notebook-actions { display:flex; flex:none; gap:var(--ds-space-2); align-items:center; margin-inline-start:auto; }
 .gb-notebook-actions .gb-settings-button { padding:0; inline-size:36px; block-size:36px; min-block-size:0; flex:none; }
+
+@media (min-width: 901px) {
+  .gb-open .gb-sections { top: 2rem; }
+  .gb-open .gb-sections button { padding-block: 12px; }
+}
+
+.gb-queue, .gb-queue [role=status], .gb-questions { display:grid; gap:var(--ds-space-1); min-width:0; }
+.gb-queue { justify-items:start; white-space:normal; overflow-wrap:anywhere; }
+.gb-questions { margin-bottom:var(--ds-space-4); }
+.gb-questions .ds-button { display:grid; text-align:start; justify-content:stretch; white-space:normal; overflow-wrap:anywhere; }
+.gb-questions small { font-weight:400; }
+.gb-open .voice-notebook-desk { padding:var(--ds-space-2); }

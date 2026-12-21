@@ -36,10 +36,11 @@ type Props = {
   onAdjustScale?: () => void;
   onAppendQuestion?: (question: Pick<RubricCriterion, 'title' | 'description' | 'maxPoints'>) => void;
   details?: ReactNode;
+  onCorrectCopies?: () => void;
   onOpenNotebook?: () => void;
 };
 
-export function SimpleRubricPanel({ notebook, dictation, roster, onResults, onAdjustScale, onAppendQuestion, details, criteria, importer, disabled: externalBusy, locked, canOpenNotebook, onReplace, onEdit: editExisting, onRemove, onOpenNotebook }: Props) {
+export function SimpleRubricPanel({ notebook, dictation, roster, onResults, onAdjustScale, onAppendQuestion, details, criteria, importer, disabled: externalBusy, locked, canOpenNotebook, onReplace, onEdit: editExisting, onRemove, onCorrectCopies, onOpenNotebook }: Props) {
   const title = useId();
   const numberFeedback = useId();
   const appendId = useId();
@@ -236,7 +237,8 @@ export function SimpleRubricPanel({ notebook, dictation, roster, onResults, onAd
     {onOpenNotebook && <div className="ds-action-group simple-rubric-notebook">
       <p>Saisie au clavier ou à la voix</p>
       {onResults && <Button variant="outline" disabled={disabled} onClick={onResults}>{onAdjustScale ? 'Résultats du devoir' : 'Résultats et ajustement du barème'}</Button>}
-      <Button disabled={disabled || !canOpenNotebook} onClick={onOpenNotebook}>Saisir les notes</Button>
+      <Button variant={onCorrectCopies ? 'outline' : 'primary'} disabled={disabled || !canOpenNotebook} onClick={onOpenNotebook}>Saisir les notes</Button>
+      {onCorrectCopies && <Button disabled={disabled || !canOpenNotebook} onClick={onCorrectCopies}>Corriger avec l’IA</Button>}
     </div>}
     {append && <Dialog title="Ajouter une question au barème" onClose={() => setAppend(undefined)}
       actions={<><Button variant="secondary" onClick={() => setAppend(undefined)}>Annuler</Button>
@@ -275,7 +277,7 @@ export function SimpleRubricPanel({ notebook, dictation, roster, onResults, onAd
   return <NotebookFrame context={notebook.context} onReturn={notebook.onReturn} actions={notebook.actions}
     onChangeCategory={disabled ? undefined : notebook.onChangeCategory}>
     <div className="gb-rubric">
-      <NotebookTabs active="rubric" busy={disabled} onEntry={canOpenNotebook ? onOpenNotebook : undefined}
+      <NotebookTabs active="rubric" onCopies={canOpenNotebook ? onCorrectCopies : undefined} busy={disabled} onEntry={canOpenNotebook ? onOpenNotebook : undefined}
         onStats={onResults} onRubric={() => document.getElementById(title)?.focus()} />
       {notebook.identity}
       {panel}

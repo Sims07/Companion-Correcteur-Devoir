@@ -1,3 +1,4 @@
+import { notebookSections } from '../domain/notebookSections.ts';
 import { NotebookExplanation, NotebookPdf, type ReviewServices } from './NotebookReview.tsx';
 import { lostPoints, notebookReview } from '../domain/notebookReview.ts';
 import { useVoiceWarmup } from './useVoiceWarmup.ts';
@@ -141,7 +142,12 @@ function OpenNotebook({ loadCorrection, exportPdf, onCorrectCopies, pendingCopie
   const archive = active?.archivedCorrection && validatedCorrections?.find(item => item.id === active.archivedCorrection?.id);
   const correction = archive?.snapshot ? archive : undefined;
   const losses = active && book ? book.questions.filter(question => lostPoints(active, question)) : [];
+  const [section, setSection] = useState<string>();
   const filtered = !!correction && display === 'lost';
+  const sections = gradebook && book && active && !filtered && book.questions.length > 5
+    && book.questions.some(q => q.parent) ? notebookSections(book.questions, active.points) : [];
+  const selected = sections.length > 1 && section !== 'all'
+    ? sections.find(item => item.id === section) ?? sections[0] : undefined;
   const previousCopy = book && active ? book.copies[book.copies.indexOf(active) - 1] : undefined;
   const nextCopy = book && active ? book.copies[book.copies.indexOf(active) + 1] : undefined;
   const validRubric = !!book && matchesNotebookSource(book, assignment.questions) && book.questions.length > 0;
@@ -315,6 +321,7 @@ function OpenNotebook({ loadCorrection, exportPdf, onCorrectCopies, pendingCopie
       return;
     }
     const { next, written, affected, rejected } = turn;
+    if (rejected.length || written.length) setSection('all');
     const rejectedText = rejected.slice(0, 3).map(point =>
       affected.length > 1 ? `${point.copyLabel} : ${point.description}` : point.description).join(' ')
       + (rejected.length > 3 ? ` Autres notes non appliquées : ${rejected.length - 3}.` : '');
@@ -446,7 +453,7 @@ function OpenNotebook({ loadCorrection, exportPdf, onCorrectCopies, pendingCopie
     <time dateTime={date}>{longDate.format(new Date(date))}</time>;
   const pages = <>
   {book && resultsOpened && <div data-gradebook={gradebook} className={showResults ? 'voice-notebook' : undefined} hidden={!showResults}>
-    <VoiceNotebookResults initialAdjustment={initialAdjustment} gradebook={gradebook} date={assessmentDate} onRubric={onRubric} onReturn={() => setShowResults(false)} excelRequest={excelRequest} onSelectCopy={locked ? undefined : id => {
+    <VoiceNotebookResults onCopies={onCorrectCopies} initialAdjustment={initialAdjustment} gradebook={gradebook} date={assessmentDate} onRubric={onRubric} onReturn={() => setShowResults(false)} excelRequest={excelRequest} onSelectCopy={locked ? undefined : id => {
       update(current => selectNotebookCopy(current, id), undefined, true);
       setSearch('');
       setShowResults(false);
@@ -463,7 +470,7 @@ function OpenNotebook({ loadCorrection, exportPdf, onCorrectCopies, pendingCopie
   </div>}
 
   {!showResults && <section className="voice-notebook" data-gradebook={gradebook} aria-labelledby="voice-notebook-title">
-    {gradebook && <NotebookTabs active="entry" busy={stage !== null} onRubric={onRubric}
+    {gradebook && <NotebookTabs active="entry" onCopies={onCorrectCopies} busy={stage !== null} onRubric={onRubric}
       onEntry={() => (active ? studentHeading.current : copyNameInput.current)?.focus()}
       onStats={book ? () => { setExcelRequest(false); setResultsOpened(true); setShowResults(true); } : undefined} />}
     <div className="voice-notebook-navigation">
@@ -484,7 +491,7 @@ function OpenNotebook({ loadCorrection, exportPdf, onCorrectCopies, pendingCopie
           </li>
         </ol>
       </nav>}
-      {gradebook && book && results && <VoiceNotebookOverview compact notebook={book} results={results} />}
+      {gradebook && book && results && <VoiceNotebookOverview compact pendingCopies={pendingCopies} notebook={book} results={results} />}
       <div className="ds-action-group">
       {book && onCorrectCopies && <Button variant="secondary" disabled={locked} onClick={onCorrectCopies}>
         {pendingCopies ? `Suivi des copies (${pendingCopies})` : 'Corriger avec l’IA'}
@@ -544,6 +551,16 @@ function OpenNotebook({ loadCorrection, exportPdf, onCorrectCopies, pendingCopie
       {!gradebook && results && <VoiceNotebookOverview notebook={book} results={results} />}
       {results && <div className="voice-notebook-grid">
         <section className="voice-notebook-panel voice-notebook-roster" aria-labelledby="voice-notebook-copies">
+          {sections.length > 1 && <nav className="gb-questions" aria-label="Questions du barème">
+            <h3>Questions</h3>
+            {sections.map(item => <Button key={item.id} variant={selected === item ? 'outline' : 'quiet'}
+              aria-pressed={selected === item} onClick={() => setSection(item.id)}>
+              <span>Q{item.number} · {item.label}</span>
+              <small>{item.total === null ? '—' : number.format(item.total)} / {number.format(item.maximum)}
+                {item.missing ? ' · ' + item.missing + ' à saisir' : ' · ✓'}</small>
+            </Button>)}
+            <Button variant="quiet" aria-pressed={!selected} onClick={() => setSection('all')}>Toutes les questions</Button>
+          </nav>}
           <h3 id="voice-notebook-copies" aria-label="Copies du devoir">Copies</h3>
           <form className="voice-notebook-add-copy" onSubmit={addCopy}>
             <Field label="Nom de la copie" htmlFor="voice-copy-name">
@@ -589,7 +606,7 @@ function OpenNotebook({ loadCorrection, exportPdf, onCorrectCopies, pendingCopie
                 </li>;
               })}
             </ul>
-          </> : <p>Aucune copie pour l’instant.</p>}
+          </> : <p>{pendingCopies ? 'Les copies importées sont disponibles dans le suivi des copies.' : 'Aucune copie pour l’instant.'}</p>}
         </section>
 
         <div className="voice-notebook-panel voice-notebook-grading">
@@ -608,7 +625,7 @@ function OpenNotebook({ loadCorrection, exportPdf, onCorrectCopies, pendingCopie
               </div>
               {active && <div className="voice-notebook-copy-actions">
                 <div className="voice-total">
-                  <strong>{number.format(notebookTotal(active))} / {number.format(results.max)}</strong>
+                  <strong>{Object.keys(active.points).length ? number.format(notebookTotal(active)) : '—'} / {number.format(results.max)}</strong>
                   <small>{Object.keys(active.points).length < book.questions.length ? 'Total provisoire' : 'Note finale'}</small>
                 </div>
                 {active.archivedCorrection && onOpenCorrection && openCorrectionIds.has(active.archivedCorrection.id) &&
@@ -694,6 +711,7 @@ function OpenNotebook({ loadCorrection, exportPdf, onCorrectCopies, pendingCopie
               </>}
               <div className="voice-notebook-input-grid">
                 {book.questions.map((question, index) => {
+                  if (selected && !selected.items.includes(question)) return null;
                   if (filtered && !lostPoints(active, question)) return null;
                   const value = point(active.points, question.id)?.toString().replace('.', ',') ?? '';
                   const inputId = `voice-point-${index}`;
@@ -744,6 +762,14 @@ function OpenNotebook({ loadCorrection, exportPdf, onCorrectCopies, pendingCopie
                   </div></Fragment>;
                 })}
               </div>
+              {selected && <div className="ds-action-group gb-question-nav">
+                {sections.map(item => <Button key={item.id} variant={selected === item ? 'primary' : 'outline'}
+                  aria-label={'Question ' + item.number + ' · ' + item.label}
+                  aria-pressed={selected === item} onClick={() => {
+                    setSection(item.id);
+                    studentHeading.current?.focus();
+                  }}>Q{item.number}</Button>)}
+              </div>}
               {gradebook && nextCopy && <Button className="gb-next" disabled={locked} onClick={() => {
                 if (update(current => selectNotebookCopy(current, nextCopy.id), undefined, true)) {
                   setSearch('');

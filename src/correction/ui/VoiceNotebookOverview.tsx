@@ -4,8 +4,9 @@ import { readNotebookProgress, type readNotebookResults } from '../domain/voiceN
 const averageNumber = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const scoreNumber = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 4 });
 
-export function VoiceNotebookOverview({ notebook, results, compact = false }: {
+export function VoiceNotebookOverview({ notebook, results, pendingCopies = 0, compact = false }: {
   compact?: boolean;
+  pendingCopies?: number;
   notebook: Notebook;
   results: ReturnType<typeof readNotebookResults>;
 }) {
@@ -13,7 +14,8 @@ export function VoiceNotebookOverview({ notebook, results, compact = false }: {
   const incomplete = rows.filter(row => row.answered && row.total === null).length;
   const scale = scoreNumber.format(max);
   const complete = completed > 0 && completed === rows.length;
-  const summary = rows.length === 0 ? 'Aucune copie'
+  const summary = rows.length === 0
+    ? pendingCopies ? pendingCopies + (pendingCopies === 1 ? ' copie à suivre' : ' copies à suivre') : 'Aucune copie'
     : `${completed}/${rows.length} ${rows.length === 1 ? 'copie notée' : 'copies notées'}`;
 
   return <section className="voice-notebook-overview" aria-labelledby="voice-notebook-average">

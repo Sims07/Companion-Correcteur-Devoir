@@ -501,7 +501,8 @@ test('biologie · importer un lot depuis la saisie et revenir sans changer le mo
   await button('Corriger avec l’IA').click();
   await expect(page.locator('.gb-open #teacher-copy-intake')).toBeVisible();
   await expect(page.locator('.topbar')).toHaveCount(0);
-  await expect(page.getByRole('navigation', { name: 'Rubriques du devoir' }).getByRole('button')).toHaveCount(3);
+  await expect(page.getByRole('navigation', { name: 'Rubriques du devoir' }).getByRole('button')).toHaveCount(4);
+  await expect(button('Correction IA')).toHaveAttribute('aria-pressed', 'true');
   await expect(button('Réglages IA')).toBeVisible();
   const buffer = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jxioAAAAASUVORK5CYII=', 'base64');
   await page.locator('#teacher-copy-intake-files').setInputFiles(['Mia', 'Paul'].map(name => ({ name: name + '.png', mimeType: 'image/png', buffer })));
@@ -509,6 +510,7 @@ test('biologie · importer un lot depuis la saisie et revenir sans changer le mo
   await expect(page.locator('.copy-overview-grid .correction-series-card')).toHaveCount(2);
   await button('Retour à la saisie des notes').click();
   await expect(button('Exporter vers Excel')).toBeVisible();
+  await expect(page.locator('.voice-notebook-overview')).toContainText('2 copies à suivre');
   await button('Suivi des copies (2)').click();
   await expect(page.locator('.copy-overview-grid .correction-series-card')).toHaveCount(2);
   await expect(page.locator('#teacher-copy-intake')).toHaveCount(0);
@@ -546,6 +548,7 @@ test('biologie · importer un lot depuis la saisie et revenir sans changer le mo
   await page.goto('/');
   await page.reload();
   await button('Saisir les notes').click();
+  await expect(page.locator('.voice-notebook-overview')).toContainText('2 copies à suivre');
   await button('Suivi des copies (2)').click();
   await page.locator('.copy-overview-grid .correction-series-card').filter({ hasText: 'Mia' }).getByRole('button').first().click();
   await expect(button('Accepter toutes les notes et revenir aux notes')).toBeEnabled();
@@ -556,6 +559,7 @@ test('biologie · importer un lot depuis la saisie et revenir sans changer le mo
   await expect(page.locator('.copy-review-validation-bar')).toContainText('Note proposée');
   await button('Retour à la saisie des notes').click();
   await expect(page.locator('#voice-point-0')).toHaveCount(0);
+  await expect(page.locator('.voice-notebook-overview')).toContainText('2 copies à suivre');
   await button('Suivi des copies (2)').click();
   await page.locator('.copy-overview-grid .correction-series-card').filter({ hasText: 'Mia' }).getByRole('button').first().click();
   // Resume the same copy with the Laboratory enabled, when the default
@@ -645,6 +649,7 @@ test('le titre et l’œil ouvrent la même saisie pour un barème simple déjà
 });
 
 test('sujet séparé · joindre le sujet après les copies et réutiliser ses pages sans les compter comme copies', async ({ page }) => {
+  test.setTimeout(60_000);
   await page.goto('/');
   await waitForSavedDemo(page);
   await page.evaluate(() => {
@@ -693,6 +698,32 @@ test('sujet séparé · joindre le sujet après les copies et réutiliser ses pa
   expect(saved).toEqual([['separate', 1, 'Sujet.png', 1], ['separate', 1, 'Sujet.png', 1]]);
   await page.locator('.copy-overview-heading').getByRole('button', { name: /Ajouter des copies/ }).click();
   await expect(panel).toContainText('Sujet déjà disponible');
+  await panel.getByRole('button', { name: 'Voir le sujet' }).click();
+  const viewer = page.getByRole('dialog', { name: 'Visualiseur de la page 1' });
+  await expect(viewer).toContainText('Sujet.png');
+  await expect(viewer.getByRole('button', { name: /Tourner/ })).toHaveCount(0);
+  await viewer.getByRole('button', { name: 'Fermer le visualiseur' }).click();
+  await panel.locator('#teacher-copy-intake-files').setInputFiles(image('Paul.png'));
+  await expect(add).toBeEnabled();
+  await add.click();
+  await expect(page.locator('.copy-overview-grid .correction-series-card')).toHaveCount(3);
+  await page.getByRole('navigation', { name: 'Fil d’Ariane' }).getByText('Mon carnet de notes').click();
+  await expect(page.locator('.gb-queue')).toContainText('3 en attente');
+  await page.getByRole('button', { name: 'Suivre', exact: true }).click();
+  await expect(page.locator('.copy-overview-grid .correction-series-card')).toHaveCount(3);
+  await page.reload();
+  await page.locator('.copy-overview-heading').getByRole('button', { name: /Ajouter des copies/ }).click();
+  await expect(panel.getByRole('button', { name: 'Voir le sujet' })).toBeVisible();
+  await subject.setInputFiles(image('Sujet-revu.png'));
+  await panel.locator('#teacher-copy-intake-files').setInputFiles(image('Nina.png'));
+  await add.click();
+  const copies = page.locator('.copy-overview-grid .correction-series-card');
+  await expect(copies).toHaveCount(4);
+  await copies.filter({ hasText: 'Paul.png' }).getByRole('button', { name: 'Ouvrir', exact: true }).click();
+  await expect(page.getByRole('button', { name: 'Correction IA', exact: true })).toHaveAttribute('aria-pressed', 'true');
+  await page.getByRole('button', { name: 'Retour aux copies', exact: true }).first().click();
+  await page.locator('.copy-overview-heading').getByRole('button', { name: /Ajouter des copies/ }).click();
+  await expect(panel).toContainText('Sujet-revu.png');
 });
 
 test('carnet · confirmer en bloc les sous-notes dont la preuve est incertaine', async ({ page }) => {
@@ -772,4 +803,67 @@ test('carnet · confirmer en bloc les sous-notes dont la preuve est incertaine',
       return [row?.acceptedWithoutReview, row?.subcriteria.map(s => [s.evidenceStatus, s.verificationSource ?? null])];
     } finally { db.close(); }
   })).toEqual([true, [['needs-review', null], ['needs-review', null]]]);
+});
+
+test('carnet · vingt sous-questions alignées et accès direct aux copies depuis le barème', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto('/');
+  await waitForSavedDemo(page);
+  await page.evaluate(() => {
+    const key = 'companion-correcteur:assignments:v1';
+    const [demo] = JSON.parse(localStorage.getItem(key)!);
+    demo.simpleRubric = true;
+    demo.rubric = { title: 'Mitose', criteria: Array.from({ length: 4 }, (_, i) => ({
+      id: 'q' + i, title: 'Phase ' + (i + 1), description: 'Mitose', maxPoints: 5,
+      subcriteria: Array.from({ length: 5 }, (_, j) => ({
+        id: 's' + i + '-' + j, title: j ? 'Expliquer le mécanisme ' + j : 'Identifier les phases de la mitose et justifier chaque identification.',
+        description: 'Cellule', maxPoints: 1,
+      })),
+    })) };
+    localStorage.setItem(key, JSON.stringify([demo]));
+  });
+  await page.reload();
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await button('Devoir de biologie').click();
+  await page.locator('#voice-copy-name').fill('Copie 07');
+  await page.locator('#voice-copy-name').press('Enter');
+  const scores = page.locator('.voice-notebook-score input');
+  await expect(scores).toHaveCount(5);
+  expect(await scores.evaluateAll(nodes => new Set(nodes.map(node => node.getBoundingClientRect().x)).size)).toBe(1);
+  await expect(page.locator('.voice-total')).toContainText('— / 20');
+  await scores.first().fill('0');
+  await scores.first().press('Enter');
+  await expect(page.locator('.voice-total')).toContainText('0 / 20');
+  await button('Question 4 · Phase 4').click();
+  await expect(page.locator('#voice-point-19')).toBeVisible();
+  await button('Toutes les questions').click();
+  await expect(scores).toHaveCount(20);
+  await expect(scores.first()).toHaveValue('0');
+  await button('Barème').click();
+  await button('Corriger avec l’IA').click();
+  await expect(button('Correction IA')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('heading', { name: 'Suivi des copies' })).toBeVisible();
+});
+
+test('carnet · la liste de 32 copies défile sans déplacer le sujet et les actions', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto('/');
+  await page.getByRole('rowheader').getByRole('button', { name: 'Devoir de biologie' }).click();
+  await page.getByRole('button', { name: 'Correction IA', exact: true }).click();
+  const panel = page.locator('#teacher-copy-intake');
+  await panel.getByRole('radio', { name: /Sujet fourni séparément/ }).check();
+  const image = (name: string) => ({ name, mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jxioAAAAASUVORK5CYII=', 'base64') });
+  await panel.locator('#teacher-copy-intake-subject').setInputFiles(image('Sujet.png'));
+  await panel.locator('#teacher-copy-intake-files').setInputFiles(Array.from({ length: 32 }, (_, i) => image('Copie-' + (i + 1) + '.png')));
+  const list = panel.getByRole('list', { name: 'Fichiers sélectionnés' });
+  await expect(list.getByRole('listitem')).toHaveCount(32);
+  const position = await list.evaluate(el => {
+    el.scrollTop = el.scrollHeight;
+    return el.scrollTop;
+  });
+  expect(position).toBeGreaterThan(0);
+  await expect(panel.getByText('Copie-32.png', { exact: true })).toBeInViewport();
+  await expect(panel.getByRole('button', { name: 'Remplacer le sujet' })).toBeInViewport();
+  await expect(panel.getByRole('button', { name: 'Ajouter et corriger' })).toBeInViewport({ ratio: 1 });
 });
