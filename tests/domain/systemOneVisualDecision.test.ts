@@ -1,3 +1,4 @@
+import { canTryVisualDecision } from '../../src/ai-engine/domain/decisionModelCapabilities.ts';
 import { describe, expect, it } from 'vitest';
 import { isVisualDecisionModel, prepareSystemOneRubric, scoreSystemOneRubric } from '../../src/correction/domain/systemOneDecision.ts';
 import type { RubricCriterion } from '../../src/correction/domain/rubric.ts';
@@ -83,4 +84,10 @@ describe('direct visual System One evidence', () => {
     expect(visual?.questionForTeacher).toMatch(/photo originale/);
     expect(textual?.questionForTeacher).toBeUndefined();
   });
+});
+
+it('rejects TEV1 on LM Studio while allowing a custom visual model alias', () => {
+  const visual = { apiCompatible: true, correctionMethod: 'visual-decision' };
+  expect(canTryVisualDecision({ ...visual, analysisModel: 'local/tev1:4b' })).toBe(false);
+  expect(canTryVisualDecision({ ...visual, analysisModel: 'my-alias' })).toBe(true);
 });

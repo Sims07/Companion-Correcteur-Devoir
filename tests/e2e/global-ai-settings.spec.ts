@@ -1,11 +1,11 @@
 import { expect, test } from '@playwright/test';
 import { openCustomTests } from './helpers/evaluation-models.ts';
 
-const endpoint = 'http://localhost:11434';
+const endpoint = 'http://localhost:1234';
 const settingsTitle = 'Réglages de l’intelligence artificielle';
 
 test('global settings survive navigation, reload and disabled specialist switches', async ({ page }) => {
-  await page.route(endpoint + '/api/tags', route => route.fulfill({ json: { models: [{ name: 'vision-locale' }] } }));
+  await page.route(endpoint + '/api/v1/models', route => route.fulfill({ json: { models: [{ type: 'llm', key: 'vision-locale' }] } }));
   await page.goto('/');
   const navigation = page.getByRole('navigation', { name: 'Navigation principale' });
   await navigation.getByRole('button', { name: 'Réglages IA' }).click();

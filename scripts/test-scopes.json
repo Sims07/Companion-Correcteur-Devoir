@@ -561,7 +561,7 @@
     "tests/e2e/observability-incident-triage.spec.ts",
     "tests/e2e/observability-storage-usage.spec.ts",
     "tests/e2e/observability-workspace.spec.ts",
-    "tests/e2e/pwa-ollama-connection.spec.ts",
+    "tests/e2e/pwa-model-connection.spec.ts",
     "tests/e2e/pwa-shell.spec.ts",
     "tests/e2e/teacher-navigation-accessibility.spec.ts",
     "tests/e2e/visual-regression.spec.ts",

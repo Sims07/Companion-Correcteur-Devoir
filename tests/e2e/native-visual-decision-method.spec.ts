@@ -4,10 +4,10 @@ import { expect, test } from '@playwright/test';
 const profilesKey = 'companion-correcteur:ollama-profiles:v1';
 
 for (const bionic of [false, true]) {
-test('one native diagram request via ' + (bionic ? 'LM Studio Bionic' : 'Ollama'), async ({ page }) => {
+test('one native diagram request via ' + (bionic ? 'LM Studio catalogue' : 'LM Studio manual entry'), async ({ page }) => {
   const model = bionic ? 'pplx-decider-flash-v1.2' : 'clef-flash';
   const requests: Array<{ url: string; payload: Record<string, unknown> }> = [];
-  await page.route(bionic ? 'http://localhost:1234/**' : 'http://localhost:11434/**', async (route) => {
+  await page.route('http://localhost:1234/**', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
     const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*',
@@ -15,11 +15,6 @@ test('one native diagram request via ' + (bionic ? 'LM Studio Bionic' : 'Ollama'
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
     if (url.pathname === '/api/v1/models') return route.fulfill({ status: 200, headers, body: JSON.stringify({ models: [{ key: model, type: 'llm', capabilities: { vision: true } }, { key: 'future-decision', type: 'decision', has_vision_adapter: true }, { key: 'gemma', type: 'llm' }] }) });
     if (url.pathname === '/v1/models') return route.fulfill({ status: 200, headers, body: JSON.stringify({ data: [{ id: 'clef-flash' }] }) });
-    if (url.pathname === '/api/tags') return route.fulfill({ status: 200, headers, body: JSON.stringify({
-      models: [{ name: 'clef-flash', model: 'clef-flash' }],
-    }) });
-    if (url.pathname === '/api/show') return route.fulfill({ status: 200, headers, body: JSON.stringify({ model_info: {} }) });
-    if (url.pathname === '/api/ps') return route.fulfill({ status: 200, headers, body: JSON.stringify({ models: [] }) });
     if (url.pathname === '/v1/systemone') {
       const payload = request.postDataJSON() as Record<string, unknown>;
       requests.push({ url: url.pathname, payload });
@@ -75,7 +70,7 @@ test('one native diagram request via ' + (bionic ? 'LM Studio Bionic' : 'Ollama'
   const body = requests.find((request) => request.url === '/v1/systemone')!.payload;
   expect(body.model).toBe(model);
   expect(body.images).toHaveLength(1);
-  if (bionic) expect((body.images as string[])[0]).toMatch(/^data:image\//);
+  expect((body.images as string[])[0]).toMatch(/^data:image\//);
   expect(Object.keys(body.questions as Record<string, unknown>).length).toBeGreaterThanOrEqual(19);
 
   await page.reload();

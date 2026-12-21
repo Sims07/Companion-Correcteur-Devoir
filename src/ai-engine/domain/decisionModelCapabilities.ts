@@ -15,6 +15,8 @@ export function isVisualDecisionModel(model: string): boolean {
 export function canTryVisualDecision(config: {
   apiCompatible?: boolean; analysisModel?: string; correctionMethod?: string;
 }): boolean {
+  // A known text-only model cannot be used as a multimodal alias.
+  if (/^(?:.*\/)?tev1(?:[:@.-]|$)/i.test(config.analysisModel?.trim() ?? '')) return false;
   return isVisualDecisionModel(config.analysisModel ?? '') ||
     (config.apiCompatible === true && config.correctionMethod === 'visual-decision');
 }
