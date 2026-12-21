@@ -793,7 +793,7 @@ test('carnet · vingt sous-questions alignées et accès direct aux copies depui
     demo.rubric = { title: 'Mitose', criteria: Array.from({ length: 4 }, (_, i) => ({
       id: 'q' + i, title: 'Phase ' + (i + 1), description: 'Mitose', maxPoints: 5,
       subcriteria: Array.from({ length: 5 }, (_, j) => ({
-        id: 's' + i + '-' + j, title: j ? 'Expliquer' : 'Identifier les phases de la mitose et justifier chaque identification.',
+        id: 's' + i + '-' + j, title: j ? 'Expliquer le mécanisme ' + j : 'Identifier les phases de la mitose et justifier chaque identification.',
         description: 'Cellule', maxPoints: 1,
       })),
     })) };
@@ -820,4 +820,27 @@ test('carnet · vingt sous-questions alignées et accès direct aux copies depui
   await button('Corriger avec l’IA').click();
   await expect(button('Correction IA')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('heading', { name: 'Suivi des copies' })).toBeVisible();
+});
+
+test('carnet · la liste de 32 copies défile sans déplacer le sujet et les actions', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto('/');
+  await page.getByRole('rowheader').getByRole('button', { name: 'Devoir de biologie' }).click();
+  await page.getByRole('button', { name: 'Correction IA', exact: true }).click();
+  const panel = page.locator('#teacher-copy-intake');
+  await panel.getByRole('radio', { name: /Sujet fourni séparément/ }).check();
+  const image = (name: string) => ({ name, mimeType: 'image/png',
+    buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jxioAAAAASUVORK5CYII=', 'base64') });
+  await panel.locator('#teacher-copy-intake-subject').setInputFiles(image('Sujet.png'));
+  await panel.locator('#teacher-copy-intake-files').setInputFiles(Array.from({ length: 32 }, (_, i) => image('Copie-' + (i + 1) + '.png')));
+  const list = panel.getByRole('list', { name: 'Fichiers sélectionnés' });
+  await expect(list.getByRole('listitem')).toHaveCount(32);
+  const position = await list.evaluate(el => {
+    el.scrollTop = el.scrollHeight;
+    return el.scrollTop;
+  });
+  expect(position).toBeGreaterThan(0);
+  await expect(panel.getByText('Copie-32.png', { exact: true })).toBeInViewport();
+  await expect(panel.getByRole('button', { name: 'Remplacer le sujet' })).toBeInViewport();
+  await expect(panel.getByRole('button', { name: 'Ajouter et corriger' })).toBeInViewport({ ratio: 1 });
 });

@@ -255,6 +255,7 @@
     "tests/ui/DiagramRubricQuickAccess.test.tsx",
     "tests/ui/Gradebook.test.tsx",
     "tests/ui/NotebookReview.integration.test.tsx",
+    "tests/ui/NotebookSections.test.tsx",
     "tests/ui/PrivacyNoticeRegression.test.tsx",
     "tests/ui/ReviewAttentionSummary.test.tsx",
     "tests/ui/ReviewCriterionEvidence.test.tsx",

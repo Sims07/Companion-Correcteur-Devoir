@@ -104,7 +104,7 @@ export function NotebookCopyFrame({ active, activeTab = 'copies', context, actio
   if (!active) return <>{children}</>;
   return <NotebookFrame context={context} onReturn={onReturn} actions={actions}>
     <section className="voice-notebook" aria-label={title}>
-      <NotebookTabs active={activeTab} onCopies={busy ? undefined : onCopies} onEntry={busy ? undefined : onEntry} onStats={onStats} onRubric={onRubric} busy={busy} />
+      <NotebookTabs active={activeTab} onCopies={busy ? undefined : onCopies ?? (() => document.getElementById('copy-overview-title')?.scrollIntoView())} onEntry={busy ? undefined : onEntry} onStats={onStats} onRubric={onRubric} busy={busy} />
       <div className="voice-notebook-navigation">
         <div className="gb-title"><h2>{title}</h2></div>
         <div className="ds-action-group">

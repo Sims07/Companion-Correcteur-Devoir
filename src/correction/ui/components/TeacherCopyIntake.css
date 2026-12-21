@@ -45,7 +45,7 @@
   gap: var(--ds-space-3);
 }
 .gb-open .intake-layout :is(.file-picker-selected, .teacher-copy-intake-order) {
-  max-height: min(14rem, 26vh);
+  max-height: min(11rem, 21vh);
   overflow: auto;
   overscroll-behavior: contain;
 }
@@ -57,3 +57,11 @@
   .gb-open .teacher-copy-intake-grouping label { padding: var(--ds-space-2); }
   .gb-open .teacher-copy-intake-header p { display: none; }
 }
+.gb-open .copy-overview-heading p { display:none; }
+.gb-open .copy-overview-heading { align-items:center; }
+.gb-open .copy-overview-heading h2 { font-size:1.35rem; }
+.gb-open .teacher-copy-intake { padding:var(--ds-space-3); margin-block:var(--ds-space-2); gap:var(--ds-space-2); }
+.gb-open .teacher-copy-intake-footer { overflow-wrap:anywhere; }
+.gb-open .teacher-copy-intake-header .ds-button { display:none; }
+.gb-open .copy-overview-grid { max-height:55vh; overflow:auto; }
+.gb-open .copy-overview { padding-top:var(--ds-space-2); gap:var(--ds-space-2); }
