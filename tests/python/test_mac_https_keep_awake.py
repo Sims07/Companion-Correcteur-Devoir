@@ -9,7 +9,6 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[2]
 LM_LAUNCHER = ROOT / "tools/lmstudio-https-mac/Demarrer-Companion-LMStudio-HTTPS-Sans-Veille.command"
-OLLAMA_LAUNCHER = ROOT / "tools/ollama-https-mac/Demarrer-Compagnon-Ollama-HTTPS.command"
 
 
 class MacHttpsKeepAwakeTests(unittest.TestCase):
@@ -107,39 +106,6 @@ exec "$@"
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertIn("proxy actif", proc.stdout)
         self.assertFalse(self.caffeinate_log.exists())
-
-    def test_ollama_launcher_uses_caffeinate_on_mac(self):
-        fake_python_log = self.folder / "python-args.txt"
-        self.shim("python3", '#!/bin/bash\nprintf "%s\\n" "$@" > "$FAKE_PYTHON_LOG"\n')
-        proc = subprocess.run(
-            ["/bin/bash", str(OLLAMA_LAUNCHER)],
-            env=dict(self.env, COMPAGNON_HTTPS_HOME=str(self.folder),
-                     FAKE_PYTHON_LOG=str(fake_python_log)),
-            text=True, capture_output=True, timeout=5,
-        )
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        args = self.caffeinate_log.read_text(encoding="utf-8").splitlines()
-        self.assertEqual(args[:2], ["-i", "-s"])
-        self.assertEqual(Path(args[2]), self.bin / "python3")
-        expected_server = self.folder / "Library/Application Support/Compagnon-Ollama-HTTPS/serveur_https.py"
-        self.assertEqual(args[3:], ["-u", str(expected_server)])
-        self.assertEqual(fake_python_log.read_text(encoding="utf-8").splitlines(),
-                         ["-u", str(expected_server)])
-
-    def test_ollama_linux_fallback_runs_without_caffeinate(self):
-        self.shim("uname", "#!/bin/sh\nprintf 'Linux\\n'\n")
-        fake_python_log = self.folder / "python-args.txt"
-        self.shim("python3", '#!/bin/bash\nprintf "%s\\n" "$@" > "$FAKE_PYTHON_LOG"\n')
-        proc = subprocess.run(
-            ["/bin/bash", str(OLLAMA_LAUNCHER)],
-            env=dict(self.env, COMPAGNON_HTTPS_HOME=str(self.folder),
-                     FAKE_PYTHON_LOG=str(fake_python_log)),
-            text=True, capture_output=True, timeout=5,
-        )
-        self.assertEqual(proc.returncode, 0, proc.stderr)
-        self.assertTrue(fake_python_log.exists())
-        self.assertFalse(self.caffeinate_log.exists())
-
 
 if __name__ == "__main__":
     unittest.main()

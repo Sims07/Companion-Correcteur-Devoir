@@ -1,3 +1,4 @@
+import { auditFrame } from '../helpers/auditFrame.ts';
 import { expect, test } from '@playwright/test';
 
 test('teacher audits a rubric locally and retains their choice after refresh', async ({ page }) => {
@@ -12,17 +13,17 @@ test('teacher audits a rubric locally and retains their choice after refresh', a
     localStorage.setItem('companion-correcteur:active-assignment:v1', 'assignment-default');
     localStorage.removeItem('companion:correction-ai:v1');
     localStorage.setItem('companion-correcteur:ollama-configuration:v1', JSON.stringify({
-      endpoint: 'http://localhost:11434', apiCompatible: false,
+      endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true,
       visionModel: 'qwen', analysisModel: 'qwen',
     }));
   });
-  await page.route('**/api/chat', async (route) => {
+  await page.route('**/v1/chat/completions', async (route) => {
     const payload = route.request().postDataJSON() as { stream: boolean; messages: Array<{ content: string }> };
     expect(payload.stream).toBe(true);
     expect(payload.messages[0].content).toContain('Mitose');
     expect(payload.messages[0].content).toContain('"ref":"C1"');
     expect(payload.messages[0].content).not.toContain('"id":"title"');
-    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ done: true,
+    await route.fulfill({ status: 200, contentType: 'text/event-stream', body: auditFrame({ done: true,
       message: { content: JSON.stringify({ issues: [{
         ref: 'C1', priority: 'high',
         reason: 'Un sous-titre peut être confondu avec un titre global.',
@@ -92,14 +93,14 @@ test('scientific enrichment is reviewed beside the original, previewed, applied 
     localStorage.setItem('companion-correcteur:active-assignment:v1', 'assignment-default');
     localStorage.removeItem('companion:correction-ai:v1');
     localStorage.setItem('companion-correcteur:ollama-configuration:v1', JSON.stringify({
-      endpoint: 'http://localhost:11434', apiCompatible: false,
+      endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true,
       visionModel: 'qwen-local', analysisModel: 'qwen-local',
     }));
   });
   let calls = 0;
-  await page.route('**/api/chat', async route => {
+  await page.route('**/v1/chat/completions', async route => {
     calls++;
-    await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ done: true,
+    await route.fulfill({ status: 200, contentType: 'text/event-stream', body: auditFrame({ done: true,
       message: { content: JSON.stringify({ issues: [
         { kind: 'scientific', ref: 'C1.S1', priority: 'high',
           reason: 'Les attendus biologiques ne sont pas définis.',
