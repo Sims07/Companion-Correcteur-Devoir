@@ -91,7 +91,7 @@ export function AiProfileManager({
           </div>)}
         </fieldset>
         {profiles.length === 0 && <p>Aucune configuration enregistrée à supprimer.</p>}
-        <p className="ai-profile-manager-note">La suppression d’une configuration ne désinstalle pas son modèle Ollama et ne supprime aucun historique. Les configurations sont stockées dans le navigateur utilisé.</p>
+        <p className="ai-profile-manager-note">La suppression d’une configuration ne désinstalle pas le modèle et ne supprime aucun historique. Les configurations sont stockées dans le navigateur utilisé.</p>
       </>}
       {error && <p role="alert" className="ai-profile-manager-error">{error}</p>}
     </Dialog>

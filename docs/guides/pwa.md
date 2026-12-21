@@ -4,14 +4,13 @@ Décisions d’architecture associées : [ADR-0003](../adr/0003-local-first-priv
 
 Sur Chrome ou Edge, ouvrir l'application en HTTPS puis utiliser **Installer l'application** dans le navigateur.
 Sur iPhone/iPad, utiliser Safari → Partager → **Sur l'écran d'accueil**.
-L'installation ne remplace pas Ollama : l'analyse IA nécessite toujours un serveur accessible.
+L’analyse IA nécessite un serveur accessible, par exemple LM Studio sur cette machine.
 
 La construction de production (`npm run build`) génère `dist/sw.js` avec
 la liste exacte des ressources compilées. Le cache est limité à l'interface :
 les copies, les données IndexedDB et les appels IA ne sont jamais ajoutés au
 cache du service worker. La consultation de l'interface hors ligne fonctionne
-après une première visite en ligne réussie ; les fonctions nécessitant Ollama
-restent indisponibles si son serveur n'est pas joignable.
+après une première visite en ligne réussie. Les fonctions IA restent indisponibles si le serveur est hors ligne.
 
 La portée du service worker, le manifeste et les icônes suivent automatiquement
 le chemin de déploiement de GitHub Pages (`/Companion-Correcteur-Devoir/`).
@@ -59,28 +58,15 @@ retournez sur le localhost d'origine (même navigateur et port), vérifiez le
 radar, puis exportez une nouvelle sauvegarde. Ne supprimez pas les données
 localhost tant que le radar n'a pas été restauré.
 
-### Connexion de la PWA HTTPS à Ollama sur Mac
+### Connexion de la PWA HTTPS à LM Studio sur Mac
 
-Depuis GitHub Pages, le site est en HTTPS tandis qu'Ollama local répond par
-défaut sur `http://127.0.0.1:11434`. La configuration
-`OLLAMA_ORIGINS=https://sims07.github.io` permet à Ollama d'accepter l'origine
-du site, **mais ne peut pas contourner les restrictions du navigateur**.
-Sur Safari, le contenu mixte HTTPS → HTTP localhost peut être bloqué
-avant toute requête visible dans Réseau. Chrome et Edge disposent d'autorisations
-d'accès au réseau local : utiliser la PWA dans l'un d'eux et accepter
-l'autorisation demandée si elle apparaît.
+Sur une nouvelle installation, ouvrez **Réglages IA**, démarrez le serveur local de LM Studio sur le port 1234 puis cliquez sur **Tester la connexion**. Sélectionnez le modèle principal dans les résultats. Pour vérifier le barème sur la même machine, utilisez une adresse de boucle locale comme `http://localhost:1234`.
 
-Le bouton **Tester la connexion et détecter les modèles** affiche maintenant
-un état de progression et, en cas d'échec, un diagnostic directement sous le
-bouton (y compris dans la fenêtre de configuration des évaluations).
-Une réponse HTTP 403/404 est distinguée d'un échec réseau, et une requête
-restée en attente expire après 15 secondes.
+Depuis GitHub Pages, le navigateur peut bloquer la connexion HTTP à localhost. Vérifiez les autorisations du navigateur pour le réseau local et la configuration CORS du serveur. Sur Mac, vous pouvez aussi utiliser le [lanceur HTTPS pour LM Studio](../../tools/lmstudio-https-mac/README.md).
 
-Ne pas publier le port 11434 sur Internet ni utiliser un proxy cloud pour
-contourner ces protections : les copies doivent rester locales. Sur Safari,
-une alternative est l'application locale démarrée via `npm run dev`, ou un
-reverse-proxy HTTPS de confiance sur le Mac.
+Ne publiez pas le port du serveur sur Internet. Si le serveur tourne sur un autre ordinateur, les documents quittent l’appareil qui affiche la PWA.
 
+Les profils natifs historiques restent associés à leur adresse d’origine. Pour passer à LM Studio, choisissez ce fournisseur dans les réglages, vérifiez l’adresse et l’authentification puis sélectionnez un modèle détecté. La suppression d’un profil laisse les résultats antérieurs consultables.
 
 ### Plusieurs PWA sur le même domaine GitHub Pages
 

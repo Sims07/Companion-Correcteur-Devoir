@@ -41,7 +41,7 @@ export function AiTranscriptionFields({ prefix, configuration, models, section, 
     <input id={prefix + '-transcription-repeat-penalty'} disabled={disabled} type="number" min="1" max="2" step="0.01" value={configuration.transcriptionRepeatPenalty} onChange={(event) => onChange({ transcriptionRepeatPenalty: Math.min(2, Math.max(1, Number(event.target.value) || 1.05)) })} />
     <label className="field-label" htmlFor={prefix + '-transcription-penalty-parameter'}>Paramètre de pénalité (API compatible)</label>
     <DesignSystemSelect disabled={disabled} id={prefix + '-transcription-penalty-parameter'} value={configuration.transcriptionPenaltyParameter} onChange={(event) => onChange({ transcriptionPenaltyParameter: event.target.value as AiModelConfiguration['transcriptionPenaltyParameter'] })}>
-      <option value="none">Aucune pénalité (recommandé)</option><option value="frequency_penalty">frequency_penalty (standard OpenAI)</option><option value="repeat_penalty">repeat_penalty (serveur compatible Ollama)</option>
+      <option value="none">Aucune pénalité (recommandé)</option><option value="frequency_penalty">frequency_penalty (standard OpenAI)</option><option value="repeat_penalty">repeat_penalty (si pris en charge par le serveur)</option>
     </DesignSystemSelect>
     {configuration.apiCompatible && configuration.transcriptionPenaltyParameter === 'frequency_penalty' && <>
       <label className="field-label" htmlFor={prefix + '-transcription-frequency-penalty'}>Valeur frequency_penalty (API compatible)</label>

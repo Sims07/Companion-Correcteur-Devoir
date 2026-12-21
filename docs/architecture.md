@@ -6,7 +6,7 @@ Voir le [registre des décisions d’architecture](adr/README.md) pour le contex
 
 L'application aide les enseignants universitaires en biologie à analyser des copies manuscrites à partir d'un barème. La confidentialité est une contrainte d'architecture : les images sont préparées dans le navigateur. Les nouvelles connexions utilisent LM Studio par défaut ou une API compatible. Les anciennes connexions restent lisibles. Voir [ADR-0027](adr/0027-local-generation.md). Dans le parcours enseignant, le modèle Vision classe d'abord les pages (réponse rédigée, schéma scientifique ou ambiguë) via l'endpoint API compatible OpenAI configuré par l'utilisateur, qui peut être auto-hébergé. Seules les pages reconnues comme schémas sont transmises ensuite à la correction scientifique spécialisée ; les pages ambiguës restent dans le parcours textuel avec un signalement. Aucun fournisseur cloud tiers n'est imposé ni utilisé par défaut.
 
-L'application suit une **architecture hexagonale (ports et adaptateurs)** avec dépendances orientées vers le cœur métier. React, IndexedDB, les APIs du navigateur et Ollama sont des détails externes remplaçables.
+L'application suit une **architecture hexagonale (ports et adaptateurs)** avec dépendances orientées vers le cœur métier. React, IndexedDB, les APIs du navigateur et les serveurs IA sont des détails externes remplaçables.
 
 ## Règle de dépendances
 
@@ -22,7 +22,7 @@ L'application suit une **architecture hexagonale (ports et adaptateurs)** avec d
                   ^             ^
                   |             |
           Adaptateur stockage  Adaptateur IA
-               IndexedDB        Ollama
+               IndexedDB        Serveur IA
                   |             |
                   +------|------+
                          |
@@ -111,7 +111,7 @@ Le mode Diagnostic IA est distinct du parcours normal de correction. Il sert à 
 
 ### Composition root — `src/main.tsx`
 
-Seul point d'assemblage des adaptateurs concrets, services applicatifs et composants racine. Il instancie le dépôt IndexedDB, le service de persistance, le fournisseur Ollama et le service de préparation/correction, puis les injecte dans l'interface.
+Seul point d'assemblage des adaptateurs concrets, services applicatifs et composants racine. Il instancie le dépôt IndexedDB, le service de persistance, le fournisseur IA et le service de préparation/correction, puis les injecte dans l'interface.
 
 ## Flux principaux
 
@@ -128,7 +128,7 @@ Seul point d'assemblage des adaptateurs concrets, services applicatifs et compos
 
 ## Confidentialité et limites
 
-- Le parcours courant transmet les données au seul endpoint Ollama configuré par l'utilisateur. Si cet endpoint est distant, les requêtes et images qu'il reçoit sortent de l'appareil.
+- Le parcours courant transmet les données aux serveurs choisis pour chaque rôle. Les requêtes adressées à un serveur distant quittent l’appareil.
 - La classification des pages et la correction spécialisée des schémas utilisent l'endpoint API compatible OpenAI configuré par l'utilisateur, qui peut être auto-hébergé. La classification légère examine chaque page dans une requête Vision isolée ; seules les pages reconnues comme schémas sont ensuite transmises à la correction graphique. Les requêtes de correction graphique sont plafonnées à 2 048 tokens de sortie pour rester compatibles avec les serveurs configurés.
 - Les archives, images et retours sont stockés dans IndexedDB du navigateur et peuvent être supprimés avec les données du site. Ce stockage n'est ni chiffré par l'application ni synchronisé.
 - La transcription du sujet de référence est en mémoire de page et n'est pas un dossier persistant partagé entre appareils.
@@ -158,7 +158,7 @@ La CI du dépôt exécute le typecheck, Vitest, les deux rapports de couverture,
 
 ## Limites connues
 
-- Ollama doit être accessible depuis le navigateur ; une configuration CORS peut être nécessaire.
+- Le serveur IA doit être accessible depuis le navigateur. Une configuration CORS peut être nécessaire.
 - Un modèle de vision est requis pour analyser des images.
 - La qualité de transcription varie avec le modèle et la photo.
 - Les photos, transcriptions et corrections archivées ne forment pas encore un dossier de devoir synchronisé ou exportable entre appareils.
