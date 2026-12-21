@@ -250,21 +250,20 @@ test('a PDF with a merged question cell reaches dictation as separately scored s
     { questionNumber: '1', title: groupTitle, description: 'Analyser le document.', maxPoints: 5, subcriteria: children },
   ] };
   const phases: string[] = [];
-  await page.route('http://localhost:11434/**', async route => {
+  await page.route('http://localhost:1234/**', async route => {
     const path = new URL(route.request().url()).pathname;
-    if (path === '/api/tags') return route.fulfill({ json: { models: [{ name: 'barème-local:4b' }] } });
-    if (path === '/api/show') return route.fulfill({ json: { capabilities: ['completion', 'vision'] } });
-    if (path !== '/api/chat') return route.fulfill({ status: 404, json: {} });
+    if (path === '/api/v1/models') return route.fulfill({ json: { models: [{ type: 'llm', capabilities: { vision: true }, key: 'barème-local:4b' }] } });
+    if (path !== '/v1/chat/completions') return route.fulfill({ status: 404, json: {} });
     const body = route.request().postDataJSON();
-    if (!body.stream && !body.format) return route.fulfill({ json: { message: { content: 'OK' } } });
-    if (body.messages.some((message: { images?: string[] }) => message.images?.length)) {
+    if (!body.stream && !body.response_format) return route.fulfill({ json: { choices: [{ message: { content: 'OK' } }] } });
+    if (body.messages.some((message: { content: unknown }) => Array.isArray(message.content) && message.content.some(part => part.type === 'image_url'))) {
       phases.push('vision');
-      return route.fulfill({ contentType: 'application/x-ndjson', body: JSON.stringify({
-        message: { content: 'Tableau : Q1 Analyse du document, cellule fusionnée sur 2 lignes, total 5 points. Ligne 1a Observation 2 points. Ligne 1b Justification 3 points.' }, done: true,
-      }) + '\n' });
+      return route.fulfill({ contentType: 'text/event-stream', body: 'data: ' + JSON.stringify({ choices: [{
+        delta: { content: 'Tableau : Q1 Analyse du document, cellule fusionnée sur 2 lignes, total 5 points. Ligne 1a Observation 2 points. Ligne 1b Justification 3 points.' }, finish_reason: 'stop',
+      }] }) + '\n\ndata: [DONE]\n\n' });
     }
     phases.push('structuration');
-    return route.fulfill({ json: { message: { content: JSON.stringify(extracted) }, done: true } });
+    return route.fulfill({ json: { choices: [{ message: { content: JSON.stringify(extracted) }, finish_reason: 'stop' }] } });
   });
   await page.route(requestOrigin + '/v1/audio/transcriptions', route => route.fulfill({ json: { text: spoken } }));
   await page.route(requestOrigin + '/v1/chat/completions', async route => {
