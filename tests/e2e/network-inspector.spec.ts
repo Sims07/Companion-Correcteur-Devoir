@@ -170,7 +170,7 @@ test('Debug exposes live HTTP requests and their response details', async ({ pag
         messages: [{ role: 'user', content: 'Note la copie' }] }),
     }).then(response => response.text());
   });
-  const lmStudioRequest = page.getByRole('listitem').filter({ hasText: '/v1/chat/completions' });
+  const lmStudioRequest = page.getByRole('listitem').filter({ hasText: new URL('/v1/chat/completions', page.url()).href });
   await expect(lmStudioRequest).toBeVisible();
   await lmStudioRequest.click();
   await expect(intentDetails).toContainText('Raisonnement demandé');

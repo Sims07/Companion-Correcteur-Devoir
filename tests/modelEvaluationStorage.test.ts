@@ -58,6 +58,18 @@ describe('local model evaluation archive', () => {
     expect(await getModelEvaluation(old.id)).toEqual(old);
   });
 
+  it('skips incomplete history rows without deleting the original or hiding later scores', async () => {
+    const incomplete = { id: 'a-partial', completedAt: record.completedAt, results: [{ score: 9 }] };
+    try {
+      await saveModelEvaluation(incomplete as ModelEvaluationRecord);
+      await saveModelEvaluation(record);
+      expect((await listModelEvaluationSummaries()).map(item => item.id)).toEqual([record.id]);
+      expect(await getModelEvaluation(incomplete.id)).toEqual(incomplete);
+    } finally {
+      await deleteModelEvaluation(incomplete.id);
+    }
+  });
+
   it('loads scores and image signatures for history without copying photos into RAM', async () => {
     const full: ModelEvaluationRecord = {
       ...record,

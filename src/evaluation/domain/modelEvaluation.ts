@@ -289,12 +289,15 @@ export interface ModelEvaluationRecord {
  * Preserve image signatures so comparisons remain valid across full/compact runs.
  * This projection is never written over the original IndexedDB record. */
 export function toModelEvaluationSummary(record: ModelEvaluationRecord): ModelEvaluationRecord {
+  // Some archived runs have no subject or copy image list.
+  const images = Array.isArray(record.images) ? record.images : [];
+  const subjectImages = Array.isArray(record.subjectImages) ? record.subjectImages : [];
   return {
     ...record,
-    imagesDeferred: record.images.length > 0 || record.subjectImages.length > 0,
-    imageSignatures: record.imageSignatures ?? (record.images.length ? record.images.map(modelEvaluationImageSignature) : undefined),
-    subjectImageSignatures: record.subjectImageSignatures ?? (record.subjectImages.length ? record.subjectImages.map(modelEvaluationImageSignature) : undefined),
-    originalImageCount: record.originalImageCount ?? record.images.length,
+    imagesDeferred: images.length > 0 || subjectImages.length > 0,
+    imageSignatures: record.imageSignatures ?? (images.length ? images.map(modelEvaluationImageSignature) : undefined),
+    subjectImageSignatures: record.subjectImageSignatures ?? (subjectImages.length ? subjectImages.map(modelEvaluationImageSignature) : undefined),
+    originalImageCount: record.originalImageCount ?? images.length,
     images: [],
     subjectImages: [],
   };

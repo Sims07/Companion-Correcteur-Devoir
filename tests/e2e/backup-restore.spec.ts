@@ -5,9 +5,16 @@ import { expect, test } from '@playwright/test';
 import { openCustomTests } from './helpers/evaluation-models.ts';
 
 test('exports data from localhost and restores it without overwriting unrelated existing copies', async ({ page }) => {
+  // Seed the originating workspace before React reads and persists its initial title.
+  await page.addInitScript(() => {
+    if (!sessionStorage.getItem('seeded-backup')) {
+      localStorage.setItem('companion-correcteur:assignment-title:v1', 'Ancien devoir de biologie');
+      sessionStorage.setItem('seeded-backup', '1');
+    }
+  });
   await page.goto('/');
+  await expect(page.getByRole('button', { name: 'Laboratoire' })).toBeVisible();
   await page.evaluate(async () => {
-    localStorage.setItem('companion-correcteur:assignment-title:v1', 'Ancien devoir de biologie');
     const request = indexedDB.open('companion-correcteur-devoir');
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       request.onsuccess = () => resolve(request.result);
