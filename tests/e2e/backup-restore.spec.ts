@@ -95,7 +95,7 @@ test('a backup restores both biology radar scores when the destination PWA has i
       ['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((caseId) => ({
         id: model + ':' + caseId, campaignId: 'migration-' + model,
         model, profileId: model, profile: model,
-        provider: 'ollama', method: 'generative', protocol: 'contract', caseId,
+        provider: 'openai-compatible', method: 'generative', protocol: 'contract', caseId,
         recordedAt: '2026-11-12T19:00:00Z', status: 'success',
         score: 5, referenceScore: 5,
         decisions: Array.from({ length: 10 }, (_, i) => ({

@@ -27,7 +27,7 @@ export async function discoverCompatibleModels(
   if (!/^https?:\/\/[^/?#]+(?:\/[^?#]*)?$/i.test(value)) throw new Error('L’adresse du serveur doit commencer par http:// ou https://.');
   const responseUrl = responsesEndpoint(value);
   const base = responseUrl ? responseUrl.slice(0, -'/v1/responses'.length) : value;
-  const isLmStudio = aiTransport(true, value) !== 'openai';
+  const isLmStudio = aiTransport(value) !== 'openai';
   const compatibleUrl = value.endsWith('/chat/completions')
     ? value.replace(/\/chat\/completions$/, '/models')
     : base + '/v1/models';

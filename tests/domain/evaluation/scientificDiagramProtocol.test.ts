@@ -29,7 +29,7 @@ const result = (status: 'success' | 'failed' = 'success'): ModelEvaluationResult
   proposal: null, directVisualDecision: true,
   diagnosticRuns: [{
     kind: 'model', stage: 'analysis', model: 'd1:3b', promptId: 'decision.system-one-visual',
-    requestMetadata: { provider: 'ollama', endpoint: 'https://SECRET_SERVER',
+    requestMetadata: { provider: 'openai-compatible', endpoint: 'https://SECRET_SERVER',
       stream: false, think: false, imageCount: 1, keepAlive: 0,
       options: { contextTokens: 2048, generationTokenLimit: 0 } },
     requestPayload: 'PRIVATE_BASE64_IMAGE',
@@ -279,10 +279,10 @@ describe('protocole de schémas scientifiques', () => {
       analysisCalls: 2, repairCalls: 1, generationLimitHits: 1,
       generationBudgetTokens: 2048, generatedTokens: 2760,
       analysisCallTraces: [
-        { role: 'primary', provider: 'ollama', imageCount: 1, elapsedMs: 2500,
+        { role: 'primary', provider: 'openai-compatible', imageCount: 1, elapsedMs: 2500,
           contextTokens: 8192, outputLimit: 2048, promptTokens: null,
           generatedTokens: 2048, doneReason: 'length', thinkingObserved: null },
-        { role: 'repair', provider: 'ollama', imageCount: 1, elapsedMs: 2500,
+        { role: 'repair', provider: 'openai-compatible', imageCount: 1, elapsedMs: 2500,
           contextTokens: 8192, outputLimit: 2048, promptTokens: null,
           generatedTokens: 712, doneReason: 'stop', thinkingObserved: null },
       ],

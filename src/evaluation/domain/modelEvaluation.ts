@@ -24,7 +24,7 @@ export interface ModelEvaluationConfiguration {
   visionModel: string;
   analysisModel: string;
   thinking: boolean;
-  /** Native Ollama named thinking level discovered for this diagram run, if required. */
+  /** Native model named thinking level discovered for this diagram run, if required. */
   thinkingLevel?: string;
   gradingOutputTokens?: number;
   /** Sampling overrides retained per evaluated model profile. */
@@ -120,7 +120,7 @@ export async function runModelEvaluation<T>(options: ModelEvaluationOptions<T>):
         ...(isCancelled() ? {} : { error: cause instanceof Error ? cause.message : String(cause) }),
       });
     }
-    // A protocol may release Ollama RAM here. Never start the next profile
+    // A protocol may release model RAM here. Never start the next profile
     // until its cleanup has completed; do this even after a failed generation.
     if (!isCancelled() && options.onConfigurationSettled) await options.onConfigurationSettled(configuration, outputs[outputs.length - 1]!);
     if (isCancelled()) break;
@@ -142,9 +142,9 @@ export interface ModelEvaluationTokenUsage {
   promptTokens?: number;
   generatedTokens?: number;
   totalTokens?: number;
-  /** Ollama's generation duration in milliseconds, excluding prompt evaluation. */
+  /** model's generation duration in milliseconds, excluding prompt evaluation. */
   generationMs?: number;
-  /** Native Ollama request time, independent from browser sleep. */
+  /** Native model request time, independent from browser sleep. */
   providerDurationMs?: number;
 }
 
@@ -169,7 +169,7 @@ export function sumReportedTokensForStage(runs: readonly ModelEvaluationTokenUsa
 }
 
 /**
- * Computes weighted generation throughput reported by Ollama, not wall-clock throughput.
+ * Computes weighted generation throughput reported by model, not wall-clock throughput.
  * Return unknown if any request in the stage lacks either counter.
  */
 export function calculateReportedTokensPerSecondForStage(
@@ -196,7 +196,7 @@ export interface ModelEvaluationCallTrace {
   promptId?: string;
   promptVersion?: number;
   requestPrompt?: string;
-  requestMetadata?: { provider?: 'ollama' | 'openai-compatible'; endpoint?: string; reasoningControl?: 'default' | 'on' | 'off'; stream: boolean; think: boolean; thinkLevel?: string; format?: 'json' | 'json-schema'; imageCount: number; keepAlive: string | number; options: { contextTokens: number; generationTokenLimit: number; temperature?: number; stop?: string[]; repeatPenalty?: number; frequencyPenalty?: number } };
+  requestMetadata?: { provider?: 'openai-compatible'; endpoint?: string; reasoningControl?: 'default' | 'on' | 'off'; stream: boolean; think: boolean; thinkLevel?: string; format?: 'json' | 'json-schema'; imageCount: number; keepAlive: string | number; options: { contextTokens: number; generationTokenLimit: number; temperature?: number; stop?: string[]; repeatPenalty?: number; frequencyPenalty?: number } };
   requestPayload?: string;
   raw: string;
   /** Network/provider failure for this exact call, when the stream did not complete. */
@@ -228,13 +228,13 @@ export interface ModelEvaluationResultSnapshot {
   /** Per-stage native model time; absent for legacy / unmeasured results. */
   readingProviderMs?: number | null;
   analysisProviderMs?: number | null;
-  /** Token counters reported by Ollama for the vision stage; absent in legacy records. */
+  /** Token counters reported by model for the vision stage; absent in legacy records. */
   readingTokens?: number | null;
-  /** Token counters reported by Ollama for the analysis stage; absent in legacy records. */
+  /** Token counters reported by model for the analysis stage; absent in legacy records. */
   analysisTokens?: number | null;
-  /** Weighted generation speed reported by Ollama, tokens per second; absent in legacy records. */
+  /** Weighted generation speed reported by model, tokens per second; absent in legacy records. */
   readingTokensPerSecond?: number | null;
-  /** Weighted generation speed reported by Ollama, tokens per second; absent in legacy records. */
+  /** Weighted generation speed reported by model, tokens per second; absent in legacy records. */
   analysisTokensPerSecond?: number | null;
   tokens: number | null;
   status: 'success' | 'failed' | 'cancelled';

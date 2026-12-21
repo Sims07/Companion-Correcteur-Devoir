@@ -167,3 +167,11 @@ it('keeps native model management and inference routes out of AI adapters', () =
     expect(code, file).not.toMatch(/\/api\/(?:tags|show|ps|generate|chat)\b|:11434\b/);
   }
 });
+
+it('reserves the retired transport name for shared persistent keys', () => {
+  const sources = import.meta.glob('../src/**/*.{ts,tsx}', { eager: true, query: '?raw', import: 'default' });
+  expect(Object.keys(sources).length).toBeGreaterThan(100);
+  for (const [path, source] of Object.entries(sources)) {
+    expect(String(source).replace(/companion-correcteur:ollama-(configuration|profiles):v1/g, ''), path).not.toMatch(/ollama/i);
+  }
+});

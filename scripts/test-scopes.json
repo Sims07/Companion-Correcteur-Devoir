@@ -538,7 +538,7 @@
     "tests/domain/generationRepetition.test.ts",
     "tests/domain/modelJson.test.ts",
     "tests/domain/modelTokenRate.test.ts",
-    "tests/domain/ollamaThinkingStream.test.ts",
+    "tests/domain/completionPreview.test.ts",
     "tests/domain/openAiCompletionStream.test.ts",
     "tests/domain/responsesOutput.test.ts",
     "tests/domain/storageDiagnostics.test.ts",

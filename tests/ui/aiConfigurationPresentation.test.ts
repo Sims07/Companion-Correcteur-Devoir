@@ -46,7 +46,7 @@ describe('AI configuration presentation', () => {
 
 it('reports the transport captured for analysis and excludes reading and aggregate rows', () => {
   expect(observedConfiguration([
-    { stage: 'reading', requestMetadata: { transport: 'ollama', reasoningControl: 'off', options: { generationTokenLimit: 1 } } },
+    { stage: 'reading', requestMetadata: { transport: 'openai', reasoningControl: 'off', options: { generationTokenLimit: 1 } } },
     { stage: 'analysis', requestCount: 3, requestMetadata: { transport: 'openai', options: { generationTokenLimit: 99 } } },
     { stage: 'analysis', requestMetadata: { transport: 'lmstudio-responses', reasoningControl: 'off',
       options: { generationTokenLimit: 4096, temperature: 0 } } },

@@ -4,7 +4,7 @@
 - Développer sur une branche dédiée et proposer une PR GitHub.
 - Chaque modification doit inclure les tests adaptés à la pyramide de tests : domaine/unitaire pour les règles, intégration pour les interactions, parcours navigateur pour les comportements visibles.
 - Ne considérer la fonctionnalité terminée qu'après CI verte, relecture du diff et fusion de la PR.
-- Préserver la confidentialité des copies et privilégier l'exécution locale avec Ollama.
+- Préserver la confidentialité des copies et privilégier l'exécution locale avec LM Studio.
 
 ## Design System
 - Composer les écrans métier avec les composants et les tokens partagés. Les feuilles métier gèrent la disposition et ne redéfinissent ni palette ni apparence des contrôles partagés.

@@ -87,7 +87,7 @@ export function createBackgroundCorrectionService(
   const settingsByAssignment = new Map<string, GradingModelSettings>();
   // Only teacher-provided reference subjects are reusable, never student copies.
   // Keep the cache in this worker session: do not reuse text across restarts or
-  // changed Ollama endpoints/models without a fresh reading.
+  // changed model endpoints/models without a fresh reading.
   const subjectTranscriptionCache = new Map<string, string>();
 
   async function getSubjectCacheKey(job: BackgroundCorrectionJob, settings: GradingModelSettings): Promise<string | null> {

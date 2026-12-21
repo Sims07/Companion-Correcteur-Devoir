@@ -79,7 +79,7 @@ export function scienceMethodProgress(entries: readonly DiagramLabArchiveEntry[]
       if (!best) for (const protocol of activeProtocols) needed.add(protocol);
       else {
         // Use exact evidence selected by the radar, not every historical attempt.
-        // Re-run only complete batteries whose native Ollama durations were not
+        // Re-run only complete batteries whose native model durations were not
         // archived (particularly old independent graph extractions).
         for (const source of candidate?.axes.coverage.evidence ?? []) {
           const entry = best.group.find(row => row.id === source.reportId);

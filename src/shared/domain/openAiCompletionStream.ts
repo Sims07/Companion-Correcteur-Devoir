@@ -1,4 +1,4 @@
-import { OllamaThinkingStream } from './ollamaThinkingStream.ts';
+import { CompletionPreview } from './completionPreview.ts';
 import { ResponsesOutput, isTokenCount, responsesMessage, responsesOutcome, responsesReasoning, type ResponsesDiagnostics, type ResponsesPayload } from './responsesOutput.ts';
 import { ServerSentEvents } from './serverSentEvents.ts';
 
@@ -10,7 +10,7 @@ export type OpenAiTokenUsage = { promptTokens?: number; completionTokens: number
  * arbitrary byte boundaries, including CRLF and multi-line data frames.
  */
 export class OpenAiCompletionStream {
-  private readonly collector = new OllamaThinkingStream();
+  private readonly collector = new CompletionPreview();
   private readonly events = new ServerSentEvents(data => this.consumePayload(data));
   private readonly responses = new ResponsesOutput();
   private reconciledMessage?: string;
@@ -41,7 +41,6 @@ export class OpenAiCompletionStream {
       this.consumePayload(this.jsonBuffer);
       this.jsonBuffer = '';
     }
-    this.collector.finish();
     if (this.responsesOptions && !this.responsesResult) {
       this.responsesResult = { outcome: this.responses.error || this.invalidFrame || !this.streaming ? 'failed' : 'interrupted' };
     }
@@ -88,7 +87,7 @@ export class OpenAiCompletionStream {
     }
     if (event.type === 'response.reasoning_text.delta' ||
         event.type === 'response.reasoning_summary_text.delta') {
-      if (typeof event.delta === 'string') this.collector.append(JSON.stringify({ message: { thinking: event.delta } }) + '\n');
+      if (typeof event.delta === 'string') this.collector.append({ thinking: event.delta });
       return;
     }
     if (event.type === 'response.completed' || event.type === 'response.incomplete' || event.type === 'response.failed') {
@@ -102,7 +101,7 @@ export class OpenAiCompletionStream {
     // LM Studio may send the final usage in an SSE frame without choices.
     if (event.type === 'message.delta' || event.type === 'reasoning.delta') {
       const key = event.type === 'message.delta' ? 'content' : 'thinking';
-      this.collector.append(JSON.stringify({ message: { [key]: event.content } }) + '\n');
+      this.collector.append({ [key]: event.content });
       return;
     }
     const stats = event.result?.stats;
@@ -121,7 +120,7 @@ export class OpenAiCompletionStream {
         : '';
     const rawThinking = segment?.reasoning_content ?? segment?.reasoning;
     const thinking = typeof rawThinking === 'string' ? rawThinking : '';
-    if (message || thinking) this.collector.append(JSON.stringify({ message: { content: message, thinking } }) + '\n');
+    if (message || thinking) this.collector.append({ content: message, thinking });
   }
   private consumeResponses(payload: ResponsesPayload): void {
     const status = payload.status;
@@ -150,7 +149,7 @@ export class OpenAiCompletionStream {
     // Terminal events repeat deltas. Use their full output only if no
     // fragments of that channel were received (some servers omit deltas).
     if (!this.collector.thinkingCharacters) {
-      this.collector.append(JSON.stringify({ message: { thinking: responsesReasoning(payload) } }) + '\n');
+      this.collector.append({ thinking: responsesReasoning(payload) });
     }
   }
 }

@@ -1,4 +1,4 @@
-/** Token budgets for a single local Ollama rubric audit.
+/** Token budgets for a single local model rubric audit.
  * Thinking consumes generation tokens before the final JSON can be written.
  * Keep the non-thinking path lightweight for small local machines.
  */

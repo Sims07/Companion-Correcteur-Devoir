@@ -6,7 +6,7 @@ import { EvaluationCampaigns } from '../../../src/evaluation/ui/components/Evalu
 
 const observation = (caseId: string, score: number | null): BiologyRadarObservation => ({
   id: caseId, campaignId: 'campaign-1', profileId: 'gemma', profile: 'Gemma e4b',
-  model: 'gemma4:e4b', provider: 'ollama', method: 'generative',
+  model: 'gemma4:e4b', provider: 'openai-compatible', method: 'generative',
   protocol: 'contract', caseId, recordedAt: '2026-11-12T10:00:00Z',
   status: 'success', score, referenceScore: 0, decisions: [],
 });

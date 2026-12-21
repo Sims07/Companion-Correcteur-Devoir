@@ -47,7 +47,7 @@ test('reopens two dated scores for the same model and selects the older method',
     const rows = ['contract', 'standard'].flatMap((protocol, i) =>
       ['A', 'B', 'C', 'D', 'E', 'F', 'G'].map(caseId => ({
         id: protocol + caseId, campaignId: protocol, profileId: 'q', profile: 'Qwen',
-        model: 'qwen:timeline', method: 'generative', provider: 'ollama', protocol, caseId,
+        model: 'qwen:timeline', method: 'generative', provider: 'openai-compatible', protocol, caseId,
         recordedAt: '2026-11-' + (12 + i) + 'T12:00:00Z', status: 'success',
         referenceScore: 5, score: i ? 3 : 5, decisions: Array.from({length:10}, (_, n) => ({
           id:'q'+n, expected:n % 2, awarded:i && n === 0 ? 1 : n % 2,

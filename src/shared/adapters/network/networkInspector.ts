@@ -3,8 +3,6 @@ import { subscribeGradingDiagnostics } from '../../ports/gradingDiagnostics.ts';
 import { clearGradingHistory, releaseGradingHistory, findGradingTarget, recordGradingCall, recordGradingTarget } from './gradingHistory.ts';
 import { isTokenCount } from '../../domain/responsesOutput.ts';
 import { getNetworkRequestMetadata, getSessionNetworkRequest } from '../../ports/networkRequestMetadata.ts';
-import { isOllamaInferenceRequest, readOllamaNativeTimings } from '../../domain/ollamaTimings.ts';
-import { OllamaThinkingStream } from '../../domain/ollamaThinkingStream.ts';
 import { isLmStudioChat, isOpenAiCompletionRequest, isOpenAiResponsesRequest, OpenAiCompletionStream } from '../../domain/openAiCompletionStream.ts';
 
 import type { NetworkRequestRecord } from '../../ports/networkInspection.ts';
@@ -346,36 +344,32 @@ function observeNetwork(originalFetch: typeof window.fetch) {
           const reader = clone.body!.getReader();
           readers.add(reader);
           const decoder = new TextDecoder();
-          // Streaming Ollama emits many tiny events. Keep a bounded diagnostic preview
+          // Streaming model emits many tiny events. Keep a bounded diagnostic preview
           // and the final event for native timings; never rerender for every token.
           let body = '';
-          let tail = '';
           let truncated = false;
           // Publish the first streamed packet immediately; throttle only subsequent ones.
           let lastPublishedAt = -Infinity;
           let publishedThinking = false;
           let publishedMessage = false;
-          const ollama = isOllamaInferenceRequest(url) ? new OllamaThinkingStream() : null;
           const completion = isOpenAiCompletionRequest(url) || responses || isLmStudioChat(url)
             ? new OpenAiCompletionStream(/text\/event-stream/i.test(response.headers.get('content-type') ?? '') || (!/application\/json/i.test(response.headers.get('content-type') ?? '') && /"stream"\s*:\s*true/.test(record.requestBody)),
               responses ? { expectsJson: metadata?.responsesExpectsJson ?? false, budget: generationBudget } : undefined)
             : null;
-          const message = () => ollama?.message ?? completion?.message ?? '';
-          const reasoning = () => ollama?.text ?? completion?.thinking ?? '';
-          const diagnosticPatch = () => ollama || completion ? {
+          const message = () => completion?.message ?? '';
+          const reasoning = () => completion?.thinking ?? '';
+          const diagnosticPatch = () => completion ? {
             thinkingBody: reasoning(),
-            thinkingCharacters: ollama?.thinkingCharacters ?? completion?.thinkingCharacters ?? 0,
+            thinkingCharacters: completion?.thinkingCharacters ?? 0,
             messageBody: message(),
-            messageCharacters: ollama?.messageCharacters ?? completion?.messageCharacters ?? 0,
+            messageCharacters: completion?.messageCharacters ?? 0,
             ...(completion?.finishReason ? { finishReason: completion.finishReason } : {}),
             ...(completion?.usage ? { tokenUsage: completion.usage } : {}),
             ...(responses && response.ok && completion?.responsesDiagnostics
               ? { responsesDiagnostics: completion.responsesDiagnostics } : {}),
           } : {};
           const append = (chunk: string) => {
-            ollama?.append(chunk);
             completion?.append(chunk);
-            tail = (tail + chunk).slice(-5_000);
             const available = Math.max(0, MAX_BODY_LENGTH - body.length);
             body += chunk.slice(0, available);
             if (chunk.length > available) truncated = true;
@@ -398,10 +392,8 @@ function observeNetwork(originalFetch: typeof window.fetch) {
               }
             }
             append(decoder.decode());
-            ollama?.finish();
             completion?.finish();
             update({ responseBody: preview(), ...diagnosticPatch(), durationMs: Math.round(performance.now() - started), state: response.ok ? 'success' : 'error',
-              ...(response.ok && isOllamaInferenceRequest(url) ? { providerTimings: readOllamaNativeTimings(tail) ?? readOllamaNativeTimings(body) } : {}),
             }, true);
           } catch (cause) {
             update({ responseBody: body, ...diagnosticPatch(), ...(responses && response.ok ? { responsesDiagnostics: {

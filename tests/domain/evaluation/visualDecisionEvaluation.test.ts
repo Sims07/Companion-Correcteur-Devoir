@@ -16,7 +16,7 @@ const result = (name: string, decisions: string[], score: number | null): ModelE
     criteria: [{ criterionId: 'quality', points: 1, assessmentStatus: score === null ? 'not-evaluated' : 'evaluated',
       confidence: 'low', rationale: '', evidence: 'Décision provisoire' }] },
   diagnosticRuns: [{ kind: 'model', model: name, promptId: 'decision.system-one',
-    requestMetadata: { provider: 'ollama', endpoint: 'http://localhost:11434/v1/systemone', imageCount: 1,
+    requestMetadata: { provider: 'openai-compatible', endpoint: 'http://localhost:11434/v1/systemone', imageCount: 1,
       stream: false, think: false, keepAlive: 'default', options: { contextTokens: 0, generationTokenLimit: 0 } },
     elapsedMs: 200, raw: JSON.stringify({ answers: Object.fromEntries(decisions.map((choice, i) =>
       ['expected_' + (i + 1), { type: 'choice', choice, probabilities: { [choice]: 0.61 }, confidence: 0.12 }])) }) }],

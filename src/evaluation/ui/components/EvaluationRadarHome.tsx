@@ -140,7 +140,7 @@ export function EvaluationRadarHome({
   const profileControls = <BiologyProfileControls {...selection} profiles={eligibleProfiles} profile={profile} busy={busy} />;
   const activeBio = profile && variants.find((candidate) =>
     candidate.method === profile.configuration.correctionMethod &&
-    candidate.provider === (profile.configuration.apiCompatible ? 'openai-compatible' : 'ollama'));
+    candidate.provider === 'openai-compatible');
   const bio = variants.find((candidate) => candidate.id === variantId) ??
     activeBio ?? (profile ? undefined : variants[0]);
   const sciences = [sci, ...compared.map((name) => science.find((c) => c.id === name))]
@@ -169,7 +169,7 @@ export function EvaluationRadarHome({
   const activeBioMethodAllowed = (id: 'standard' | 'contract') => enabled('biology', id) &&
     (!profile || enabled('biology', observedRadarMethodId('biology', biologyRunMethodLabel(
       id, profile.configuration.correctionMethod,
-      profile.configuration.apiCompatible ? 'openai-compatible' : 'ollama'))));
+      'openai-compatible'))));
   const activeBioMethod = activeBioMethodAllowed(bioMethod) ? bioMethod
     : (['contract', 'standard'] as const).find(activeBioMethodAllowed);
   const scientificProgress = useMemo(() => scienceMethodProgress(selectedScienceEntries, selectedModel, true), [selectedScienceEntries, selectedModel]);

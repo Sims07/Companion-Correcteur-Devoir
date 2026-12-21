@@ -44,7 +44,7 @@ export async function generateCopyAnnotations(
     'Déductions obligatoires : ' + JSON.stringify(deductions),
     'Résultats de correction : ' + JSON.stringify(criteria),
   ].join('\n');
-  const transport = aiTransport(settings.apiCompatible, endpoint);
+  const transport = aiTransport(endpoint);
   const think = settings.thinking ? (settings.thinkingLevel ?? true) : false;
   const turn = {
     model, store: false, think, omitReasoningParameter: settings.omitReasoningParameter,

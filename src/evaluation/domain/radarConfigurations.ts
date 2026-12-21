@@ -37,7 +37,7 @@ export function radarConfigurationLabel(profile: RadarModelConfiguration): strin
     + (config.analysisTopK === undefined ? '' : ' · k' + config.analysisTopK);
 }
 
-/** Translate the saved thinking choice into the actual Ollama/LM Studio request.
+/** Translate the saved thinking choice into the actual model/LM Studio request.
  * Chat Completions maps false -> reasoning_effort: none and a level -> that
  * exact reasoning_effort; never leave the backend to choose its default. */
 export function radarProfileThinking(configuration: {

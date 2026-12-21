@@ -231,7 +231,7 @@ export type DiagramFailureCategory = 'model-unavailable' | 'connection' | 'syste
  * Ambiguous errors stay ambiguous: do not mislabel them as model mistakes. */
 export function diagramFailureCategory(error?: string): DiagramFailureCategory | null {
   if (!error) return null;
-  if (/n.est pas install.|not installed|unknown model|model not found|ollama pull/i.test(error)) return 'model-unavailable';
+  if (/n.est pas install.|not installed|unknown model|model not found/i.test(error)) return 'model-unavailable';
   if (/injoignable|failed to fetch|networkerror|econnrefused|cors|connection refused/i.test(error)) return 'connection';
   if (/does not support chat|ne prend pas en charge le chat|modèle décisionnel utilisé en vision/i.test(error)) return 'unsupported-chat';
   if (/system one|systemone/i.test(error)) return 'system-one-unavailable';
@@ -273,7 +273,7 @@ export function diagramAnalysisDiagnostics(
     const smartZoom = exportedZoomDiagnostics(call.requestPayload, rubric);
     return {
       role: isRepair(call.promptId) ? 'repair' as const : 'primary' as const,
-      provider: call.requestMetadata?.provider === 'ollama' || call.requestMetadata?.provider === 'openai-compatible'
+      provider: call.requestMetadata?.provider === 'openai-compatible'
         ? call.requestMetadata.provider : null,
       imageCount: measured(call.requestMetadata?.imageCount, 100),
       elapsedMs: measured(call.elapsedMs, 24 * 3600 * 1000),
@@ -439,7 +439,7 @@ export function buildScientificDiagramProtocolReport(
       execution: { concurrency: configuration.parallelLevel, granularity: configuration.diagramGranularity },
     } : {}),
     ...(configuration ? { benchmarkSettings: {
-      transport: aiTransport(configuration.apiCompatible === true, configuration.endpoint),
+      transport: aiTransport(configuration.endpoint),
       thinking: configuration.thinkingLevel ?? configuration.thinking,
       contextLength: configuration.contextLength ?? null,
       temperature: configuration.analysisTemperature ?? null,
@@ -456,7 +456,7 @@ export function buildScientificDiagramProtocolReport(
       ? { graphEvidence: result.graphEvidence } : {}),
     thinkingRequested: configuration?.thinking ?? null,
     thinkingSetting: configuration?.thinkingLevel ?? configuration?.thinking ?? null,
-    // Only observable separate Ollama thinking chunks count as evidence that
+    // Only observable separate model thinking chunks count as evidence that
     // the provider actually emitted reasoning; do not export the text itself.
     thinkingObserved: (() => {
       const calls = result.diagnosticRuns?.filter((call) => call.kind === 'model' && call.stage === 'analysis') ?? [];

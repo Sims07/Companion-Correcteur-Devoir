@@ -23,7 +23,7 @@ export function hybridVisualLogprobIssue(config: VisualLogprobConfiguration, req
   const route = resolveVisualLogprobRoute(config);
   if (route.issue) return route.issue;
   // Only the native LM Studio transports implement intelligent zoom.
-  if (requireZoom && aiTransport(true, config.endpoint) === 'openai')
+  if (requireZoom && aiTransport(config.endpoint) === 'openai')
     return 'Le zoom intelligent nécessite Chat natif LM Studio ou Responses API.';
   return undefined;
 }

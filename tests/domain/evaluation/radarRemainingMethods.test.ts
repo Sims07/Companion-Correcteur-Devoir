@@ -36,7 +36,7 @@ function observation(protocol: 'contract' | 'standard', caseId: string,
   profileId = 'profile-a', status = 'success'): BiologyRadarObservation {
   return {
     id: protocol + ':' + profileId + ':' + caseId, campaignId: protocol,
-    profile: profileId, profileId, model: 'qwen:4b', provider: 'ollama',
+    profile: profileId, profileId, model: 'qwen:4b', provider: 'openai-compatible',
     method: 'generative', protocol, caseId, recordedAt: '2026-11-14T10:00:00Z',
     status, score: 7, referenceScore: 7,
     decisions: Array.from({ length: 10 }, (_, index) => ({

@@ -131,7 +131,7 @@ describe('UI design system', () => {
     expect(mainEntry).toContain("import './shared/ui/design-system/controls.css';");
     expect(appComponent).toContain('id="diagnostic-strategy"');
     expect(appComponent).toContain('value={diagnosticStrategy}');
-    expect(modelSelectStylesheet).not.toContain('.ollama-panel select {');
+    expect(modelSelectStylesheet).not.toContain('.ai-panel select {');
     expect(modelSelectStylesheet).toContain('var(--ds-color-border)');
     expect(designSystemControls).toContain('select:not([multiple])');
     expect(designSystemControls).toContain('appearance: none;');

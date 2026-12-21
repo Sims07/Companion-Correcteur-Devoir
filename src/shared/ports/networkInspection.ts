@@ -2,7 +2,6 @@ import type { AiWave } from '../domain/aiCallScheduling.ts';
 import type { GradingCallDiagnostic, GradingTargetDiagnostic } from '../domain/gradingDiagnostics.ts';
 import type { ResponsesDiagnostics } from '../domain/responsesOutput.ts';
 import type { SmartZoomRequestDiagnostics } from './networkRequestMetadata.ts';
-import type { OllamaNativeTimings } from '../domain/ollamaTimings.ts';
 import type { OpenAiTokenUsage } from '../domain/openAiCompletionStream.ts';
 
 export type NetworkRequestState = 'pending' | 'success' | 'error';
@@ -17,7 +16,6 @@ export type NetworkRequestRecord = {
   /** Elapsed browser time, diagnostic only. */
   durationMs: number | null;
   /** Native model time, never inferred from browser elapsed time. */
-  providerTimings?: OllamaNativeTimings | null;
   /** Usage from the final OpenAI-compatible event, when provided. */
   tokenUsage?: OpenAiTokenUsage;
   responsesDiagnostics?: ResponsesDiagnostics;
@@ -35,7 +33,7 @@ export type NetworkRequestRecord = {
   responseHeaders: Record<string, string>;
   requestBody: string;
   responseBody: string;
-  /** Thinking fragments explicitly transmitted by Ollama or Chat Completions (not inferred). */
+  /** Thinking fragments explicitly transmitted by the server (not inferred). */
   thinkingBody?: string;
   /** Total received characters; the preview can be truncated. */
   thinkingCharacters?: number;

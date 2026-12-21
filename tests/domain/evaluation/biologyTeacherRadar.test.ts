@@ -20,7 +20,7 @@ function observation(caseId: string, overrides: Partial<BiologyRadarObservation>
     id: 'p' + (index + 1), expected: value as 0 | 1, awarded: value,
   }));
   return {
-    id: 'test:' + caseId, profileId: 'p', profile: 'Qwen', model: 'qwen:4b', provider: 'ollama',
+    id: 'test:' + caseId, profileId: 'p', profile: 'Qwen', model: 'qwen:4b', provider: 'openai-compatible',
     method: 'generative', protocol: 'contract', caseId, recordedAt: '2026-11-11T11:00:00Z',
     status: 'success', score: decisions.reduce((sum, decision) => sum + decision.awarded, 0),
     referenceScore: expected[caseId]!.reduce((sum, value) => sum + value, 0), decisions,

@@ -8,7 +8,7 @@ describe('archived native Ollama timing', () => {
   it('persists native duration separately from browser elapsed time through graph reports', () => {
     const runs: BlindVisualObservationRun[] = DIAGRAM_SENSITIVITY_CASES.map((testCase) => ({
       caseId: testCase.id, repetition: 1, profileId: 'p', profileName: 'Vision locale',
-      model: 'qwen:4b', provider: 'ollama-local', status: 'success',
+      model: 'qwen:4b', provider: 'openai-compatible', status: 'success',
       durationMs: 37_000_000, providerDurationMs: 60_000,
       observations: { ...testCase.gold }, arrowCount: 2, containmentCount: 1,
     }));

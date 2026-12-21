@@ -15,6 +15,6 @@ export function supportsInspectionStrategy(method: InspectionStrategy, config: {
   correctionMethod?: string; apiCompatible?: boolean; endpoint?: string;
 }): boolean {
   if (config.correctionMethod !== 'generative') return false;
-  const transport = aiTransport(config.apiCompatible === true, config.endpoint ?? '');
+  const transport = aiTransport(config.endpoint ?? '');
   return method === 'parallel-no-zoom' || transport === 'lmstudio-chat' || transport === 'lmstudio-responses';
 }

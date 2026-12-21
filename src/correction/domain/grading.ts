@@ -97,7 +97,7 @@ function normalizeCriteria(parsed: Record<string, unknown>): unknown[] | null {
     }));
   }
 
-  // A few Ollama models use a more natural `scores`/`criterionScores` object
+  // A few models use a more natural `scores`/`criterionScores` object
   // despite being asked for `criteria`. Accept it only when it is unambiguously
   // keyed by criterion id; the normal validation still enforces the full rubric.
   for (const key of ['criterionScores', 'scores']) {

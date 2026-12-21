@@ -29,7 +29,7 @@ function makeRecord(caseId: CaseId, choices: Record<string, number | null> = {},
     transcription: fixture.transcription, raw: 'synthetic test', diagnosticRuns: [{
       kind: 'model', stage: 'analysis', model: 'qwen3.5:4b', promptId: 'grade', promptVersion: 1,
       elapsedMs: 2000, raw: 'synthetic test', requestPayload: 'PRIVATE_IMAGE_BASE64',
-      requestMetadata: { endpoint: 'https://PRIVATE_HOST.example', provider: 'ollama', stream: false, think: false,
+      requestMetadata: { endpoint: 'https://PRIVATE_HOST.example', provider: 'openai-compatible', stream: false, think: false,
         imageCount: 0, keepAlive: 0, options: { contextTokens: 4096, generationTokenLimit: 2048 } },
     }],
   };

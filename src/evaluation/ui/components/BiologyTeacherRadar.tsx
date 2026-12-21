@@ -88,7 +88,7 @@ export function BiologyTeacherRadar({ history, profiles, busy, onEvaluate, onSho
     const method = profile.configuration.correctionMethod;
     // Match the model actually sent by the current evaluation runner.
     const model = profile.configuration.analysisModel;
-    const provider = profile.configuration.apiCompatible ? 'openai-compatible' : 'ollama';
+    const provider = 'openai-compatible';
     return { profile, model, provider, method,
       id: [provider, method, model, profile.id].join('::') };
   }).filter((item) => item.model.trim().length > 0 && item.method !== 'visual-decision');

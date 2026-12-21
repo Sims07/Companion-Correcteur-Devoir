@@ -11,7 +11,7 @@ const pendingRecord = {
     id: 'pending-request',
     startedAt: '2026-11-03T08:00:00.000Z',
     method: 'POST',
-    url: 'http://localhost:11434/api/chat',
+    url: 'http://localhost:1234/v1/chat/completions',
     intent: 'Lire et transcrire une page',
     context: 'Modèle qwen3.5:4b',
     state: 'pending',
@@ -67,12 +67,10 @@ describe('NetworkInspector live request feedback', () => {
     expect(container.textContent).toContain('Rejets 1/3');
     expect(container.textContent).toContain('Conclusion sans outil : budget de zoom atteint');
   });
-  it('displays native Ollama and end-to-end LM Studio rates beside durations', async () => {
+  it('displays end-to-end LM Studio rates beside durations', async () => {
     mockNetworkHistory.records = [
       { ...pendingRecord, id: 'lm', url: 'https://macmini.local:8443/v1/chat/completions',
         state: 'success', status: 200, durationMs: 20_000, tokenUsage: { promptTokens: 900, completionTokens: 400 } },
-      { ...pendingRecord, id: 'ollama', state: 'success', status: 200, durationMs: 25_000,
-        providerTimings: { totalMs: 22_000, generationMs: 10_000, evalCount: 600, promptEvalCount: 700 } },
       { ...pendingRecord, id: 'unknown', url: 'https://macmini.local:8443/v1/chat/completions',
         state: 'success', status: 200, durationMs: 12_000 },
     ];
@@ -83,14 +81,9 @@ describe('NetworkInspector live request feedback', () => {
     const rows = [...container.querySelectorAll('.network-request-row')];
     expect(rows[0]?.textContent).toContain('20.0 tok/s');
     expect(rows[0]?.textContent).toContain('20.00 s');
-    expect(rows[1]?.textContent).toContain('60.0 tok/s');
-    expect(rows[1]?.textContent).toContain('22.00 s');
-    expect(rows[2]?.textContent).not.toContain('tok/s');
+    expect(rows[1]?.textContent).not.toContain('tok/s');
     expect(container.textContent).toContain('Débit bout-en-bout estimé');
     expect(container.textContent).toContain('Tokens générés : 400');
-    await act(async () => { rows[1]?.dispatchEvent(new MouseEvent('click', { bubbles: true })); });
-    expect(container.textContent).toContain('Vitesse native de génération (Ollama)');
-    expect(container.textContent).toContain('Tokens générés : 600');
   });
 
   it('does not start a stopwatch refresh interval when there are no pending requests', async () => {
@@ -209,10 +202,9 @@ describe('NetworkInspector live request feedback', () => {
     expect(container.querySelector('.network-detail-body--single')).toBeNull();
   });
 
-  it('recovers message.content from a prior raw NDJSON history without new stored fields', async () => {
+  it('recovers message.content from a prior raw SSE history without new stored fields', async () => {
     mockNetworkHistory.records = [{ ...pendingRecord, state: 'success', status: 200,
-      responseBody: JSON.stringify({ message: { content: 'Première ' } }) + '\n' +
-        JSON.stringify({ message: { content: 'réponse' } }) + '\n',
+      responseBody: 'data: {"choices":[{"delta":{"content":"Première réponse"}}]}\n\n',
     }];
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -226,7 +218,7 @@ describe('NetworkInspector live request feedback', () => {
     expect(container.textContent).toContain('Première réponse');
   });
 
-  it('explains why Message is still empty while Ollama has not produced final content', async () => {
+  it('explains why Message is still empty while the server has not produced final content', async () => {
     mockNetworkHistory.records = [{ ...pendingRecord, status: 200, thinkingBody: 'Analyse en cours' }];
     container = document.createElement('div');
     document.body.appendChild(container);
@@ -237,7 +229,7 @@ describe('NetworkInspector live request feedback', () => {
         .find((button) => button.textContent === 'Message')
         ?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
-    expect(container.textContent).toContain('Aucun fragment de message.content reçu pour le moment');
+    expect(container.textContent).toContain('Aucun fragment de réponse finale reçu pour le moment');
   });
 
   it('explains when a model exposes no Thinking, without claiming it is thinking', async () => {
@@ -306,30 +298,13 @@ describe('NetworkInspector live request feedback', () => {
     expect(container.textContent).toContain('Only reasoning');
   });
 
-  it('shows Ollama native time first and preserves browser elapsed time for the diagnostic', async () => {
-    mockNetworkHistory.records = [{
-      ...pendingRecord, id: 'native-ollama', state: 'success', status: 200, durationMs: 37_126_720,
-      providerTimings: { totalMs: 81_920, loadMs: 4_600, promptEvaluationMs: 46_050, generationMs: 31_180 },
-    }];
-    container = document.createElement('div');
-    document.body.appendChild(container);
-    root = createRoot(container);
-    await act(async () => { root?.render(<NetworkInspector />); });
-    expect(container.querySelector('.network-request-row .network-duration')?.textContent).toContain('81.92 s');
-    expect(container.querySelector('.network-request-row .network-duration')?.textContent).not.toContain('37126');
-    expect(container.textContent).toContain('Temps navigateur : 37126.72 s');
-    expect(container.textContent).toContain('veille, attente ou interruption possible');
-  });
-
-  it('never substitutes browser time for missing Ollama metadata', async () => {
+  it('reports elapsed browser time without native metadata', async () => {
     mockNetworkHistory.records = [{ ...pendingRecord, state: 'success', status: 200, durationMs: 37_126_720 }];
     container = document.createElement('div');
     document.body.appendChild(container);
     root = createRoot(container);
     await act(async () => { root?.render(<NetworkInspector />); });
-    expect(container.querySelector('.network-request-row .network-duration')?.textContent).toContain('Non mesuré');
-    expect(container.querySelector('.network-request-row .network-duration')?.textContent).not.toContain('37126');
-    expect(container.textContent).toContain('Temps navigateur : 37126.72 s');
+    expect(container.querySelector('.network-request-row .network-duration')?.textContent).toContain('37126.72 s');
   });
 
 

@@ -204,7 +204,7 @@ describe('portable local backup (localhost to PWA)', () => {
     const observations = ['qwen:4b', 'gemma:4b'].flatMap((model) =>
       ['A', 'B', 'C', 'D', 'E', 'F', 'G'].map((caseId) => ({
         id: model + ':' + caseId, profileId: model, profile: model, model,
-        provider: 'ollama', method: 'generative', protocol: 'contract',
+        provider: 'openai-compatible', method: 'generative', protocol: 'contract',
         caseId, recordedAt: '2026-11-11T12:00:00Z', status: 'success',
         score: 5, referenceScore: 5,
         decisions: Array.from({ length: 10 }, (_, index) => ({

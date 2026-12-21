@@ -6,15 +6,15 @@ import type { ModelEvaluationRecord } from '../../../src/evaluation/domain/model
 import type { TimelinePoint } from '../../../src/evaluation/domain/radarTimeline.ts';
 import type { BiologyRadarObservation } from '../../../src/evaluation/domain/biologyTeacherRadar.ts';
 
-const config = {id:'p',name:'P',analysisModel:'llm',visionModel:'ocr',apiCompatible:false,endpoint:'http://private.local',
+const config = {id:'p',name:'P',analysisModel:'llm',visionModel:'ocr',apiCompatible:true,endpoint:'http://private.local',
   apiKey:'private-token',thinking:false,criterionByCriterion:true,correctionMethod:'generative' as const,analysisTemperature:0.15};
 const row: BiologyRadarObservation = {id:'r',campaignId:'c',recordedAt:'2026-12-01',caseId:'A',profileId:'p',profile:'P',
-  model:'llm',method:'generative',provider:'ollama',protocol:'standard',status:'success',score:9,referenceScore:10,decisions:[]};
-const point: TimelinePoint = {id:'c|standard|ollama::generative::llm',date:row.recordedAt,model:'llm',
+  model:'llm',method:'generative',provider:'openai-compatible',protocol:'standard',status:'success',score:9,referenceScore:10,decisions:[]};
+const point: TimelinePoint = {id:'c|standard|openai-compatible::generative::llm',date:row.recordedAt,model:'llm',
   label:'Standard',prompts:[],score:90,axes:{accuracy:90}};
 describe('Radar promotion evidence', () => {
   it('recovers the unique applied historical record and refuses ambiguous or absent matches', () => {
-    const record = {completedAt:row.recordedAt,campaignId:'c',configurations:[config],
+    const record = {completedAt:row.recordedAt,campaignId:'c',configurations:[{...config,omitReasoningParameter:false}],
       results:[{profileId:'p',status:'success'}]} as ModelEvaluationRecord;
     expect(biologyPromotion(point,[row],[record]).profile).toMatchObject({validatedWorkload:'standard',parameters:{temperature:.15}});
     for (const records of [[],[record,record],[{...record,campaignId:'another'}]]) {
@@ -22,6 +22,7 @@ describe('Radar promotion evidence', () => {
     }
   });
   it('carries hybrid role, actual transport, scheduling, zoom budgets and model defaults without credentials', () => {
+    expect(recordedProfile({...config,apiCompatible:false})).toBeUndefined();
     const p = recordedProfile({...config,apiCompatible:true,endpoint:'https://private.local/v1/responses',parallelLevel:8,
       inspectionConcurrency:2,smartZoomCopyBudget:6,smartZoomRejections:2,callScheduling:'synchronized-waves',
       sharedResponsesCorrection:true},'direct-image-decision-hybrid-zoom')!;
@@ -31,7 +32,7 @@ describe('Radar promotion evidence', () => {
     expect(JSON.stringify(p)).not.toMatch(/private|endpoint|apiKey/);
     expect(promotionCompatibility(p)).toBeUndefined();
     expect(promotionCompatibility({...p,parameters:{...p.parameters,apiKey:'sensitive'}} as typeof p)).toBeTruthy();
-    expect(promotionCompatibility({...p,validatedTransport:'ollama'})).toBeTruthy();
+    expect(promotionCompatibility({...p,validatedTransport:'openai'})).toBeTruthy();
   });
   it('keeps graph methods and incomplete biological evidence out of Correction', () => {
     expect(promotionIssue(diagramPromotion({...point,scienceMethod:'graph-first-v2'},[]))).toMatch(/Incompatible/);

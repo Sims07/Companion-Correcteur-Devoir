@@ -17,11 +17,11 @@ interface Props {
 }
 
 export function AiConnectionFields(props: Props) {
-  const { prefix, endpoint, apiCompatible, disabled, connecting } = props;
-  const transport = aiTransport(apiCompatible, endpoint);
+  const { prefix, endpoint, disabled, connecting } = props;
+  const transport = aiTransport(endpoint);
   const lmStudio = transport === 'lmstudio-chat' || transport === 'lmstudio-responses';
   const providerId = prefix === 'ai' ? 'ai-provider-type' : 'evaluation-provider';
-  const endpointId = prefix === 'ai' ? 'ollama-endpoint' : 'evaluation-ollama-endpoint';
+  const endpointId = prefix === 'ai' ? 'ai-endpoint' : 'evaluation-ai-endpoint';
   return <div className="ai-config-connection">
     <div className="evaluation-config-field">
       <label className="field-label" htmlFor={providerId}>Connexion IA</label>
