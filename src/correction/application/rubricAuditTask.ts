@@ -3,7 +3,7 @@ import { rubricEvaluationSignature, type Rubric } from '../domain/rubric.ts';
 import type { RubricAuditReport, RubricAuditSession } from '../domain/rubricAudit.ts';
 
 /** The task lives outside the rubric panel: navigating to diagnostics must not
- * forget an ongoing Ollama request or enable another identical request. */
+ * forget an ongoing IA request or enable another identical request. */
 export type { RubricAuditPhase } from '../ports/rubricAudit.ts';
 export type RubricAuditTaskState = 'idle' | 'running' | 'success' | 'error' | 'canceled';
 export interface RubricAuditTaskSnapshot {
@@ -18,7 +18,7 @@ export interface RubricAuditTaskSnapshot {
   answerCharacters?: number;
   chunksReceived?: number;
   lastActivityAt?: number;
-  /** Exact Ollama counter available once the stream finishes. */
+  /** Exact IA counter available once the stream finishes. */
   generatedTokens?: number;
   report?: RubricAuditReport;
   error?: string;
@@ -56,6 +56,7 @@ export interface LaunchRubricAudit {
   assignmentId: string;
   rubric: Rubric;
   endpoint: string;
+  apiKey?: string;
   model: string;
   thinking?: boolean;
 }
@@ -63,8 +64,8 @@ export interface LaunchRubricAudit {
 /** Includes network, response validation and locally persisted results.
  * Cancellation never replaces the last verified audit. */
 export async function launchRubricAuditTask(
-  { assignmentId, rubric, endpoint, model, thinking = false }: LaunchRubricAudit,
-  auditRubricWithOllama: RubricAuditor,
+  { assignmentId, rubric, endpoint, apiKey, model, thinking = false }: LaunchRubricAudit,
+  auditLocalRubric: RubricAuditor,
 ): Promise<void> {
   if (getRubricAuditTask(assignmentId).state === 'running') return;
   const controller = new AbortController();
@@ -73,8 +74,8 @@ export async function launchRubricAuditTask(
   const startedAt = Date.now();
   publish(assignmentId, { state: 'running', signature, model, thinking, startedAt, phase: 'waiting' });
   try {
-    const report = await auditRubricWithOllama(rubric, {
-      endpoint, model, thinking, signal: controller.signal,
+    const report = await auditLocalRubric(rubric, {
+      endpoint, apiKey, model, thinking, signal: controller.signal,
       onProgress: (progress) => {
         if (controllers.get(assignmentId) === controller && !controller.signal.aborted) {
           publish(assignmentId, { state: 'running', signature, model, thinking, startedAt, ...progress });

@@ -6,7 +6,7 @@ import { createVoiceNotebookTransport, suggestVoiceWorkbookColumns } from './cor
 import { radarPromotionStorage } from './evaluation/adapters/storage/radarPromotions.ts';
 import { publicationCatalogue } from './evaluation/adapters/storage/publicationCatalogue.ts';
 import { RubricAuditProvider } from './correction/ui/RubricAuditContext.tsx';
-import { auditRubricWithOllama } from './correction/adapters/ai/rubricAuditOllama.ts';
+import { auditLocalRubric } from './correction/adapters/ai/localRubricAudit.ts';
 import { ScientificDiagramDraftProvider } from './shared/ui/ScientificDiagramDraftContext.tsx';
 import { loadScientificDiagramDraft, saveScientificDiagramDraft, clearScientificDiagramDraft } from './shared/adapters/storage/scientificDiagramDraft.ts';
 import { ExperimentTransportsProvider } from './evaluation/ui/ExperimentTransportsContext.tsx';
@@ -139,7 +139,7 @@ const browserOperations: BrowserOperations = {
 createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <BrowserOperationsProvider operations={browserOperations}>
-    <RubricAuditProvider auditor={auditRubricWithOllama}>
+    <RubricAuditProvider auditor={auditLocalRubric}>
     <ScientificDiagramDraftProvider repository={{ loadScientificDiagramDraft, saveScientificDiagramDraft, clearScientificDiagramDraft }}>
     <ExperimentTransportsProvider transports={{ sendChat: sendLmStudioDiagramTurn, sendZoom: sendLmStudioZoomDiagramTurn, probeLogprobs: probeVisualLogprobs, readArrowPixels }}>
     <App voiceNotebook={voiceNotebook} experimentalLab={laboratory} publishedExecutionProfiles={publications} radarPromotions={radarPromotions} operationalStorage={operationalStorage} workspacePreferencesStorage={workspacePreferencesStorage} evaluationVision={evaluationVision} service={correctionWorkspaceService} archiveService={localCorrectionService} evaluationService={modelEvaluationService} diagramLabArchive={diagramLabArchive} storageDiagnosticsService={storageDiagnosticsService} backgroundCorrectionService={backgroundCorrectionService} diagramAnalysisService={scientificDiagramAnalysisService} releasePilotModels={unloadPilotOllamaModels} />

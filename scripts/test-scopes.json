@@ -24,7 +24,7 @@
     "tests/adapters/ai/openAiScientificDiagramAnalyzer.test.ts",
     "tests/adapters/ai/prompts/scientificDiagramObservation.test.ts",
     "tests/adapters/ai/questionContract.integration.test.ts",
-    "tests/adapters/ai/rubricAuditOllama.test.ts",
+    "tests/adapters/ai/localRubricAudit.test.ts",
     "tests/adapters/ai/rubricExplicitGroups.test.ts",
     "tests/adapters/ai/rubricScientificPrompts.test.ts",
     "tests/adapters/ai/rubricStructuring.test.ts",

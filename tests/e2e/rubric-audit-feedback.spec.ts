@@ -1,4 +1,5 @@
 import { expect, test } from '@playwright/test';
+import { auditFrame as frame } from '../helpers/auditFrame.ts';
 
 test('rubric audit stays visible across diagnostics, blocks duplicates and completes with feedback', async ({ page }) => {
   await page.goto('/');
@@ -14,27 +15,27 @@ test('rubric audit stays visible across diagnostics, blocks duplicates and compl
     localStorage.setItem('companion-correcteur:active-assignment:v1', 'assignment-default');
     localStorage.removeItem('companion:correction-ai:v1');
     localStorage.setItem('companion-correcteur:ollama-configuration:v1', JSON.stringify({
-      endpoint: 'http://localhost:11434', apiCompatible: false,
+      endpoint: 'http://localhost:1234', apiCompatible: true,
       visionModel: 'qwen-local', analysisModel: 'qwen-local', analysisThinking: true,
     }));
   });
 
   let requests = 0;
   const modes: boolean[] = [];
-  const tokenBudgets: Array<{ num_predict: number; num_ctx?: number }> = [];
+  const tokenBudgets: Array<{ max_tokens: number; temperature: number }> = [];
   let release!: () => void;
   const gate = new Promise<void>((resolve) => { release = resolve; });
-  await page.route('**/api/chat', async (route) => {
+  await page.route('**/v1/chat/completions', async (route) => {
     requests += 1;
     const payload = route.request().postDataJSON() as {
-      think: boolean; stream: boolean; options: { num_predict: number; num_ctx?: number };
+      reasoning_effort: string; stream: boolean; temperature: number; max_tokens: number;
     };
     expect(payload.stream).toBe(true);
-    modes.push(payload.think);
-    tokenBudgets.push(payload.options);
-    await gate; // Ollama can take several minutes; inspect feedback while waiting.
+    modes.push(payload.reasoning_effort === 'medium');
+    tokenBudgets.push({ temperature: payload.temperature, max_tokens: payload.max_tokens });
+    await gate; // IA can take several minutes; inspect feedback while waiting.
     try {
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ done: true,
+      await route.fulfill({ status: 200, contentType: 'text/event-stream', body: frame({ done: true,
         message: { content: JSON.stringify({ issues: [] }) },
       }) });
     } catch { /* A teacher may cancel the pending browser request. */ }
@@ -60,7 +61,7 @@ test('rubric audit stays visible across diagnostics, blocks duplicates and compl
     await expect(page.getByRole('button', { name: /Continuer vers les copies/ })).toBeDisabled();
     await expect.poll(() => requests).toBe(1);
     expect(modes).toEqual([false]);
-    expect(tokenBudgets).toEqual([{ temperature: 0, num_predict: 3584 }]);
+    expect(tokenBudgets).toEqual([{ temperature: 0, max_tokens: 3584 }]);
 
     await page.getByRole('button', { name: 'Suivi & diagnostic' }).click();
     await page.goBack();
@@ -93,20 +94,20 @@ test('teacher can cancel a pending rubric audit and retains the option to retry'
     localStorage.setItem('companion-correcteur:active-assignment:v1', 'assignment-default');
     localStorage.removeItem('companion:correction-ai:v1');
     localStorage.setItem('companion-correcteur:ollama-configuration:v1', JSON.stringify({
-      endpoint: 'http://localhost:11434', apiCompatible: false,
+      endpoint: 'http://localhost:1234', apiCompatible: true,
       visionModel: 'qwen-local', analysisModel: 'qwen-local',
     }));
   });
 
   let requests = 0;
-  await page.route('**/api/chat', async (route) => {
+  await page.route('**/v1/chat/completions', async (route) => {
     requests += 1;
     if (requests === 1) {
       await new Promise<void>((resolve) => {
         route.request().failure() ? resolve() : setTimeout(resolve, 2200);
       });
     }
-    try { await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ done: true, message: { content: '{"issues":[]}' } }) }); }
+    try { await route.fulfill({ status: 200, contentType: 'text/event-stream', body: frame({ done: true, message: { content: '{"issues":[]}' } }) }); }
     catch { /* Canceled request. */ }
   });
   await page.reload();
@@ -143,7 +144,7 @@ test('AI recommendations become a guided teacher dialogue even if the result arr
     localStorage.setItem('companion-correcteur:active-assignment:v1', 'assignment-default');
     localStorage.removeItem('companion:correction-ai:v1');
     localStorage.setItem('companion-correcteur:ollama-configuration:v1', JSON.stringify({
-      endpoint: 'http://localhost:11434', apiCompatible: false,
+      endpoint: 'http://localhost:1234', apiCompatible: true,
       visionModel: 'qwen-local', analysisModel: 'qwen-local',
     }));
   });
@@ -151,11 +152,11 @@ test('AI recommendations become a guided teacher dialogue even if the result arr
   let release!: () => void;
   const gate = new Promise<void>((resolve) => { release = resolve; });
   let requests = 0;
-  await page.route('**/api/chat', async (route) => {
+  await page.route('**/v1/chat/completions', async (route) => {
     requests += 1;
     await gate;
     try {
-      await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ done: true,
+      await route.fulfill({ status: 200, contentType: 'text/event-stream', body: frame({ done: true,
         message: { content: JSON.stringify({ issues: [
           { ref: 'C1.S1', priority: 'high',
             reason: 'Critère subjectif sans seuil de tolérance.',
@@ -210,7 +211,7 @@ test('AI recommendations become a guided teacher dialogue even if the result arr
 });
 
 
-test('teacher can recover an already completed Ollama JSON response without spending another model run', async ({ page }) => {
+test('teacher can recover an already completed IA JSON response without spending another model run', async ({ page }) => {
   await page.goto('/');
   await page.evaluate(() => {
     localStorage.setItem('companion-correcteur:assignments:v1', JSON.stringify([{
@@ -225,7 +226,7 @@ test('teacher can recover an already completed Ollama JSON response without spen
     localStorage.setItem('companion-correcteur:active-assignment:v1', 'assignment-default');
   });
   let requests = 0;
-  await page.route('**/api/chat', async (route) => {
+  await page.route('**/v1/chat/completions', async (route) => {
     requests += 1;
     await route.abort();
   });
@@ -243,7 +244,7 @@ test('teacher can recover an already completed Ollama JSON response without spen
         options: ['Oui', 'Non'], suggestion: 'Tolérer des traces qui ne nuisent pas à la lecture.' },
     ] }) },
   };
-  await page.getByLabel('Réponse du modèle (JSON brut ou réponse complète Ollama)').fill(JSON.stringify(recovered));
+  await page.getByLabel('Réponse du modèle (JSON brut ou réponse complète IA)').fill(JSON.stringify(recovered));
   await page.getByRole('button', { name: 'Charger les questions déjà générées' }).click();
   await expect(page.getByText('Résultat récupéré : les questions de l’IA sont disponibles ci-dessous.')).toBeVisible();
   await expect(page.getByText('Des traces légères de gommage sont-elles autorisées ?')).toBeVisible();

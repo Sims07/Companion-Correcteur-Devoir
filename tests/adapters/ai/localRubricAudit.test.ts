@@ -1,46 +1,47 @@
 import { describe, expect, it, vi } from 'vitest';
-import { auditRubricWithOllama } from '../../../src/correction/adapters/ai/rubricAuditOllama.ts';
+import { auditLocalRubric } from '../../../src/correction/adapters/ai/localRubricAudit.ts';
 import { rubricAuditTokenBudget } from '../../../src/correction/domain/rubricAuditGenerationBudget.ts';
 import type { Rubric } from '../../../src/correction/domain/rubric.ts';
+import { auditFrame as frame } from '../../helpers/auditFrame.ts';
 
 const rubric: Rubric = { title: 'Mitose', criteria: [{ id: 'title', title: 'Titre', description: 'Titre descriptif', maxPoints: 1 }] };
 
-describe('audit barème local Ollama', () => {
+describe('audit barème local IA', () => {
   it('n’envoie que le barème, sans images, puis vérifie la réponse', async () => {
     const mock = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
-      const payload = JSON.parse(String(init?.body)) as { messages: Array<{ content: string }>; stream: boolean; think: boolean; model: string };
+      const payload = JSON.parse(String(init?.body)) as { messages: Array<{ content: string }>; stream: boolean; reasoning_effort: string; model: string };
       expect(payload.messages[0].content).toContain('Mitose');
       expect(payload.messages[0].content).not.toContain('base64');
       expect(payload.stream).toBe(true);
-      expect(payload.think).toBe(false);
+      expect(payload.reasoning_effort).toBe('none');
       expect(payload.model).toBe('qwen');
-      return new Response(JSON.stringify({ done: true, message: { content: '{"issues":[]}' } }), { status: 200 });
+      return new Response(frame({ done: true, message: { content: '{"issues":[]}' } }), { status: 200 });
     });
-    const report = await auditRubricWithOllama(rubric, { endpoint: 'http://localhost:11434', model: 'qwen' }, mock as typeof fetch);
+    const report = await auditLocalRubric(rubric, { endpoint: 'http://localhost:1234', model: 'qwen' }, mock as typeof fetch);
     expect(report.issues).toEqual([]);
     expect(mock).toHaveBeenCalledOnce();
   });
 
   it('transmet exactement la préférence Thinking à l’audit du barème et à son enrichissement scientifique', async () => {
     const values: boolean[] = [];
-    const budgets: Array<{ num_predict: number; num_ctx?: number }> = [];
+    const budgets: Array<{ max_tokens: number; temperature: number }> = [];
     const fetcher = vi.fn<typeof fetch>(async (_url, init) => {
-      const request = JSON.parse(String(init?.body)) as { think: boolean; stream: boolean; format: string; options: { num_predict: number; num_ctx?: number }; messages: Array<{ content: string }> };
-      values.push(request.think);
-      budgets.push(request.options);
+      const request = JSON.parse(String(init?.body)) as { reasoning_effort: string; stream: boolean; response_format: { type: string }; temperature: number; max_tokens: number; messages: Array<{ content: string }> };
+      values.push(request.reasoning_effort === 'medium');
+      budgets.push({ temperature: request.temperature, max_tokens: request.max_tokens });
       expect(request.stream).toBe(true);
-      expect(request.format).toBe('json');
+      expect(request.response_format.type).toBe('json_object');
       expect(request.messages[0].content).toContain('kind=scientific');
-      return new Response(JSON.stringify({ done: true, message: { content: '{"issues":[]}' } }), { status: 200 });
+      return new Response(frame({ done: true, message: { content: '{"issues":[]}' } }), { status: 200 });
     });
     for (const thinking of [true, false]) {
-      const result = await auditRubricWithOllama(rubric, { endpoint: 'http://localhost:11434', model: 'qwen', thinking }, fetcher);
+      const result = await auditLocalRubric(rubric, { endpoint: 'http://localhost:1234', model: 'qwen', thinking }, fetcher);
       expect(result.issues).toEqual([]);
     }
     expect(values).toEqual([true, false]);
     expect(budgets).toEqual([
-      { temperature: 0, num_predict: 16384, num_ctx: 24576 },
-      { temperature: 0, num_predict: 3584 },
+      { temperature: 0, max_tokens: 16384 },
+      { temperature: 0, max_tokens: 3584 },
     ]);
     expect(rubricAuditTokenBudget(true).num_predict).toBeGreaterThan(rubricAuditTokenBudget(false).num_predict * 4);
   });
@@ -51,14 +52,14 @@ describe('audit barème local Ollama', () => {
       expect(payload.messages[0].content).toContain('kind=scientific');
       expect(payload.messages[0].content).toContain('En une SEULE analyse');
       expect(payload.messages[0].content).toContain('Titre descriptif');
-      return new Response(JSON.stringify({ done: true, message: { content: JSON.stringify({ issues: [{
+      return new Response(frame({ done: true, message: { content: JSON.stringify({ issues: [{
         kind: 'scientific', ref: 'C1', priority: 'high',
         reason: 'L’attendu scientifique peut être précisé.', question: 'Faut-il préciser les structures ?',
         options: ['Oui', 'Non'], suggestion: 'Vérifier la compatibilité de la structure et de la phase.',
       }] }) } }), { status: 200 });
     });
     const unchanged = JSON.stringify(rubric);
-    const report = await auditRubricWithOllama(rubric, { endpoint: 'http://localhost:11434', model: 'qwen' }, mock as typeof fetch);
+    const report = await auditLocalRubric(rubric, { endpoint: 'http://localhost:1234', model: 'qwen' }, mock as typeof fetch);
     expect(report.issues[0].kind).toBe('scientific');
     expect(mock).toHaveBeenCalledOnce();
     expect(JSON.stringify(rubric)).toBe(unchanged);
@@ -66,15 +67,15 @@ describe('audit barème local Ollama', () => {
 
   it('refuse les fournisseurs distants et les barèmes invalides sans contacter un modèle', async () => {
     const mock = vi.fn();
-    await expect(auditRubricWithOllama(rubric, { endpoint: 'https://cloud.example.com', model: 'qwen' }, mock as typeof fetch)).rejects.toThrow(/locale/);
-    await expect(auditRubricWithOllama({ ...rubric, criteria: [] }, { endpoint: 'http://localhost:11434', model: 'qwen' }, mock as typeof fetch)).rejects.toThrow(/critère/);
+    await expect(auditLocalRubric(rubric, { endpoint: 'https://cloud.example.com', model: 'qwen' }, mock as typeof fetch)).rejects.toThrow(/locale/);
+    await expect(auditLocalRubric({ ...rubric, criteria: [] }, { endpoint: 'http://localhost:1234', model: 'qwen' }, mock as typeof fetch)).rejects.toThrow(/critère/);
     expect(mock).not.toHaveBeenCalled();
   });
 
   it('annonce les étapes réellement observées, sans inventer de progression', async () => {
     const stages: string[] = [];
-    const mock = vi.fn(async () => new Response(JSON.stringify({ done: true, message: { content: '{"issues":[]}' } }), { status: 200 }));
-    await auditRubricWithOllama(rubric, {
+    const mock = vi.fn(async () => new Response(frame({ done: true, message: { content: '{"issues":[]}' } }), { status: 200 }));
+    await auditLocalRubric(rubric, {
       endpoint: 'https://localhost:11435', model: 'qwen',
       onStage: (stage) => { stages.push(stage); },
     }, mock as typeof fetch);
@@ -82,24 +83,24 @@ describe('audit barème local Ollama', () => {
   });
 
   it('signale une réponse tronquée plutôt que de produire un faux audit', async () => {
-    const fetcher = vi.fn(async () => new Response(JSON.stringify({ done: true, done_reason: 'length', message: { content: '{"issues":[]}' } }), { status: 200 }));
-    await expect(auditRubricWithOllama(rubric, { endpoint: 'http://127.0.0.1:11434', model: 'qwen' }, fetcher as typeof fetch)).rejects.toThrow(/3584 tokens maximum/);
-    const thinkingFetcher = vi.fn(async () => new Response(JSON.stringify({
+    const fetcher = vi.fn(async () => new Response(frame({ done: true, done_reason: 'length', message: { content: '{"issues":[]}' } }), { status: 200 }));
+    await expect(auditLocalRubric(rubric, { endpoint: 'http://127.0.0.1:11434', model: 'qwen' }, fetcher as typeof fetch)).rejects.toThrow(/3584 tokens maximum/);
+    const thinkingFetcher = vi.fn(async () => new Response(frame({
       done: true, done_reason: 'length', eval_count: 16384,
       message: { thinking: 'raisonnement long', content: '{' },
     }), { status: 200 }));
-    await expect(auditRubricWithOllama(rubric, {
+    await expect(auditLocalRubric(rubric, {
       endpoint: 'http://127.0.0.1:11434', model: 'gemma4:12b', thinking: true,
     }, thinkingFetcher as typeof fetch)).rejects.toThrow(/16384 tokens maximum.*16384 tokens générés.*Thinking/);
   });
-  it('reconstitue le JSON fragmenté, observe Thinking puis génération et fournit le compteur Ollama exact', async () => {
+  it('reconstitue le JSON fragmenté, observe Thinking puis génération et fournit le compteur IA exact', async () => {
     const frames = [
       { message: { thinking: 'réflexion sur la mitose' }, done: false },
       { message: { thinking: ' puis clarification' }, done: false },
       { message: { content: '{"iss' }, done: false },
       { message: { content: 'ues":[]}' }, done: false },
       { done: true, done_reason: 'stop', eval_count: 42 },
-    ].map((frame) => JSON.stringify(frame) + '\n').join('');
+    ].map(frame).join('');
     const bytes = new TextEncoder().encode(frames);
     const stream = new ReadableStream<Uint8Array>({
       start(controller) {
@@ -110,8 +111,8 @@ describe('audit barème local Ollama', () => {
     });
     const progress: Array<{ phase: string; thinkingCharacters: number; answerCharacters: number; generatedTokens?: number }> = [];
     const fetcher = vi.fn(async () => new Response(stream, { status: 200 }));
-    const result = await auditRubricWithOllama(rubric, {
-      endpoint: 'http://localhost:11434', model: 'gemma4:12b', thinking: true,
+    const result = await auditLocalRubric(rubric, {
+      endpoint: 'http://localhost:1234', model: 'gemma4:12b', thinking: true,
       onProgress: (event) => progress.push(event),
     }, fetcher as typeof fetch);
     expect(result.issues).toEqual([]);
@@ -126,35 +127,35 @@ describe('audit barème local Ollama', () => {
 
   it('rejette un flux interrompu sans événement final, même avec un JSON exploitable', async () => {
     const fetcher = vi.fn(async () => new Response(
-      JSON.stringify({ message: { content: '{"issues":[]}' }, done: false }) + '\n',
+      frame({ message: { content: '{"issues":[]}' }, done: false }) + '\n',
       { status: 200 },
     ));
-    await expect(auditRubricWithOllama(rubric, {
-      endpoint: 'http://localhost:11434', model: 'qwen',
+    await expect(auditLocalRubric(rubric, {
+      endpoint: 'http://localhost:1234', model: 'qwen',
     }, fetcher as typeof fetch)).rejects.toThrow(/interrompu avant sa confirmation/);
   });
 
   it('interrompt la lecture en cours de Thinking à la demande du professeur', async () => {
     const abort = new AbortController();
     const fetcher = vi.fn(async () => new Response(
-      [JSON.stringify({ message: { thinking: 'Je raisonne.' }, done: false }),
-       JSON.stringify({ message: { content: '{"issues":[]}' }, done: true })].join('\n') + '\n',
+      [frame({ message: { thinking: 'Je raisonne.' }, done: false }),
+       frame({ message: { content: '{"issues":[]}' }, done: true })].join('\n') + '\n',
       { status: 200 },
     ));
-    await expect(auditRubricWithOllama(rubric, {
-      endpoint: 'http://localhost:11434', model: 'gemma4:12b', signal: abort.signal,
+    await expect(auditLocalRubric(rubric, {
+      endpoint: 'http://localhost:1234', model: 'gemma4:12b', signal: abort.signal,
       onProgress: (progress) => { if (progress.phase === 'thinking') abort.abort(); },
     }, fetcher as typeof fetch)).rejects.toMatchObject({ name: 'AbortError' });
   });
 
-  it('affiche une erreur Ollama renvoyée au milieu du stream, sans appliquer un résultat', async () => {
+  it('affiche une erreur IA renvoyée au milieu du stream, sans appliquer un résultat', async () => {
     const fetcher = vi.fn(async () => new Response(
-      JSON.stringify({ message: { thinking: 'analyse' }, done: false }) + '\n' +
-      JSON.stringify({ error: 'insufficient memory' }) + '\n',
+      frame({ message: { thinking: 'analyse' }, done: false }) + '\n' +
+      frame({ error: 'insufficient memory' }) + '\n',
       { status: 200 },
     ));
-    await expect(auditRubricWithOllama(rubric, {
-      endpoint: 'http://localhost:11434', model: 'gemma4:12b',
+    await expect(auditLocalRubric(rubric, {
+      endpoint: 'http://localhost:1234', model: 'gemma4:12b',
     }, fetcher as typeof fetch)).rejects.toThrow(/insufficient memory/);
   });
 
@@ -178,10 +179,10 @@ describe('audit barème local Ollama', () => {
         reason: 'Un nom de phase ne suffit pas.', question: 'Quel titre est évalué ?',
         options: ['Titre global', 'Titre de phase'], suggestion: 'Évaluer uniquement le titre principal.',
       }] };
-      return new Response(JSON.stringify({ done: true, message: { content: JSON.stringify(response) } }), { status: 200 });
+      return new Response(frame({ done: true, message: { content: JSON.stringify(response) } }), { status: 200 });
     });
-    const report = await auditRubricWithOllama(scientificRubric, {
-      endpoint: 'http://localhost:11434', model: 'gemma4:12b', thinking: true,
+    const report = await auditLocalRubric(scientificRubric, {
+      endpoint: 'http://localhost:1234', model: 'gemma4:12b', thinking: true,
     }, fetcher as typeof fetch);
     expect(report.issues[0]).toMatchObject({
       criterionId: 'criterion-113e-uuid', subcriterionId: 'sub-uuid-72d1',
@@ -189,4 +190,13 @@ describe('audit barème local Ollama', () => {
     });
   });
 
+});
+it('uses authenticated Chat Completions on the same local host, without disclosing the key in the body', async () => {
+  const request = vi.fn<typeof fetch>(async () => new Response(frame({ done: true, message: { content: '{"issues":[]}' } })));
+  await auditLocalRubric(rubric, { endpoint: 'https://localhost:1234/api/v1/chat', apiKey: 'test-secret', model: 'vision' }, request);
+  const [url, init] = request.mock.calls[0];
+  expect(url).toBe('https://localhost:1234/v1/chat/completions');
+  expect(init?.headers).toMatchObject({ Authorization: 'Bearer test-secret' });
+  expect(init?.redirect).toBe('error');
+  expect(init?.body).not.toContain('test-secret');
 });

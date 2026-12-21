@@ -19,6 +19,7 @@ interface Props {
   rubric: Rubric;
   assignmentId: string;
   endpoint: string;
+  apiKey?: string;
   model: string;
   thinking?: boolean;
   onApply: (rubric: Rubric) => void;
@@ -71,7 +72,7 @@ function RubricChanges({ version }: { version: ClarifiedRubricVersion }) {
   </ol>;
 }
 
-export function RubricAuditPanel({ rubric, assignmentId, endpoint, model, thinking = false, onApply }: Props) {
+export function RubricAuditPanel({ rubric, assignmentId, endpoint, apiKey, model, thinking = false, onApply }: Props) {
   const auditor = useRubricAuditor();
   const signature = rubricEvaluationSignature(rubric);
   const [session, setSession] = useState<RubricAuditSession | null>(() => load(assignmentId, rubric));
@@ -147,7 +148,7 @@ export function RubricAuditPanel({ rubric, assignmentId, endpoint, model, thinki
 
   useEffect(() => {
     if (task.state !== 'success' || !taskIsCurrent || !current) return;
-    // A teacher may have been looking at network diagnostics when Ollama completed.
+    // A teacher may have been looking at network diagnostics when IA completed.
     // Bring them to their questions instead of leaving the result below the fold.
     const frame = window.requestAnimationFrame(() => resultRef.current?.scrollIntoView({ block: 'start' }));
     return () => window.cancelAnimationFrame(frame);
@@ -170,7 +171,7 @@ export function RubricAuditPanel({ rubric, assignmentId, endpoint, model, thinki
     if (busy) return;
     setMessage('');
     setActiveIssueIndex(0);
-    void launchRubricAuditTask({ assignmentId, rubric, endpoint, model, thinking }, auditor);
+    void launchRubricAuditTask({ assignmentId, rubric, endpoint, apiKey, model, thinking }, auditor);
   }
 
   function recoverAudit() {
@@ -178,7 +179,7 @@ export function RubricAuditPanel({ rubric, assignmentId, endpoint, model, thinki
     try {
       const source = recoveryText.trim();
       let content = source;
-      let sourceModel = model || 'modèle Ollama local';
+      let sourceModel = model || 'modèle IA local';
       try {
         const envelope = JSON.parse(source) as unknown;
         if (envelope && typeof envelope === 'object' && !Array.isArray(envelope)) {
@@ -264,7 +265,7 @@ export function RubricAuditPanel({ rubric, assignmentId, endpoint, model, thinki
       </button>
       {busy && <button type="button" className="secondary-button rubric-audit-stop" onClick={() => cancelRubricAuditTask(assignmentId)}>Arrêter la vérification</button>}
     </div>
-    <p className="hint rubric-audit-privacy" role="status">Thinking : <strong>{thinking ? 'activé pour cette vérification' : 'désactivé pour cette vérification'}</strong> · plafond de génération : <strong>{configuredBudget.num_predict.toLocaleString('fr-FR')} tokens</strong>{typeof configuredBudget.num_ctx === 'number' ? ` · contexte : ${configuredBudget.num_ctx.toLocaleString('fr-FR')} tokens` : ''}. Une seule analyse recherche les ambiguïtés et les compléments scientifiques. Seul le barème est transmis au modèle Ollama local « {model || 'non configuré'} » ; aucune copie d'étudiant n'est envoyée. Cette vérification est facultative.</p>
+    <p className="hint rubric-audit-privacy" role="status">Thinking : <strong>{thinking ? 'activé pour cette vérification' : 'désactivé pour cette vérification'}</strong> · plafond de génération : <strong>{configuredBudget.num_predict.toLocaleString('fr-FR')} tokens</strong>{typeof configuredBudget.num_ctx === 'number' ? ` · contexte recommandé : ${configuredBudget.num_ctx.toLocaleString('fr-FR')} tokens` : ''}. Une seule analyse recherche les ambiguïtés et les compléments scientifiques. Seul le barème est transmis au modèle IA local « {model || 'non configuré'} » ; aucune copie d'étudiant n'est envoyée. Cette vérification est facultative.</p>
     {busy && <div className="rubric-audit-live" role="status" aria-live="polite">
       <div className="rubric-audit-live-heading">
         <span className="rubric-audit-spinner" aria-hidden="true" />
@@ -280,11 +281,11 @@ export function RubricAuditPanel({ rubric, assignmentId, endpoint, model, thinki
         <span className="rubric-audit-elapsed" aria-hidden="true">{formatElapsed(task.startedAt, now)}</span>
       </div>
       {typeof task.chunksReceived === 'number' && task.chunksReceived > 0 && <p className="rubric-audit-activity">
-        <strong>Activité réelle reçue :</strong> {task.chunksReceived.toLocaleString('fr-FR')} événement(s) Ollama
+        <strong>Activité réelle reçue :</strong> {task.chunksReceived.toLocaleString('fr-FR')} événement(s) IA
         {typeof task.thinkingCharacters === 'number' && task.thinkingCharacters > 0 ? ` · ${task.thinkingCharacters.toLocaleString('fr-FR')} caractères de raisonnement` : ''}
         {typeof task.answerCharacters === 'number' && task.answerCharacters > 0 ? ` · ${task.answerCharacters.toLocaleString('fr-FR')} caractères de réponse JSON` : ''}.
         {task.lastActivityAt ? ` Dernière activité il y a ${Math.max(0, Math.floor((now - task.lastActivityAt) / 1000))} s.` : ''}
-        {typeof task.generatedTokens === 'number' ? ` ${task.generatedTokens.toLocaleString('fr-FR')} tokens générés (compteur Ollama).` : ''}
+        {typeof task.generatedTokens === 'number' ? ` ${task.generatedTokens.toLocaleString('fr-FR')} tokens générés (compteur IA).` : ''}
       </p>}
       {task.phase === 'waiting' && task.startedAt && now - task.startedAt > 120000 && <p className="rubric-audit-live-hint">Toujours aucun contenu après deux minutes : le chargement du modèle ou la machine peuvent être lents. Vous pouvez arrêter sans perdre votre barème.</p>}
       {task.lastActivityAt && now - task.lastActivityAt > 90000 && <p className="rubric-audit-live-hint">Aucun nouvel événement reçu depuis plus de 90 secondes. Le modèle peut encore calculer ; vous pouvez arrêter si l’attente devient trop longue.</p>}
@@ -302,7 +303,7 @@ export function RubricAuditPanel({ rubric, assignmentId, endpoint, model, thinki
       <strong>Vérification terminée</strong>
       <p>{task.report?.issues.length ? task.report.issues.length + ' point(s) à examiner. Les questions sont affichées ci-dessous.' : 'Aucune ambiguïté signalée par le modèle. Aucun complément scientifique proposé. Vous pouvez poursuivre vers les copies.'}
       {task.startedAt && task.finishedAt ? ' · Durée : ' + formatElapsed(task.startedAt, task.finishedAt) : ''}</p>
-      {typeof task.generatedTokens === 'number' && <p>Génération Ollama : {task.generatedTokens.toLocaleString('fr-FR')} tokens.</p>}
+      {typeof task.generatedTokens === 'number' && <p>Génération IA : {task.generatedTokens.toLocaleString('fr-FR')} tokens.</p>}
       {task.storageWarning && <p role="alert">{task.storageWarning}</p>}
     </div>}
     {message && <p role="alert" className="rubric-audit-alert">{message}</p>}
@@ -493,8 +494,8 @@ export function RubricAuditPanel({ rubric, assignmentId, endpoint, model, thinki
     </details>}
     {!busy && <details className="rubric-audit-recover">
       <summary>Récupérer une analyse déjà terminée dans le diagnostic</summary>
-      <p>Si Ollama a répondu mais que les questions n’ont pas été affichées, copiez la réponse JSON depuis « Suivi & diagnostic » puis collez-la ici. Aucune nouvelle requête Ollama n’est envoyée.</p>
-      <label className="field-label">Réponse du modèle (JSON brut ou réponse complète Ollama)
+      <p>Si IA a répondu mais que les questions n’ont pas été affichées, copiez la réponse JSON depuis « Suivi & diagnostic » puis collez-la ici. Aucune nouvelle requête IA n’est envoyée.</p>
+      <label className="field-label">Réponse du modèle (JSON brut ou réponse complète IA)
         <textarea rows={5} value={recoveryText} onChange={(event) => setRecoveryText(event.target.value)}
           placeholder='{"message":{"content":"{\\\"issues\\\":[...]}"}}' />
       </label>
