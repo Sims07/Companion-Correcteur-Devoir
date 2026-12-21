@@ -1,11 +1,12 @@
 // @vitest-environment jsdom
+import { DiagramFixtureResults } from '../../src/evaluation/ui/components/DiagramFixtureResults.tsx';
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { defaultAiModelConfiguration, type AiModelProfile } from '../../src/shared/domain/aiModelProfiles.ts';
 import type { RadarMissingTestRequest } from '../../src/evaluation/domain/diagramLabRadarLaunch.ts';
 import { ScientificDiagramProtocolPanel } from '../../src/evaluation/ui/components/ScientificDiagramProtocolPanel.tsx';
-import type { buildScientificDiagramFixtureReport } from '../../src/evaluation/domain/scientificDiagramFixtures.ts';
+import { buildScientificDiagramFixtureReport } from '../../src/evaluation/domain/scientificDiagramFixtures.ts';
 
 const profile: AiModelProfile = {
   id: 'saved-profile', name: 'Qwen Vision', mode: 'single', updatedAt: '2026-11-10T10:00:00Z',
@@ -289,4 +290,27 @@ describe('scientific automatic protocol runner invoked from radar', () => {
     expect(executed).not.toHaveBeenCalled();
     await act(async () => root.unmount());
   });
+});
+
+it('keeps the results anchor and both exports usable while the next run is pending', async () => {
+  const container = document.createElement('div');
+  const root = createRoot(container);
+  const copyFixtureReport = vi.fn(async () => {});
+  const downloadFixtureReport = vi.fn();
+  const fixtureReport = buildScientificDiagramFixtureReport([], 1, '2026-12-21T12:00:00Z');
+  try {
+    await act(async () => root.render(createElement(DiagramFixtureResults, {
+      fixtureReport, busy: true, fixtureLoading: false, copyFixtureReport, downloadFixtureReport,
+    })));
+    const region = container.querySelector('#evaluation-diagram-fixture-results');
+    expect(region?.textContent).toContain('Rapport partiel');
+    const buttons = [...region!.querySelectorAll('button')];
+    await act(async () => buttons.find(button => button.textContent?.includes('Copier le rapport'))!.click());
+    expect(copyFixtureReport).toHaveBeenCalledTimes(1);
+    expect(downloadFixtureReport).not.toHaveBeenCalled();
+    await act(async () => buttons.find(button => button.textContent?.includes('Exporter le rapport JSON'))!.click());
+    expect(downloadFixtureReport).toHaveBeenCalledTimes(1);
+  } finally {
+    await act(async () => root.unmount());
+  }
 });

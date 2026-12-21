@@ -5,7 +5,7 @@ import type { Rubric } from '../../correction/domain/rubric.ts';
 import type { ImageInput } from '../../correction/ports/aiProvider.ts';
 import { PILOT_CASES, isLoopbackPilotEndpoint, selectPilotProfiles } from '../../evaluation/domain/pilotEvaluationProtocol.ts';
 import type { DiagramThinkSetting, EvaluationVisionGateway } from '../../evaluation/ports/evaluationVision.ts';
-import type { DiagramProtocolRequest } from '../../evaluation/ui/components/ScientificDiagramProtocolPanel.tsx';
+import type { DiagramProtocolRequest } from '../../evaluation/ui/components/diagramProtocolTypes.ts';
 import type { RadarMissingTestRequest } from '../../evaluation/domain/diagramLabRadarLaunch.ts';
 import type { DiagramLabReport, DiagramLabArchiveEntry } from '../../evaluation/domain/diagramLabHistory.ts';
 import type { DiagramDecisionCheckpoint } from '../../evaluation/domain/diagramLabHistory.ts';
