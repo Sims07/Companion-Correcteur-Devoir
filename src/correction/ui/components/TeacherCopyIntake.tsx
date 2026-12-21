@@ -59,6 +59,8 @@ export function TeacherCopyIntake({
       <div><h3 id="teacher-copy-intake-title">Ajouter des copies</h3><p>Choisissez comment regrouper vos fichiers : une copie peut contenir plusieurs pages.</p></div>
       <Button variant="secondary" onClick={onClose}><CopyActionIcon name="close" />Fermer</Button>
     </header>
+    <div className="intake-layout">
+    <div>
     {subject && rubricReady && <>
       <fieldset className="teacher-copy-intake-grouping" disabled={busy}>
         <legend>Où se trouvent les questions ?</legend>
@@ -68,12 +70,12 @@ export function TeacherCopyIntake({
         </label>
         <label className={separate ? 'is-selected' : ''}>
           <input type="radio" name="intake-subject" checked={separate} onChange={() => subject.onChange('separate')} />
-          <span><strong>Sujet fourni séparément</strong><small>Un sujet commun pour toutes les copies du lot.</small></span>
+          <span><strong>Sujet fourni séparément</strong><small>Un seul sujet pour toutes les copies du devoir, y compris les ajouts ultérieurs.</small></span>
         </label>
       </fieldset>
       {separate && <>
         <FilePicker id="teacher-copy-intake-subject" accept="image/jpeg,image/png,image/webp,application/pdf,.pdf"
-          title="Sujet de référence" description="Choisissez le PDF ou les photos du sujet dans l’ordre des pages."
+          title="Sujet de référence" description="Importez le PDF ou les photos du sujet une seule fois."
           actionLabel={subjectFiles.length || subject.ready ? 'Remplacer le sujet' : 'Importer le sujet'}
           multiple compact displaySelectedFiles={false} disabled={busy}
           onFilesSelected={selected => setSubjectFiles(Array.from(selected ?? []))} />
@@ -102,6 +104,8 @@ export function TeacherCopyIntake({
       <summary>Options pour les copies annotées</summary>
       <label><input type="checkbox" checked={hasTeacherAnnotations} onChange={(event) => onTeacherAnnotationsChange(event.target.checked)} />Ces copies contiennent des annotations du professeur</label>
     </details>
+    </div>
+    <div>
     {!rubricReady ? <StatusNotice tone="warning">Complétez le barème avant d’ajouter les copies.</StatusNotice> : <FilePicker
       key={pickerVersion}
       id="teacher-copy-intake-files"
@@ -112,7 +116,7 @@ export function TeacherCopyIntake({
       onFilesSelected={selected => setFiles(selected ? Array.from(selected) : [])}
       title={grouping === 'group-files' ? 'Choisir les pages de cette copie' : 'Choisir les copies'}
       description={grouping === 'group-files' ? 'Les fichiers sélectionnés formeront une seule copie.' : 'Chaque fichier est une copie. Les PDF multipages restent regroupés.'}
-      actionLabel={files.length ? 'Changer les fichiers' : 'Parcourir les fichiers'}
+      actionLabel={files.length ? 'Modifier la sélection' : grouping === 'group-files' ? 'Choisir les pages' : 'Ajouter des copies'}
     />}
     {rubricReady && files.length > 0 && <div>
       <p className="teacher-copy-intake-footer" role="status">{files.length} fichier{files.length > 1 ? 's' : ''} → {copies} copie{copies > 1 ? 's' : ''}</p>
@@ -134,6 +138,8 @@ export function TeacherCopyIntake({
       </div>
       {!canStart && <p className="teacher-copy-intake-footer">Configurez l’IA pour lancer la correction.</p>}
     </div>}
+    </div>
+    </div>
     {onOpenDetailedCopy && <button type="button" className="text-button teacher-copy-intake-detailed" onClick={onOpenDetailedCopy}><CopyActionIcon name="edit" />Préparer manuellement une copie et ses pages</button>}
   </section>;
 }

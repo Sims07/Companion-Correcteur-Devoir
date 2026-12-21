@@ -195,7 +195,7 @@ dialog.gradebook-dialog { margin:0 0 0 auto; height:100dvh; max-height:100dvh; }
 .gb-sections { position:absolute; left:100%; top:5rem; flex-direction:column; }
 .gb-sections button { writing-mode:vertical-rl; padding:20px 12px; width:48px; border-radius:0 12px 12px 0; font-size:1rem; }
 .gb-sections button:not([aria-pressed=true]) { background:var(--ds-color-border); }
-.gb-sections button:nth-child(2)[aria-pressed=false] { background:var(--ds-book-lilac); }
+.gb-sections button:nth-child(3)[aria-pressed=false] { background:var(--ds-book-lilac); }
 .gb-sections button:hover { text-decoration:underline; }
 .gb-open .voice-notebook-grid { gap:0; grid-template-columns:minmax(18rem,37%) minmax(0,1fr); }
 .gb-open .voice-notebook-grid > .voice-notebook-panel { border:none; border-radius:0; min-height:26rem; }
@@ -251,3 +251,8 @@ dialog.gradebook-dialog { margin:0 0 0 auto; height:100dvh; max-height:100dvh; }
 .gb-notebook-heading > .gb-notebook-actions { position:absolute; inset-block-start:0; inset-inline-end:0; }
 .gb-notebook-actions { display:flex; flex:none; gap:var(--ds-space-2); align-items:center; margin-inline-start:auto; }
 .gb-notebook-actions .gb-settings-button { padding:0; inline-size:36px; block-size:36px; min-block-size:0; flex:none; }
+
+@media (min-width: 901px) {
+  .gb-open .gb-sections { top: 2rem; }
+  .gb-open .gb-sections button { padding-block: 12px; }
+}

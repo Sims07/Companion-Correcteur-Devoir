@@ -446,7 +446,7 @@ function OpenNotebook({ loadCorrection, exportPdf, onCorrectCopies, pendingCopie
     <time dateTime={date}>{longDate.format(new Date(date))}</time>;
   const pages = <>
   {book && resultsOpened && <div data-gradebook={gradebook} className={showResults ? 'voice-notebook' : undefined} hidden={!showResults}>
-    <VoiceNotebookResults initialAdjustment={initialAdjustment} gradebook={gradebook} date={assessmentDate} onRubric={onRubric} onReturn={() => setShowResults(false)} excelRequest={excelRequest} onSelectCopy={locked ? undefined : id => {
+    <VoiceNotebookResults onCopies={onCorrectCopies} initialAdjustment={initialAdjustment} gradebook={gradebook} date={assessmentDate} onRubric={onRubric} onReturn={() => setShowResults(false)} excelRequest={excelRequest} onSelectCopy={locked ? undefined : id => {
       update(current => selectNotebookCopy(current, id), undefined, true);
       setSearch('');
       setShowResults(false);
@@ -463,7 +463,7 @@ function OpenNotebook({ loadCorrection, exportPdf, onCorrectCopies, pendingCopie
   </div>}
 
   {!showResults && <section className="voice-notebook" data-gradebook={gradebook} aria-labelledby="voice-notebook-title">
-    {gradebook && <NotebookTabs active="entry" busy={stage !== null} onRubric={onRubric}
+    {gradebook && <NotebookTabs active="entry" onCopies={onCorrectCopies} busy={stage !== null} onRubric={onRubric}
       onEntry={() => (active ? studentHeading.current : copyNameInput.current)?.focus()}
       onStats={book ? () => { setExcelRequest(false); setResultsOpened(true); setShowResults(true); } : undefined} />}
     <div className="voice-notebook-navigation">

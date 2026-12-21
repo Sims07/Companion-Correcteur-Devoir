@@ -14,9 +14,10 @@ import './voiceNotebookResults.css';
 const number = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
 const boundary = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 4 });
 
-export function VoiceNotebookResults({ gradebook, date, onRubric, notebook, title, workbook, connection, onReweight, onSelectCopy, onOpenCorrection, openCorrectionIds, onReturn, excelRequest, initialAdjustment, visible = true }: {
+export function VoiceNotebookResults({ gradebook, date, onCopies, onRubric, notebook, title, workbook, connection, onReweight, onSelectCopy, onOpenCorrection, openCorrectionIds, onReturn, excelRequest, initialAdjustment, visible = true }: {
   gradebook?: boolean;
   date?: ReactNode;
+  onCopies?: () => void;
   onRubric?: () => void;
   notebook: Notebook;
   visible?: boolean;
@@ -61,7 +62,7 @@ export function VoiceNotebookResults({ gradebook, date, onRubric, notebook, titl
     `${number.format(entry.total / entry.completed)} / ${number.format(entry.max ?? result.max)} (${entry.completed} ${entry.completed === 1 ? 'copie' : 'copies'})`;
 
   return <>
-    {gradebook && <NotebookTabs active="stats" onEntry={onReturn} onRubric={onRubric} onStats={showResults} />}
+    {gradebook && <NotebookTabs active="stats" onCopies={onCopies} onEntry={onReturn} onRubric={onRubric} onStats={showResults} />}
     {statistics && <section className="voice-results" aria-label="Statistiques détaillées">
       <div className="ds-action-group">
         <Button variant="quiet" onClick={() => {

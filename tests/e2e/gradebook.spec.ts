@@ -501,7 +501,8 @@ test('biologie · importer un lot depuis la saisie et revenir sans changer le mo
   await button('Corriger avec l’IA').click();
   await expect(page.locator('.gb-open #teacher-copy-intake')).toBeVisible();
   await expect(page.locator('.topbar')).toHaveCount(0);
-  await expect(page.getByRole('navigation', { name: 'Rubriques du devoir' }).getByRole('button')).toHaveCount(3);
+  await expect(page.getByRole('navigation', { name: 'Rubriques du devoir' }).getByRole('button')).toHaveCount(4);
+  await expect(button('Correction IA')).toHaveAttribute('aria-pressed', 'true');
   await expect(button('Réglages IA')).toBeVisible();
   const buffer = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jxioAAAAASUVORK5CYII=', 'base64');
   await page.locator('#teacher-copy-intake-files').setInputFiles(['Mia', 'Paul'].map(name => ({ name: name + '.png', mimeType: 'image/png', buffer })));
@@ -693,6 +694,10 @@ test('sujet séparé · joindre le sujet après les copies et réutiliser ses pa
   expect(saved).toEqual([['separate', 1, 'Sujet.png', 1], ['separate', 1, 'Sujet.png', 1]]);
   await page.locator('.copy-overview-heading').getByRole('button', { name: /Ajouter des copies/ }).click();
   await expect(panel).toContainText('Sujet déjà disponible');
+  await panel.locator('#teacher-copy-intake-files').setInputFiles(image('Paul.png'));
+  await expect(add).toBeEnabled();
+  await add.click();
+  await expect(page.locator('.copy-overview-grid .correction-series-card')).toHaveCount(3);
 });
 
 test('carnet · confirmer en bloc les sous-notes dont la preuve est incertaine', async ({ page }) => {
