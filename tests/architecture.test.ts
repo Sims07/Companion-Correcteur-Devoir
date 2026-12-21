@@ -72,7 +72,8 @@ describe('hexagonal architecture boundaries', () => {
     expect(service).toContain('ollama.extractBlindDiagramGraph!');
     expect(service).toContain('ollama.extractBlindDiagramGraph!(endpoint, model, image, signal, onDiagnostic, provider)');
     const diagrams = source('../src/shell/ui/createDiagramProtocols.ts');
-    expect(app).toContain('createDiagramProtocols({');
+    expect(app).toContain('useLaboratoryCampaigns({');
+    expect(source('../src/shell/ui/laboratory/useLaboratoryCampaigns.ts')).toContain('createDiagramProtocols({');
     expect(diagrams).toContain('evaluationVision.extractBlindDiagramGraph(');
     expect(imports(diagrams).some((path) => path.includes('/adapters/'))).toBe(false);
     expect(imports(app).some((path) => path.includes('/adapters/'))).toBe(false);
@@ -134,5 +135,27 @@ describe('hexagonal architecture boundaries', () => {
     expect(text).toContain('createLocalCorrectionService(localCorrectionRepository)');
     expect(text).toContain('service={localCorrectionService}');
     expect(text).toContain('service={correctionWorkspaceService}');
+  });
+});
+
+describe('composition of the teacher and laboratory workspaces', () => {
+  it('keeps App confined to composition, with no I/O, persistence or asynchronous workflows', () => {
+    const shell = source('../src/shell/ui/App.tsx');
+    expect(shell.split('\n').length).toBeLessThanOrEqual(500);
+    expect(shell).not.toMatch(/\b(?:fetch|useEffect|useState|useRef|indexedDB|localStorage|sessionStorage|async|await)\b/);
+    expect(imports(shell).some(path => path.includes('/adapters/'))).toBe(false);
+    for (const screen of ['LaboratoryConfiguration', 'EvaluationResults', 'RadarWorkspace']) {
+      expect(shell).toContain("lazy(() => import('./laboratory/" + screen + ".tsx')");
+    }
+  });
+
+  it('keeps long-running actions outside the route components and free of React dependencies', () => {
+    for (const path of ['grading/createGradingSession', 'grading/createRegrading', 'series/createSeriesIntake',
+      'laboratory/createModelEvaluation', 'review/createReviewFinalization', 'assignments/createAssignmentLifecycle']) {
+      const code = source('../src/shell/ui/' + path + '.ts');
+      expect(imports(code).some(name => name === 'react' || name.includes('/adapters/')), path).toBe(false);
+      expect(code, path).not.toMatch(/\b(?:useState|useEffect|useMemo|useRef)\(/);
+      expect(source('../src/shell/ui/App.tsx')).toContain("from './" + path + ".ts'");
+    }
   });
 });

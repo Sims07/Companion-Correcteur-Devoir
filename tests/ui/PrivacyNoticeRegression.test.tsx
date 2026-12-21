@@ -1,3 +1,4 @@
+import { shellSource } from '../helpers/shellSource.ts';
 import { readFileSync } from 'node:fs';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it, vi } from 'vitest';
@@ -54,7 +55,7 @@ describe('parcours sans bandeaux de consentement ou de confidentialité répéti
   );
 
   it('ne montre aucune case de consentement dans le parcours Copies', () => {
-    const app = source('../../src/shell/ui/App.tsx');
+    const app = shellSource();
     expect(app).toContain('<DiagramRubricQuickAccess');
     expect(app).not.toContain('Voir le barème graphique');
     const quickAccess = source('../../src/correction/ui/components/DiagramRubricQuickAccess.tsx');

@@ -1,9 +1,10 @@
+import { shellSource } from '../helpers/shellSource.ts';
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 
 describe('visual System One is limited to the technical model benchmark', () => {
   it('has an opt-in image mode with provenance and no copy OCR', () => {
-    const app = readFileSync(new URL('../../src/shell/ui/App.tsx', import.meta.url), 'utf8');
+    const app = shellSource();
     expect(app).toContain('evaluation-visual-proof');
     expect(app).toContain('Tester la décision directement sur les images avec System One');
     expect(app).toContain('canTryVisualDecision(profile.configuration)');
@@ -14,7 +15,7 @@ describe('visual System One is limited to the technical model benchmark', () => 
   });
 
   it('keeps rubric-driven visual decisions distinguishable from provisional scores in results and history', () => {
-    const app = readFileSync(new URL('../../src/shell/ui/App.tsx', import.meta.url), 'utf8');
+    const app = shellSource();
     expect(app).toContain('summarizeModelEvaluationScores(modelEvaluationResults, rubric)');
     expect(app).toContain('compareVisualDecisions(comparableResults, rubric)');
     expect(app).toContain('visualChoiceLabels[item.choice]');

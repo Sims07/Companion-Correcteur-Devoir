@@ -1,7 +1,8 @@
+import { shellSource } from './helpers/shellSource.ts';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-const app = readFileSync(new URL('../src/shell/ui/App.tsx', import.meta.url), 'utf8');
+const app = shellSource();
 const memoryDomain = readFileSync(new URL('../src/correction/domain/localMemory.ts', import.meta.url), 'utf8');
 const memoryBridge = readFileSync(new URL('../src/correction/adapters/ai/localMemoryFetchBridge.ts', import.meta.url), 'utf8');
 const memoryCompanion = readFileSync(new URL('../src/correction/ui/LocalMemoryCompanion.tsx', import.meta.url), 'utf8');

@@ -1,7 +1,7 @@
-import { readFileSync } from 'node:fs';
+import { shellSource } from './helpers/shellSource.ts';
 import { describe, expect, it } from 'vitest';
 
-const source = readFileSync(new URL('../src/shell/ui/App.tsx', import.meta.url), 'utf8');
+const source = shellSource();
 
 describe('teacher review finalization wiring', () => {
   it('permits only teacher-defined negative malus ranges in the editor', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { prepareBulkEvidenceReview, validateReviewedCorrection } from '../../../src/correction/domain/reviewFinalization.ts';
+import { pendingReviewPoints, prepareBulkEvidenceReview, validateReviewedCorrection } from '../../../src/correction/domain/reviewFinalization.ts';
 import type { Rubric } from '../../../src/correction/domain/rubric.ts';
 import type { ReviewedCriterion } from '../../../src/correction/domain/grading.ts';
 
@@ -122,6 +122,12 @@ describe('prepareBulkEvidenceReview', () => {
     ],
   };
   const others = reviewed.slice(1);
+  it('counts flagged subcriteria without counting the parent twice', () => {
+    expect(pendingReviewPoints([correct], ['text'], 0)).toEqual({
+      flaggedCriteriaIds: new Set(['text']), pendingSubcriterionCount: 1,
+      standaloneFlaggedCriterionCount: 0, hasUnassessedReview: true,
+    });
+  });
 
   it('accepts the same provisional values after explicit confirmation while preserving evidence provenance', () => {
     const ready = prepareBulkEvidenceReview(grouped, [correct, ...others]);
@@ -154,5 +160,19 @@ describe('prepareBulkEvidenceReview', () => {
     expect(prepareBulkEvidenceReview(grouped, [correct, { ...others[0]!, assessmentStatus: 'not-evaluated' }, others[1]!])).toBeNull();
     expect(prepareBulkEvidenceReview({ ...grouped, criteria: [{ ...criterion, analysisMode: 'scientific-diagram' }, ...grouped.criteria.slice(1)] },
       [correct, ...others])).toBeNull();
+  });
+});
+
+describe('pendingReviewPoints', () => {
+  it('excludes accepted questions and preserves unassessed ones even after confirmation', () => {
+    const review = [
+      { ...score('a', 1), reviewedByTeacher: true },
+      { ...score('b', 1), acceptedWithoutReview: true },
+      { ...score('c', 0, 'not-evaluated'), reviewedByTeacher: true },
+    ];
+    expect(pendingReviewPoints(review, ['a', 'b', 'c'], 1)).toEqual({
+      flaggedCriteriaIds: new Set(['c']), standaloneFlaggedCriterionCount: 1,
+      pendingSubcriterionCount: 0, hasUnassessedReview: true,
+    });
   });
 });

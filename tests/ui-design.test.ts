@@ -1,3 +1,4 @@
+import { shellSource } from './helpers/shellSource.ts';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
@@ -8,7 +9,7 @@ const designSystemControls = readFileSync(new URL('../src/shared/ui/design-syste
 const memoryStylesheet = readFileSync(new URL('../src/correction/ui/localMemory.css', import.meta.url), 'utf8');
 const memoryComponent = readFileSync(new URL('../src/correction/ui/LocalMemoryCompanion.tsx', import.meta.url), 'utf8');
 const mainEntry = readFileSync(new URL('../src/main.tsx', import.meta.url), 'utf8');
-const appComponent = readFileSync(new URL('../src/shell/ui/App.tsx', import.meta.url), 'utf8');
+const appComponent = shellSource();
 const reviewAttentionSummary = readFileSync(new URL('../src/correction/ui/components/ReviewAttentionSummary.tsx', import.meta.url), 'utf8');
 const observabilityComponent = readFileSync(new URL('../src/shell/ui/ObservabilityDashboard.tsx', import.meta.url), 'utf8');
 const observabilityStyles = readFileSync(new URL('../src/shared/ui/observability.css', import.meta.url), 'utf8');

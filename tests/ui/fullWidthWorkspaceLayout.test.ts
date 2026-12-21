@@ -1,7 +1,8 @@
+import { shellSource } from '../helpers/shellSource.ts';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
-const app = readFileSync('src/shell/ui/App.tsx', 'utf8');
+const app = shellSource();
 const teacherCss = readFileSync('src/correction/ui/atelierBLayout.css', 'utf8');
 const aiCss = readFileSync('src/shared/ui/aiToolsAtelier.css', 'utf8');
 const settingsCss = readFileSync('src/shell/ui/TeacherAiSettings.css', 'utf8');

@@ -1,3 +1,4 @@
+import { shellSource } from '../helpers/shellSource.ts';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
@@ -5,7 +6,7 @@ const read = (path: string) => readFileSync(path, 'utf8');
 
 describe('semantic feedback and Atelier B consistency', () => {
   it('types profile messages by outcome, including storage failures', () => {
-    const app = read('src/shell/ui/App.tsx');
+    const app = shellSource();
     expect(app).toContain("setAiModelProfileTone('success');");
     expect(app).toContain("setAiModelProfileTone('error');");
     expect(app).toContain("setAiModelProfileTone('warning');");

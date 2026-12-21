@@ -1,10 +1,11 @@
+import { shellSource } from './helpers/shellSource.ts';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const source = (path: string) => readFileSync(new URL(path, import.meta.url), 'utf8');
 
 describe('teacher and AI diagnostic interface modes', () => {
-  const app = () => source('../src/shell/ui/App.tsx');
+  const app = () => shellSource();
   const teacherNavigation = () => source('../src/correction/ui/components/TeacherWorkspaceNavigation.tsx');
   const reviewAttentionSummary = () => source('../src/correction/ui/components/ReviewAttentionSummary.tsx');
 
@@ -71,7 +72,7 @@ describe('teacher and AI diagnostic interface modes', () => {
   it('keeps teacher annotations local to the teacher view and resets them between copies', () => {
     const text = app();
     expect(text).toContain('teacherAnnotations,');
-    expect(text).toContain('teacherAnnotations?: string;');
+    expect(source('../src/shell/ui/workspaceTypes.ts')).toContain('teacherAnnotations?: string;');
     expect(text).toContain('setTeacherAnnotations(snapshot.teacherAnnotations ?? \'\')');
     expect(text).toContain('setTeacherAnnotations(draft?.teacherAnnotations ?? \'\')');
     expect(text).toContain('setTeacherAnnotations(\'\');');
@@ -185,7 +186,7 @@ describe('teacher and AI diagnostic interface modes', () => {
     expect(navigation).toContain('Inspecteur réseau');
     expect(navigation).toContain('aria-label="Détails du suivi"');
     expect(text).toContain("{!showAiSettings && interfaceMode === 'debug' && <Suspense");
-    expect(text).toContain("lazy(() => import('./NetworkInspector.tsx')");
+    expect(text).toContain("lazy(() => import('../NetworkInspector.tsx')");
     expect(text).toContain('<NetworkInspector initialFilter={networkInitialFilter} hasRunningCorrections={hasRunningCorrections}');
     expect(bootstrap.startsWith("import './instrumentation.ts';")).toBe(true);
     expect(source('../src/instrumentation.ts')).toContain('initializeNetworkCapture()');
