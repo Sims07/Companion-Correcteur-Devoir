@@ -103,3 +103,23 @@ export function prepareBulkEvidenceReview(rubric: Rubric, reviewed: readonly Rev
   });
   return count && !blocked && validateReviewedCorrection(rubric, review).valid ? { count, review } : null;
 }
+
+/** Resolved questions no longer count as exceptions. Unassessed parts remain
+ * visible even when the parent question has already been checked. */
+export function pendingReviewPoints(review: readonly ReviewedCriterion[], flagged: readonly string[], unassessedCount: number) {
+  const resolved = new Set(review
+    .filter(item => (item.reviewedByTeacher || item.acceptedWithoutReview) && item.assessmentStatus !== 'not-evaluated')
+    .map(item => item.criterionId));
+  const flaggedCriteriaIds = new Set(flagged.filter(id => !resolved.has(id)));
+  let pendingSubcriterionCount = 0;
+  let standaloneFlaggedCriterionCount = 0;
+  let hasUnassessedReview = unassessedCount > 0;
+  for (const item of review) {
+    const pending = item.subcriteria?.filter(part => part.assessmentStatus === 'not-evaluated').length ?? 0;
+    if (pending) hasUnassessedReview = true;
+    if (!flaggedCriteriaIds.has(item.criterionId)) continue;
+    if (!pending) standaloneFlaggedCriterionCount++;
+    pendingSubcriterionCount += pending;
+  }
+  return { flaggedCriteriaIds, pendingSubcriterionCount, standaloneFlaggedCriterionCount, hasUnassessedReview };
+}

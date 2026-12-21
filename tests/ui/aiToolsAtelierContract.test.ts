@@ -1,3 +1,4 @@
+import { shellSource } from '../helpers/shellSource.ts';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
@@ -10,7 +11,7 @@ describe('Atelier pédagogique — Outils IA', () => {
   it('isolates the new palette from the teacher workspace and loads it after legacy rules', () => {
     const entry = read('src/main.tsx');
     expect(entry.indexOf("import './shared/ui/aiToolsAtelier.css'")).toBeGreaterThan(entry.indexOf("import './correction/ui/atelierBLayout.css'"));
-    expect(read('src/shell/ui/App.tsx')).toContain("'app-shell ai-tools-view'");
+    expect(shellSource()).toContain("'app-shell ai-tools-view'");
     expect(css).toContain('.ai-tools-view');
     expect(css).toContain('var(--ds-color-brand-700)');
     expect(css).toContain('var(--ds-color-surface)');
@@ -18,7 +19,7 @@ describe('Atelier pédagogique — Outils IA', () => {
   });
 
   it('uses the shared visual language for navigation and keeps support actions secondary', () => {
-    const app = read('src/shell/ui/App.tsx');
+    const app = shellSource();
     const header = read('src/shared/ui/design-system/application-theme.css');
     expect(app).toContain('aria-label="Navigation principale"');
     expect(header).toContain('grid-template-columns: repeat(3, minmax(0, 1fr))');

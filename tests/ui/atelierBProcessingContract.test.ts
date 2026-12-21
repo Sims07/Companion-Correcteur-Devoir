@@ -1,10 +1,11 @@
+import { shellSource } from '../helpers/shellSource.ts';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 const read = (path: string) => readFileSync(path, 'utf8');
 
 describe('Atelier B : invariants du poste de correction pendant l’analyse', () => {
-  const app = read('src/shell/ui/App.tsx');
+  const app = shellSource();
   const css = read('src/correction/ui/atelierBProcessing.css');
 
   it('uses one dedicated processing workspace rather than two stacked progress panels', () => {

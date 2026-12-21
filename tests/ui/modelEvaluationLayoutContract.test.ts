@@ -1,3 +1,4 @@
+import { shellSource } from '../helpers/shellSource.ts';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
@@ -5,7 +6,7 @@ describe('Model evaluation workspace layout contract', () => {
   const main = readFileSync('src/main.tsx', 'utf8');
   const legacy = readFileSync('src/shared/ui/styles.css', 'utf8');
   const layout = readFileSync('src/evaluation/ui/modelEvaluationWorkspace.css', 'utf8');
-  const app = readFileSync('src/shell/ui/App.tsx', 'utf8');
+  const app = shellSource();
 
   it('loads one dedicated layout after legacy styles and removes the floating sidebar', () => {
     expect(main).toContain("import './evaluation/ui/modelEvaluationWorkspace.css';");
@@ -22,10 +23,15 @@ describe('Model evaluation workspace layout contract', () => {
 
   it('places the experiment launch after the rubric and source copy and keeps analysis-only free of image upload', () => {
     expect(app).not.toContain('evaluation-sidebar-label');
-    const rubric = app.indexOf('id={interfaceMode === \'diagnostic\' ? \'evaluation-rubric\'');
-    const copy = app.indexOf('id={interfaceMode === \'diagnostic\' ? \'evaluation-copy\'');
-    const launch = app.indexOf('className="evaluation-launch-panel"');
-    const results = app.indexOf('id="evaluation-results"');
+    const composition = readFileSync('src/shell/ui/App.tsx', 'utf8');
+    const rubric = composition.indexOf('<RubricWorkspace');
+    const copy = composition.indexOf('<CopyIntakeWorkspace');
+    const launch = composition.indexOf('<RadarWorkspace');
+    const results = composition.indexOf('<EvaluationResults');
+    expect(app).toContain('id="evaluation-results"');
+    expect(app).toContain('className="evaluation-launch-panel"');
+    expect(app).toContain("id={interfaceMode === 'diagnostic' ? 'evaluation-copy'");
+    expect(app).toContain("id={interfaceMode === 'diagnostic' ? 'evaluation-rubric'");
     expect(rubric).toBeGreaterThan(0);
     expect(copy).toBeGreaterThan(rubric);
     expect(launch).toBeGreaterThan(copy);

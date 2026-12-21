@@ -1,3 +1,4 @@
+import { shellSource } from '../helpers/shellSource.ts';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
@@ -24,7 +25,7 @@ describe('Atelier pédagogique correction workspace', () => {
   });
 
   it('marks flagged criteria instead of styling every review criterion as a problem', () => {
-    const app = read('src/shell/ui/App.tsx');
+    const app = shellSource();
     expect(app).toContain('isFlagged ? "panel review-card is-flagged" : "panel review-card"');
     const css = read('src/correction/ui/correctionAtelier.css');
     expect(css).toContain('.review-main-column .review-card.is-flagged');
@@ -101,7 +102,7 @@ describe('Atelier pédagogique correction workspace', () => {
   });
 
   it('places stopping beside the active copy instead of in the permanent application header', () => {
-    const app = read('src/shell/ui/App.tsx');
+    const app = shellSource();
     const overview = read('src/correction/ui/CorrectionOverview.tsx');
     const css = read('src/correction/ui/correctionFlow.css');
     expect(app).not.toContain('global-stop-button');
@@ -112,7 +113,7 @@ describe('Atelier pédagogique correction workspace', () => {
   });
 
   it('puts an actual confirmation action after a native disclosure, never two competing buttons', () => {
-    const app = read('src/shell/ui/App.tsx');
+    const app = shellSource();
     const sequence = app.slice(app.indexOf('className="review-decision-actions"'));
     expect(sequence).toContain('<details className="review-quick-edit">');
     expect(sequence).toContain('<summary className="review-edit-toggle">');
@@ -127,7 +128,7 @@ describe('Atelier pédagogique correction workspace', () => {
   });
 
   it('preserves all existing evidence, note adjustments and teacher comments', () => {
-    const app = read('src/shell/ui/App.tsx');
+    const app = shellSource();
     expect(app).toContain('<TeacherReviewAlert');
     expect(app).toContain('<details className="review-explanation"');
     expect(app).toContain('<ReviewCriterionEvidence');

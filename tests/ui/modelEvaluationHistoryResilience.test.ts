@@ -1,8 +1,8 @@
-import { readFileSync } from 'node:fs';
+import { shellSource } from '../helpers/shellSource.ts';
 import { describe, expect, it } from 'vitest';
 
 describe('evaluation history session resilience', () => {
-  const app=readFileSync('src/shell/ui/App.tsx','utf8');
+  const app=shellSource();
   it('adds runs to session history if IndexedDB still fails after quota fallback', () => {
     expect(app).toContain('setSessionEvaluations((current) => [record, ...current.filter');
     expect(app).toContain('sessionEvaluations.map(record => record.id)');

@@ -1,8 +1,9 @@
+import { shellSource } from '../helpers/shellSource.ts';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
 describe('persistent evaluation activity deep links', () => {
-  const app = readFileSync('src/shell/ui/App.tsx', 'utf8');
+  const app = shellSource();
   const scientific = readFileSync('src/evaluation/ui/components/ScientificDiagramProtocolPanel.tsx', 'utf8');
   const biology = readFileSync('src/evaluation/ui/components/PilotEvaluationPanel.tsx', 'utf8');
 
@@ -61,7 +62,7 @@ describe('persistent evaluation activity deep links', () => {
 
 describe('scientific diagram observability wiring', () => {
   it('sends all diagram runs and graph observations to local observability history', () => {
-    const app = readFileSync('src/shell/ui/App.tsx', 'utf8');
+    const app = shellSource();
     expect(app).toContain('toDiagramLabObservabilityTraces(savedRecord');
     const diagrams = readFileSync('src/shell/ui/createDiagramProtocols.ts', 'utf8');
     expect(diagrams).toContain('toBlindGraphObservabilityTrace(run');

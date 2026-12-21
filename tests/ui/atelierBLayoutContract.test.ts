@@ -1,3 +1,4 @@
+import { shellSource } from '../helpers/shellSource.ts';
 import { readFileSync } from 'node:fs';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -70,7 +71,7 @@ describe('Atelier B : organisation réelle du poste enseignant', () => {
   });
 
   it('keeps grade and comment edits optional, not removed from correction', () => {
-    const app = readFileSync('src/shell/ui/App.tsx', 'utf8');
+    const app = shellSource();
     const bar = app.split('className="copy-review-validation-bar"')[1]?.split('className="copy-review-final-actions"')[0] ?? '';
     expect(bar).toContain("isFinalized ? 'Note validée'");
     expect(bar).toContain("bulkEvidenceReview ? 'Note proposée · preuves à vérifier'");

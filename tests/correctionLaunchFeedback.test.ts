@@ -1,7 +1,7 @@
-import { readFileSync } from 'node:fs';
+import { shellSource } from './helpers/shellSource.ts';
 import { describe, expect, it } from 'vitest';
 
-const appSource = () => readFileSync(new URL('../src/shell/ui/App.tsx', import.meta.url), 'utf8');
+const appSource = () => shellSource();
 
 describe('correction launch feedback', () => {
   it('shows the progress state before waiting for background corrections to finish', () => {

@@ -1,3 +1,4 @@
+import { shellSource } from '../helpers/shellSource.ts';
 import { readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 
@@ -5,7 +6,7 @@ const file = (path: string) => readFileSync(path, 'utf8');
 
 describe('semantics on secondary teacher tools', () => {
   it('does not announce import warnings and cancellations as successes', () => {
-    const app = file('src/shell/ui/App.tsx');
+    const app = shellSource();
     expect(app).toContain("setRubricImportTone(imported.warnings.length ? 'warning' : 'success')");
     expect(app).toContain("setRubricImportTone('warning'); setRubricImportMessage(message)");
     expect(app).toContain('<StatusNotice tone={rubricImportTone}>');

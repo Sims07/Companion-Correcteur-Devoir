@@ -1,8 +1,9 @@
+import { shellSource } from './helpers/shellSource.ts';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 
-const appSource = readFileSync(resolve(process.cwd(), 'src/shell/ui/App.tsx'), 'utf8');
+const appSource = shellSource();
 const domainSource = readFileSync(resolve(process.cwd(), 'src/evaluation/domain/modelEvaluation.ts'), 'utf8');
 const styles = readFileSync(resolve(process.cwd(), 'src/correction/ui/correctionFlow.css'), 'utf8');
 const evaluationStyles = readFileSync(resolve(process.cwd(), 'src/shared/ui/styles.css'), 'utf8');
