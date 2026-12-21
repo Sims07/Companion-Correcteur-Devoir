@@ -256,3 +256,14 @@ dialog.gradebook-dialog { margin:0 0 0 auto; height:100dvh; max-height:100dvh; }
   .gb-open .gb-sections { top: 2rem; }
   .gb-open .gb-sections button { padding-block: 12px; }
 }
+
+.gb-queue, .gb-queue [role=status], .gb-questions { display:grid; gap:var(--ds-space-1); min-width:0; }
+.gb-queue { justify-items:start; white-space:normal; overflow-wrap:anywhere; }
+.gb-questions { margin-bottom:var(--ds-space-4); }
+.gb-questions .ds-button { display:grid; text-align:start; justify-content:stretch; white-space:normal; overflow-wrap:anywhere; }
+.gb-questions small { font-weight:400; }
+.gb-open .voice-notebook-desk { padding:var(--ds-space-2); }
+.gb-open .voice-notebook-score { min-height:52px; }
+@media (min-width:1101px) {
+  .gb-open .voice-notebook-score .ds-field { grid-template-columns:minmax(0,1fr) 5rem 7rem; }
+}

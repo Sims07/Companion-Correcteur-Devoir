@@ -510,6 +510,7 @@ test('biologie · importer un lot depuis la saisie et revenir sans changer le mo
   await expect(page.locator('.copy-overview-grid .correction-series-card')).toHaveCount(2);
   await button('Retour à la saisie des notes').click();
   await expect(button('Exporter vers Excel')).toBeVisible();
+  await expect(page.locator('.voice-notebook-overview')).toContainText('2 copies à suivre');
   await button('Suivi des copies (2)').click();
   await expect(page.locator('.copy-overview-grid .correction-series-card')).toHaveCount(2);
   await expect(page.locator('#teacher-copy-intake')).toHaveCount(0);
@@ -547,6 +548,7 @@ test('biologie · importer un lot depuis la saisie et revenir sans changer le mo
   await page.goto('/');
   await page.reload();
   await button('Saisir les notes').click();
+  await expect(page.locator('.voice-notebook-overview')).toContainText('2 copies à suivre');
   await button('Suivi des copies (2)').click();
   await page.locator('.copy-overview-grid .correction-series-card').filter({ hasText: 'Mia' }).getByRole('button').first().click();
   await expect(button('Accepter toutes les notes et revenir aux notes')).toBeEnabled();
@@ -557,6 +559,7 @@ test('biologie · importer un lot depuis la saisie et revenir sans changer le mo
   await expect(page.locator('.copy-review-validation-bar')).toContainText('Note proposée');
   await button('Retour à la saisie des notes').click();
   await expect(page.locator('#voice-point-0')).toHaveCount(0);
+  await expect(page.locator('.voice-notebook-overview')).toContainText('2 copies à suivre');
   await button('Suivi des copies (2)').click();
   await page.locator('.copy-overview-grid .correction-series-card').filter({ hasText: 'Mia' }).getByRole('button').first().click();
   // Resume the same copy with the Laboratory enabled, when the default
@@ -777,4 +780,44 @@ test('carnet · confirmer en bloc les sous-notes dont la preuve est incertaine',
       return [row?.acceptedWithoutReview, row?.subcriteria.map(s => [s.evidenceStatus, s.verificationSource ?? null])];
     } finally { db.close(); }
   })).toEqual([true, [['needs-review', null], ['needs-review', null]]]);
+});
+
+test('carnet · vingt sous-questions alignées et accès direct aux copies depuis le barème', async ({ page }) => {
+  await page.setViewportSize({ width: 1366, height: 768 });
+  await page.goto('/');
+  await waitForSavedDemo(page);
+  await page.evaluate(() => {
+    const key = 'companion-correcteur:assignments:v1';
+    const [demo] = JSON.parse(localStorage.getItem(key)!);
+    demo.simpleRubric = true;
+    demo.rubric = { title: 'Mitose', criteria: Array.from({ length: 4 }, (_, i) => ({
+      id: 'q' + i, title: 'Phase ' + (i + 1), description: 'Mitose', maxPoints: 5,
+      subcriteria: Array.from({ length: 5 }, (_, j) => ({
+        id: 's' + i + '-' + j, title: j ? 'Expliquer' : 'Identifier les phases de la mitose et justifier chaque identification.',
+        description: 'Cellule', maxPoints: 1,
+      })),
+    })) };
+    localStorage.setItem(key, JSON.stringify([demo]));
+  });
+  await page.reload();
+  const button = (name: string) => page.getByRole('button', { name, exact: true });
+  await button('Devoir de biologie').click();
+  await page.locator('#voice-copy-name').fill('Copie 07');
+  await page.locator('#voice-copy-name').press('Enter');
+  const scores = page.locator('.voice-notebook-score input');
+  await expect(scores).toHaveCount(5);
+  expect(await scores.evaluateAll(nodes => new Set(nodes.map(node => node.getBoundingClientRect().x)).size)).toBe(1);
+  await expect(page.locator('.voice-total')).toContainText('— / 20');
+  await scores.first().fill('0');
+  await scores.first().press('Enter');
+  await expect(page.locator('.voice-total')).toContainText('0 / 20');
+  await button('Question 4 · Phase 4').click();
+  await expect(page.locator('#voice-point-19')).toBeVisible();
+  await button('Toutes les questions').click();
+  await expect(scores).toHaveCount(20);
+  await expect(scores.first()).toHaveValue('0');
+  await button('Barème').click();
+  await button('Corriger avec l’IA').click();
+  await expect(button('Correction IA')).toHaveAttribute('aria-pressed', 'true');
+  await expect(page.getByRole('heading', { name: 'Suivi des copies' })).toBeVisible();
 });
