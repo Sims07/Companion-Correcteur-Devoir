@@ -1,3 +1,5 @@
+import { createGradingRepair } from '../src/correction/adapters/ai/createGradingRepair.ts';
+import { gradingSchemas } from '../src/correction/adapters/ai/gradingSchemas.ts';
 import { completionServer, readCompletionRequest } from './helpers/completionServer.ts';
 import { readGenerationStream } from '../src/correction/adapters/ai/generationStream.ts';
 import { describe, expect, it, vi } from 'vitest';
@@ -1127,4 +1129,22 @@ describe('Ollama stream contract', () => {
     expect(cancel).toHaveBeenCalledOnce();
     expect(stream.locked).toBe(false);
   });
+});
+
+it('isolates truncated completions and limits full-rubric repair to one attempt per request', async () => {
+  const calls: string[] = [];
+  const send = createGradingRepair({
+    ...gradingSchemas({ rubric: '{"criteria":[]}' }),
+    analysisThink: false,
+    validateGrading: validate => validate(),
+    sendStream: async (_model, _prompt, _images, _chunk, _schema, _think, tracking) => {
+      calls.push(tracking?.promptId ?? '');
+      if (calls.length <= 2) tracking?.onDoneReason?.('length');
+      return '{}';
+    },
+  });
+  const request = () => send('local', 'Question', undefined, undefined, { kind: 'model', stage: 'analysis' });
+  await expect(request()).rejects.toThrow(/après une tentative/);
+  await expect(request()).resolves.toBe('{}');
+  expect(calls).toEqual(['grading.full', 'grading.full-repair', 'grading.full']);
 });

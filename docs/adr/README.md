@@ -35,3 +35,4 @@ Les ADR documentent le pourquoi des décisions durables. La date de formalisatio
 | [ADR-0027](0027-local-generation.md) | Connexion locale et vérification du barème | Accepté |
 | [ADR-0028](0028-shell-composition.md) | Composition des espaces de travail | Accepté |
 | [ADR-0029](0029-retire-native-ollama.md) | Retrait du protocole natif Ollama | Accepté |
+| [ADR-0030](0030-grading-stages.md) | Étapes de correction et file de copies | Accepté |

@@ -28,12 +28,13 @@ describe('hexagonal architecture boundaries', () => {
   });
 
   it('keeps application use cases and queue helpers dependent only on domain and ports', () => {
-    const queueHelpers = ['./backgroundRetry.ts', './modelInactivity.ts'];
+    const queueHelpers = ['./backgroundProposal.ts', './subjectReadingCache.ts', './processBackgroundCopy.ts', './backgroundRetry.ts', './modelInactivity.ts'];
     for (const file of ['../src/correction/application/localCorrectionService.ts', '../src/correction/application/correctionWorkspaceService.ts', '../src/evaluation/application/modelEvaluationService.ts', '../src/correction/application/scientificDiagramAnalysisService.ts', '../src/correction/application/backgroundCorrectionService.ts',
       ...queueHelpers.map(path => '../src/correction/application/' + path.slice(2))]) {
       const text = source(file);
       expect(imports(text).every((path) => /^(?:\.\.\/)+(?:shared\/|correction\/|evaluation\/)?(?:domain|ports)\//.test(path)
-        || (file.endsWith('/backgroundCorrectionService.ts') && (path === './directScientificDiagramCorrection.ts' || queueHelpers.includes(path)))), file).toBe(true);
+        || (file.endsWith('/backgroundCorrectionService.ts') && queueHelpers.includes(path))
+        || (file.endsWith('/processBackgroundCopy.ts') && ['./backgroundProposal.ts', './subjectReadingCache.ts', './modelInactivity.ts', './directScientificDiagramCorrection.ts'].includes(path))), file).toBe(true);
       expect(text, file).not.toMatch(/\b(window|document|indexedDB|React)\b/);
     }
   });
@@ -106,7 +107,7 @@ describe('hexagonal architecture boundaries', () => {
   });
 
   it('keeps readable intents on every grading network phase', () => {
-    const adapters = ['gradingProvider', 'modelReadiness', 'rubricImportTransport', 'gradingStream']
+    const adapters = ['gradingProvider', 'modelReadiness', 'rubricImportTransport', 'gradingStream', 'readSubmission', 'gradeCriteria', 'arbitrateGrades']
       .map(name => source(`../src/correction/adapters/ai/${name}.ts`)).join('\n');
     for (const intent of [
       'Vérifier la disponibilité du modèle', 'Vérifier la disponibilité du serveur', 'Lire et transcrire une page de copie',

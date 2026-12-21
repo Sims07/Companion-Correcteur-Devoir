@@ -1,3 +1,4 @@
+import { createSubjectReadingCache } from '../src/correction/application/subjectReadingCache.ts';
 import { withModelInactivityTimeout } from '../src/correction/application/modelInactivity.ts';
 import { prepareBackgroundRetry } from '../src/correction/application/backgroundRetry.ts';
 import { resolveOperationalExecution } from '../src/correction/domain/operationalConfiguration.ts';
@@ -1721,4 +1722,22 @@ describe('background attempt lifecycle', () => {
     expect(() => prepareBackgroundRetry({ ...job, status: 'processing' }, settings, true, job.updatedAt, undefined, overrides)).toThrow(/Arrêtez/);
     expect(job).toEqual(before);
   });
+});
+
+it('shares only reliable subject readings within one assignment, model and session', async () => {
+  const { repository, job } = fixture();
+  const cache = createSubjectReadingCache(repository);
+  const settings = { endpoint: 'http://localhost:1234', visionModel: 'vision' };
+  const separate = { ...job, correctionMode: 'separate' as const, subjectImages: job.images };
+  expect(await cache.getSubjectCacheKey(job, settings)).toBeNull();
+  const key = await cache.getSubjectCacheKey(separate, settings);
+  if (!key) throw new Error('Missing subject key');
+  cache.rememberSubject(key, '[LECTURE DOUTEUSE] texte');
+  expect(cache.readSubject(key)).toBeUndefined();
+  cache.rememberSubject(key, 'Sujet vérifié');
+  expect(await cache.getSubjectCacheKey({ ...separate, id: 'other-copy' }, settings)).toBe(key);
+  expect(cache.readSubject(key)).toBe('Sujet vérifié');
+  expect(await cache.getSubjectCacheKey({ ...separate, assignmentId: 'other' }, settings)).not.toBe(key);
+  expect(await cache.getSubjectCacheKey(separate, { ...settings, visionModel: 'other' })).not.toBe(key);
+  expect(createSubjectReadingCache(repository).readSubject(key)).toBeUndefined();
 });
