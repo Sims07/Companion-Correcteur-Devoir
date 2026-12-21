@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { resolveEvaluationActivityOutcome } from '../../../src/evaluation/domain/evaluationActivityStatus.ts';
 
-const base = { journey: 'diagrams' as const, interrupted: false, pilotMemoryError: null, pilotMessage: '', outcome: 3 };
+const base = { journey: 'diagrams' as const, interrupted: false, pilotMessage: '', outcome: 3 };
 
 describe('evaluation activity status', () => {
   it.each([[10, 'partial'], [18, 'completed'], [0, 'failed']] as const)('classifies %i usable biology grades out of 18', (usable, status) => {
@@ -62,9 +62,7 @@ describe('evaluation activity status', () => {
     expect(resolveEvaluationActivityOutcome({ ...base, journey: 'custom', outcome: undefined })).toMatchObject({ status: 'failed' }));
   it('accepts a biology runner with no explicit return when no error is reported', () =>
     expect(resolveEvaluationActivityOutcome({ ...base, journey: 'biology', outcome: undefined })).toEqual({ status: 'completed' }));
-  it('detects pilot memory failures and prevalidation errors', () => {
-    expect(resolveEvaluationActivityOutcome({ ...base, pilotMemoryError: 'Mémoire saturée' }))
-      .toEqual({ status: 'failed', error: 'Mémoire saturée' });
+  it('detects prevalidation errors', () => {
     expect(resolveEvaluationActivityOutcome({ ...base, journey: 'biology', pilotMessage: 'Erreur de lecture', outcome: undefined }))
       .toEqual({ status: 'failed', error: 'Erreur de lecture' });
   });

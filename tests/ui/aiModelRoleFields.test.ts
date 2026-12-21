@@ -60,13 +60,13 @@ describe('shared AI model and expert fields', () => {
     expect(props.onChange).not.toHaveBeenCalled();
   });
 
-  it('exposes a single reasoning choice for Ollama', () => {
+  it('exposes explicit reasoning levels for LM Studio', () => {
     const { node, props } = render({ prefix: 'ai' });
     const select = node.querySelector<HTMLSelectElement>('#ai-reasoning')!;
     expect(select.value).toBe('off');
-    expect(Array.from(select.options).map(option => option.value)).toEqual(['off', 'on']);
-    act(() => { select.value = 'on'; select.dispatchEvent(new Event('change', { bubbles: true })); });
-    expect(props.onReasoning).toHaveBeenCalledWith('on');
+    expect(Array.from(select.options).map(option => option.value)).toEqual(['default', 'off', 'low', 'medium', 'high']);
+    act(() => { select.value = 'low'; select.dispatchEvent(new Event('change', { bubbles: true })); });
+    expect(props.onReasoning).toHaveBeenCalledWith('low');
     expect(render({ disabled: true }).node.querySelector<HTMLSelectElement>('#evaluation-reasoning')?.disabled).toBe(true);
   });
 
@@ -111,7 +111,7 @@ describe('shared AI model and expert fields', () => {
     expect(props.onChange).toHaveBeenCalledWith({ contextLength: 16384 });
     const preset = render({ apiCompatible: true, endpoint: 'http://localhost:1234/api/v1/chat', contextLength: 16384 });
     expect(preset.node.querySelector<HTMLInputElement>('#evaluation-context-length')?.value).toBe('16384');
-    expect(render({ apiCompatible: true }).node.querySelector('#evaluation-context-length')).toBeNull();
+    expect(render({ apiCompatible: true, endpoint: 'https://server.example/v1/chat/completions' }).node.querySelector('#evaluation-context-length')).toBeNull();
     expect(render({ apiCompatible: false }).node.querySelector('#evaluation-context-length')).toBeNull();
     expect(render({ apiCompatible: true, endpoint: 'http://localhost:1234/api/v1/chat', disabled: true })
       .node.querySelector<HTMLInputElement>('#evaluation-context-length')?.disabled).toBe(true);
@@ -126,7 +126,7 @@ describe('shared AI model and expert fields', () => {
     expect(props.onChange).toHaveBeenCalledWith({ smartZoomBudget: 8 });
     expect(render({ apiCompatible: true, endpoint: 'http://localhost:1234/v1/responses', smartZoom: true, smartZoomBudget: 4 }).node.querySelector<HTMLSelectElement>('#evaluation-zoom-budget')?.value).toBe('4');
     expect(render({ apiCompatible: true, endpoint: 'http://localhost:1234/v1/responses', smartZoom: false }).node.querySelector('#evaluation-zoom-budget')).toBeNull();
-    expect(render({ smartZoom: true }).node.querySelector('#evaluation-zoom-budget')).toBeNull();
+    expect(render({ endpoint: 'https://server.example/v1/chat/completions', smartZoom: true }).node.querySelector('#evaluation-zoom-budget')).toBeNull();
     expect(render({ apiCompatible: true, endpoint: 'http://localhost:1234/api/v1/chat', smartZoom: true, correctionMethod: 'decision' })
       .node.querySelector('#evaluation-zoom-budget')).toBeNull();
   });

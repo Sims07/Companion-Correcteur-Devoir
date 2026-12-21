@@ -130,8 +130,8 @@ export function App(props: AppServices) {
     rubricImportState, evaluationWorkspace, archiveEditor,
   });
   const copyImport = createCopyImport({
-    workspaceRoute, copyReview, services, modelSettings, correctionQueueService, teacherWorkspace,
-    teacherModels, copyPages, correctionProgress, correctionOverview, queueViewer, copyNavigator,
+    workspaceRoute, copyReview, services, teacherWorkspace,
+    copyPages, correctionProgress, correctionOverview, queueViewer, copyNavigator,
     queueWorkspace, annotationActions,
   });
   const connectionTest = createConnectionTest({ connectionForm, correctionProgress, evaluationWorkspace, modelSettings, services });

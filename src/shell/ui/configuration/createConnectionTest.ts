@@ -9,8 +9,7 @@ export function createConnectionTest({ connectionForm, correctionProgress, evalu
   const { busy, setBusy } = correctionProgress;
   const { pilotBusy } = evaluationWorkspace;
   const {
-    setDetectedModels, apiCompatible, endpoint, apiKey, secondAnalysisModel, setSecondAnalysisModel,
-    arbitratorModel, setArbitratorModel,
+    setDetectedModels, endpoint, apiKey,
   } = modelSettings;
   const { service } = services;
 
@@ -26,9 +25,7 @@ export function createConnectionTest({ connectionForm, correctionProgress, evalu
     setConnectionTone('info');
     setConnectionMessage('Test de connexion en cours… Lecture du catalogue du serveur IA.');
     try {
-      const models = await awaitOrAbort(async () => apiCompatible
-        ? service.discoverCompatibleModels?.(endpoint, apiKey, signal)
-        : service.listModels(endpoint, signal), signal);
+      const models = await awaitOrAbort(async () => service.discoverCompatibleModels?.(endpoint, apiKey, signal), signal);
       signal.throwIfAborted();
       if (!models) {
         setConnectionTone('warning');
@@ -36,10 +33,6 @@ export function createConnectionTest({ connectionForm, correctionProgress, evalu
         return;
       }
       setDetectedModels(models);
-      if (!apiCompatible) {
-        if (!secondAnalysisModel && models[1]) setSecondAnalysisModel(models[1].name);
-        if (!arbitratorModel && models[0]) setArbitratorModel(models[0].name);
-      }
       setConnectionTone(models.length ? 'success' : 'warning');
       setConnectionMessage(models.length
         ? `Connexion réussie · ${models.length} modèle(s) disponible(s). Choisissez un modèle dans la liste.`

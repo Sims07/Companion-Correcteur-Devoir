@@ -16,7 +16,7 @@ import { useEffect, useRef, useState } from 'react';
 import { criterionLevels, type CriterionWorkerLevel } from '../../../shared/domain/criterionConcurrency.ts';
 import type { AiModelConfiguration, AiModelProfile } from '../../../shared/domain/aiModelProfiles.ts';
 import { downloadJson } from '../../../shared/ui/downloadJson.ts';
-import type { GradingProvider, OllamaSettings } from '../../../correction/api/index.ts';
+import type { GradingProvider, GradingModelSettings } from '../../../correction/api/index.ts';
 import type { ImageInput } from '../../../shared/domain/imageInput.ts';
 import { SCIENTIFIC_DIAGRAM_FIXTURES } from '../../domain/scientificDiagramFixtures.ts';
 import { measureDiagramConcurrency, orderedDiagnosticVariants, diagnosticVariants, diagramBenchmarkLevels, diagramBenchmarkPlan, sharedHybridBenchmarkIssue, type DiagramConcurrencySample } from '../../application/diagramConcurrencyBenchmark.ts';
@@ -44,7 +44,7 @@ interface Props {
   prepare: (files: File[]) => Promise<ImageInput[]>;
   probeVisualChoice?: VisualChoiceProbe;
   probeVisualLogprobs?: VisualLogprobProbe;
-  provider: (settings: OllamaSettings) => GradingProvider;
+  provider: (settings: GradingModelSettings) => GradingProvider;
 }
 
 export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, provider, probeVisualChoice, probeVisualLogprobs, setRunning, onSharedContextVerification }: Props) {
@@ -239,7 +239,7 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
         setSchedulingRows([]);
         setSchedulingSnapshot({ plan: schedulingPlan, settings: {
           context, method: configuredMethod(config), zoom, granularity: leafMode ? 'subcriterion' : 'criterion',
-          cache: schedulingCache, repetitions, provider: config.apiCompatible ? 'API compatible OpenAI' : 'Ollama',
+          cache: schedulingCache, repetitions, provider: 'API compatible OpenAI',
           transport: aiTransport(config.apiCompatible, config.endpoint), model: generationModel,
           ...(hybrid ? { decisionModel } : {}),
           thinking: config.omitReasoningParameter ? 'provider-default' : config.analysisThinking ? config.analysisReasoningEffort : 'none',
@@ -480,7 +480,7 @@ export function DiagramConcurrencyPanel({ visible, busy, profiles, prepare, prov
       <div>{schedulingOptions.map(level => <label key={level}><input type="checkbox" checked={schedulingLevels.includes(level)}
         onChange={e => setSchedulingLevels(previous => e.target.checked ? [...previous, level] : previous.filter(item => item !== level))} /> Concurrence ×{level}</label>)}</div>
       {!profile?.configuration.apiCompatible && <label><input type="checkbox" checked={extendedLimit} onChange={e => setExtendedLimit(e.target.checked)} />
-        Mon serveur Ollama accepte les niveaux expérimentaux ×12 et ×16</label>}
+        Mon serveur IA accepte les niveaux expérimentaux ×12 et ×16</label>}
       <label>Contexte des requêtes <DesignSystemSelect value={schedulingShared ? 'shared' : 'independent'}
         onChange={e => setSchedulingContext(e.target.value === 'shared' ? 'shared' : 'independent')}>
         <option value="independent">Requêtes indépendantes</option>

@@ -17,7 +17,7 @@ import { buildTranscriptionPrompt, buildStudentIdentityPrompt, buildTeacherAnnot
 import { requireCorrectionMethodAvailable } from '../../../shared/domain/correctionMethod.ts';
 import { isVisualDecisionModel, prepareSystemOneRubric, scoreSystemOneRubric } from '../../domain/systemOneDecision.ts';
 import { requestSystemOneDecision } from './systemOneTransport.ts';
-import type { CriterionAnalysisUpdate, DiagnosticModelResult, GradingProgressEvent, GradingProvider, GradingRequest, ImageInput, OllamaSettings } from '../../ports/aiProvider.ts';
+import type { CriterionAnalysisUpdate, DiagnosticModelResult, GradingProgressEvent, GradingProvider, GradingRequest, ImageInput, GradingModelSettings } from '../../ports/aiProvider.ts';
 import { parseGradingProposal } from '../../domain/grading.ts';
 import { reconcileIncrementalScore } from '../../domain/incrementalGradingReconciliation.ts';
 import { incrementalGenerationTokenLimit, isIncrementalGenerationLimitError } from '../../domain/incrementalGenerationBudget.ts';
@@ -37,22 +37,22 @@ import { cropStudentIdentityHeader } from './studentIdentityImage.ts';
 import { annotateNetworkRequest } from '../../../shared/ports/networkRequestMetadata.ts';
 import { formatTeacherAnnotations, isDeletionOnlyTranscription, parseTeacherAnnotationDetection, removeConfirmedTeacherAnnotation, type TeacherAnnotationReviewCandidate, type TeacherAnnotationReviewDecision } from '../../domain/teacherAnnotations.ts';
 import { readGenerationStream, cleanTranscription, type GenerationEvent } from './generationStream.ts';
-import { normalizedEndpoint } from './ollamaModels.ts';
+import { normalizedEndpoint } from './modelReadiness.ts';
 import { gradingSchemas } from './gradingSchemas.ts';
 import { createGradingStream } from './gradingStream.ts';
 
-export { checkOllamaReady, unloadOllamaModel, prewarmOllamaModel, listOllamaModels } from './ollamaModels.ts';
+export { checkModelReady } from './modelReadiness.ts';
 export { readGenerationStream } from './generationStream.ts';
-export { importRubricImageWithOllama } from './rubricImportTransport.ts';
+export { importRubricImageWithAi } from './rubricImportTransport.ts';
 export { buildTranscriptionPrompt, buildStudentIdentityPrompt, buildTeacherAnnotationPrompt };
 
-export function createOllamaProvider(
-  settings: OllamaSettings,
+export function createGradingProvider(
+  settings: GradingModelSettings,
   fetchImpl: typeof fetch = currentFetch,
 ): GradingProvider {
-  const requestedModels = new Set<string>();
+  if (settings.apiCompatible === false) throw new Error('Choisissez une connexion LM Studio ou une API compatible dans les réglages IA.');
   // A saved OFF always wins over a previously chosen effort level.
-  const gradingOutputTokens = settings.apiCompatible ? settings.gradingOutputTokens : undefined;
+  const gradingOutputTokens = settings.gradingOutputTokens;
   const analysisThink = settings.thinking ? (settings.thinkingLevel ?? true) : false;
   const diagramTransport = aiTransport(settings.apiCompatible === true, settings.endpoint);
   const nativeDiagramTransport = diagramTransport === 'lmstudio-responses' || diagramTransport === 'lmstudio-chat';
@@ -107,7 +107,7 @@ export function createOllamaProvider(
         return { responseId: conversation.responseId, endpoint: normalizedEndpoint(settings.endpoint), model };
       },
     } : {}),
-    id: settings.apiCompatible ? 'openai-compatible' : 'ollama',
+    id: 'openai-compatible',
     async prepareDiagramContext(images, signal) {
       const endpoint = normalizedEndpoint(settings.endpoint);
       const transport = aiTransport(settings.apiCompatible === true, endpoint);
@@ -134,7 +134,7 @@ export function createOllamaProvider(
     async generate(request: GradingRequest, onChunk?: (chunk: string) => void, onStage?: (stage: 'reading' | 'grading') => void, onTranscription?: (transcription: string, kind?: 'copy' | 'subject' | 'annotations' | 'warning' | 'identity') => void, onDiagnosticResult?: (result: DiagnosticModelResult) => void, onCriterionUpdate?: (update: CriterionAnalysisUpdate) => void, onTeacherAnnotationReview?: (candidates: TeacherAnnotationReviewCandidate[]) => Promise<TeacherAnnotationReviewDecision[]>, onProgress?: (event: GradingProgressEvent) => void, signal?: AbortSignal): Promise<string> {
       if (!request.visionOnly) requireCorrectionMethodAvailable(settings.correctionMethod ?? 'generative', new Set(['generative', 'decision', 'visual-decision']));
       const endpoint = normalizedEndpoint(settings.endpoint);
-      const providerName = settings.apiCompatible ? 'API compatible OpenAI' : 'Ollama';
+      const providerName = 'API compatible OpenAI';
       const visionOnly = request.visionOnly === true;
       const directVisualDecision = !visionOnly && (request.directVisualDecision === true || settings.correctionMethod === 'visual-decision');
       const decisionConnection = !directVisualDecision && settings.decisionConnection ? settings.decisionConnection : settings;
@@ -166,14 +166,14 @@ export function createOllamaProvider(
       // The explicit correction method, never the model name, selects the grading API.
       // Only local System One transports may receive a decision request.
       if (!visionOnly && (settings.correctionMethod === 'decision' || settings.correctionMethod === 'visual-decision') && !supportsLocalSystemOne(decisionConnection)) {
-        throw new Error('La correction décisionnelle requiert l’API /v1/systemone d’Ollama local. Choisissez Ollama local ou une adresse locale LM Studio (Chat natif ou Responses) ; aucune conversion en appel Chat n’est effectuée.');
+        throw new Error('La correction décisionnelle requiert l’API /v1/systemone sur une adresse locale LM Studio (Chat natif ou Responses) ; aucune conversion en appel Chat n’est effectuée.');
       }
       if (directGenerativeVision && (settings.correctionMethod !== 'generative' || directVisualDecision || !request.images?.length || hasTranscription || request.detectTeacherAnnotations || request.identifyStudent)) {
         throw new Error('Le test génératif direct exige une configuration générative, des images et aucune transcription préalable.');
       }
       if (directVisualDecision) {
         if (!['decision', 'visual-decision'].includes(settings.correctionMethod ?? '') || !supportsLocalSystemOne(settings)) {
-          throw new Error('Vision + Décisionnel direct exige un modèle Ollama local compatible System One.');
+          throw new Error('Vision + Décisionnel direct exige un modèle local compatible System One.');
         }
         const catalogue = settings.apiCompatible
           ? await discoverCompatibleModels(endpoint, settings.apiKey ?? '', fetchImpl, signal)
@@ -193,9 +193,7 @@ export function createOllamaProvider(
           throw new Error('Pour ce test, transcrivez le sujet de référence séparément avant la décision sur image.');
         }
       }
-      const providerImage = (image: ImageInput) => settings.apiCompatible
-        ? `data:${image.mimeType};base64,${image.base64}`
-        : image.base64;
+      const providerImage = (image: ImageInput) => `data:${image.mimeType};base64,${image.base64}`;
       if (!visionModel && !request.transcription && !directVisualDecision && !directGenerativeVision) throw new Error('Choisissez un modèle de lecture pour transcrire les images.');
       if (!analysisModel && !request.visionOnly) throw new Error('Choisissez un modèle d’analyse pour noter la transcription.');
 
@@ -260,7 +258,7 @@ export function createOllamaProvider(
         }
       };
       const sendStream = createGradingStream({
-        settings, request, fetchImpl, requestedModels, gradingOutputTokens,
+        settings, request, fetchImpl, gradingOutputTokens,
         nativeDiagramTransport, endpoint, providerName, directGenerativeVision, sharedParent,
         stablePrefix, chat, stableConversation, sharedConversation, usesResponses, originalDiagramImages,
         diagnosticTracking, onDiagnosticResult, onProgress, signal,
@@ -653,7 +651,7 @@ export function createOllamaProvider(
             });
             const result = await requestSystemOneDecision({
               endpoint: normalizedEndpoint(decisionConnection.endpoint), model: analysisModel, prepared, fetchImpl,
-              lmStudio: decisionConnection.apiCompatible, apiKey: decisionConnection.apiKey,
+              apiKey: decisionConnection.apiKey,
               ...(directVisualDecision ? { images: request.images } : {}),
               ...(signal ? { signal } : {}), onDiagnosticResult,
             });

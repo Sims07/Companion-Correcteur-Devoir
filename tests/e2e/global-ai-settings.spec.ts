@@ -124,3 +124,34 @@ test('offers up to eight biology criteria and a local Responses parent without a
   await expect(biology.getByLabel('Utiliser mes réglages pour cette catégorie')).toBeChecked();
   await expect(settings.getByRole('region', { name: 'Méthodes utilisées' })).toContainText('Réglages personnels · Générative · analyse-locale');
 });
+
+test('retired settings cannot contact the former server or forward credentials to LM Studio', async ({ page }) => {
+  const retiredRequests: string[] = [];
+  const headers: Array<string | undefined> = [];
+  await page.route('http://localhost:11434/**', route => {
+    retiredRequests.push(route.request().url());
+    return route.abort();
+  });
+  await page.route(endpoint + '/api/v1/models', route => {
+    headers.push(route.request().headers().authorization);
+    return route.fulfill({ json: { models: [{ type: 'llm', key: 'local' }] } });
+  });
+  await page.addInitScript(() => {
+    const address = 'http://localhost:11434';
+    localStorage.setItem('companion:correction-ai:v1', JSON.stringify({
+      primary: { provider: 'ollama', address, model: 'old', token: 'private' },
+    }));
+    localStorage.setItem('companion-correcteur:ollama-configuration:v1', JSON.stringify({
+      apiCompatible: false, endpoint: address, apiKey: 'private', analysisModel: 'old',
+    }));
+  });
+  await page.goto('/');
+  await page.getByRole('navigation', { name: 'Navigation principale' }).getByRole('button', { name: 'Réglages IA' }).click();
+  const settings = page.getByRole('region', { name: settingsTitle });
+  await expect(settings.locator('option[value="ollama"]')).toHaveCount(0);
+  await settings.getByRole('button', { name: 'Tester la connexion' }).click();
+  await expect(settings.getByRole('status')).toContainText('1 modèle');
+  expect(headers.length).toBeGreaterThan(0);
+  expect(headers.every(value => !value)).toBe(true);
+  expect(retiredRequests).toEqual([]);
+});

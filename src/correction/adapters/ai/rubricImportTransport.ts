@@ -1,18 +1,18 @@
 import { promptTrace } from '../../../shared/adapters/ai/prompts/promptRegistry.ts';
 import { buildRubricPageTranscriptionPrompt } from './prompts/visionPrompts.ts';
-import type { ImageInput, OllamaSettings } from '../../ports/aiProvider.ts';
+import type { ImageInput, GradingModelSettings } from '../../ports/aiProvider.ts';
 import { sumGradeScores } from '../../../shared/domain/scorePrecision.ts';
 import { type RubricCriterion } from '../../domain/rubric.ts';
 import { sendChatCompletion, type CompletionRequest } from '../../../shared/adapters/ai/openAiCompatibleTransport.ts';
 import { currentFetch } from '../../../shared/adapters/ai/currentFetch.ts';
 import { annotateNetworkRequest } from '../../../shared/ports/networkRequestMetadata.ts';
-import { buildRubricStructuringPrompt, formatRubricTranscriptionChunk, hasRunawayRubricDecimal, RUBRIC_POINTS_DECIMAL_PATTERN, RUBRIC_STRUCTURING_CHUNK_OUTPUT_TOKENS, RUBRIC_STRUCTURING_MAX_OUTPUT_TOKENS, splitRubricTranscriptions } from './rubricStructuring.ts';
+import { buildRubricStructuringPrompt, formatRubricTranscriptionChunk, hasRunawayRubricDecimal, RUBRIC_POINTS_DECIMAL_PATTERN, splitRubricTranscriptions } from './rubricStructuring.ts';
 import { recoverRubricResponse } from './rubricResponseRecovery.ts';
 import { restoreExplicitRubricGroups } from './rubricExplicitGroups.ts';
 import { validateRubric, type Rubric } from '../../domain/rubric.ts';
 import type { ImportedRubric, RubricImportProgress } from '../../ports/correctionWorkspace.ts';
 import { hasTranscriptionDrift, readGenerationStream, cleanTranscription, type GenerationEvent } from './generationStream.ts';
-import { normalizedEndpoint } from './ollamaModels.ts';
+import { normalizedEndpoint } from './modelReadiness.ts';
 
 function rubricSlug(value: string, index: number): string {
   const slug = value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
@@ -20,9 +20,9 @@ function rubricSlug(value: string, index: number): string {
 }
 
 /** Read each page, then structure the transcriptions with a JSON schema; no provider fallback. */
-export async function importRubricImageWithOllama(
+export async function importRubricImageWithAi(
   inputImages: ImageInput[] | ImageInput,
-  settings: OllamaSettings,
+  settings: GradingModelSettings,
   fetchImpl: typeof fetch = currentFetch,
   onProgress?: (progress: RubricImportProgress) => void,
   signal?: AbortSignal,
@@ -33,11 +33,9 @@ export async function importRubricImageWithOllama(
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       signal,
-      body: settings.apiCompatible ? undefined : JSON.stringify(payload),
     }, intent, context);
-    if (!settings.apiCompatible) return fetchImpl(`${endpoint}/api/chat`, init);
     return sendChatCompletion({
-      endpoint: settings.endpoint,
+      endpoint,
       apiKey: settings.apiKey ?? '',
       repetitionPenaltyParameter: settings.transcriptionPenaltyParameter,
       frequencyPenalty: settings.transcriptionFrequencyPenalty,
@@ -82,7 +80,7 @@ export async function importRubricImageWithOllama(
         messages: [{
           role: 'user',
           content: buildRubricPageTranscriptionPrompt(page, images.length, image.fileName),
-          images: [settings.apiCompatible ? `data:${image.mimeType};base64,${image.base64}` : image.base64],
+          images: [`data:${image.mimeType};base64,${image.base64}`],
         }],
       }, 'Lire et transcrire une page du barème', `${image.fileName ?? 'Barème'} · page ${page}/${images.length}`);
     } catch (cause) {
@@ -96,7 +94,7 @@ export async function importRubricImageWithOllama(
     const streamed = await readGenerationStream(response, (chunk) => {
       rawTranscription += chunk;
       return hasTranscriptionDrift(rawTranscription);
-    }, settings.apiCompatible ? 'sse' : 'ndjson');
+    }, 'sse');
     rawTranscription = streamed.content;
     const transcription = cleanTranscription(rawTranscription);
     if (!transcription) throw new Error(`Le modèle de vision n’a retourné aucune transcription pour la page ${page}.`);
@@ -167,7 +165,7 @@ export async function importRubricImageWithOllama(
   };
   let analysisRequestCount = 0;
   const recoveryWarnings: string[] = [];
-  const runStructuringRequest = async (mode: 'extract' | 'merge', source: string, ollamaOutputTokens: number): Promise<string> => {
+  const runStructuringRequest = async (mode: 'extract' | 'merge', source: string): Promise<string> => {
     if (signal?.aborted) throw new Error('Import du barème interrompu par l’enseignant.');
     analysisRequestCount += 1;
     const requestNumber = analysisRequestCount;
@@ -186,9 +184,7 @@ export async function importRubricImageWithOllama(
         model: analysisModel,
         stream: false,
         think: settings.thinking ? (settings.thinkingLevel ?? true) : false,
-        // The old compact budgets protect native Ollama configurations with small
-        // context windows. Compatible servers (e.g. LM Studio) own their budget.
-        options: settings.apiCompatible ? { temperature: 0 } : { temperature: 0, num_predict: ollamaOutputTokens },
+        options: { temperature: 0 },
         format: schema,
         messages: [{
           role: 'user',
@@ -253,7 +249,7 @@ export async function importRubricImageWithOllama(
     }
     if (payload.done_reason === 'length') {
       onProgress?.({ stage: 'response', page: images.length, totalPages: images.length, message: 'Réponse du modèle d’analyse interrompue par la limite de génération.', rawResponse: result, rawResponseStage: 'analysis', diagnosticRun: trace });
-      const limit = settings.apiCompatible ? 'du serveur IA' : `(${ollamaOutputTokens} tokens)`;
+      const limit = 'du serveur IA';
       throw new Error(`La structuration du barème a été interrompue : la limite de génération ${limit} a été atteinte. Réduisez le document à importer ou augmentez la sortie autorisée par le serveur.`);
     }
     onProgress?.({ stage: 'response', page: images.length, totalPages: images.length, message: 'Réponse reçue du modèle d’analyse. Vérification du JSON et des critères…' });
@@ -278,7 +274,6 @@ export async function importRubricImageWithOllama(
     partialRubrics.push(await runStructuringRequest(
       'extract',
       source,
-      chunks.length === 1 ? RUBRIC_STRUCTURING_MAX_OUTPUT_TOKENS : RUBRIC_STRUCTURING_CHUNK_OUTPUT_TOKENS,
     ));
   }
 
@@ -290,11 +285,9 @@ export async function importRubricImageWithOllama(
         nextLevel.push(currentLevel[index]);
         continue;
       }
-      const isFinalMerge = currentLevel.length === 2;
       nextLevel.push(await runStructuringRequest(
         'merge',
         [`<partial_rubric_1>\n${currentLevel[index]}\n</partial_rubric_1>`, `<partial_rubric_2>\n${currentLevel[index + 1]}\n</partial_rubric_2>`].join('\n\n'),
-        isFinalMerge ? RUBRIC_STRUCTURING_MAX_OUTPUT_TOKENS : RUBRIC_STRUCTURING_CHUNK_OUTPUT_TOKENS,
       ));
     }
     currentLevel = nextLevel;

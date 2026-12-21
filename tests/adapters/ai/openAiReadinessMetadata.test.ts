@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { checkOllamaReady } from '../../../src/correction/adapters/ai/ollamaProvider.ts';
+import { checkModelReady } from '../../../src/correction/adapters/ai/gradingProvider.ts';
 
 describe('OpenAI-compatible model readiness (LM Studio)', () => {
   it.each([
@@ -16,7 +16,7 @@ describe('OpenAI-compatible model readiness (LM Studio)', () => {
       expect(init?.signal).toBe(controller.signal);
       return new Response(JSON.stringify({ object: 'list', data: [{ id: 'google/gemma-4-12b-qat' }] }), { status: 200 });
     });
-    await expect(checkOllamaReady({ endpoint, model: 'google/gemma-4-12b-qat', apiCompatible: true, apiKey: 'local-token' }, fetchMock, controller.signal)).resolves.toBeUndefined();
+    await expect(checkModelReady({ endpoint, model: 'google/gemma-4-12b-qat', apiCompatible: true, apiKey: 'local-token' }, fetchMock, controller.signal)).resolves.toBeUndefined();
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 
@@ -28,7 +28,7 @@ describe('OpenAI-compatible model readiness (LM Studio)', () => {
       if (call.method === 'GET') return new Response('Not found', { status: 404 });
       return new Response(JSON.stringify({ choices: [{ message: { content: '' }, finish_reason: 'length' }] }), { status: 200 });
     });
-    await expect(checkOllamaReady({ endpoint: 'http://localhost:1234', model: 'gemma', apiCompatible: true }, fetchMock)).resolves.toBeUndefined();
+    await expect(checkModelReady({ endpoint: 'http://localhost:1234', model: 'gemma', apiCompatible: true }, fetchMock)).resolves.toBeUndefined();
     expect(requests).toHaveLength(2);
     expect(requests[0].url).toBe('http://localhost:1234/v1/models');
     expect(requests[1].url).toBe('http://localhost:1234/v1/chat/completions');
@@ -37,14 +37,14 @@ describe('OpenAI-compatible model readiness (LM Studio)', () => {
 
   it('does not mask an HTTP error as unavailable or fall back to costly inference', async () => {
     const fetchMock = vi.fn<typeof fetch>(async () => new Response('Forbidden', { status: 401 }));
-    await expect(checkOllamaReady({ endpoint: 'https://macmini.example', model: 'gemma', apiCompatible: true }, fetchMock))
+    await expect(checkModelReady({ endpoint: 'https://macmini.example', model: 'gemma', apiCompatible: true }, fetchMock))
       .rejects.toThrow(/GET \/v1\/models.*HTTP 401/);
     expect(fetchMock).toHaveBeenCalledOnce();
   });
 
   it('reports a network failure without attempting inference', async () => {
     const fetchMock = vi.fn<typeof fetch>(async () => { throw new TypeError('Load failed'); });
-    await expect(checkOllamaReady({ endpoint: 'https://macmini.example', model: 'gemma', apiCompatible: true }, fetchMock))
+    await expect(checkModelReady({ endpoint: 'https://macmini.example', model: 'gemma', apiCompatible: true }, fetchMock))
       .rejects.toThrow(/injoignable.*GET \/v1\/models/);
     expect(fetchMock).toHaveBeenCalledOnce();
   });

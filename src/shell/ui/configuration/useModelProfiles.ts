@@ -23,7 +23,7 @@ export function useModelProfiles({
     multimodalPrefixMode, callScheduling, sharedResponsesCorrection, sharedResponsesLab,
     detailedJustifications, criterionByCriterion, smartZoom, smartZoomBudget, inspectionConcurrency,
     smartZoomRejections, smartZoomCopyBudget, hybridVisualLogprobs, hybridVisualChoice, correctionMethod,
-    setEndpoint, setApiCompatible, setApiKey, setVisionModel, setTranscriptionTokenLimit,
+    setEndpoint, setApiKey, setVisionModel, setTranscriptionTokenLimit,
     setTranscriptionPromptMode, setTranscriptionRepeatPenalty, setTranscriptionPenaltyParameter,
     setTranscriptionFrequencyPenalty, setGenerativeModel, setDecisionModel, setCorrectionMethod,
     setSecondAnalysisModel, setArbitratorModel, setDiagnosticStrategy, setAnalysisThinking,
@@ -51,7 +51,6 @@ export function useModelProfiles({
 
   function applyAiModelProfile(profile: AiModelProfile) {
     setEndpoint(profile.configuration.endpoint);
-    setApiCompatible(profile.configuration.apiCompatible);
     setApiKey(profile.configuration.apiKey);
     setVisionModel(profile.configuration.visionModel);
     setTranscriptionTokenLimit(profile.configuration.transcriptionTokenLimit);
@@ -120,7 +119,6 @@ export function useModelProfiles({
     setAiModelProfileTone('info');
     setAiModelProfileMessage('Nouvelle configuration : renseignez les modèles puis enregistrez.');
     setEndpoint(newLocalConfiguration.endpoint);
-    setApiCompatible(true);
     setApiKey('');
     setVisionModel('');
     setGenerativeModel('');

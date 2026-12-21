@@ -20,7 +20,7 @@ import { SCIENTIFIC_DIAGRAM_REFERENCE_RUBRIC } from '../../../src/correction/dom
 
 const profile = (analysisModel: string, method: 'generative' | 'decision' | 'visual-decision' = 'decision'): AiModelProfile => ({
   id: 'candidate', name: 'Candidat', mode: 'single', updatedAt: '2026-11-07T00:00:00Z',
-  configuration: { ...defaultAiModelConfiguration, endpoint: 'http://localhost:11434',
+  configuration: { ...defaultAiModelConfiguration, endpoint: 'http://localhost:1234/api/v1/chat',
     analysisModel, visionModel: 'qwen3.5:4b', correctionMethod: method },
 });
 const result = (status: 'success' | 'failed' = 'success'): ModelEvaluationResultSnapshot => ({
@@ -71,12 +71,13 @@ describe('protocole de schémas scientifiques', () => {
     expect(diagramProtocolProfileIssue({ ...profile('d1:3b'),
       configuration: { ...profile('d1:3b').configuration, visionModel: '' } })).toBeNull();
     expect(diagramProtocolProfileIssue({ ...profile('d1:3b'),
-      configuration: { ...profile('d1:3b').configuration, apiCompatible: true } })).toContain('System One');
+      configuration: { ...profile('d1:3b').configuration, apiCompatible: true, endpoint: 'https://remote.example/v1/chat/completions' } })).toContain('System One');
     expect(diagramProtocolProfileIssue({ ...profile('clef-flash', 'visual-decision'),
       configuration: { ...profile('clef-flash', 'visual-decision').configuration, visionModel: '' } })).toBeNull();
   });
   it('propose uniquement les méthodes réellement compatibles avec chaque profil', () => {
     const generative = profile('qwen3.5:9b', 'generative');
+    generative.configuration.endpoint = 'http://localhost:1234';
     expect(availableDiagramMethods(generative)).toEqual(['direct-image-generative']);
     expect(selectDiagramMethods(generative, 'direct-image-generative')).toEqual(['direct-image-generative']);
     expect(selectDiagramMethods(generative, 'direct-image-batch')).toEqual(['direct-image-batch']);
@@ -91,7 +92,7 @@ describe('protocole de schémas scientifiques', () => {
     expect(diagramMethodIssue(remote, 'compare')).toBeNull();
 
     const qwen4b = profile('qwen3.5:4b', 'generative');
-    expect(selectDiagramMethods(qwen4b, 'compare')).toEqual(['direct-image-generative']);
+    expect(selectDiagramMethods(qwen4b, 'compare')).toEqual(['direct-image-generative', 'direct-image-decision-hybrid-zoom', 'parallel-adaptive-zoom']);
     expect(selectDiagramMethods(qwen4b, 'compare-thinking')).toEqual([
       'direct-image-generative', 'direct-image-generative-thinking',
     ]);
@@ -100,8 +101,7 @@ describe('protocole de schémas scientifiques', () => {
       'direct-image-generative', 'direct-image-generative-thinking',
     ]);
     expect(selectDiagramMethods(generative, 'direct-image-generative-thinking')).toEqual(['direct-image-generative-thinking']);
-    // Name is never a gate: eligibility is about provider/method, actual
-    // capabilities are checked by Ollama metadata before inference starts.
+    // Eligibility depends on the selected endpoint and method.
     expect(selectDiagramMethods(profile('custom-vision-reasoner:latest', 'generative'), 'compare-thinking'))
       .toEqual(['direct-image-generative', 'direct-image-generative-thinking']);
     expect(selectDiagramMethods({ ...qwen4b, configuration: {

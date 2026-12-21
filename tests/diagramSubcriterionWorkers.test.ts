@@ -1,6 +1,6 @@
 import { expect, it, vi } from 'vitest';
 import { gradeDiagramImages } from '../src/correction/ports/gradeDiagramImages.ts';
-import { createOllamaProvider } from '../src/correction/adapters/ai/ollamaProvider.ts';
+import { createGradingProvider } from '../src/correction/adapters/ai/gradingProvider.ts';
 import type { GradingProvider } from '../src/correction/ports/aiProvider.ts';
 import type { Rubric } from '../src/correction/domain/rubric.ts';
 
@@ -107,7 +107,7 @@ it('attend une génération de contrôle et suspend les nouveaux départs pendan
       return respond(JSON.stringify({ criteria: { [id]: { evidence: 'Visible', confidence: 'high',
         questionForTeacher: '', subcriteria: { [subId]: { points: .5, evidence: 'Visible' } } } } }));
     };
-    const createProvider = () => createOllamaProvider(settings, fetchMock);
+    const createProvider = () => createGradingProvider(settings, fetchMock);
     const pending = gradeDiagramImages(createProvider(), { rubric: small, images, question: 'Mitose',
       execution: { level: 8, granularity: 'subcriterion', createProvider } }, true);
     const result = pending.then(value => value, error => error);

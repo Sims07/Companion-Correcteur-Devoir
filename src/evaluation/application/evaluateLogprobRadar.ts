@@ -1,10 +1,10 @@
 import type { ImageInput } from '../../shared/domain/imageInput.ts';
-import { diagramSubcriterionPlan, getRubricSubcriteria, gradeDiagramImages, createHybridDiagramShortcut, type Rubric, type GradingProposal, type GradingProvider, type OllamaSettings, type DiagramImageGradingInput } from '../../correction/api/index.ts';
+import { diagramSubcriterionPlan, getRubricSubcriteria, gradeDiagramImages, createHybridDiagramShortcut, type Rubric, type GradingProposal, type GradingProvider, type GradingModelSettings, type DiagramImageGradingInput } from '../../correction/api/index.ts';
 import { canUseHybridVisualLogprobs } from '../../shared/domain/hybridVisualLogprobs.ts';
 import type { VisualLogprobProbe } from '../../shared/ports/visualLogprobProbe.ts';
 import type { LogprobRadarMethod, LogprobRadarTrace } from '../domain/logprobRadar.ts';
 
-export async function evaluateLogprobRadar(method: LogprobRadarMethod, settings: OllamaSettings,
+export async function evaluateLogprobRadar(method: LogprobRadarMethod, settings: GradingModelSettings,
   provider: GradingProvider, input: DiagramImageGradingInput, probe: VisualLogprobProbe | undefined,
   trace: LogprobRadarTrace): Promise<GradingProposal | undefined> {
   if (!probe || !canUseHybridVisualLogprobs(settings, method === 'direct-image-hybrid-zoom')) throw new Error('Logprobs Responses local indisponibles.');
@@ -45,7 +45,7 @@ export async function evaluateLogprobRadar(method: LogprobRadarMethod, settings:
   if (trace.unavailable || trace.probes === 0) throw new Error('Méthode hybride non mesurable : logprobs indisponibles.');
   return proposal;
 }
-async function evaluateClosedChoices(rubric: Rubric, images: ImageInput[], question: string, settings: OllamaSettings,
+async function evaluateClosedChoices(rubric: Rubric, images: ImageInput[], question: string, settings: GradingModelSettings,
   signal: AbortSignal, probe: VisualLogprobProbe, progress?: DiagramImageGradingInput['onCriterion']) {
   const config = { endpoint: settings.endpoint, apiCompatible: true, apiKey: settings.apiKey ?? '',
     analysisModel: settings.analysisModel!, correctionMethod: 'generative' as const, omitReasoningParameter: settings.omitReasoningParameter, multimodalPrefixMode: settings.multimodalPrefixMode };

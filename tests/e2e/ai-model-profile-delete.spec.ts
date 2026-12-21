@@ -5,7 +5,7 @@ const profileStorageKey = 'companion-correcteur:ollama-profiles:v1';
 const configurationStorageKey = 'companion-correcteur:ollama-configuration:v1';
 
 const configuration = {
-  endpoint: 'http://localhost:11434', apiCompatible: false, apiKey: '',
+  endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true, apiKey: '',
   visionModel: 'gemma3:4b', transcriptionTokenLimit: 2048,
   transcriptionPromptMode: 'auto', transcriptionRepeatPenalty: 1.05,
   transcriptionPenaltyParameter: 'none', transcriptionFrequencyPenalty: 0,

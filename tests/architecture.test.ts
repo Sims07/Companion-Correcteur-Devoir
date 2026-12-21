@@ -55,12 +55,12 @@ describe('hexagonal architecture boundaries', () => {
     }
   });
 
-  it('exposes image-based rubric extraction through the Ollama port rather than UI adapter imports', () => {
+  it('exposes image-based rubric extraction through the grading port rather than UI adapter imports', () => {
     const port = source('../src/correction/ports/correctionWorkspace.ts');
-    expect(port).toContain('importRubricImage(images: ImageInput[], settings: OllamaSettings, onProgress?');
+    expect(port).toContain('importRubricImage(images: ImageInput[], settings: GradingModelSettings, onProgress?');
     expect(port).toContain('signal?: AbortSignal');
     const service = source('../src/correction/application/correctionWorkspaceService.ts');
-    expect(service).toContain('ollama.importRubricImage(images, settings, onProgress, signal)');
+    expect(service).toContain('gateway.importRubricImage(images, settings, onProgress, signal)');
   });
 
   it('wires blind diagram extraction through the gateway port and composition root', () => {
@@ -69,8 +69,8 @@ describe('hexagonal architecture boundaries', () => {
     const app = source('../src/shell/ui/App.tsx');
     const entrypoint = source('../src/main.tsx');
     expect(port).toContain('extractBlindDiagramGraph?(');
-    expect(service).toContain('ollama.extractBlindDiagramGraph!');
-    expect(service).toContain('ollama.extractBlindDiagramGraph!(endpoint, model, image, signal, onDiagnostic, provider)');
+    expect(service).toContain('gateway.extractBlindDiagramGraph!');
+    expect(service).toContain('gateway.extractBlindDiagramGraph!(endpoint, model, image, signal, onDiagnostic, provider)');
     const diagrams = source('../src/shell/ui/createDiagramProtocols.ts');
     expect(app).toContain('useLaboratoryCampaigns({');
     expect(source('../src/shell/ui/laboratory/useLaboratoryCampaigns.ts')).toContain('createDiagramProtocols({');
@@ -91,7 +91,7 @@ describe('hexagonal architecture boundaries', () => {
     const networkAdapters = [
       '../src/correction/adapters/ai/openAiScientificDiagramAnalyzer.ts',
       '../src/shared/adapters/ai/openAiCompatibleTransport.ts',
-      '../src/correction/adapters/ai/ollamaProvider.ts',
+      '../src/correction/adapters/ai/gradingProvider.ts',
       '../src/shared/adapters/ai/compatibleModelDiscovery.ts',
     ];
     for (const file of networkAdapters) {
@@ -106,13 +106,13 @@ describe('hexagonal architecture boundaries', () => {
   });
 
   it('keeps readable intents on every grading network phase', () => {
-    const ollama = ['ollamaProvider', 'ollamaModels', 'rubricImportTransport', 'gradingStream']
+    const adapters = ['gradingProvider', 'modelReadiness', 'rubricImportTransport', 'gradingStream']
       .map(name => source(`../src/correction/adapters/ai/${name}.ts`)).join('\n');
     for (const intent of [
-      'Vérifier la disponibilité du modèle', 'Précharger le modèle', 'Lire et transcrire une page de copie',
+      'Vérifier la disponibilité du modèle', 'Vérifier la disponibilité du serveur', 'Lire et transcrire une page de copie',
       'Analyser le critère', 'Arbitrer les désaccords entre modèles', 'Lire et transcrire une page du barème',
       'Structurer le barème transcrit',
-    ]) expect(ollama).toContain(intent);
+    ]) expect(adapters).toContain(intent);
     const diagrams = source('../src/correction/adapters/ai/openAiScientificDiagramAnalyzer.ts');
     expect(diagrams).toContain('Classer la page ${pageNumber} pour la détection des schémas');
     // The text-generation instructions now live in the dedicated prompt catalog.
@@ -158,4 +158,12 @@ describe('composition of the teacher and laboratory workspaces', () => {
       expect(source('../src/shell/ui/App.tsx')).toContain("from './" + path + ".ts'");
     }
   });
+});
+
+it('keeps native model management and inference routes out of AI adapters', () => {
+  const adapters = import.meta.glob('../src/*/adapters/ai/**/*.ts', { eager: true, query: '?raw', import: 'default' });
+  expect(Object.keys(adapters).length).toBeGreaterThan(10);
+  for (const [file, code] of Object.entries(adapters)) {
+    expect(code, file).not.toMatch(/\/api\/(?:tags|show|ps|generate|chat)\b|:11434\b/);
+  }
 });

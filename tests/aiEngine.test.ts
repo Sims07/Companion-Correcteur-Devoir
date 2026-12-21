@@ -14,7 +14,7 @@ const proposed = { status: 'proposed', points: 2, evidence: ['page-1'], uncertai
 
 describe('profils et frontières du moteur', () => {
   it('projette un ancien réglage sans écrire ni activer le décisionnel mémorisé', () => {
-    const config = parseAiModelConfiguration(JSON.stringify({analysisModel: 'one', decisionModel: 'two', sharedResponsesLab: true}));
+    const config = parseAiModelConfiguration(JSON.stringify({ endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true, analysisModel: 'one', decisionModel: 'two', sharedResponsesLab: true}));
     const original = structuredClone(config);
     const operational = projectExecutionProfile(config, 'local', 4, 'correction');
     expect(resolveExecutionPlan(operational, false, () => ['generation']).primary.binding).toEqual(model);

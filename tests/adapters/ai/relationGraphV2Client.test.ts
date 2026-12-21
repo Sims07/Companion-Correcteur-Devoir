@@ -1,6 +1,6 @@
+import { completionServer, readCompletionRequest } from '../../helpers/completionServer.ts';
 import { expect, it, vi } from 'vitest';
 import { extractVisualRelationGraphV2 } from '../../../src/evaluation/adapters/ai/relationGraphV2Client.ts';
-import { DIAGRAM_RELATIONS_V2_SCHEMA } from '../../../src/evaluation/domain/scientificDiagramRelationGraphV2.ts';
 
 const valid = {
   labels:[{id:'l1',text:'Chromosomes',phase:'metaphase'}],
@@ -17,16 +17,16 @@ it('envoie uniquement l’image originale à Ollama et extrait le point d’arri
   const mock = vi.fn(async () => ok(JSON.stringify(valid)));
   const result = await extractVisualRelationGraphV2({
     endpoint:'http://localhost:11434',model:'gemma4:12b',image,
-  },mock as unknown as typeof fetch);
+  },completionServer(mock as unknown as typeof fetch));
   expect(result.leaders[0]).toMatchObject({targetId:'s1',tipX:440,tipY:530});
   expect(mock).toHaveBeenCalledTimes(1);
   const [url,init] = mock.mock.calls[0] as unknown as [string,RequestInit];
-  expect(url).toBe('http://localhost:11434/api/chat');
-  const payload = JSON.parse(init.body as string);
-  expect(payload.format).toEqual(DIAGRAM_RELATIONS_V2_SCHEMA);
+  expect(url).toBe('http://localhost:11434/v1/chat/completions');
+  const payload = readCompletionRequest(init.body as string);
+  expect(payload.format).toBe('json');
   expect(payload.messages[1].images).toEqual([image.base64]);
   expect(payload.think).toBe(false);
-  expect(payload.options).toMatchObject({temperature:0,num_predict:2400,num_ctx:4096});
+  expect(payload.options).toMatchObject({temperature:0,num_predict:2400});
   expect(JSON.stringify(payload)).not.toMatch(/0,68|9,34|8,66|flèches inversées|score de référence/);
 });
 
@@ -43,7 +43,7 @@ it('honors saved Off/Low/High reasoning during graph-first V2 on LM Studio', asy
     await expect(extractVisualRelationGraphV2({
       endpoint: 'http://localhost:1234', apiCompatible: true, model: 'gemma-26b',
       image, think,
-    }, network)).resolves.toMatchObject({ complete: true });
+    }, completionServer(network))).resolves.toMatchObject({ complete: true });
   }
   expect(efforts).toEqual(['none', 'low', 'high']);
 });
@@ -53,23 +53,23 @@ it('retente une réponse JSON invalide une seule fois, sans modifier le dessin s
   const mock = vi.fn(async () => ok(++i===1 ? '{oops' : JSON.stringify(valid)));
   const result=await extractVisualRelationGraphV2({
     endpoint:'http://127.0.0.1:11434',model:'qwen3.5:4b',image,
-  },mock as unknown as typeof fetch);
+  },completionServer(mock as unknown as typeof fetch));
   expect(mock).toHaveBeenCalledTimes(2);
   expect(result.structures[0]?.kind).toBe('spindle');
   for (const [,init] of mock.mock.calls as unknown as Array<[string,RequestInit]>) {
-    const data=JSON.parse(init.body as string);
+    const data=readCompletionRequest(init.body as string);
     expect(data.messages[1].images).toEqual([image.base64]);
   }
 });
 
 it('n’envoie pas de photo si le modèle, l’URL ou l’image sont invalides',async () => {
   const mock=vi.fn(async () => ok(JSON.stringify(valid))) as unknown as typeof fetch;
-  await expect(extractVisualRelationGraphV2({endpoint:'https://example.test/invalid-path',
-    model:'gemma',image},mock)).rejects.toThrow(/racine|Adresse/);
+  await expect(extractVisualRelationGraphV2({endpoint:'http://example.test/invalid-path',
+    model:'gemma',image},completionServer(mock))).rejects.toThrow(/HTTPS/);
   await expect(extractVisualRelationGraphV2({endpoint:'http://localhost:11434',
-    model:'',image},mock)).rejects.toThrow(/manquant/);
+    model:'',image},completionServer(mock))).rejects.toThrow(/manquant/);
   await expect(extractVisualRelationGraphV2({endpoint:'http://localhost:11434',
-    model:'gemma',image:{...image,base64:''}},mock)).rejects.toThrow(/non valide/);
+    model:'gemma',image:{...image,base64:''}},completionServer(mock))).rejects.toThrow(/non valide/);
   expect(mock).not.toHaveBeenCalled();
 });
 
@@ -78,7 +78,7 @@ it('interrompt immédiatement sans appel si signal déjà annulé',async () => {
   const mock=vi.fn(async () => ok(JSON.stringify(valid))) as unknown as typeof fetch;
   await expect(extractVisualRelationGraphV2({
     endpoint:'http://localhost:11434',model:'gemma',image,signal:controller.signal,
-  },mock)).rejects.toMatchObject({name:'AbortError'});
+  },completionServer(mock))).rejects.toMatchObject({name:'AbortError'});
   expect(mock).not.toHaveBeenCalled();
 });
 
@@ -87,7 +87,7 @@ it('poursuit après deux validations invalides avec une preuve V2 explicitement 
   const mock = vi.fn(async () => ok(JSON.stringify(invalid)));
   const result = await extractVisualRelationGraphV2({
     endpoint:'http://localhost:11434',model:'qwen3.5:4b',image,
-  },mock as unknown as typeof fetch);
+  },completionServer(mock as unknown as typeof fetch));
   expect(mock).toHaveBeenCalledTimes(2);
   expect(result).toMatchObject({labels:[],structures:[],leaders:[],layout:'unclear',complete:false});
   expect(result.validationIssue).toMatch(/Identifiant V2 invalide : labels.id/);
@@ -98,7 +98,7 @@ it('garde les vrais échecs réseau et les annulations comme erreurs, sans repli
   const unavailable = vi.fn(async () => new Response('unavailable',{status:503}));
   await expect(extractVisualRelationGraphV2({
     endpoint:'http://localhost:11434',model:'qwen3.5:4b',image,
-  },unavailable as unknown as typeof fetch)).rejects.toThrow(/indisponible/);
+  },completionServer(unavailable as unknown as typeof fetch))).rejects.toThrow(/indisponible/);
   expect(unavailable).toHaveBeenCalledTimes(1);
   const controller = new AbortController();
   const abortAfterFirst = vi.fn(async () => {
@@ -107,7 +107,7 @@ it('garde les vrais échecs réseau et les annulations comme erreurs, sans repli
   });
   await expect(extractVisualRelationGraphV2({
     endpoint:'http://localhost:11434',model:'qwen3.5:4b',image,signal:controller.signal,
-  },abortAfterFirst as unknown as typeof fetch)).rejects.toMatchObject({name:'AbortError'});
+  },completionServer(abortAfterFirst as unknown as typeof fetch))).rejects.toMatchObject({name:'AbortError'});
   expect(abortAfterFirst).toHaveBeenCalledTimes(1);
 });
 
@@ -116,7 +116,7 @@ it('conserve le dessin original et dégrade une destination douteuse au lieu de 
   const mock = vi.fn(async () => ok(JSON.stringify(speculative)));
   const result = await extractVisualRelationGraphV2({
     endpoint:'http://localhost:11434',model:'qwen3.5:4b',image,
-  },mock as unknown as typeof fetch);
+  },completionServer(mock as unknown as typeof fetch));
   expect(mock).toHaveBeenCalledTimes(1);
   expect(result.validationIssue).toBeUndefined();
   expect(result.leaders[0]).toMatchObject({status:'uncertain',targetId:'unknown',tipX:-1,tipY:-1});
@@ -133,7 +133,7 @@ it('omits reasoning entirely for an Instruct graph-first V2 profile', async () =
   await expect(extractVisualRelationGraphV2({
     endpoint: 'http://localhost:1234', apiCompatible: true, omitReasoningParameter: true,
     model: 'qwen3-vl-32b-instruct-mlx', image, think: false,
-  }, network)).resolves.toMatchObject({ complete: true });
+  }, completionServer(network))).resolves.toMatchObject({ complete: true });
   expect(network).toHaveBeenCalledTimes(1);
   expect(JSON.parse(String(network.mock.calls[0]?.[1]?.body))).not.toHaveProperty('reasoning_effort');
 });

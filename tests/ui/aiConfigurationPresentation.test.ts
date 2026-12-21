@@ -6,7 +6,7 @@ describe('AI configuration presentation', () => {
   it('uses existing defaults for missing profile settings', () => {
     const { summary } = configurationPresentation(defaultAiModelConfiguration);
     expect(summary).toMatchObject({
-      'Modèle': 'À choisir', 'API': 'Ollama', 'Méthode': 'Générative', 'Granularité': 'Automatique',
+      'Modèle': 'À choisir', 'API': 'Chat natif (schémas)', 'Méthode': 'Générative', 'Granularité': 'Automatique',
       'Parallélisme': '×1', 'Thinking': 'Désactivé', 'Contexte': 'Requêtes indépendantes',
     });
   });

@@ -1,3 +1,4 @@
+import { completionFixture } from './helpers/chatCompletions.ts';
 import { expect, test } from '@playwright/test';
 import { summarizeDiagramLabReport } from '../../src/evaluation/domain/diagramLabHistory.ts';
 import { buildScientificDiagramFixtureReport, SCIENTIFIC_DIAGRAM_FIXTURE_RUBRIC } from '../../src/evaluation/domain/scientificDiagramFixtures.ts';
@@ -5,7 +6,7 @@ import { radarExecutionFingerprint, resumeFingerprintKey } from '../../src/evalu
 import { defaultAiModelConfiguration } from '../../src/shared/domain/aiModelProfiles.ts';
 
 test('resumes only a failed radar passage after reload when the saved configuration still matches', async ({ page }) => {
-  const configuration = { ...defaultAiModelConfiguration, endpoint: 'http://localhost:11434', apiCompatible: false,
+  const configuration = { ...defaultAiModelConfiguration, endpoint: 'http://localhost:1234/v1/chat/completions', apiCompatible: true,
     analysisModel: 'qwen3.5:4b', visionModel: '', correctionMethod: 'generative' as const,
     criterionByCriterion: false, analysisThinking: false };
   const profile = { id: 'qwen-resume', name: 'Qwen reprise', mode: 'single', updatedAt: '2026-11-28T10:00:00Z', configuration };
@@ -36,13 +37,15 @@ test('resumes only a failed radar passage after reload when the saved configurat
   await page.addInitScript((savedProfile) => {
     localStorage.setItem('companion-correcteur:ollama-profiles:v1', JSON.stringify([savedProfile]));
   }, profile);
-  await page.route('http://localhost:11434/**', async route => {
+  await page.route('http://localhost:1234/**', async rawRoute => {
+  const route = completionFixture(rawRoute);
+  if (new URL(route.request().url()).pathname === '/v1/models') return route.fulfill({ json: { data: [] } });
     const path = new URL(route.request().url()).pathname;
     const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET,POST,OPTIONS' };
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
     if (path === '/api/tags') return route.fulfill({ headers, json: { models: [{ name: configuration.analysisModel }] } });
     if (path === '/api/show' || path === '/api/ps') return route.fulfill({ headers, json: { models: [] } });
-    if (path === '/api/chat') {
+    if (path === '/v1/chat/completions') {
       generationRequests += 1;
       const criteria = Object.fromEntries(SCIENTIFIC_DIAGRAM_FIXTURE_RUBRIC.criteria.map(criterion => [criterion.id, {
         evidence: 'Observation visible', confidence: 'medium', questionForTeacher: '',

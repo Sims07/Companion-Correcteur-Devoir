@@ -113,9 +113,9 @@ export const SCIENCE_METHOD_DESCRIPTIONS: Record<ScienceMethod, RadarMethodDescr
     radarScope: 'Vision → analyse pour la notation ; la batterie de graphe utilise une observation visuelle indépendante.',
   },
   'direct-image-generative-thinking': {
-    principle: 'Même méthode directe image + barème → LLM génératif, avec le mode Think demandé explicitement à Ollama compatible.',
+    principle: 'Même méthode directe image + barème → LLM génératif, avec le mode Think demandé explicitement au serveur local.',
     steps: [
-      'Vérifier la disponibilité du mode Think sur le modèle et le serveur Ollama.',
+      'Vérifier la disponibilité du mode Think sur le modèle et le serveur local.',
       'Envoyer les mêmes images et critères que pour Think OFF.',
       'Évaluer décisions, erreurs et temps fournisseur sur les mêmes cas.',
     ],

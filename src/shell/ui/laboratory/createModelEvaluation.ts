@@ -10,7 +10,6 @@ import type { GradingProposal } from '../../../correction/domain/grading.ts';
 import {
   calculateReportedTokensPerSecondForStage, canCompareModelEvaluationRecords, runModelEvaluation,
   sumReportedTokensForStage, sumReportedProviderDurationForStage, type ModelEvaluationRecord,
-  type ModelEvaluationConfiguration,
 } from '../../../evaluation/domain/modelEvaluation.ts';
 import { validateRubric } from '../../../correction/domain/rubric.ts';
 import type { DiagnosticModelResult } from '../../../correction/ports/aiProvider.ts';
@@ -20,7 +19,7 @@ import type { AiModelProfile } from '../../../shared/domain/aiModelProfiles.ts';
 import { gradeDiagramImages, gradeDiagramImagesBatch } from '../../../correction/ports/gradeDiagramImages.ts';
 import { buildAssignmentContext } from '../../../correction/domain/assignmentContext.ts';
 import { isNativeDecisionModel } from '../../../correction/domain/systemOneDecision.ts';
-import { PILOT_PROTOCOL_ID, PILOT_QUESTION, PILOT_RUBRIC, PILOT_TITLE, isLocalPilotConfiguration } from '../../../evaluation/domain/pilotEvaluationProtocol.ts';
+import { PILOT_PROTOCOL_ID, PILOT_QUESTION, PILOT_RUBRIC, PILOT_TITLE } from '../../../evaluation/domain/pilotEvaluationProtocol.ts';
 import { evaluateLogprobRadar } from '../../../evaluation/application/evaluateLogprobRadar.ts';
 import { createDecisionDiagramShortcut, decisionHybridDiagramMethod, type DiagramDecisionRun } from '../../../correction/api/index.ts';
 import { isLogprobRadarMethod, type LogprobRadarTrace } from '../../../evaluation/domain/logprobRadar.ts';
@@ -44,7 +43,7 @@ export function createModelEvaluation({
     biologyCampaign, evaluationStageMode, radarTrial, evaluationVisualDirect, selectedEvaluationProfileIds,
     evaluationCancelledRef, evaluationAbortController, setModelEvaluationResults,
     setSuggestedEvaluationComparisonIds, setEvaluationArchiveStatus, setPendingEvaluationArchive,
-    setEvaluationProgress, setEvaluationStage, setPilotMessage, pilotMemoryErrorRef, pilotStopRef,
+    setEvaluationProgress, setEvaluationStage,
     setEvaluationCriterion, setEvaluationWorkspaceStep, savedModelEvaluations,
   } = evaluationWorkspace;
   const { rubric } = teacherWorkspace;
@@ -55,7 +54,7 @@ export function createModelEvaluation({
   const { aiModelProfiles } = modelSettings;
   const { setError } = workspaceRoute;
   const { setBusy, setIsAnalyzing, setAnalysisStage } = correctionProgress;
-  const { releasePilotModels, service, evaluationVision } = services;
+  const { service, evaluationVision } = services;
   const { setStreamedOutput, retainDiagramObservability } = diagnosticHistory;
   const { persistModelEvaluationRecord } = evaluationHistory;
 
@@ -181,26 +180,6 @@ export function createModelEvaluation({
           ...progress, status: abortController.signal.aborted ? 'cancelled' : progress.status,
         });
       },
-      ...(options ? { onConfigurationSettled: async (configuration: ModelEvaluationConfiguration) => {
-        // A remote OpenAI-compatible API or nonlocal Ollama does not expose a safe local unload endpoint.
-        if (abortController.signal.aborted || !isLocalPilotConfiguration(configuration) || options?.retainModelAfterRun) return;
-        setPilotMessage('Libération de la mémoire Ollama après « ' + configuration.name + ' »…');
-        try {
-          if (!releasePilotModels) throw new Error('Gestionnaire de mémoire Ollama indisponible.');
-          const released = await awaitOrAbort(() => releasePilotModels(configuration, runStage), abortController.signal);
-          setPilotMessage(released.length
-            ? 'Mémoire libérée : ' + released.join(', ') + '. Préparation du profil suivant.'
-            : 'Aucun modèle de « ' + configuration.name + ' » encore chargé ; suite du protocole.');
-        } catch (cause) {
-          if (abortController.signal.aborted) return;
-          const reason = cause instanceof Error ? cause.message : String(cause);
-          pilotMemoryErrorRef.current = 'Échec de libération de la mémoire après « ' + configuration.name
-            + ' » : ' + reason + ' Arrêt de précaution avant de charger un autre modèle. Vérifiez « ollama ps ».';
-          pilotStopRef.current = true;
-          evaluationCancelledRef.current = true;
-          setPilotMessage(pilotMemoryErrorRef.current);
-        }
-      } } : {}),
       execute: async (configuration, _isCancelled, onStage) => {
         setEvaluationStage('preparing');
         if (configuration.correctionMethod === 'visual-decision' && !canTryVisualDecision(configuration)) {
@@ -210,9 +189,9 @@ export function createModelEvaluation({
         }
         if (runStage !== 'analysis' && !configuration.directVisualDecision && !configuration.directGenerativeVision && !configuration.visionModel.trim()) throw new Error('Le profil doit définir un modèle de vision pour cette expérience.');
         if (runStage !== 'analysis' && !configuration.directVisualDecision && !configuration.directGenerativeVision
-          && !configuration.apiCompatible && isNativeDecisionModel(configuration.visionModel)) {
+          && isNativeDecisionModel(configuration.visionModel)) {
           throw new Error('Modèle décisionnel utilisé en Vision : « ' + configuration.visionModel
-            + ' » ne prend pas en charge le chat (/api/chat). Configurez un modèle Vision distinct pour lire les images.');
+            + ' » ne prend pas en charge la lecture d’images. Configurez un modèle Vision distinct pour lire les images.');
         }
         if (runStage !== 'vision' && !configuration.analysisModel.trim()) throw new Error('Le profil doit définir un modèle d’analyse pour cette expérience.');
         if (runStage !== 'analysis' && !configuration.directVisualDecision && !configuration.directGenerativeVision) await awaitOrAbort(() => service.checkReady({ endpoint: configuration.endpoint, apiCompatible: configuration.apiCompatible, apiKey: configuration.apiKey, model: configuration.visionModel }, abortController.signal), abortController.signal);

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createOllamaProvider } from '../src/correction/adapters/ai/ollamaProvider.ts';
+import { createGradingProvider } from '../src/correction/adapters/ai/gradingProvider.ts';
 import { gradeDiagramImages } from '../src/correction/ports/gradeDiagramImages.ts';
 import { SCIENTIFIC_DIAGRAM_REFERENCE_RUBRIC } from '../src/correction/domain/scientificDiagramRubric.ts';
 import { OpenAiCompletionStream } from '../src/shared/domain/openAiCompletionStream.ts';
@@ -60,7 +60,7 @@ describe('conversation de schéma LM Studio', () => {
       calls.push(body);
       return result(outputs[calls.length - 1], 'resp_' + calls.length);
     };
-    const provider = createOllamaProvider(settings, network);
+    const provider = createGradingProvider(settings, network);
     for (const data of ['YQ==', 'Yg==']) {
       const grade = await gradeDiagramImages(provider, copy(data), true);
       expect(grade.criteria).toHaveLength(2);
@@ -78,7 +78,7 @@ describe('conversation de schéma LM Studio', () => {
       received.push(body);
       return result(answer(received.length - 1), 'resp_' + received.length);
     };
-    const provider = createOllamaProvider({
+    const provider = createGradingProvider({
       ...settings, analysisTemperature: 1, analysisTopP: 0.95, analysisTopK: 64,
     }, network);
     await gradeDiagramImages(provider, copy('YQ=='), true);
@@ -90,7 +90,7 @@ describe('conversation de schéma LM Studio', () => {
 
   it('arrête la correction si le serveur ne conserve pas la copie', async () => {
     const network = vi.fn(async () => result(answer(0)));
-    await expect(gradeDiagramImages(createOllamaProvider(settings, network), copy('YQ=='), true)).rejects.toThrow('identifiant');
+    await expect(gradeDiagramImages(createGradingProvider(settings, network), copy('YQ=='), true)).rejects.toThrow('identifiant');
     expect(network).toHaveBeenCalledTimes(1);
   });
 
@@ -100,7 +100,7 @@ describe('conversation de schéma LM Studio', () => {
     const request = { ...copy('YQ=='), signal: controller.signal, onCriterion: (_: number, __: string, grade?: unknown) => {
       if (grade) controller.abort();
     } };
-    await expect(gradeDiagramImages(createOllamaProvider(settings, network), request, true)).rejects.toThrow();
+    await expect(gradeDiagramImages(createGradingProvider(settings, network), request, true)).rejects.toThrow();
     expect(network).toHaveBeenCalledTimes(1);
   });
 

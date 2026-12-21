@@ -135,7 +135,7 @@ export interface GradingProvider {
   generate(request: GradingRequest, onChunk?: (chunk: string) => void, onStage?: (stage: 'reading' | 'grading') => void, onTranscription?: (transcription: string, kind?: 'copy' | 'subject' | 'annotations' | 'warning' | 'identity') => void, onDiagnosticResult?: (result: DiagnosticModelResult) => void, onCriterionUpdate?: (update: CriterionAnalysisUpdate) => void, onTeacherAnnotationReview?: (candidates: TeacherAnnotationReviewCandidate[]) => Promise<TeacherAnnotationReviewDecision[]>, onProgress?: (event: GradingProgressEvent) => void, signal?: AbortSignal): Promise<string>;
 }
 
-export interface OllamaSettings {
+export interface GradingModelSettings {
   textCriteriaExecution?: import('../domain/personalCorrectionMethod.ts').TextCriteriaExecution;
   decisionConnection?: import('../domain/operationalConfiguration.ts').OperationalInferenceSettings['decisionConnection'];
   executionSnapshot?: import('../domain/operationalConfiguration.ts').CorrectionExecutionSnapshot;
@@ -202,4 +202,4 @@ export interface OllamaSettings {
   autoBackgroundCorrection?: boolean;
 }
 
-export type OllamaModel = AiModelOption;
+export type DiscoveredModel = AiModelOption;

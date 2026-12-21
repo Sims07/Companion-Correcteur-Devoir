@@ -83,7 +83,7 @@ export function PilotEvaluationPanel({
       <div>
         <h4>Variante B · réponses rattachées aux questions</h4>
         <p>Comparez sur les mêmes réponses le barème standard et un contrat explicite par question (consigne, relation scientifique attendue, équivalences et contradictions). Trois cas intégrés : A = 10/10, B = 0/10 (réponses 1 et 2 échangées), C = 5/10. Aucun document à importer, aucune photo requise.</p>
-        <details className="pilot-evaluation-protocol-notes"><summary>Conditions et limites de l’expérience</summary><p>Choisissez 1 à 3 profils dans « Configurations à exécuter » au-dessus. Le test lance 6 évaluations par profil, séquentiellement. Les modèles Ollama sont libérés entre les profils. Les API compatibles OpenAI sont utilisables sans photo sur ce scénario fictif. Les contrats fournis sont des exemples préremplis, pas des résultats d’une génération automatique : ce protocole mesure uniquement l’effet des contrats sur la correction.</p></details>
+        <details className="pilot-evaluation-protocol-notes"><summary>Conditions et limites de l’expérience</summary><p>Choisissez 1 à 3 profils dans « Configurations à exécuter » au-dessus. Le test lance 6 évaluations par profil, séquentiellement. Les API compatibles OpenAI sont utilisables sans photo sur ce scénario fictif. Les contrats fournis sont des exemples préremplis, pas des résultats d’une génération automatique : ce protocole mesure uniquement l’effet des contrats sur la correction.</p></details>
       </div>
       <div className="pilot-evaluation-actions">
         <Button disabled={busy || uploadingCase !== null || Boolean(analysisIssue)}
@@ -125,7 +125,7 @@ export function PilotEvaluationPanel({
       <div>
         <h4>Répétabilité · Variante B</h4>
         <p>Comparez les copies de référence A/B/C, les pièges D/E/F/G ou la série A/H/I où seule la dernière phrase change. La même copie et le même contrat sont rejoués pour mesurer justesse, stabilité et demandes de vérification, sans confondre décision stable et décision correcte.</p>
-        <details className="pilot-evaluation-protocol-notes"><summary>Conditions d’exécution</summary><p>Analyse seule, sans photo ; appels strictement séquentiels et libération des modèles Ollama entre profils. Des appels et frais d’API peuvent s’appliquer. Gardez l’onglet ouvert et le Mac éveillé pendant le test.</p></details>
+        <details className="pilot-evaluation-protocol-notes"><summary>Conditions d’exécution</summary><p>Analyse seule, sans photo ; appels strictement séquentiels. Des appels et frais d’API peuvent s’appliquer. Gardez l’onglet ouvert et le Mac éveillé pendant le test.</p></details>
       </div>
       <div className="pilot-evaluation-actions">
         <label htmlFor="pilot-repeatability-suite">Jeu de copies</label>
@@ -211,7 +211,7 @@ export function PilotEvaluationPanel({
           <p>Test expérimental en analyse seule, sans photo et sans modifier la correction réelle.
             Un appel indépendant est lancé par critère, avec le même texte et les mêmes critères pour les trois niveaux.
             Un modèle décisionnel System One peut normalement regrouper plusieurs questions dans un seul appel :
-            les résultats ici mesurent la concurrence entre appels séparés, pas la performance optimale de System One. Ollama peut mettre en file d’attente ces requêtes selon son paramètre OLLAMA_NUM_PARALLEL : « simultané » désigne ici des requêtes actives côté navigateur, pas la preuve d’inférences parallèles côté serveur.</p>
+            les résultats ici mesurent la concurrence entre appels séparés, pas la performance optimale de System One. Le serveur peut mettre ces requêtes en attente : « simultané » désigne ici des requêtes actives côté navigateur, pas la preuve d’inférences parallèles côté serveur.</p>
         </div>
         <div className="pilot-evaluation-actions">
           <label htmlFor="pilot-concurrency-case">Réponse de référence</label>

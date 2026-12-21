@@ -4,14 +4,14 @@ import type { CorrectionWorkspaceService } from '../../application/correctionWor
 import { transcribeSubjectReference } from '../../application/transcribeSubjectReference.ts';
 import { applyContractPreparation, contractFieldNames, suggestionContract, type ContractFieldName, type ContractPreparation, type ContractSources } from '../../domain/contractPreparation.ts';
 import type { Rubric } from '../../domain/rubric.ts';
-import type { OllamaSettings } from '../../ports/aiProvider.ts';
+import type { GradingModelSettings } from '../../ports/aiProvider.ts';
 import { FilePicker } from '../../../shared/ui/components/FilePicker.tsx';
 import { Button, StatusNotice } from '../../../shared/ui/design-system/index.ts';
 import { DesignSystemSelect } from '../../../shared/ui/components/DesignSystemSelect.tsx';
 
 const labels: Record<ContractFieldName, string> = { questionId: 'Numéro de question', instruction: 'Consigne', expectedRelation: 'Relation ou raisonnement attendu', acceptedAlternatives: 'Équivalences acceptées', contradictions: 'Contradictions' };
 const origins = { subject: 'Extrait du sujet', correction: 'Extrait du corrigé', rubric: 'Extrait du barème', suggestion: 'Proposition à valider', missing: 'Non renseigné dans les documents' };
-interface Props { rubric: Rubric; service: Pick<CorrectionWorkspaceService, 'prepareQuestionContracts' | 'prepareFiles' | 'createProvider'>; settings: OllamaSettings; assignmentId: string; disabled?: boolean; existingDocument?: string; onApply: (rubric: Rubric) => void }
+interface Props { rubric: Rubric; service: Pick<CorrectionWorkspaceService, 'prepareQuestionContracts' | 'prepareFiles' | 'createProvider'>; settings: GradingModelSettings; assignmentId: string; disabled?: boolean; existingDocument?: string; onApply: (rubric: Rubric) => void }
 
 export function ContractPreparationPanel({ rubric, service, settings, assignmentId, disabled, existingDocument, onApply }: Props) {
   const storageKey = 'companion-contract-sources:' + assignmentId;

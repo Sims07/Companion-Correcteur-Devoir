@@ -1,3 +1,4 @@
+import { completionFixture } from './helpers/chatCompletions.ts';
 import { expect, test } from '@playwright/test';
 import { openActiveAssignment } from './helpers/teacher-workspace';
 
@@ -8,7 +9,7 @@ test.beforeEach(async ({ page }) => {
   await page.evaluate(() => {
     localStorage.setItem('companion-correcteur:auto-background-correction:v1', 'false');
     localStorage.setItem('companion-correcteur:ollama-configuration:v1', JSON.stringify({
-      endpoint: 'http://localhost:11434', visionModel: 'vision:4b', analysisModel: 'analysis:4b',
+      endpoint: 'http://localhost:1234/v1/chat/completions', apiCompatible: true, visionModel: 'vision:4b', analysisModel: 'analysis:4b',
     }));
   });
   await page.reload();
@@ -152,7 +153,9 @@ test('the overview opens a large page viewer and persists multipage orientation 
 
 test('five photos can be ordered before import and stay waiting after reload', async ({ page }) => {
   let generations = 0;
-  await page.route('http://localhost:11434/api/chat', async route => {
+  await page.route('http://localhost:1234/v1/chat/completions', async rawRoute => {
+  const route = completionFixture(rawRoute);
+  if (new URL(route.request().url()).pathname === '/v1/models') return route.fulfill({ json: { data: [] } });
     generations += 1;
     await route.abort();
   });

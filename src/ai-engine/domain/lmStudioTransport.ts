@@ -20,7 +20,7 @@ export function responsesEndpoint(endpoint: string): string | undefined {
 /** Switching transports never silently sends data to a different configured host. */
 export function endpointForTransport(endpoint: string, from: AiTransport, to: AiTransport): string {
   if (from === to) return endpoint;
-  if (to === 'ollama') return 'http://localhost:11434';
+  if (to === 'ollama') return '';
   const value = from === 'ollama' ? 'http://localhost:1234' : endpoint.trim().replace(/\/+$/, '');
   const base = value.replace(/\/(?:api\/v1\/chat|v1\/chat\/completions|v1\/responses|v1)$/, '');
   return base + (to === 'lmstudio-chat' ? '/api/v1/chat' : to === 'lmstudio-responses' ? '/v1/responses' : '/v1/chat/completions');
@@ -37,9 +37,9 @@ export function isPrivateInferenceEndpoint(endpoint: string): boolean {
   } catch { return false; }
 }
 
-/** Native decisions are offered on Ollama and explicitly configured local LM Studio routes. */
+/** Native decisions require a local LM Studio route. */
 export function supportsLocalSystemOne(config: { apiCompatible?: boolean; endpoint?: string }): boolean {
-  if (!config.apiCompatible) return true;
+  if (!config.apiCompatible) return false;
   const endpoint = config.endpoint ?? '';
   if (aiTransport(true, endpoint) === 'openai') return false;
   try {

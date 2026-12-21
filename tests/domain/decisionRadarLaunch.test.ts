@@ -14,7 +14,7 @@ function candidate(model: string, measured: RadarAxisId[] = []): RadarRankedCand
 
 const profiles = (model: string, method = 'decision', vision = 'qwen3.5:4b') => [{
   id: 'profile-' + model, name: 'Décision · ' + model,
-  configuration: { analysisModel: model, visionModel: vision, correctionMethod: method },
+  configuration: { endpoint: 'http://localhost:1234/v1/responses', apiCompatible: true, analysisModel: model, visionModel: vision, correctionMethod: method },
 }];
 
 describe('one-click decision model radar planning', () => {

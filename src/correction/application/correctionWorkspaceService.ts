@@ -1,29 +1,28 @@
-import type { OllamaSettings } from '../ports/aiProvider.ts';
-import type { LocalFileGateway, OllamaGateway, RubricImportProgress } from '../ports/correctionWorkspace.ts';
+import type { GradingModelSettings } from '../ports/aiProvider.ts';
+import type { LocalFileGateway, GradingModelGateway, RubricImportProgress } from '../ports/correctionWorkspace.ts';
 
 /** Application-facing API consumed by the correction screen. */
-export interface CorrectionWorkspaceService extends OllamaGateway, LocalFileGateway {}
+export interface CorrectionWorkspaceService extends GradingModelGateway, LocalFileGateway {}
 
 /**
  * Application boundary for correction workspace use cases.
  * Concrete browser, PDF and HTTP implementations are injected at startup.
  */
 export function createCorrectionWorkspaceService(
-  ollama: OllamaGateway,
+  gateway: GradingModelGateway,
   files: LocalFileGateway,
 ): CorrectionWorkspaceService {
   return {
-    ...(ollama.probeVisualChoice ? { probeVisualChoice: ollama.probeVisualChoice.bind(ollama) } : {}),
-    ...(ollama.probeVisualLogprobs ? { probeVisualLogprobs: ollama.probeVisualLogprobs.bind(ollama) } : {}),
-    ...(ollama.generateCopyAnnotations ? { generateCopyAnnotations: ollama.generateCopyAnnotations.bind(ollama) } : {}),
+    ...(gateway.probeVisualChoice ? { probeVisualChoice: gateway.probeVisualChoice.bind(gateway) } : {}),
+    ...(gateway.probeVisualLogprobs ? { probeVisualLogprobs: gateway.probeVisualLogprobs.bind(gateway) } : {}),
+    ...(gateway.generateCopyAnnotations ? { generateCopyAnnotations: gateway.generateCopyAnnotations.bind(gateway) } : {}),
     ...(files.exportCopyAnnotationPdf ? { exportCopyAnnotationPdf: files.exportCopyAnnotationPdf.bind(files) } : {}),
-    ...(ollama.prepareQuestionContracts ? { prepareQuestionContracts: ollama.prepareQuestionContracts.bind(ollama) } : {}),
-    checkReady: (settings: OllamaSettings, signal?: AbortSignal) => ollama.checkReady(settings, signal),
-    listModels: ollama.listModels.bind(ollama),
-    ...(ollama.discoverCompatibleModels ? { discoverCompatibleModels: ollama.discoverCompatibleModels.bind(ollama) } : {}),
-    createProvider: (settings) => ollama.createProvider(settings),
-    ...(ollama.readRubricPdfDirectly ? { readRubricPdfDirectly: ollama.readRubricPdfDirectly.bind(ollama) } : {}),
-    importRubricImage: (images, settings, onProgress?: (progress: RubricImportProgress) => void, signal?: AbortSignal) => ollama.importRubricImage(images, settings, onProgress, signal),
+    ...(gateway.prepareQuestionContracts ? { prepareQuestionContracts: gateway.prepareQuestionContracts.bind(gateway) } : {}),
+    checkReady: (settings: GradingModelSettings, signal?: AbortSignal) => gateway.checkReady(settings, signal),
+    ...(gateway.discoverCompatibleModels ? { discoverCompatibleModels: gateway.discoverCompatibleModels.bind(gateway) } : {}),
+    createProvider: (settings) => gateway.createProvider(settings),
+    ...(gateway.readRubricPdfDirectly ? { readRubricPdfDirectly: gateway.readRubricPdfDirectly.bind(gateway) } : {}),
+    importRubricImage: (images, settings, onProgress?: (progress: RubricImportProgress) => void, signal?: AbortSignal) => gateway.importRubricImage(images, settings, onProgress, signal),
     prepareFiles: (selected) => files.prepareFiles(selected),
     rotateImage: (image, degrees) => files.rotateImage(image, degrees),
     eraseTeacherAnnotationColor: (image, color) => files.eraseTeacherAnnotationColor(image, color),

@@ -1,3 +1,4 @@
+import { completionFixture } from './helpers/chatCompletions.ts';
 import { expect, test } from '@playwright/test';
 import { chooseEvaluationModel } from './helpers/evaluation-models.ts';
 import { SCIENTIFIC_DIAGRAM_REFERENCE_RUBRIC } from '../../src/correction/domain/scientificDiagramRubric.ts';
@@ -7,7 +8,7 @@ const pixelPng = Buffer.from(
 );
 
 const configuration = {
-  endpoint: 'http://localhost:11434', apiCompatible: false, apiKey: '',
+  endpoint: 'http://localhost:1234/v1/chat/completions', apiCompatible: true, apiKey: '',
   visionModel: '', analysisModel: 'qwen3.5:4b', correctionMethod: 'generative',
   secondAnalysisModel: '', arbitratorModel: '', diagnosticStrategy: 'single',
   analysisThinking: false, criterionByCriterion: true,
@@ -32,7 +33,9 @@ test('a failed personal diagram analysis keeps its image and rubric after refres
 
   let failing = true;
   let chatCalls = 0;
-  await page.route('http://localhost:11434/**', async route => {
+  await page.route('http://localhost:1234/**', async rawRoute => {
+  const route = completionFixture(rawRoute);
+  if (new URL(route.request().url()).pathname === '/v1/models') return route.fulfill({ json: { data: [] } });
     const path = new URL(route.request().url()).pathname;
     const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*',
       'access-control-allow-methods': 'GET,POST,OPTIONS' };
@@ -40,7 +43,7 @@ test('a failed personal diagram analysis keeps its image and rubric after refres
     if (path === '/api/tags') return route.fulfill({ headers, json: { models: [{ name: 'qwen3.5:4b' }] } });
     if (path === '/api/ps') return route.fulfill({ headers, json: { models: [] } });
     if (path === '/api/show') return route.fulfill({ headers, json: { capabilities: ['completion', 'vision'] } });
-    if (path === '/api/chat') {
+    if (path === '/v1/chat/completions') {
       chatCalls++;
       if (failing) return route.fulfill({ status: 503, headers, json: { error: 'IA indisponible' } });
       const criteria = Object.fromEntries(SCIENTIFIC_DIAGRAM_REFERENCE_RUBRIC.criteria.filter(c => route.request().postDataJSON().format.properties.criteria.required.includes(c.id)).map(criterion => [

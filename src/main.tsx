@@ -39,7 +39,6 @@ import { probeVisualChoice } from './shared/adapters/ai/visualChoiceTransport.ts
 import { probeVisualLogprobs } from './shared/adapters/ai/visualLogprobTransport.ts';
 import type { VisualLogprobProbe } from './shared/ports/visualLogprobProbe.ts';
 import { currentFetch } from './shared/adapters/ai/currentFetch.ts';
-import { unloadPilotOllamaModels } from './evaluation/adapters/ai/pilotOllamaMemory.ts';
 import { IndexedDbBackgroundCorrectionRepository, IndexedDbLocalCorrectionRepository } from './correction/adapters/storage/correctionRepository.ts';
 import { IndexedDbModelEvaluationRepository } from './evaluation/adapters/storage/evaluationRepository.ts';
 import { IndexedDbStorageDiagnosticsRepository } from './shared/adapters/storage/indexedDbStorageDiagnostics.ts';
@@ -53,8 +52,7 @@ import { createScientificDiagramAnalysisService } from './correction/application
 import { createOpenAiScientificDiagramAnalyzer } from './correction/adapters/ai/openAiScientificDiagramAnalyzer.ts';
 import { generateCopyAnnotations } from './correction/adapters/ai/generateCopyAnnotations.ts';
 import { readRubricPdfDirectly } from './correction/adapters/ai/directRubricReader.ts';
-import { checkOllamaReady, createOllamaProvider, importRubricImageWithOllama, listOllamaModels, prewarmOllamaModel, unloadOllamaModel } from './correction/adapters/ai/ollamaProvider.ts';
-import { detectOllamaDiagramThinkSetting } from './evaluation/adapters/ai/ollamaThinkingCapabilities.ts';
+import { checkModelReady, createGradingProvider, importRubricImageWithAi } from './correction/adapters/ai/gradingProvider.ts';
 import { extractBlindVisualGraph } from './evaluation/adapters/ai/blindDiagramGraphClient.ts';
 import { extractVisualRelationGraphV2 } from './evaluation/adapters/ai/relationGraphV2Client.ts';
 import { eraseTeacherAnnotationColor, prepareLocalFiles, rotateLocalImage } from './correction/adapters/files/localFiles.ts';
@@ -106,17 +104,16 @@ const scientificDiagramAnalyzer = createOpenAiScientificDiagramAnalyzer();
 const scientificDiagramAnalysisService = createScientificDiagramAnalysisService(scientificDiagramAnalyzer);
 const correctionLogprobProbe: VisualLogprobProbe = (settings, images, target, context, signal) =>
   probeVisualLogprobs(settings, images, target, context, signal, currentFetch, 'Correction hybride · décision visuelle logprobs');
-const backgroundCorrectionService = createBackgroundCorrectionService(new IndexedDbBackgroundCorrectionRepository(), { probeVisualChoice, probeVisualLogprobs: correctionLogprobProbe, checkReady: (settings, signal) => checkOllamaReady(settings, currentFetch, signal), prewarmModel: (settings, model, signal) => prewarmOllamaModel(settings, model, currentFetch, signal), unloadModel: unloadOllamaModel, listModels: (endpoint, signal) => listOllamaModels(endpoint, currentFetch, signal), createProvider: createOllamaProvider, importRubricImage: (images, settings, onProgress, signal) => importRubricImageWithOllama(images, settings, currentFetch, onProgress, signal) }, scientificDiagramAnalysisService);
+const backgroundCorrectionService = createBackgroundCorrectionService(new IndexedDbBackgroundCorrectionRepository(), { probeVisualChoice, probeVisualLogprobs: correctionLogprobProbe, checkReady: (settings, signal) => checkModelReady(settings, currentFetch, signal), createProvider: createGradingProvider, importRubricImage: (images, settings, onProgress, signal) => importRubricImageWithAi(images, settings, currentFetch, onProgress, signal) }, scientificDiagramAnalysisService);
 installLocalMemoryFetchBridge(localCorrectionRepository);
 const correctionWorkspaceService = createCorrectionWorkspaceService(
-  { readRubricPdfDirectly, probeVisualChoice, probeVisualLogprobs: correctionLogprobProbe, generateCopyAnnotations, prepareQuestionContracts, discoverCompatibleModels: (endpoint, token, signal) => discoverCompatibleModels(endpoint, token, currentFetch, signal), checkReady: (settings, signal) => checkOllamaReady(settings, currentFetch, signal), prewarmModel: (settings, model, signal) => prewarmOllamaModel(settings, model, currentFetch, signal), listModels: (endpoint, signal) => listOllamaModels(endpoint, currentFetch, signal), createProvider: createOllamaProvider, importRubricImage: (images, settings, onProgress, signal) => importRubricImageWithOllama(images, settings, currentFetch, onProgress, signal) },
+  { readRubricPdfDirectly, probeVisualChoice, probeVisualLogprobs: correctionLogprobProbe, generateCopyAnnotations, prepareQuestionContracts, discoverCompatibleModels: (endpoint, token, signal) => discoverCompatibleModels(endpoint, token, currentFetch, signal), checkReady: (settings, signal) => checkModelReady(settings, currentFetch, signal), createProvider: createGradingProvider, importRubricImage: (images, settings, onProgress, signal) => importRubricImageWithAi(images, settings, currentFetch, onProgress, signal) },
   {
     exportCopyAnnotationPdf: async (copy) => (await import('./correction/adapters/files/copyAnnotationPdf.ts')).createCopyAnnotationPdf(copy),
     prepareFiles: prepareLocalFiles, rotateImage: rotateLocalImage, eraseTeacherAnnotationColor, importRubric: importRubricFile },
 );
 
 const evaluationVision = createEvaluationVisionService({
-  detectDiagramThinking: (endpoint, model, requireOff) => detectOllamaDiagramThinkSetting(endpoint, model, currentFetch, requireOff),
   extractBlindDiagramGraph: (endpoint, model, image, signal, onDiagnostic, provider, zoomUncertainArrows) => extractBlindVisualGraph({ endpoint, model, image, signal, onDiagnostic, ...provider, zoomUncertainArrows }),
   extractBlindDiagramGraphV2: (endpoint, model, image, signal, provider) => extractVisualRelationGraphV2({endpoint,model,image,signal,...provider}),
 });
@@ -142,7 +139,7 @@ createRoot(document.getElementById('root')!).render(
     <RubricAuditProvider auditor={auditLocalRubric}>
     <ScientificDiagramDraftProvider repository={{ loadScientificDiagramDraft, saveScientificDiagramDraft, clearScientificDiagramDraft }}>
     <ExperimentTransportsProvider transports={{ sendChat: sendLmStudioDiagramTurn, sendZoom: sendLmStudioZoomDiagramTurn, probeLogprobs: probeVisualLogprobs, readArrowPixels }}>
-    <App voiceNotebook={voiceNotebook} experimentalLab={laboratory} publishedExecutionProfiles={publications} radarPromotions={radarPromotions} operationalStorage={operationalStorage} workspacePreferencesStorage={workspacePreferencesStorage} evaluationVision={evaluationVision} service={correctionWorkspaceService} archiveService={localCorrectionService} evaluationService={modelEvaluationService} diagramLabArchive={diagramLabArchive} storageDiagnosticsService={storageDiagnosticsService} backgroundCorrectionService={backgroundCorrectionService} diagramAnalysisService={scientificDiagramAnalysisService} releasePilotModels={unloadPilotOllamaModels} />
+    <App voiceNotebook={voiceNotebook} experimentalLab={laboratory} publishedExecutionProfiles={publications} radarPromotions={radarPromotions} operationalStorage={operationalStorage} workspacePreferencesStorage={workspacePreferencesStorage} evaluationVision={evaluationVision} service={correctionWorkspaceService} archiveService={localCorrectionService} evaluationService={modelEvaluationService} diagramLabArchive={diagramLabArchive} storageDiagnosticsService={storageDiagnosticsService} backgroundCorrectionService={backgroundCorrectionService} diagramAnalysisService={scientificDiagramAnalysisService} />
     <LocalMemoryCompanion service={localCorrectionService} />
     </ExperimentTransportsProvider>
     </ScientificDiagramDraftProvider>

@@ -5,7 +5,7 @@ import { SharedResponsesContextLost, type SharedResponsesParent } from '../../..
 import { publishGradingDiagnostic, type GradingCallDiagnostic, type GradingTarget } from '../../../shared/ports/gradingDiagnostics.ts';
 import { promptTrace, type PromptId } from '../../../shared/adapters/ai/prompts/promptRegistry.ts';
 import { directDiagramPrefix } from './prompts/directDiagramPrompt.ts';
-import type { DiagnosticModelResult, GradingProgressEvent, GradingRequest, OllamaSettings } from '../../ports/aiProvider.ts';
+import type { DiagnosticModelResult, GradingProgressEvent, GradingRequest, GradingModelSettings } from '../../ports/aiProvider.ts';
 import { MAX_DIAGRAM_CRITERION_ATTEMPTS } from '../../domain/diagramRetryPolicy.ts';
 import { diagnoseModelJson, type ModelJsonRepair } from '../../../shared/domain/modelJson.ts';
 import { isLmStudioChat } from '../../../shared/domain/openAiCompletionStream.ts';
@@ -15,13 +15,12 @@ import { sendLmStudioZoomDiagramTurn, type ZoomConversation } from '../../../sha
 import { hasRepetitiveAnswerTail } from '../../../shared/domain/generationRepetition.ts';
 import { annotateNetworkRequest } from '../../../shared/ports/networkRequestMetadata.ts';
 import { hasTranscriptionDrift, readGenerationStream } from './generationStream.ts';
-import { diagnosticEndpoint, checkOllamaReady } from './ollamaModels.ts';
+import { diagnosticEndpoint } from './modelReadiness.ts';
 
 interface StreamContext {
-  settings: OllamaSettings;
+  settings: GradingModelSettings;
   request: GradingRequest;
   fetchImpl: typeof fetch;
-  requestedModels: Set<string>;
   gradingOutputTokens: number | undefined;
   nativeDiagramTransport: boolean;
   endpoint: string;
@@ -47,7 +46,7 @@ export function createGradingStream(context: StreamContext, events: {
   unverified(): void;
 }) {
   const {
-    settings, request, fetchImpl, requestedModels, gradingOutputTokens,
+    settings, request, fetchImpl, gradingOutputTokens,
     nativeDiagramTransport, endpoint, providerName, directGenerativeVision, sharedParent,
     stablePrefix, chat, stableConversation, sharedConversation, usesResponses, originalDiagramImages,
     diagnosticTracking, onDiagnosticResult, onProgress, signal,
@@ -113,30 +112,23 @@ export function createGradingStream(context: StreamContext, events: {
     };
     const temperature = analysisSampling ? settings.analysisTemperature : tracking?.temperature;
     const topP = analysisSampling ? settings.analysisTopP : undefined;
-    const requestTransport = turnChat ? (turnUsesResponses ? 'lmstudio-responses' : 'lmstudio-chat') : (settings.apiCompatible ? 'openai' : 'ollama');
-    const reasoningControl = settings.apiCompatible && settings.omitReasoningParameter ? 'default' : think ? 'on' : 'off';
-    const topK = analysisSampling && (requestTransport === 'ollama' || requestTransport === 'lmstudio-chat') ? settings.analysisTopK : undefined;
+    const requestTransport = turnChat ? (turnUsesResponses ? 'lmstudio-responses' : 'lmstudio-chat') : 'openai';
+    const reasoningControl = settings.omitReasoningParameter ? 'default' : think ? 'on' : 'off';
+    const topK = analysisSampling && requestTransport === 'lmstudio-chat' ? settings.analysisTopK : undefined;
     const activeRequestPayloads: unknown[] = [];
-    // Model metadata probes (/api/tags, /api/show) do not generate answers.
-    // Each new correction can also create a fresh provider, resetting its
-    // model cache. Apply the same deadline to EVERY local generation call,
-    // not merely the first one seen by this provider.
-    const coldStartRequest = !settings.apiCompatible && !requestedModels.has(model);
     const firstResponseTimeoutMs = 20 * 60 * 1000;
-    const firstResponseTimeoutMessage = `Le modèle « ${model} » n’a pas envoyé de première réponse après 20 minutes. Le délai n’indique pas une erreur du barème. Vérifiez Ollama avec « ollama ps », puis relancez la correction ou essayez un modèle plus léger.`;
+    const firstResponseTimeoutMessage = `Le modèle « ${model} » n’a pas envoyé de première réponse après 20 minutes. Le délai n’indique pas une erreur du barème. Vérifiez le serveur IA, puis relancez la correction ou essayez un modèle plus léger.`;
     let timedOut = false;
     const requestAbortController = new AbortController();
     const relayAbort = () => requestAbortController.abort();
     if (signal?.aborted) relayAbort();
     else signal?.addEventListener('abort', relayAbort, { once: true });
-    const timeoutId = !settings.apiCompatible || timing
-      ? setTimeout(() => {
+    const timeoutId = setTimeout(() => {
         timedOut = true;
         // Expose the reason to the network inspector. An unlabeled
         // AbortError previously appeared as "ERR" with no explanation.
         requestAbortController.abort(new DOMException(firstResponseTimeoutMessage, 'TimeoutError'));
-      }, firstResponseTimeoutMs)
-      : null;
+      }, firstResponseTimeoutMs);
     const clearFirstResponseTimeout = () => { if (timeoutId !== null) clearTimeout(timeoutId); };
     const finishRequest = () => {
       clearFirstResponseTimeout();
@@ -156,7 +148,7 @@ export function createGradingStream(context: StreamContext, events: {
         ...(tracking.promptId ? promptTrace(tracking.promptId) : {}),
         ...(activeRequestPayloads?.length ? { requestPayload: JSON.stringify({ attempts: activeRequestPayloads }, null, 2) } : { requestPrompt: content }),
         requestMetadata: {
-          provider: settings.apiCompatible ? 'openai-compatible' : 'ollama',
+          provider: 'openai-compatible',
           endpoint: diagnosticEndpoint(settings.endpoint),
           transport: requestTransport, reasoningControl,
           stream: true,
@@ -164,7 +156,7 @@ export function createGradingStream(context: StreamContext, events: {
           ...(typeof think === 'string' ? { thinkLevel: think } : {}),
           ...(json ? { format: json === true ? 'json' as const : 'json-schema' as const } : {}),
           imageCount: images?.length ?? 0,
-          keepAlive: '5m (Ollama default)',
+          keepAlive: 'non applicable',
           options: {
             contextTokens: tracking.contextTokenLimit ?? (tracking.kind === 'vision' ? 4096 : 8192),
             generationTokenLimit: tracking.generationTokenLimit ?? 2048,
@@ -173,7 +165,7 @@ export function createGradingStream(context: StreamContext, events: {
             ...(topK !== undefined ? { topK } : {}),
             ...(tracking.stop ? { stop: tracking.stop } : {}),
             ...(tracking.repeatPenalty !== undefined ? { repeatPenalty: tracking.repeatPenalty } : {}),
-            ...(settings.apiCompatible && settings.transcriptionPenaltyParameter === 'frequency_penalty' && settings.transcriptionFrequencyPenalty !== undefined
+            ...(settings.transcriptionPenaltyParameter === 'frequency_penalty' && settings.transcriptionFrequencyPenalty !== undefined
               ? { frequencyPenalty: settings.transcriptionFrequencyPenalty } : {}),
           },
         },
@@ -212,23 +204,13 @@ export function createGradingStream(context: StreamContext, events: {
           ...(json ? { format: json === true ? 'json' : json } : {}),
           ...(stableTurn && settings.apiCompatible ? { multimodalPrefix: stablePrefix } : {}),
           ...(textParent ? { store: false } : sharedParent || (stableTurn && chat) ? { store: turnZoom } : {}),
-          messages: [...(stableTurn && !settings.apiCompatible ? [{ role: 'system', content: stablePrefix! }] : []), { role: 'user', content, ...(images?.length ? { images } : {}) }],
+          messages: [{ role: 'user', content, ...(images?.length ? { images } : {}) }],
       };
-      if (!settings.apiCompatible && activeRequestPayloads) {
-        const messages = requestBody.messages.map(message => ({
-          ...message,
-          ...(message.images ? { images: message.images.map(image =>
-            `[IMAGE REDACTED · ${image.startsWith('data:') ? image.slice(5, image.indexOf(';')) : 'base64'}]`,
-          ) } : {}),
-        }));
-        activeRequestPayloads.push({ ...requestBody, messages });
-      }
       const intent = tracking?.intent ?? (tracking?.kind === 'vision' ? 'Lire et transcrire une page' : tracking?.kind === 'arbitrator' ? 'Arbitrer les propositions de correction' : tracking?.stage === 'analysis' ? 'Évaluer la copie selon le barème' : 'Analyser une demande de correction');
       const context = tracking?.context ?? (request.images?.length ? `Copie · ${request.images.map((image) => image.fileName).filter(Boolean).join(', ') || `${request.images.length} page(s)`}` : 'Analyse sans relecture des images');
       const init = annotateNetworkRequest({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: turnChat || settings.apiCompatible ? undefined : JSON.stringify(requestBody),
         signal: requestAbortController.signal,
         ...(settings.textCriteriaExecution?.sharedContext || settings.hybridVisualChoice || request.syntheticDiagramExperiment || request.localSharedDiagramContext ? { redirect: 'error' as const, credentials: 'omit' as const } : {}),
       }, request.diagramCriterionLabel
@@ -246,16 +228,14 @@ export function createGradingStream(context: StreamContext, events: {
             originalDiagramImages ?? [], init, fetchImpl, payload => activeRequestPayloads?.push(payload), undefined, turnZoom)
         : turnChat
           ? await sendLmStudioDiagramTurn(endpoint, settings.apiKey ?? '', turnChat, { ...requestBody, omitReasoningParameter: settings.omitReasoningParameter, contextLength: settings.contextLength }, init, fetchImpl, payload => activeRequestPayloads?.push(payload))
-          : settings.apiCompatible
-            ? await sendChatCompletion({
+          : await sendChatCompletion({
                 endpoint: settings.endpoint,
                 apiKey: settings.apiKey ?? '',
                 repetitionPenaltyParameter: settings.transcriptionPenaltyParameter,
                 frequencyPenalty: settings.transcriptionFrequencyPenalty,
                 omitReasoningParameter: settings.omitReasoningParameter,
                 onRequest: (payload) => { try { activeRequestPayloads?.push(JSON.parse(payload)); } catch { activeRequestPayloads?.push({ preview: payload }); } },
-              }, requestBody, init, fetchImpl)
-            : await fetchImpl(`${endpoint}/api/chat`, init);
+              }, requestBody, init, fetchImpl);
       if (!timing) clearFirstResponseTimeout();
     } catch (cause) {
       finishRequest();
@@ -281,17 +261,9 @@ export function createGradingStream(context: StreamContext, events: {
     if (timing) timing.httpStatus = response.status;
     if (!response.ok) {
       finishRequest();
-      if (response.status === 404 && coldStartRequest && !settings.apiCompatible) {
-        try {
-          await checkOllamaReady({ ...settings, model }, fetchImpl);
-        } catch (readinessCause) {
-          publishFailedCall(readinessCause);
-          throw readinessCause;
-        }
-      }
       const modelUnavailable = directGenerativeVision && nativeDiagramTransport && [404, 500, 503].includes(response.status)
         && /\bmodel does not exist\b/i.test(await response.text().catch(() => ''));
-      const serverError = response.status === 400 && settings.apiCompatible && isLmStudioChat(endpoint)
+      const serverError = response.status === 400 && isLmStudioChat(endpoint)
         ? explainLmStudioContextLoadError(await response.clone().text().catch(() => '')) : null;
       const error = new GradingResponseFailure('provider', serverError ?? `${providerName} a répondu avec le statut HTTP ${response.status} pour le modèle « ${model} ».${modelUnavailable ? ' Model does not exist.' : ''}`);
       if (timing) requestAbortController.abort();
@@ -299,7 +271,6 @@ export function createGradingStream(context: StreamContext, events: {
       publishFailedCall(error);
       throw error;
     }
-    if (!settings.apiCompatible) requestedModels.add(model);
     try {
       let firstTokenReported = false;
       let lastTokenAt: number | undefined;
@@ -351,8 +322,8 @@ export function createGradingStream(context: StreamContext, events: {
             : 'LM Studio Responses a renvoyé une réponse vide.';
         } else {
           emptyResponseError = result.thinkingPresent
-            ? 'Ollama a produit un raisonnement interne mais aucune réponse finale exploitable (message.content vide). Désactivez le mode thinking ou essayez un autre modèle.'
-            : 'Ollama a retourné une réponse vide.';
+            ? 'Le serveur a produit un raisonnement interne mais aucune réponse finale exploitable (message.content vide). Désactivez le mode thinking ou essayez un autre modèle.'
+            : 'Le serveur a retourné une réponse vide.';
         }
       }
       if (tracking && typeof result.loadMs === 'number' && result.loadMs > 0) {
@@ -415,7 +386,7 @@ export function createGradingStream(context: StreamContext, events: {
           ...(tracking.promptId ? promptTrace(tracking.promptId) : {}),
           ...(activeRequestPayloads?.length ? { requestPayload: JSON.stringify({ attempts: activeRequestPayloads }, null, 2) } : { requestPrompt: content }),
           requestMetadata: {
-            provider: settings.apiCompatible ? 'openai-compatible' : 'ollama',
+            provider: 'openai-compatible',
             endpoint: diagnosticEndpoint(settings.endpoint),
             transport: requestTransport, reasoningControl,
             stream: true,
@@ -423,7 +394,7 @@ export function createGradingStream(context: StreamContext, events: {
             ...(typeof think === 'string' ? { thinkLevel: think } : {}),
             ...(json ? { format: json === true ? 'json' as const : 'json-schema' as const } : {}),
             imageCount: images?.length ?? 0,
-            keepAlive: '5m (Ollama default)',
+            keepAlive: 'non applicable',
             options: {
               contextTokens: tracking.contextTokenLimit ?? (tracking.kind === 'vision' ? 4096 : 8192),
               generationTokenLimit: tracking.generationTokenLimit ?? 2048,
@@ -432,7 +403,7 @@ export function createGradingStream(context: StreamContext, events: {
               ...(topK !== undefined ? { topK } : {}),
               ...(tracking?.stop ? { stop: tracking.stop } : {}),
               ...(tracking?.repeatPenalty !== undefined ? { repeatPenalty: tracking.repeatPenalty } : {}),
-              ...(settings.apiCompatible && settings.transcriptionPenaltyParameter === 'frequency_penalty' && settings.transcriptionFrequencyPenalty !== undefined
+              ...(settings.transcriptionPenaltyParameter === 'frequency_penalty' && settings.transcriptionFrequencyPenalty !== undefined
                 ? { frequencyPenalty: settings.transcriptionFrequencyPenalty } : {}),
             },
           },
@@ -485,7 +456,6 @@ export function createGradingStream(context: StreamContext, events: {
         throw new GradingResponseFailure('generation', `Limite de génération atteinte sans réponse finale (done_reason=length, num_predict=${tracking?.generationTokenLimit ?? 2048}).${isDirectDiagram ? ' [diagram-output:generation-limit]' : ''} Réessayez avec un modèle plus rapide ou un barème plus court ; aucune note n’a été attribuée.`);
       }
       if (emptyResponseError) throw new GradingResponseFailure('generation', emptyResponseError);
-      requestedModels.add(model);
       finishRequest();
       return gradingContent;
     } catch (cause) {

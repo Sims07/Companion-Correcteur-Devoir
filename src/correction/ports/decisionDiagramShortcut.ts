@@ -1,6 +1,6 @@
 import { SharedResponsesContextLost } from '../../shared/domain/sharedResponsesContext.ts';
 import type { DiagramCriterionShortcut } from './gradeDiagramImages.ts';
-import type { ImageInput, OllamaSettings } from './aiProvider.ts';
+import type { ImageInput, GradingModelSettings } from './aiProvider.ts';
 import { getRubricSubcriteria } from '../domain/rubric.ts';
 import { canUseHybridVisualLogprobs } from '../../shared/domain/hybridVisualLogprobs.ts';
 import type { VisualChoiceMeasurement, VisualChoiceProbe } from '../../shared/ports/visualChoiceProbe.ts';
@@ -19,7 +19,7 @@ export interface DiagramDecisionRun {
   generativeMs?: Record<string, number>;
 }
 
-export function createDecisionDiagramShortcut(settings: OllamaSettings, images: ImageInput[], question: string,
+export function createDecisionDiagramShortcut(settings: GradingModelSettings, images: ImageInput[], question: string,
   probe: VisualChoiceProbe | undefined, run?: DiagramDecisionRun): DiagramCriterionShortcut {
   if (!probe || !canUseHybridVisualLogprobs(settings))
     throw new Error('La correction hybride sans logprobs nécessite un profil génératif compatible Responses local.');

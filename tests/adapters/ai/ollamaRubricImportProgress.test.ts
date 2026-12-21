@@ -1,5 +1,6 @@
+import { completionServer, readCompletionRequest } from '../../helpers/completionServer.ts';
 import { describe, expect, it, vi } from 'vitest';
-import { importRubricImageWithOllama } from '../../../src/correction/adapters/ai/ollamaProvider.ts';
+import { importRubricImageWithAi } from '../../../src/correction/adapters/ai/gradingProvider.ts';
 import type { ImageInput } from '../../../src/correction/ports/aiProvider.ts';
 import type { RubricImportProgress } from '../../../src/correction/ports/correctionWorkspace.ts';
 
@@ -29,10 +30,10 @@ describe('rubric import progress', () => {
     const progress: RubricImportProgress[] = [];
     const fetchMock = vi.fn().mockResolvedValueOnce(visionResponse()).mockResolvedValueOnce(response()) as unknown as typeof fetch;
 
-    const result = await importRubricImageWithOllama(
+    const result = await importRubricImageWithAi(
       image('bareme.png'),
       { endpoint: 'http://localhost:11434', visionModel: 'qwen3-vl:4b', analysisModel: 'qwen3.5:4b' },
-      fetchMock,
+      completionServer(fetchMock),
       (event) => progress.push(event),
     );
 
@@ -50,15 +51,15 @@ describe('rubric import progress', () => {
   it('applies bounded transcription options and marks a truncated rubric page as doubtful', async () => {
     const requestBodies: Array<{ options?: { temperature?: number; num_predict?: number; stop?: string[]; repeat_penalty?: number }; messages?: Array<{ content?: string }> }> = [];
     const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-      requestBodies.push(JSON.parse(String(init?.body)) as typeof requestBodies[number]);
+      requestBodies.push(readCompletionRequest(String(init?.body)) as typeof requestBodies[number]);
       return requestBodies.length === 1 ? visionResponse('Exercice 1 — Membrane cellulaire.\n\n\n\n', 'length') : response();
     }) as unknown as typeof fetch;
-    await importRubricImageWithOllama(
+    await importRubricImageWithAi(
       image('bareme.png'),
       { endpoint: 'http://localhost:11434', visionModel: 'qwen3-vl:4b', analysisModel: 'qwen3.5:4b', transcriptionTokenLimit: 4096, transcriptionRepeatPenalty: 1.1 },
-      fetchMock,
+      completionServer(fetchMock),
     );
-    expect(requestBodies[0].options).toMatchObject({ temperature: 0, num_predict: 2048, stop: ['\n\n\n\n'], repeat_penalty: 1.1 });
+    expect(requestBodies[0].options).toMatchObject({ temperature: 0, num_predict: 2048, stop: ['\n\n\n\n'] });
     expect(requestBodies[1].messages?.[0].content).toContain('LECTURE DOUTEUSE');
     expect(requestBodies[1].messages?.[0].content).toContain('Exercice 1 — Membrane cellulaire.');
     expect(requestBodies[1].messages?.[0].content).not.toMatch(/\\n{3,}/);
@@ -71,10 +72,10 @@ describe('rubric import progress', () => {
       .mockResolvedValueOnce(new Response(JSON.stringify({ error: { message: "Unsupported parameter: 'max_tokens'" } }), {
         status: 422, headers: { 'Content-Type': 'application/json' },
       })) as unknown as typeof fetch;
-    await expect(importRubricImageWithOllama(
+    await expect(importRubricImageWithAi(
       image('bareme.png'),
       { endpoint: 'http://localhost:11434', visionModel: 'qwen3-vl:4b', analysisModel: 'qwen3.5:4b' },
-      fetchMock,
+      completionServer(fetchMock),
       (event) => progress.push(event),
     )).rejects.toThrow("HTTP 422 : Unsupported parameter: 'max_tokens'");
 
@@ -99,10 +100,10 @@ describe('rubric import progress', () => {
       message: { content: rawResponse },
     }), { status: 200, headers: { 'Content-Type': 'application/json' } })) as unknown as typeof fetch;
 
-    await expect(importRubricImageWithOllama(
+    await expect(importRubricImageWithAi(
       image('bareme.png'),
       { endpoint: 'http://localhost:11434', visionModel: 'qwen3-vl:4b', analysisModel: 'qwen3.5:4b' },
-      fetchMock,
+      completionServer(fetchMock),
       (event) => progress.push(event),
     )).resolves.toMatchObject({ rubric: { criteria: [{ title: 'Description présente', maxPoints: 2 }] }, warnings: expect.any(Array) });
 
@@ -116,10 +117,10 @@ describe('rubric import progress', () => {
       message: { content: rawResponse },
     }), { status: 200, headers: { 'Content-Type': 'application/json' } })) as unknown as typeof fetch;
 
-    await expect(importRubricImageWithOllama(
+    await expect(importRubricImageWithAi(
       image('bareme.png'),
       { endpoint: 'http://localhost:11434', visionModel: 'qwen3-vl:4b', analysisModel: 'qwen3.5:4b' },
-      fetchMock,
+      completionServer(fetchMock),
       (event) => progress.push(event),
     )).rejects.toThrow('Aucun critère exploitable');
 
@@ -129,14 +130,14 @@ describe('rubric import progress', () => {
   it('sends hierarchy-aware instructions for extracting scoring criteria', async () => {
     const requestBodies: Array<{ model: string; format?: unknown; messages?: Array<{ content?: string; images?: string[] }> }> = [];
     const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-      requestBodies.push(JSON.parse(String(init?.body)) as typeof requestBodies[number]);
+      requestBodies.push(readCompletionRequest(String(init?.body)) as typeof requestBodies[number]);
       return requestBodies.length === 1 ? visionResponse() : response();
     }) as unknown as typeof fetch;
 
-    await importRubricImageWithOllama(
+    await importRubricImageWithAi(
       image('bareme.png'),
       { endpoint: 'http://localhost:11434', visionModel: 'qwen3-vl:4b', analysisModel: 'qwen3.5:4b' },
-      fetchMock,
+      completionServer(fetchMock),
     );
 
     expect(requestBodies).toHaveLength(2);
@@ -166,8 +167,8 @@ describe('rubric import progress', () => {
         title: 'Barème synthétique',
         criteria: [{ title: 'Question principale', description: 'Question 1', questionNumber: '1', maxPoints, subcriteria }],
       }) } }))) as unknown as typeof fetch;
-    const result = importRubricImageWithOllama(image('modèle.pdf · page 1'),
-      { endpoint: 'http://localhost:11434', visionModel: 'vision', analysisModel: 'analyse' }, fetchMock);
+    const result = importRubricImageWithAi(image('modèle.pdf · page 1'),
+      { endpoint: 'http://localhost:11434', visionModel: 'vision', analysisModel: 'analyse' }, completionServer(fetchMock));
     if (maxPoints === 9) {
       await expect(result).rejects.toThrow(/totalisent 8 point\(s\), au lieu de 9/);
     } else {
@@ -176,7 +177,7 @@ describe('rubric import progress', () => {
       } });
       expect((await result).rubric.criteria).toHaveLength(1);
     }
-    const callBodies = vi.mocked(fetchMock).mock.calls.map(([, request]) => JSON.parse(String(request?.body)));
+    const callBodies = vi.mocked(fetchMock).mock.calls.map(([, request]) => readCompletionRequest(String(request?.body)));
     expect(callBodies[0].messages[0].content).toContain('cellule fusionnée');
     expect(callBodies[1].format.properties.criteria.items.properties.subcriteria.items.required).toContain('maxPoints');
   });
@@ -195,8 +196,8 @@ describe('rubric import progress', () => {
             { title: 'Expliquer', description: 'Attendu 2', questionNumber: '2', maxPoints: '1' },
           ] }],
       }) }, finish_reason: 'stop' }] })) as unknown as typeof fetch;
-    const result = await importRubricImageWithOllama(image('modèle.pdf · page 1'),
-      { endpoint: 'http://localhost:1234', apiCompatible: true, visionModel: 'vision', analysisModel: 'analyse' }, fetchMock);
+    const result = await importRubricImageWithAi(image('modèle.pdf · page 1'),
+      { endpoint: 'http://localhost:1234', apiCompatible: true, visionModel: 'vision', analysisModel: 'analyse' }, completionServer(fetchMock));
 
     expect(result.rubric.criteria).toMatchObject([{ maxPoints: 1.75, subcriteria: [{ maxPoints: 0.75 }, { maxPoints: 1 }] }]);
     const body = JSON.parse(String(vi.mocked(fetchMock).mock.calls[1][1]?.body));
@@ -218,8 +219,8 @@ describe('rubric import progress', () => {
     const fetchMock = vi.fn()
       .mockResolvedValueOnce(visionResponse())
       .mockResolvedValueOnce(Response.json({ message: { content: raw }, done_reason })) as unknown as typeof fetch;
-    await expect(importRubricImageWithOllama(image('barème.png'),
-      { endpoint: 'http://localhost:11434', visionModel: 'vision', analysisModel: 'analyse' }, fetchMock, event => progress.push(event),
+    await expect(importRubricImageWithAi(image('barème.png'),
+      { endpoint: 'http://localhost:11434', visionModel: 'vision', analysisModel: 'analyse' }, completionServer(fetchMock), event => progress.push(event),
     )).rejects.toThrow(/répété des zéros.*barème précédent est conservé/);
     expect(progress.at(-1)).toMatchObject({ stage: 'error', rawResponse: raw, diagnosticRun: { doneReason: 'invalid_decimal' } });
     expect(progress.some(event => event.stage === 'parsing' || event.stage === 'complete')).toBe(false);
@@ -236,15 +237,15 @@ describe('rubric import progress', () => {
           { title: 'Expliquer', description: 'Attendu B', questionNumber: '4', maxPoints: '1.5', subcriteria: [] },
         ],
       }) } })) as unknown as typeof fetch;
-    const result = await importRubricImageWithOllama(
+    const result = await importRubricImageWithAi(
       [image('modèle.pdf · page 1'), image('modèle.pdf · page 2')],
-      { endpoint: 'http://localhost:11434', visionModel: 'vision', analysisModel: 'analyse', thinking: false }, fetchMock,
+      { endpoint: 'http://localhost:11434', visionModel: 'vision', analysisModel: 'analyse', thinking: false }, completionServer(fetchMock),
     );
     expect(result.rubric.criteria).toHaveLength(1);
     expect(result.rubric.criteria[0]).toMatchObject({ title: 'Analyse', maxPoints: 2.25,
       subcriteria: [{ questionNumber: '3', maxPoints: 0.75 }, { questionNumber: '4', maxPoints: 1.5 }],
     });
-    const body = JSON.parse(String(vi.mocked(fetchMock).mock.calls[2][1]?.body));
+    const body = readCompletionRequest(String(vi.mocked(fetchMock).mock.calls[2][1]?.body));
     expect(body.think).toBe(false);
     expect(body.messages[0].content).toContain('GROUPE_BARÈME | Analyse | 4 | 1,50');
   });
@@ -258,19 +259,19 @@ describe('rubric import progress', () => {
       message: { content: rawResponse },
     }), { status: 200, headers: { 'Content-Type': 'application/json' } })) as unknown as typeof fetch;
 
-    await expect(importRubricImageWithOllama(
+    await expect(importRubricImageWithAi(
       image('bareme.png'),
       { endpoint: 'http://localhost:11434', visionModel: 'qwen3-vl:4b', analysisModel: 'qwen3.5:4b' },
-      fetchMock,
+      completionServer(fetchMock),
     )).resolves.toMatchObject({ rubric: { criteria: [{ title: 'Membrane cellulaire', description: 'À préciser par l’enseignant.', maxPoints: 2 }] } });
   });
 
   it('requires a configured analysis model and does not send images without one', async () => {
     const fetchMock = vi.fn() as unknown as typeof fetch;
-    await expect(importRubricImageWithOllama(
+    await expect(importRubricImageWithAi(
       image('bareme.png'),
       { endpoint: 'http://localhost:11434', visionModel: 'qwen3-vl:4b' },
-      fetchMock,
+      completionServer(fetchMock),
     )).rejects.toThrow('Choisissez un modèle d’analyse pour structurer le barème.');
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -291,10 +292,10 @@ describe('rubric import progress', () => {
       .mockResolvedValueOnce(analysisResult)
       .mockResolvedValueOnce(analysisResult) as unknown as typeof fetch;
 
-    const result = await importRubricImageWithOllama(
+    const result = await importRubricImageWithAi(
       [image('bareme.pdf · page 1'), image('bareme.pdf · page 2')],
       { endpoint: 'http://localhost:11434', visionModel: 'qwen3-vl:4b', analysisModel: 'qwen3.5:4b' },
-      fetchMock,
+      completionServer(fetchMock),
       (event) => progress.push(event),
     );
 
@@ -303,7 +304,7 @@ describe('rubric import progress', () => {
     expect(progress.some((event) => event.stage === 'page-complete' && event.page === 1 && event.totalPages === 2)).toBe(true);
     expect(progress.some((event) => event.stage === 'page-complete' && event.page === 2 && event.totalPages === 2)).toBe(true);
     const analysisCalls = (fetchMock as unknown as { mock: { calls: Array<[RequestInfo | URL, RequestInit?]> } }).mock.calls.slice(2);
-    const analysisBodies = analysisCalls.map((call) => JSON.parse(String(call[1]?.body)) as { messages: Array<{ content: string; images?: string[] }> });
+    const analysisBodies = analysisCalls.map((call) => readCompletionRequest(String(call[1]?.body)) as { messages: Array<{ content: string; images?: string[] }> });
     expect(analysisBodies).toHaveLength(1);
     expect(analysisBodies[0].messages[0].content).toContain('<transcription_page_1>');
     expect(analysisBodies[0].messages[0].content).toContain('<transcription_page_2>');
@@ -314,7 +315,7 @@ describe('rubric import progress', () => {
     const requestBodies: Array<{ options?: { num_predict?: number } }> = [];
     const progress: RubricImportProgress[] = [];
     const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-      requestBodies.push(JSON.parse(String(init?.body)) as typeof requestBodies[number]);
+      requestBodies.push(readCompletionRequest(String(init?.body)) as typeof requestBodies[number]);
       return requestBodies.length === 1
         ? visionResponse()
         : new Response(JSON.stringify({
@@ -323,14 +324,14 @@ describe('rubric import progress', () => {
           }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     }) as unknown as typeof fetch;
 
-    await expect(importRubricImageWithOllama(
+    await expect(importRubricImageWithAi(
       image('bareme-dix-pages.pdf · page 1'),
       { endpoint: 'http://localhost:11434', visionModel: 'qwen3-vl:4b', analysisModel: 'qwen3.5:4b' },
-      fetchMock,
+      completionServer(fetchMock),
       (event) => progress.push(event),
-    )).rejects.toThrow(/limite de génération \(2048 tokens\) a été atteinte/);
+    )).rejects.toThrow(/limite de génération du serveur IA a été atteinte/);
 
-    expect(requestBodies[1].options?.num_predict).toBe(2048);
+    expect(requestBodies[1].options?.num_predict).toBeUndefined();
     expect(progress.some((event) => event.stage === 'parsing')).toBe(false);
   });
 
@@ -360,10 +361,10 @@ describe('rubric import progress', () => {
         usage: { completion_tokens: truncated ? 768 : 1090 },
       });
     });
-    const importRubric = importRubricImageWithOllama(
+    const importRubric = importRubricImageWithAi(
       [image('bareme.pdf · page 1'), image('bareme.pdf · page 2')],
       { endpoint: 'http://localhost:1234', apiCompatible: true, visionModel: 'vision', analysisModel: 'analysis' },
-      fetchMock,
+      completionServer(fetchMock),
     );
     if (serverTruncates) {
       await expect(importRubric).rejects.toThrow(/limite de génération du serveur IA/);
@@ -409,15 +410,15 @@ describe('rubric import progress', () => {
     }), { status: 200, headers: { 'Content-Type': 'application/json' } });
     let visionIndex = 0;
     const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-      const body = JSON.parse(String(init?.body)) as { stream?: boolean };
+      const body = readCompletionRequest(String(init?.body)) as { stream?: boolean };
       if (body.stream) return visionResponse(pages[visionIndex++]);
       return analysisResponse.clone();
     }) as unknown as typeof fetch;
 
-    const result = await importRubricImageWithOllama(
+    const result = await importRubricImageWithAi(
       pages.map((_, index) => image(`mitose.pdf · page ${index + 1}`)),
       { endpoint: 'http://localhost:11434', visionModel: 'qwen3-vl:4b', analysisModel: 'qwen3.5:4b' },
-      fetchMock,
+      completionServer(fetchMock),
       (event) => progress.push(event),
     );
 
@@ -428,11 +429,10 @@ describe('rubric import progress', () => {
     expect(result.rubric.criteria[3].description).toContain('titré et numéroté');
     expect(result.rubric.criteria[4].description).toContain('biais de comptage');
     const calls = (fetchMock as unknown as { mock: { calls: Array<[RequestInfo | URL, RequestInit?]> } }).mock.calls;
-    const analysisBodies = calls.slice(10).map((call) => JSON.parse(String(call[1]?.body)) as { options?: { num_predict?: number }; messages: Array<{ content: string }> });
+    const analysisBodies = calls.slice(10).map((call) => readCompletionRequest(String(call[1]?.body)) as { options?: { num_predict?: number }; messages: Array<{ content: string }> });
     expect(calls).toHaveLength(13);
     expect(analysisBodies).toHaveLength(3);
-    expect(analysisBodies.slice(0, 2).every((body) => body.options?.num_predict === 768)).toBe(true);
-    expect(analysisBodies.at(-1)?.options?.num_predict).toBe(2048);
+    expect(analysisBodies.every(body => body.options?.num_predict === undefined)).toBe(true);
     for (let page = 1; page <= 10; page += 1) {
       expect(analysisBodies.slice(0, 2).some((body) => body.messages[0].content.includes(`<transcription_page_${page}>`))).toBe(true);
     }

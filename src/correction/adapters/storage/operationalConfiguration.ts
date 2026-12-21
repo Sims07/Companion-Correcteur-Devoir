@@ -11,7 +11,7 @@ type LocalStorage = Pick<Storage, 'getItem' | 'setItem'>;
 function isConnection(value: unknown): value is TeacherConnection {
   if (!value || typeof value !== 'object') return false;
   const connection = value as Partial<TeacherConnection>;
-  return ['ollama', 'lmstudio', 'compatible'].includes(connection.provider ?? '')
+  return ['lmstudio', 'compatible'].includes(connection.provider ?? '')
     && typeof connection.address === 'string' && typeof connection.token === 'string';
 }
 
@@ -31,6 +31,8 @@ export function operationalConfigurationStorage(storage: LocalStorage): Operatio
       try {
         legacy = storage.getItem(LEGACY_AI_CONFIGURATION_KEY);
         const value = JSON.parse(storage.getItem(OPERATIONAL_CONFIGURATION_KEY) ?? 'null') as Partial<OperationalConfiguration> | null;
+        // A retired primary connection must never inherit an unrelated laboratory token.
+        if (value?.primary && !isConnection(value.primary)) return migrateOperationalConfiguration(readInitialConfiguration(null));
         if (value && isModel(value.primary) && isConnection(value.primary)) {
           return migrateMethodAssignments({
             primary: value.primary,

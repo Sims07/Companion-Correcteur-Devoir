@@ -1,7 +1,8 @@
+import { completionServer } from './helpers/completionServer.ts';
 import { prepareVisionPages } from '../src/shared/adapters/image/resizeVisionImage.ts';
 import { arrowContext } from '../src/shared/adapters/image/arrowContext.ts';
 import { afterEach, expect, it, vi } from 'vitest';
-import { createOllamaProvider } from '../src/correction/adapters/ai/ollamaProvider.ts';
+import { createGradingProvider } from '../src/correction/adapters/ai/gradingProvider.ts';
 import { gradeDiagramImages } from '../src/correction/ports/gradeDiagramImages.ts';
 import type { GradingProvider } from '../src/correction/ports/aiProvider.ts';
 import type { Rubric } from '../src/correction/domain/rubric.ts';
@@ -26,10 +27,10 @@ it('valide strictement le réglage expérimental des anciens profils', () => {
   }
 });
 
-it.each(['responses', 'native', 'compatible', 'ollama'])('stabilise le préfixe et l’ordre des pages pour %s', async transport => {
+it.each(['responses', 'native', 'compatible'])('stabilise le préfixe et l’ordre des pages pour %s', async transport => {
   const endpoints = {
     responses: 'http://localhost:1234/v1/responses', native: 'http://localhost:1234/api/v1/chat',
-    compatible: 'http://localhost:8080/v1/chat/completions', ollama: 'http://localhost:11434',
+    compatible: 'http://localhost:8080/v1/chat/completions',
   };
   const calls: { model: string; prefix: string; pages: string[]; suffix: string }[] = [];
   const traces = vi.fn();
@@ -52,15 +53,11 @@ it.each(['responses', 'native', 'compatible', 'ollama'])('stabilise le préfixe 
       expect(body.store).toBe(false);
       const [page1, page2, variable] = body.input;
       [prefix, pages, suffix] = [body.system_prompt, [page1.data_url, page2.data_url], variable.content];
-    } else if (transport === 'compatible') {
+    } else {
       const [system, user] = body.messages;
       const [page1, page2, variable] = user.content;
       expect(system.role).toBe('system');
       [prefix, pages, suffix] = [system.content, [page1.image_url.url, page2.image_url.url], variable.text];
-    } else {
-      const [system, user] = body.messages;
-      expect(system.role).toBe('system');
-      [prefix, pages, suffix] = [system.content, user.images, user.content];
     }
     expect(suffix).toContain('"id":"' + id + '"');
     expect(suffix).not.toContain(question);
@@ -69,12 +66,12 @@ it.each(['responses', 'native', 'compatible', 'ollama'])('stabilise le préfixe 
       status: 'completed', output_text: answer(id), usage: { input_tokens: 24, input_tokens_details: { cached_tokens: calls.length === 1 ? 0 : 18 } },
     });
     if (transport === 'native') return new Response(frame({ type: 'message.delta', content: answer(id) }) + frame({ type: 'chat.end', result: {} }));
-    if (transport === 'compatible') return new Response(frame({ choices: [{ delta: { content: answer(id) }, finish_reason: 'stop' }] }) + frame('[DONE]'));
-    return new Response(JSON.stringify({ message: { content: answer(id) }, done: true, prompt_eval_cached_count: 12 }));
+    return new Response(frame({ choices: [{ delta: { content: answer(id) }, finish_reason: 'stop' }] }) + frame('[DONE]'));
+
   };
   for (const changed of [false, true]) {
-    const provider = createOllamaProvider({ endpoint: endpoints[transport as keyof typeof endpoints], apiCompatible: transport !== 'ollama',
-      analysisModel: changed ? 'modèle-b' : 'modèle-a', correctionMethod: 'generative', multimodalPrefixMode: 'sequential' }, fetchMock);
+    const provider = createGradingProvider({ endpoint: endpoints[transport as keyof typeof endpoints], apiCompatible: true,
+      analysisModel: changed ? 'modèle-b' : 'modèle-a', correctionMethod: 'generative', multimodalPrefixMode: 'sequential' }, completionServer(fetchMock));
     const grade = await gradeDiagramImages(provider, {
       rubric, question: question + (changed ? ' bis' : ''), images: changed ? [...images].reverse() : images,
       multimodalPrefixMode: 'sequential', onDiagnosticResult: traces,
@@ -149,10 +146,10 @@ it('une réparation serveur conserve le préfixe et renvoie les deux pages sans 
     return Response.json({ status: 'completed', id: 'resp_ancien',
       output_text: inputs.length === 1 ? 'illisible' : answer('titre') });
   };
-  const provider = createOllamaProvider({
+  const provider = createGradingProvider({
     endpoint: 'http://localhost:1234/v1/responses', apiCompatible: true, analysisModel: 'vision',
     correctionMethod: 'generative', multimodalPrefixMode: 'parallel',
-  }, fetchMock);
+  }, completionServer(fetchMock));
   const proposal = await gradeDiagramImages(provider, {
     rubric: { ...rubric, criteria: rubric.criteria.slice(0, 1) }, images, question, multimodalPrefixMode: 'parallel',
   }, true);
@@ -171,10 +168,10 @@ it('reprend une génération vide arrêtée au plafond avec le même préfixe', 
       status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' }, output: [],
     }) : Response.json({ status: 'completed', output_text: answer('titre') });
   };
-  const provider = createOllamaProvider({
+  const provider = createGradingProvider({
     endpoint: 'http://localhost:1234/v1/responses', apiCompatible: true, analysisModel: 'vision',
     correctionMethod: 'generative', multimodalPrefixMode: 'sequential',
-  }, fetchMock);
+  }, completionServer(fetchMock));
   const proposal = await gradeDiagramImages(provider, {
     rubric: { ...rubric, criteria: rubric.criteria.slice(0, 1) }, images, question, multimodalPrefixMode: 'sequential',
   }, true);

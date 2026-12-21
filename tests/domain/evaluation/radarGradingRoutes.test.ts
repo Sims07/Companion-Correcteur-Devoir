@@ -8,7 +8,7 @@ const candidate = { id: 'qwen:4b', profileId: 'local', name: 'Qwen' } as RadarRa
 const local = {
   id: 'local', name: 'Qwen',
   configuration: { ...defaultAiModelConfiguration, analysisModel: 'qwen:4b',
-    visionModel: 'qwen:4b', correctionMethod: 'generative' as const, apiCompatible: false },
+    visionModel: 'qwen:4b', correctionMethod: 'generative' as const, apiCompatible: true },
 };
 const plan = (method: ScienceMethod) => ({
   axis: 'graphics' as const, profileId: 'local', profileName: 'Qwen', steps: trialSteps(method),
@@ -27,7 +27,7 @@ describe('parcours réels de correction dans le Radar', () => {
   });
 
   it('ne transforme pas Think ON en Think OFF sur une API distante', () => {
-    const remote = { ...local, configuration: { ...local.configuration, apiCompatible: true } };
+    const remote = { ...local, configuration: { ...local.configuration, endpoint: 'https://remote.example/v1/chat/completions' } };
     expect(resolveModelProfile([remote], 'model', candidate, plan('direct-image-generative-thinking')))
       .toBeNull();
   });

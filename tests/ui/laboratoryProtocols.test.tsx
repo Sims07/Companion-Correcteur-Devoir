@@ -79,7 +79,7 @@ describe('laboratory protocols', () => {
     } finally { await lab.unmount(); }
   });
 
-  it('releases the local model on a diagram failure without archiving a false success', async () => {
+  it('leaves the model lifecycle to the server on a diagram failure without archiving a false success', async () => {
     const lab = await mountProtocols();
     try {
       lab.startModelEvaluation.mockRejectedValueOnce(new Error('offline'));
@@ -90,7 +90,7 @@ describe('laboratory protocols', () => {
         })).rejects.toThrow('offline');
       });
       expect(lab.startModelEvaluation).toHaveBeenCalledTimes(1);
-      expect(lab.releasePilotModels).toHaveBeenCalledWith(expect.objectContaining({ id: 'local' }), 'integrated');
+      expect(lab.releasePilotModels).not.toHaveBeenCalled();
       expect(lab.diagramArchive.save).not.toHaveBeenCalled();
       expect(lab.reports.pilotBusy).toBe(false);
     } finally { await lab.unmount(); }

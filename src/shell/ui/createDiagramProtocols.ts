@@ -1,10 +1,9 @@
 import { scientificDiagramFactTrialRubric } from '../../evaluation/domain/scientificDiagramFixtures.ts';
 import type { RadarBatteryExecution } from '../../evaluation/domain/radarBatteryExecution.ts';
-import { awaitOrAbort } from '../../shared/domain/awaitOrAbort.ts';
 import type { ModelEvaluationRecord } from '../../evaluation/domain/modelEvaluation.ts';
 import type { Rubric } from '../../correction/domain/rubric.ts';
 import type { ImageInput } from '../../correction/ports/aiProvider.ts';
-import { PILOT_CASES, isLocalPilotProfile, isLoopbackPilotEndpoint, selectPilotProfiles } from '../../evaluation/domain/pilotEvaluationProtocol.ts';
+import { PILOT_CASES, isLoopbackPilotEndpoint, selectPilotProfiles } from '../../evaluation/domain/pilotEvaluationProtocol.ts';
 import type { DiagramThinkSetting, EvaluationVisionGateway } from '../../evaluation/ports/evaluationVision.ts';
 import type { DiagramProtocolRequest } from '../../evaluation/ui/components/ScientificDiagramProtocolPanel.tsx';
 import type { RadarMissingTestRequest } from '../../evaluation/domain/diagramLabRadarLaunch.ts';
@@ -14,7 +13,7 @@ import { radarProfileThinking } from '../../evaluation/domain/radarConfiguration
 import { shouldRetryInvalidDiagramRecord } from '../../evaluation/domain/diagramRunRecovery.ts';
 import type { DiagramLabArchiveRepository } from '../../evaluation/ports/diagramLabArchiveRepository.ts';
 import { decisionHybridDiagramMethod } from '../../correction/api/index.ts';
-import { buildScientificDiagramProtocolReport, diagramMethodIssue, diagramMethodLabels, selectDiagramMethods, respectsDiagramProfileThinking, diagramResumeMethod, usesDirectDiagramVision, type DiagramMethodSelection, type DiagramProtocolCount } from '../../evaluation/domain/scientificDiagramProtocol.ts';
+import { buildScientificDiagramProtocolReport, diagramMethodIssue, diagramMethodLabels, selectDiagramMethods, respectsDiagramProfileThinking, diagramResumeMethod, type DiagramMethodSelection, type DiagramProtocolCount } from '../../evaluation/domain/scientificDiagramProtocol.ts';
 import { SCIENTIFIC_DIAGRAM_FIXTURE_CONTEXT, SCIENTIFIC_DIAGRAM_FIXTURE_RUBRIC, buildScientificDiagramFixtureReport, mergeScientificDiagramFixtureReports, type ScientificDiagramFixtureId, type ScientificDiagramFixtureRun } from '../../evaluation/domain/scientificDiagramFixtures.ts';
 import { identifyRadarResumeSlots, radarExecutionFingerprint, resumeFingerprintKey, radarProtocolCases, type RadarResumeSlot } from '../../evaluation/domain/radarCampaignResume.ts';
 import { DIAGRAM_SENSITIVITY_CASE_IDS, DIAGRAM_SENSITIVITY_CONTEXT, DIAGRAM_SENSITIVITY_RUBRIC, buildScientificDiagramSensitivityReport, type DiagramSensitivityCaseId, type DiagramSensitivityRun, type DiagramSensitivityPromptMode } from '../../evaluation/domain/scientificDiagramSensitivity.ts';
@@ -34,8 +33,8 @@ interface DiagramProtocols extends LaboratoryProtocol {
 }
 
 export function createDiagramProtocols({
-  busy, aiModelProfiles, selectedEvaluationProfileIds, releasePilotModels, startModelEvaluation,
-  evaluationAbortController, evaluationCancelledRef, pilotMemoryErrorRef, reports,
+  busy, aiModelProfiles, selectedEvaluationProfileIds, startModelEvaluation,
+  evaluationAbortController, evaluationCancelledRef, reports,
   diagramArchive, evaluationVision, radarBatteryRef, retainDiagramObservability,
 }: DiagramProtocols) {
   const {
@@ -71,9 +70,6 @@ export function createDiagramProtocols({
     if (!profiles.length) throw new Error('Sélectionnez une configuration dans l’évaluateur.');
     const issue = profiles.map((profile) => diagramMethodIssue(profile, methodSelection)).find(Boolean);
     if (issue) throw new Error(issue);
-    if (profiles.some(isLocalPilotProfile) && !releasePilotModels) {
-      throw new Error('Gestionnaire de mémoire Ollama indisponible : impossible de sécuriser les passages successifs.');
-    }
     if (!cases.length || cases.some((testCase) => !testCase.images.length)) {
       throw new Error('Chaque schéma doit contenir au moins une image.');
     }
@@ -83,124 +79,90 @@ export function createDiagramProtocols({
     pilotStopRef.current = false;
     evaluationAbortController.current = new AbortController();
     evaluationCancelledRef.current = false;
-    pilotMemoryErrorRef.current = null;
     setPilotBusy(true);
     setDiagramProtocolProgress('Préparation de l’évaluation des schémas…');
     try {
-      // One profile loaded at a time; reuse it across all cases/repetitions
-      // before unloading. Each case is one independent image group.
+      // Each case is an independent image group.
       for (const profile of profiles) {
-        try {
-          const methods = selectDiagramMethods(profile, methodSelection);
-          // Ask Ollama which Think control this exact model supports. Probe once
-          // before any image call (even the OFF control), not once per case.
-          let thinkSetting: DiagramThinkSetting = true;
-          if (methods.includes('direct-image-generative-thinking')) {
-            setDiagramProtocolProgress('Vérification Think · ' + profile.name + '…');
-            if (!evaluationVision.detectDiagramThinking) throw new Error('Vérification Think indisponible dans le service Ollama local.');
-            thinkSetting = await awaitOrAbort(() => evaluationVision.detectDiagramThinking!(
-              profile.configuration.endpoint, profile.configuration.analysisModel,
-              methodSelection === 'compare-thinking',
-            ), evaluationAbortController.current!.signal);
-          }
-          for (const method of methods) {
-            for (const testCase of cases) {
-              for (let repetition = 1; repetition <= repetitions; repetition++) {
-                if (pilotStopRef.current || evaluationCancelledRef.current) break;
-                if (resumeSlots && !resumeSlots.some(slot => slot.caseId === testCase.id && slot.repetition === repetition && slot.method === diagramResumeMethod(method, methodSelection, profile.configuration.analysisThinking === true))) continue;
-                setDiagramProtocolProgress('Schéma ' + testCase.id + ' · ' + profile.name + ' · passage '
-                  + repetition + '/' + repetitions + ' · ' + diagramMethodLabels[method]);
-                const checkpointKey = JSON.stringify([profile.id, testCase.id, testCase.promptMode ?? null, repetition]);
-                const previousCheckpoint = method === decisionHybridDiagramMethod ? decisionCheckpoints?.[checkpointKey] : undefined;
-                const inspectionCheckpoint = method === decisionHybridDiagramMethod
-                  ? previousCheckpoint?.inspectionCheckpoint ?? { copy: { used: 0, limit: profile.configuration.smartZoomCopyBudget ?? 12 }, leaves: {} }
-                  : undefined;
-                const rememberDecision = (record: ModelEvaluationRecord) => {
-                  if (method !== decisionHybridDiagramMethod || !decisionCheckpoints) return;
-                  const result = record.results[0];
-                  if (result?.proposal?.scoreIncomplete) {
-                    decisionCheckpoints[checkpointKey] = { proposal: result.proposal, decisionHybrid: result.decisionHybrid,
-                      analysisMs: result.analysisMs, inspectionCheckpoint,
-                      diagnosticRuns: result.diagnosticRuns?.map(({ raw: _raw, requestPrompt: _prompt, requestMetadata: _metadata, error: _error, ...call }) =>
-                        ({ ...call, raw: '' })) };
-                  } else if (result?.proposal) delete decisionCheckpoints[checkpointKey];
-                };
-                const evaluationRequest = {
-                  pilotCase: PILOT_CASES[0]!, stage: 'integrated' as const, profiles: [profile],
-                  caseImages: testCase.images, retainModelAfterRun: true,
-                  diagram: {
-                    rubric,
-                    caseId: testCase.id,
-                    repetition,
-                    imageCount: testCase.images.length,
-                    question: ((testCase.context ?? context) || 'Évalue uniquement les propriétés visibles du schéma scientifique selon le barème fourni.')
-                      + ' Vérifie chaque attendu sur le dessin original. N’invente pas de structures absentes ; signale les éléments incertains.',
-                    method, previousDecisionRun: previousCheckpoint, inspectionCheckpoint,
-                    ...(respectProfileThinking ? { respectProfileThinking: true } : {}),
-                    ...(method === 'direct-image-generative-thinking' ? { thinkSetting } : {}),
-                  },
-                };
-                const clientStarted = performance.now();
-                const record = await startModelEvaluation(evaluationRequest);
-                if (record) {
-                  rememberDecision(record);
-                  // Persist the first answer immediately, even when invalid.
-                  // A browser closing during its targeted retry must not discard it.
-                  runs.push({ caseId: testCase.id, repetition, record,
-                    clientDurationMs: Math.max(0, Math.round(performance.now() - clientStarted)),
-                    ...(testCase.promptMode ? { promptMode: testCase.promptMode } : {}) });
-                  onCompleted?.([...runs]);
-                  const previousDecisionRun = method === decisionHybridDiagramMethod && record.results[0]?.proposal?.scoreIncomplete
-                    ? record.results[0] : undefined;
-                  if ((previousDecisionRun || retryInvalidOnce && shouldRetryInvalidDiagramRecord(record))
-                    && !pilotStopRef.current && !evaluationCancelledRef.current) {
-                    setDiagramProtocolProgress('Schéma ' + testCase.id + ' · ' + profile.name +
-                      ' · reprise ciblée du passage ' + repetition + '/' + repetitions + ' après sortie invalide');
-                    // A single extra attempt, never a restart of the entire battery.
-                    // The initial error remains in observability and the local
-                    // checkpoint until a replacement result is available.
-                    const retried = await startModelEvaluation(previousDecisionRun
-                      ? { ...evaluationRequest, diagram: { ...evaluationRequest.diagram, previousDecisionRun } }
-                      : evaluationRequest);
-                    if (retried && (!previousDecisionRun || retried.results[0]?.proposal) && !pilotStopRef.current && !evaluationCancelledRef.current) {
-                      rememberDecision(retried);
-                      runs[runs.length - 1] = { caseId: testCase.id, repetition, record: retried,
-                        clientDurationMs: Math.max(0, Math.round(performance.now() - clientStarted)),
-                        ...(testCase.promptMode ? { promptMode: testCase.promptMode } : {}) };
-                      onCompleted?.([...runs]);
-                    }
+        const methods = selectDiagramMethods(profile, methodSelection);
+        const thinkSetting: DiagramThinkSetting = profile.configuration.analysisReasoningEffort ?? 'medium';
+        for (const method of methods) {
+          for (const testCase of cases) {
+            for (let repetition = 1; repetition <= repetitions; repetition++) {
+              if (pilotStopRef.current || evaluationCancelledRef.current) break;
+              if (resumeSlots && !resumeSlots.some(slot => slot.caseId === testCase.id && slot.repetition === repetition && slot.method === diagramResumeMethod(method, methodSelection, profile.configuration.analysisThinking === true))) continue;
+              setDiagramProtocolProgress('Schéma ' + testCase.id + ' · ' + profile.name + ' · passage '
+                + repetition + '/' + repetitions + ' · ' + diagramMethodLabels[method]);
+              const checkpointKey = JSON.stringify([profile.id, testCase.id, testCase.promptMode ?? null, repetition]);
+              const previousCheckpoint = method === decisionHybridDiagramMethod ? decisionCheckpoints?.[checkpointKey] : undefined;
+              const inspectionCheckpoint = method === decisionHybridDiagramMethod
+                ? previousCheckpoint?.inspectionCheckpoint ?? { copy: { used: 0, limit: profile.configuration.smartZoomCopyBudget ?? 12 }, leaves: {} }
+                : undefined;
+              const rememberDecision = (record: ModelEvaluationRecord) => {
+                if (method !== decisionHybridDiagramMethod || !decisionCheckpoints) return;
+                const result = record.results[0];
+                if (result?.proposal?.scoreIncomplete) {
+                  decisionCheckpoints[checkpointKey] = { proposal: result.proposal, decisionHybrid: result.decisionHybrid,
+                    analysisMs: result.analysisMs, inspectionCheckpoint,
+                    diagnosticRuns: result.diagnosticRuns?.map(({ raw: _raw, requestPrompt: _prompt, requestMetadata: _metadata, error: _error, ...call }) =>
+                      ({ ...call, raw: '' })) };
+                } else if (result?.proposal) delete decisionCheckpoints[checkpointKey];
+              };
+              const evaluationRequest = {
+                pilotCase: PILOT_CASES[0]!, stage: 'integrated' as const, profiles: [profile],
+                caseImages: testCase.images, retainModelAfterRun: true,
+                diagram: {
+                  rubric,
+                  caseId: testCase.id,
+                  repetition,
+                  imageCount: testCase.images.length,
+                  question: ((testCase.context ?? context) || 'Évalue uniquement les propriétés visibles du schéma scientifique selon le barème fourni.')
+                    + ' Vérifie chaque attendu sur le dessin original. N’invente pas de structures absentes ; signale les éléments incertains.',
+                  method, previousDecisionRun: previousCheckpoint, inspectionCheckpoint,
+                  ...(respectProfileThinking ? { respectProfileThinking: true } : {}),
+                  ...(method === 'direct-image-generative-thinking' ? { thinkSetting } : {}),
+                },
+              };
+              const clientStarted = performance.now();
+              const record = await startModelEvaluation(evaluationRequest);
+              if (record) {
+                rememberDecision(record);
+                // Persist the first answer immediately, even when invalid.
+                // A browser closing during its targeted retry must not discard it.
+                runs.push({ caseId: testCase.id, repetition, record,
+                  clientDurationMs: Math.max(0, Math.round(performance.now() - clientStarted)),
+                  ...(testCase.promptMode ? { promptMode: testCase.promptMode } : {}) });
+                onCompleted?.([...runs]);
+                const previousDecisionRun = method === decisionHybridDiagramMethod && record.results[0]?.proposal?.scoreIncomplete
+                  ? record.results[0] : undefined;
+                if ((previousDecisionRun || retryInvalidOnce && shouldRetryInvalidDiagramRecord(record))
+                  && !pilotStopRef.current && !evaluationCancelledRef.current) {
+                  setDiagramProtocolProgress('Schéma ' + testCase.id + ' · ' + profile.name +
+                    ' · reprise ciblée du passage ' + repetition + '/' + repetitions + ' après sortie invalide');
+                  // A single extra attempt, never a restart of the entire battery.
+                  // The initial error remains in observability and the local
+                  // checkpoint until a replacement result is available.
+                  const retried = await startModelEvaluation(previousDecisionRun
+                    ? { ...evaluationRequest, diagram: { ...evaluationRequest.diagram, previousDecisionRun } }
+                    : evaluationRequest);
+                  if (retried && (!previousDecisionRun || retried.results[0]?.proposal) && !pilotStopRef.current && !evaluationCancelledRef.current) {
+                    rememberDecision(retried);
+                    runs[runs.length - 1] = { caseId: testCase.id, repetition, record: retried,
+                      clientDurationMs: Math.max(0, Math.round(performance.now() - clientStarted)),
+                      ...(testCase.promptMode ? { promptMode: testCase.promptMode } : {}) };
+                    onCompleted?.([...runs]);
                   }
                 }
-                if (pilotStopRef.current || evaluationCancelledRef.current) break;
               }
               if (pilotStopRef.current || evaluationCancelledRef.current) break;
             }
             if (pilotStopRef.current || evaluationCancelledRef.current) break;
           }
-        } finally {
-          if (isLocalPilotProfile(profile) && releasePilotModels) {
-            setDiagramProtocolProgress('Libération de la mémoire après « ' + profile.name + ' »…');
-            try {
-              await releasePilotModels({
-                id: profile.id, name: profile.name, endpoint: profile.configuration.endpoint,
-                apiCompatible: false, visionModel: profile.configuration.visionModel,
-                analysisModel: profile.configuration.analysisModel,
-                thinking: profile.configuration.analysisThinking,
-                correctionMethod: profile.configuration.correctionMethod,
-                directVisualDecision: usesDirectDiagramVision(profile),
-              }, 'integrated');
-            } catch (cause) {
-              pilotMemoryErrorRef.current = 'Impossible de libérer « ' + profile.name + ' » : ' +
-                (cause instanceof Error ? cause.message : String(cause));
-              pilotStopRef.current = true;
-              evaluationCancelledRef.current = true;
-            }
-          }
+          if (pilotStopRef.current || evaluationCancelledRef.current) break;
         }
         if (pilotStopRef.current || evaluationCancelledRef.current) break;
       }
-      setDiagramProtocolProgress(pilotMemoryErrorRef.current ??
-        (pilotStopRef.current || evaluationCancelledRef.current
+      setDiagramProtocolProgress((pilotStopRef.current || evaluationCancelledRef.current
           ? 'Essai arrêté. Les passages terminés restent exportables.'
           : 'Série terminée.'));
     } finally {
@@ -398,7 +360,7 @@ export function createDiagramProtocols({
               );
               runs.push({
                 caseId: entry.id, repetition, profileId: profile.id, profileName: profile.name,
-                model, zoom: Boolean(request.zoomUncertainArrows), promptVariant: request.promptVariant ?? 'baseline', provider: profile.configuration.apiCompatible ? 'openai-compatible' : 'ollama-local',
+                model, zoom: Boolean(request.zoomUncertainArrows), promptVariant: request.promptVariant ?? 'baseline', provider: 'openai-compatible',
                 remote: !isLoopbackPilotEndpoint(profile.configuration.endpoint),
                 status: 'success', durationMs: Math.round(performance.now() - started),
                 clientDurationMs: Math.max(0, Math.round(performance.now() - started)),
@@ -412,7 +374,7 @@ export function createDiagramProtocols({
                 (cause instanceof Error && cause.name === 'AbortError');
               runs.push({
                 caseId: entry.id, repetition, profileId: profile.id, profileName: profile.name,
-                model, zoom: Boolean(request.zoomUncertainArrows), promptVariant: request.promptVariant ?? 'baseline', provider: profile.configuration.apiCompatible ? 'openai-compatible' : 'ollama-local',
+                model, zoom: Boolean(request.zoomUncertainArrows), promptVariant: request.promptVariant ?? 'baseline', provider: 'openai-compatible',
                 remote: !isLoopbackPilotEndpoint(profile.configuration.endpoint),
                 status: interrupted ? 'aborted' : 'failed',
                 durationMs: Math.round(performance.now() - started),

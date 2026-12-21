@@ -1,9 +1,8 @@
 import type { ImageInput } from '../../../shared/domain/imageInput.ts';
 import {
-  DIAGRAM_RELATIONS_V2_PROMPT, DIAGRAM_RELATIONS_V2_SCHEMA,
-  parseObservedRelationGraphV2, type ObservedRelationGraphV2,
+  DIAGRAM_RELATIONS_V2_PROMPT, parseObservedRelationGraphV2, type ObservedRelationGraphV2,
 } from '../../domain/scientificDiagramRelationGraphV2.ts';
-import { blindGraphCompatibleUrl, blindGraphLocalUrl } from './blindDiagramGraphClient.ts';
+import { blindGraphCompatibleUrl } from './blindDiagramGraphClient.ts';
 import { currentFetch } from '../../../shared/adapters/ai/currentFetch.ts';
 import { createOpenAiCompatibleFetch } from '../../../shared/adapters/ai/openAiCompatibleTransport.ts';
 
@@ -18,16 +17,12 @@ export interface RelationGraphV2Request {
   signal?: AbortSignal;
 }
 
-/** The experimental reader receives no rubric or reference answer. Both Ollama
- * and explicitly selected OpenAI-compatible routes retain the user's endpoint. */
+/** The reader receives only the image and the observation instructions. */
 export async function extractVisualRelationGraphV2(
   request: RelationGraphV2Request, transport: typeof fetch = currentFetch,
 ): Promise<ObservedRelationGraphV2> {
-  const compatible = request.apiCompatible === true;
-  const url = compatible ? blindGraphCompatibleUrl(request.endpoint) : blindGraphLocalUrl(request.endpoint);
-  const send = compatible
-    ? createOpenAiCompatibleFetch({endpoint:request.endpoint,apiKey:request.apiKey ?? '',omitReasoningParameter:request.omitReasoningParameter}, transport)
-    : transport;
+  const url = blindGraphCompatibleUrl(request.endpoint);
+  const send = createOpenAiCompatibleFetch({endpoint:request.endpoint,apiKey:request.apiKey ?? '',omitReasoningParameter:request.omitReasoningParameter}, transport);
   if (!request.model.trim() || request.model.length > 150) throw new Error('Modèle Vision V2 manquant.');
   if (!request.image.base64 || !/^image\/(png|jpeg|webp)$/.test(request.image.mimeType)) {
     throw new Error('Image V2 non valide.');
@@ -45,10 +40,10 @@ export async function extractVisualRelationGraphV2(
             ? 'Décris les traits de rappel et leurs points de contact sur ce dessin original. Utilise des identifiants courts (l1, s1), jamais des phrases. Pour uncertain/missing : targetId=unknown et tipX=tipY=-1.'
             : 'Le graphe précédent est invalide : ' + validationMessage
               + ' Réexamine les pixels. Chaque identifiant doit être court et repris à l’identique dans leaders. Si la cible est douteuse, status=uncertain, targetId=unknown, tipX=tipY=-1. Ne devine aucune destination.',
-            images:[compatible ? `data:${request.image.mimeType};base64,${request.image.base64}` : request.image.base64]},
+            images:[`data:${request.image.mimeType};base64,${request.image.base64}`]},
         ],
-        stream:false,format:compatible ? 'json' : DIAGRAM_RELATIONS_V2_SCHEMA,
-        think:request.think ?? false,keep_alive:0,
+        stream:false,format:'json',
+        think:request.think ?? false,
         options:{temperature:0,num_predict:2400,num_ctx:4096},
       }),
     });

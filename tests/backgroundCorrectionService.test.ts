@@ -10,7 +10,7 @@ import { createScientificDiagramAnalysisService } from '../src/correction/applic
 import { SCIENTIFIC_DIAGRAM_REFERENCE_RUBRIC } from '../src/correction/domain/scientificDiagramRubric.ts';
 import type { BackgroundCorrectionJob } from '../src/correction/domain/backgroundCorrection.ts';
 import type { BackgroundCorrectionRepository } from '../src/correction/ports/backgroundCorrectionRepository.ts';
-import type { GradingProvider, GradingRequest, OllamaSettings } from '../src/correction/ports/aiProvider.ts';
+import type { GradingProvider, GradingRequest, GradingModelSettings } from '../src/correction/ports/aiProvider.ts';
 import type { ScientificDiagramAnalyzer } from '../src/correction/ports/scientificDiagramAnalysis.ts';
 import type { CorrectionWorkspaceService } from '../src/correction/application/correctionWorkspaceService.ts';
 
@@ -65,8 +65,6 @@ function fixture() {
   const createProvider = vi.fn<CorrectionWorkspaceService['createProvider']>(() => provider);
   const workspace = {
     checkReady: vi.fn(async () => undefined),
-    prewarmModel: vi.fn(async () => undefined),
-    unloadModel: vi.fn(async () => undefined),
     listModels: vi.fn(async () => []),
     createProvider,
     importRubricImage: vi.fn(),
@@ -106,7 +104,6 @@ describe('background correction service', () => {
     expect(f.jobs.get('batch-1')?.holdForTeacher).toBe(true);
     expect(f.jobs.get('batch-2')?.holdForTeacher).toBe(true);
     expect(f.requests).toHaveLength(0);
-    expect(f.workspace.prewarmModel).not.toHaveBeenCalled();
   });
 
   it('does not warm or process a held copy until the teacher starts it', async () => {
@@ -117,7 +114,6 @@ describe('background correction service', () => {
     await service.updateImages(f.job.id, f.job.images, {}, settings);
     const reloaded = createBackgroundCorrectionService(f.repository, f.workspace);
     await reloaded.processPending(settings, f.job.assignmentId);
-    expect(f.workspace.prewarmModel).not.toHaveBeenCalled();
     expect(f.requests).toHaveLength(0);
     expect(f.jobs.get(f.job.id)).toMatchObject({ status: 'pending', holdForTeacher: true });
     await reloaded.processPending(settings, f.job.assignmentId, true);
@@ -126,7 +122,7 @@ describe('background correction service', () => {
   });
   it('uses the captured endpoint, model and revision after recreating the worker', async () => {
     const f = fixture();
-    const settings = { provider: 'ollama' as const, address: 'http://localhost:11434', model: 'avant', token: '' };
+    const settings = { provider: 'compatible' as const, address: 'http://localhost:11434', model: 'avant', token: '' };
     const current = resolveOperationalExecution({ primary: settings, adopted: [] });
     const initial = createBackgroundCorrectionService(f.repository, f.workspace);
     await initial.enqueue(f.job, { ...current.standard, executionSnapshot: current, autoBackgroundCorrection: false });
@@ -729,18 +725,6 @@ describe('background correction service', () => {
     expect(f.workspace.createProvider).not.toHaveBeenCalled();
   });
 
-  it('keeps a prewarmed vision model resident when foreground correction pauses the background queue', async () => {
-    const f = fixture();
-    const service = createBackgroundCorrectionService(f.repository, f.workspace);
-    const settings = { endpoint: 'http://localhost:11434', visionModel: 'vision:4b', analysisModel: 'analysis:4b' };
-
-    await service.prewarm(settings);
-    await service.pauseAndWait();
-
-    expect(f.workspace.prewarmModel).toHaveBeenCalledWith(settings, 'vision:4b', expect.any(AbortSignal));
-    expect(f.workspace.unloadModel).not.toHaveBeenCalled();
-  });
-
   it('starts useful OCR immediately and grades one criterion per sequential provider call', async () => {
     const f = fixture();
     const service = createBackgroundCorrectionService(f.repository, f.workspace);
@@ -750,7 +734,6 @@ describe('background correction service', () => {
     }
     const completed = f.jobs.get('copy-1');
     expect(f.workspace.checkReady).not.toHaveBeenCalled();
-    expect(f.workspace.prewarmModel).not.toHaveBeenCalled();
     expect(f.createProvider).toHaveBeenCalledTimes(2);
     expect(f.requests[0]).toMatchObject({ identifyStudent: true, identityImage: f.job.images[0] });
     expect(f.requests[1].identifyStudent).toBeUndefined();
@@ -831,7 +814,6 @@ describe('background correction service', () => {
     expect(subjectReads).toBe(1);
     expect(copyReads).toBe(30);
     expect(criterionCalls).toBe(60);
-    expect(f.workspace.prewarmModel).not.toHaveBeenCalled();
     expect(f.workspace.checkReady).not.toHaveBeenCalled();
     expect((await service.listJobs('assignment-1')).filter((job) => job.status === 'ready')).toHaveLength(30);
   });
@@ -845,83 +827,18 @@ describe('background correction service', () => {
 
     expect(f.createProvider).toHaveBeenCalledTimes(2);
     expect(f.workspace.checkReady).not.toHaveBeenCalled();
-    expect(f.workspace.prewarmModel).not.toHaveBeenCalled();
     expect(f.jobs.get('copy-1')?.status).toBe('ready');
   });
 
-  it('can still prewarm at idle when automatic correction is disabled', async () => {
+  it('does not contact the server on import when automatic correction is disabled', async () => {
     const f = fixture();
-    const prewarmModel = vi.fn(async () => undefined);
-    f.workspace.prewarmModel = prewarmModel;
     const service = createBackgroundCorrectionService(f.repository, f.workspace);
-    const settings = { endpoint: 'http://localhost:11434', visionModel: 'vision:4b', analysisModel: 'analysis:4b', autoBackgroundCorrection: false };
+    const settings = { endpoint: 'http://localhost:11434', visionModel: 'vision:4b', analysisModel: 'analysis:4b', apiCompatible: true, autoBackgroundCorrection: false };
 
     await service.enqueue(f.job, settings);
-    for (let attempt = 0; attempt < 50 && prewarmModel.mock.calls.length === 0; attempt += 1) {
-      await new Promise((resolve) => setTimeout(resolve, 0));
-    }
-
-    expect(f.workspace.checkReady).toHaveBeenCalledTimes(2);
-    expect(f.workspace.prewarmModel).toHaveBeenCalledTimes(1);
+    expect(f.workspace.checkReady).not.toHaveBeenCalled();
     expect(f.createProvider).not.toHaveBeenCalled();
     expect(f.jobs.get('copy-1')?.status).toBe('pending');
-  });
-
-  it('does not overlap a previous idle prewarm with the first manual OCR request', async () => {
-    const f = fixture();
-    let releasePrewarm!: () => void;
-    let announcePrewarm!: () => void;
-    const started = new Promise<void>((resolve) => { announcePrewarm = resolve; });
-    const released = new Promise<void>((resolve) => { releasePrewarm = resolve; });
-    f.workspace.prewarmModel = vi.fn(async () => {
-      announcePrewarm();
-      await released;
-    });
-    const service = createBackgroundCorrectionService(f.repository, f.workspace);
-    const settings = { endpoint: 'http://localhost:11434', visionModel: 'vision:4b', analysisModel: 'analysis:4b', autoBackgroundCorrection: false };
-
-    await service.enqueue(f.job, settings);
-    await started;
-    const processing = service.processPending(settings, 'assignment-1');
-    await Promise.resolve();
-    expect(f.createProvider).not.toHaveBeenCalled();
-
-    releasePrewarm();
-    await processing;
-    expect(f.workspace.prewarmModel).toHaveBeenCalledTimes(1);
-    expect(f.jobs.get('copy-1')?.status).toBe('ready');
-  });
-
-  it('cancels an obsolete prewarm when the teacher changes local models before launch', async () => {
-    const f = fixture();
-    let announceStarted!: () => void;
-    const started = new Promise<void>((resolve) => { announceStarted = resolve; });
-    let obsoleteSignal: AbortSignal | undefined;
-    f.workspace.prewarmModel = vi.fn(async (_settings: OllamaSettings, _model: string, signal?: AbortSignal) => {
-      obsoleteSignal = signal;
-      announceStarted();
-      await new Promise<void>((_resolve, reject) => {
-        signal?.addEventListener('abort', () => reject(new DOMException('Superseded', 'AbortError')), { once: true });
-      });
-    });
-    const service = createBackgroundCorrectionService(f.repository, f.workspace);
-    const oldSettings = {
-      endpoint: 'http://localhost:11434', visionModel: 'old-vision:4b',
-      analysisModel: 'old-analysis:4b', autoBackgroundCorrection: false,
-    };
-    await service.enqueue(f.job, oldSettings);
-    await started;
-
-    await service.processPending({
-      ...oldSettings, visionModel: 'new-vision:4b', analysisModel: 'new-analysis:4b',
-    }, 'assignment-1');
-
-    expect(obsoleteSignal?.aborted).toBe(true);
-    expect(f.createProvider).toHaveBeenCalledTimes(2);
-    expect(f.createProvider.mock.calls[0][0]).toMatchObject({
-      visionModel: 'new-vision:4b', analysisModel: 'new-analysis:4b',
-    });
-    expect(f.jobs.get('copy-1')?.status).toBe('ready');
   });
 
   it('does not unload models between sequential copies in the background queue', async () => {
@@ -945,7 +862,6 @@ describe('background correction service', () => {
 
     expect(f.jobs.get('copy-1')?.status).toBe('ready');
     expect(f.jobs.get('copy-2')?.status).toBe('ready');
-    expect(f.workspace.unloadModel).not.toHaveBeenCalled();
   });
 
   it('keeps completed criteria and yields to the teacher between model calls', async () => {
@@ -972,7 +888,6 @@ describe('background correction service', () => {
     const paused = f.jobs.get('copy-1');
     expect(paused?.status).toBe('pending');
     expect(paused?.partialCriteria.map((item) => item.criterionId)).toContain('c1');
-    expect(f.workspace.unloadModel).not.toHaveBeenCalled();
     service.resume('assignment-1');
     for (let attempt = 0; attempt < 50 && f.jobs.get('copy-1')?.status !== 'ready'; attempt += 1) await new Promise((resolve) => setTimeout(resolve, 0));
     expect(f.jobs.get('copy-1')?.status).toBe('ready');
@@ -1209,7 +1124,7 @@ describe('background correction service', () => {
     const service = createBackgroundCorrectionService(f.repository, f.workspace, diagramAnalysis);
     const settings = { endpoint: 'http://localhost:11434', visionModel: 'vision:4b', analysisModel: 'analysis:4b' };
     const executionSnapshot = specialized ? resolveOperationalExecution({
-      primary: { provider: 'ollama', address: settings.endpoint, model: settings.analysisModel, token: '' },
+      primary: { provider: 'compatible', address: settings.endpoint, model: settings.analysisModel, token: '' },
       transcription: settings.visionModel, adopted: [],
       diagram: { model: 'diagram:8b', connection: { provider: 'compatible', address: 'https://diagram.local/v1', token: 'diagram-token' } },
     }, {}, 'mixed') : undefined;
@@ -1323,7 +1238,6 @@ describe('background correction service', () => {
     expect(f.jobs.get('copy-1')?.status).toBe('needs-review');
     expect(f.jobs.get('copy-1')?.proposal?.scoreIncomplete).toBe(true);
     expect(f.jobs.get('copy-1')?.proposal?.criteria[0].assessmentStatus).toBe('not-evaluated');
-    expect(f.workspace.unloadModel).not.toHaveBeenCalled();
   });
 
   it('persists a rotated page and invalidates every result derived from the previous image', async () => {
@@ -1382,43 +1296,6 @@ describe('background correction service', () => {
     })).rejects.toThrow('Attendez la fin du traitement');
   });
 
-
-  it('skips automatic availability checks for OpenAI-compatible providers', async () => {
-    const f = fixture();
-    const service = createBackgroundCorrectionService(f.repository, f.workspace);
-    await service.prewarm({ endpoint: 'https://provider.example/v1', apiCompatible: true, apiKey: 'secret', visionModel: 'vision', analysisModel: 'analysis' });
-    expect(f.workspace.checkReady).not.toHaveBeenCalled();
-    expect(f.workspace.prewarmModel).not.toHaveBeenCalled();
-  });
-
-  it('shares a failed local prewarm and applies a retry backoff', async () => {
-    vi.useFakeTimers();
-    try {
-      const f = fixture();
-      let rejectCheck!: (cause: Error) => void;
-      f.workspace.checkReady = vi.fn(() => new Promise<void>((_resolve, reject) => { rejectCheck = reject; }));
-      const service = createBackgroundCorrectionService(f.repository, f.workspace);
-      const settings = { endpoint: 'http://localhost:11434', visionModel: 'vision:4b', analysisModel: 'analysis:4b' };
-      const first = service.prewarm(settings);
-      const second = service.prewarm(settings);
-      await Promise.resolve();
-      rejectCheck(new Error('Ollama indisponible'));
-      await expect(first).rejects.toThrow('Ollama indisponible');
-      await expect(second).rejects.toThrow('Ollama indisponible');
-      expect(f.workspace.checkReady).toHaveBeenCalledTimes(1);
-
-      await service.prewarm(settings);
-      expect(f.workspace.checkReady).toHaveBeenCalledTimes(1);
-      await vi.advanceTimersByTimeAsync(30_000);
-      const retry = service.prewarm(settings);
-      await Promise.resolve();
-      expect(f.workspace.checkReady).toHaveBeenCalledTimes(2);
-      rejectCheck(new Error('Toujours indisponible'));
-      await expect(retry).rejects.toThrow('Toujours indisponible');
-    } finally {
-      vi.useRealTimers();
-    }
-  });
 
   it('uses a high-confidence Vision identity to name a queued copy and retains its student number', async () => {
     const f = fixture();
@@ -1626,7 +1503,7 @@ describe('diagram assignments share the resumable correction queue', () => {
     const target = rubric.criteria[0]!.subcriteria![0]!;
     const seen: string[] = [];
     let fail = true, active = 0, peak = 0;
-    const settings: OllamaSettings = {
+    const settings: GradingModelSettings = {
       endpoint: 'http://localhost:11434', analysisModel: 'qwen-vision', correctionMethod: 'generative',
       criterionByCriterion: true, criterionConcurrency: 8,
     };
@@ -1669,7 +1546,7 @@ describe('diagram assignments share the resumable correction queue', () => {
   it('continues after invalid points and retries only the missing criterion after reopening the queue', async () => {
     const { f, rubric } = diagramFixture();
     const [first, missing, last] = rubric.criteria;
-    const settings: OllamaSettings = {
+    const settings: GradingModelSettings = {
       endpoint: 'http://localhost:11434', analysisModel: 'qwen-vision',
       correctionMethod: 'generative', criterionByCriterion: true,
     };

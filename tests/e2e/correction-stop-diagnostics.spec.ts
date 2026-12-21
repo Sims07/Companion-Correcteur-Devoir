@@ -1,3 +1,4 @@
+import { completionFixture } from './helpers/chatCompletions.ts';
 import { expect, test } from '@playwright/test';
 import { openActiveAssignment } from './helpers/teacher-workspace';
 
@@ -9,8 +10,8 @@ test('a teacher can stop a running correction after navigating to the network in
   await page.addInitScript(() => {
     localStorage.setItem('companion-correcteur:auto-background-correction:v1', 'false');
     localStorage.setItem('companion-correcteur:ollama-configuration:v1', JSON.stringify({
-      endpoint: 'http://localhost:11434',
-      apiCompatible: false,
+      endpoint: 'http://localhost:1234/v1/chat/completions',
+      apiCompatible: true,
       visionModel: 'vision:4b',
       analysisModel: 'analysis:4b',
     }));
@@ -19,7 +20,9 @@ test('a teacher can stop a running correction after navigating to the network in
   let releaseModelRequest: (() => void) | undefined;
   const modelRequestHeld = new Promise<void>((resolve) => { releaseModelRequest = resolve; });
   let generationStarted = false;
-  await page.route('http://localhost:11434/**', async (route) => {
+  await page.route('http://localhost:1234/**', async rawRoute => {
+  const route = completionFixture(rawRoute);
+  if (new URL(route.request().url()).pathname === '/v1/models') return route.fulfill({ json: { data: [] } });
     const path = new URL(route.request().url()).pathname;
     const headers = {
       'access-control-allow-origin': '*',
@@ -31,7 +34,7 @@ test('a teacher can stop a running correction after navigating to the network in
       return route.fulfill({ headers, json: { models: [{ name: 'vision:4b' }, { name: 'analysis:4b' }] } });
     }
     if (path === '/api/show') return route.fulfill({ headers, json: { modelfile: 'FROM model' } });
-    if (path === '/api/chat') {
+    if (path === '/v1/chat/completions') {
       if (route.request().postDataJSON()?.stream) {
         generationStarted = true;
         await modelRequestHeld;

@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 
 test('the question-contract comparison supports locally saved OpenAI-compatible profiles, without extra consent or teacher-data changes', async ({ page }) => {
   const configuration = {
-    endpoint: 'http://localhost:11434', apiCompatible: false, apiKey: '',
+    endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true, apiKey: '',
     visionModel: '', transcriptionTokenLimit: 2048, transcriptionPromptMode: 'auto',
     transcriptionRepeatPenalty: 1.05, transcriptionPenaltyParameter: 'none',
     transcriptionFrequencyPenalty: 0, analysisModel: 'qwen3.5:4b',

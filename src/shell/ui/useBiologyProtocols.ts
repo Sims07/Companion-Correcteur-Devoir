@@ -4,11 +4,10 @@ import { awaitOrAbort } from '../../shared/domain/awaitOrAbort.ts';
 import { useEffect, useState } from 'react';
 import type { CorrectionWorkspaceService } from '../../correction/application/correctionWorkspaceService.ts';
 import { parseGradingProposal } from '../../correction/domain/grading.ts';
-import type { ModelEvaluationConfiguration } from '../../evaluation/domain/modelEvaluation.ts';
 import type { DiagnosticModelResult } from '../../correction/ports/aiProvider.ts';
 import type { AiModelProfile } from '../../shared/domain/aiModelProfiles.ts';
 import { buildAssignmentContext } from '../../correction/domain/assignmentContext.ts';
-import { PILOT_CASES, PILOT_QUESTION, PILOT_RUBRIC, PILOT_TITLE, buildPilotReport, isLocalPilotProfile, supportsPilotConcurrency, pilotSelectionIssue, selectPilotProfiles, type PilotCase, type PilotRun } from '../../evaluation/domain/pilotEvaluationProtocol.ts';
+import { PILOT_CASES, PILOT_QUESTION, PILOT_RUBRIC, PILOT_TITLE, buildPilotReport, supportsPilotConcurrency, pilotSelectionIssue, selectPilotProfiles, type PilotCase, type PilotRun } from '../../evaluation/domain/pilotEvaluationProtocol.ts';
 import { biologyRadarObservations, loadBiologyRadarHistory, mergeBiologyRadarHistory, saveBiologyRadarHistory } from '../../evaluation/domain/biologyTeacherRadar.ts';
 import { ALL_QUESTION_CONTRACT_CASES, QUESTION_CONTRACT_CASES, buildQuestionContractReport, type QuestionContractRun, type QuestionContractVariant } from '../../evaluation/domain/questionContractPilot.ts';
 import { buildQuestionContractRepeatabilityReport, questionContractRepeatabilitySteps, type QuestionContractRepeatabilityRun, type RepeatabilityCount, type RepeatabilitySuite } from '../../evaluation/domain/questionContractRepeatability.ts';
@@ -24,8 +23,8 @@ interface BiologyProtocols extends LaboratoryProtocol {
 }
 
 export function useBiologyProtocols({
-  busy, aiModelProfiles, selectedEvaluationProfileIds, releasePilotModels, startModelEvaluation,
-  evaluationAbortController, evaluationCancelledRef, pilotMemoryErrorRef, reports,
+  busy, aiModelProfiles, selectedEvaluationProfileIds, startModelEvaluation,
+  evaluationAbortController, evaluationCancelledRef, reports,
   service, setEvaluationStageMode, setEvaluationVisualDirect, setEvaluationBiologyScenario, setError,
 }: BiologyProtocols) {
   const {
@@ -99,14 +98,12 @@ export function useBiologyProtocols({
     const profiles = selectPilotProfiles(aiModelProfiles, selectedEvaluationProfileIds);
     const selectionIssue = pilotSelectionIssue(profiles, stage);
     if (selectionIssue) { setPilotMessage(selectionIssue); return; }
-    if (profiles.some(isLocalPilotProfile) && !releasePilotModels) { setPilotMessage('Gestionnaire de mémoire Ollama indisponible : protocole bloqué pour éviter de saturer la RAM.'); return; }
     if (stage !== 'analysis' && PILOT_CASES.some((testCase) => !pilotImages[testCase.id]?.length)) {
       setPilotMessage('Ajoutez les photos des copies A, B et C avant de lancer le test Vision.');
       return;
     }
     pilotStopRef.current = false;
     evaluationAbortController.current = new AbortController();
-    pilotMemoryErrorRef.current = null;
     setPilotBusy(true);
     setEvaluationStageMode(stage);
     setPilotRuns((current) => current.filter((run) => run.record.stage !== stage));
@@ -122,10 +119,9 @@ export function useBiologyProtocols({
         if (record) setPilotRuns((current) => [...current, { caseId: testCase.id, record }]);
         if (evaluationCancelledRef.current) break;
       }
-      setPilotMessage(pilotMemoryErrorRef.current ??
-        (pilotStopRef.current || evaluationCancelledRef.current
+      setPilotMessage((pilotStopRef.current || evaluationCancelledRef.current
           ? 'Protocole interrompu : les essais terminés restent exportables.'
-          : 'Campagne terminée. Les modèles du protocole ont été libérés de la mémoire Ollama. Exportez le rapport complet.'));
+          : 'Campagne terminée. Exportez le rapport complet.'));
     } catch (cause) {
       setPilotMessage('Erreur du protocole : ' + (cause instanceof Error ? cause.message : String(cause)) + '. Les essais terminés restent exportables.');
     } finally {
@@ -139,11 +135,9 @@ export function useBiologyProtocols({
     const profiles = profilesOverride ?? selectPilotProfiles(aiModelProfiles, selectedEvaluationProfileIds);
     const issue = pilotSelectionIssue(profiles, 'analysis');
     if (issue) { setPilotMessage(issue); return; }
-    if (profiles.some(isLocalPilotProfile) && !releasePilotModels) { setPilotMessage('Gestionnaire de mémoire Ollama indisponible : comparaison bloquée pour protéger la RAM.'); return; }
     pilotStopRef.current = false;
     evaluationAbortController.current = new AbortController();
     evaluationCancelledRef.current = false;
-    pilotMemoryErrorRef.current = null;
     setPilotContractRuns([]);
     setEvaluationBiologyScenario('contracts');
     const variants: readonly QuestionContractVariant[] = onlyVariant ? [onlyVariant] : ['standard', 'contract'];
@@ -173,8 +167,7 @@ export function useBiologyProtocols({
       }
       const complete = !pilotStopRef.current && !evaluationCancelledRef.current &&
         usable === planned;
-      setPilotMessage(pilotMemoryErrorRef.current ??
-        (pilotStopRef.current || evaluationCancelledRef.current
+      setPilotMessage((pilotStopRef.current || evaluationCancelledRef.current
           ? 'Comparaison interrompue : les résultats terminés restent exportables.'
           : complete ? 'Comparaison standard / variante B terminée. Copiez le rapport JSON pour analyser les écarts.'
             : 'Comparaison partielle : des notes ou sous-critères restent indéterminés.'));
@@ -193,13 +186,11 @@ export function useBiologyProtocols({
     const profiles = profilesOverride ?? selectPilotProfiles(aiModelProfiles, selectedEvaluationProfileIds);
     const issue = pilotSelectionIssue(profiles, 'analysis');
     if (issue) { setPilotMessage(issue); return; }
-    if (profiles.some(isLocalPilotProfile) && !releasePilotModels) { setPilotMessage('Gestionnaire de mémoire Ollama indisponible : répétabilité bloquée pour protéger la RAM.'); return; }
     const steps = questionContractRepeatabilitySteps(repetitions, suite);
     // Snapshot the selected profiles once: edits to saved settings cannot change a running campaign.
     pilotStopRef.current = false;
     evaluationAbortController.current = new AbortController();
     evaluationCancelledRef.current = false;
-    pilotMemoryErrorRef.current = null;
     setPilotRepeatabilityRuns([]);
     setEvaluationBiologyScenario('repeatability');
     const planned = steps.length * profiles.length;
@@ -230,8 +221,7 @@ export function useBiologyProtocols({
       }
       const complete = !pilotStopRef.current && !evaluationCancelledRef.current &&
         usable === planned;
-      setPilotMessage(pilotMemoryErrorRef.current ??
-        (pilotStopRef.current || evaluationCancelledRef.current
+      setPilotMessage((pilotStopRef.current || evaluationCancelledRef.current
           ? 'Répétabilité interrompue : les passages terminés restent exportables, sans être présentés comme répétables.'
           : complete ? 'Répétabilité terminée. Comparez les décisions et exportez le rapport JSON pour ChatGPT.'
             : 'Répétabilité partielle : des notes ou sous-critères restent indéterminés.'));
@@ -256,12 +246,10 @@ export function useBiologyProtocols({
         nonLocal.map((profile) => profile.name).join(', ') + '.');
       return;
     }
-    if (profiles.some(isLocalPilotProfile) && !releasePilotModels) { setPilotMessage('Gestionnaire de mémoire Ollama indisponible : benchmark bloqué pour protéger la RAM.'); return; }
     const testCase = PILOT_CASES.find((item) => item.id === caseId);
     if (!testCase) return;
     pilotStopRef.current = false;
     evaluationAbortController.current = new AbortController();
-    pilotMemoryErrorRef.current = null;
     setPilotBusy(true);
     setPilotCurrentCase(caseId);
     setPilotConcurrencyRuns([]);
@@ -269,12 +257,6 @@ export function useBiologyProtocols({
       for (const profile of profiles) {
         if (pilotStopRef.current) break;
         const config = profile.configuration;
-        const configuration: ModelEvaluationConfiguration = {
-          id: profile.id, name: profile.name, endpoint: config.endpoint,
-          apiCompatible: config.apiCompatible, visionModel: config.visionModel, analysisModel: config.analysisModel,
-          thinking: config.analysisThinking, criterionByCriterion: true,
-          correctionMethod: config.correctionMethod,
-        };
         try {
           await awaitOrAbort(() => service.checkReady({
             endpoint: config.endpoint, apiCompatible: config.apiCompatible, apiKey: config.apiKey, model: config.analysisModel,
@@ -335,22 +317,9 @@ export function useBiologyProtocols({
           setPilotMessage('Essai « ' + profile.name + ' » interrompu : ' +
             (cause instanceof Error ? cause.message : String(cause)));
           pilotStopRef.current = true;
-        } finally {
-          if (isLocalPilotProfile(profile) && releasePilotModels) {
-            try {
-              setPilotMessage('Libération Ollama après « ' + profile.name + ' »…');
-              await releasePilotModels(configuration, 'analysis');
-            } catch (cause) {
-              pilotMemoryErrorRef.current = 'Impossible de libérer « ' + profile.name +
-                ' ». Benchmark interrompu pour protéger la RAM : ' +
-                (cause instanceof Error ? cause.message : String(cause));
-              pilotStopRef.current = true;
-            }
-          }
         }
       }
-      setPilotMessage(pilotMemoryErrorRef.current ??
-        (pilotStopRef.current ? 'Benchmark interrompu. Les mesures terminées restent exportables.'
+      setPilotMessage((pilotStopRef.current ? 'Benchmark interrompu. Les mesures terminées restent exportables.'
           : 'Benchmark terminé : comparez les durées et la qualité avant toute optimisation des corrections.'));
     } finally {
       setPilotCurrentCase(null);

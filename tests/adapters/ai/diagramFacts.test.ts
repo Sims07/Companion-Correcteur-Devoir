@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { createOllamaProvider } from '../../../src/correction/adapters/ai/ollamaProvider.ts';
+import { createGradingProvider } from '../../../src/correction/adapters/ai/gradingProvider.ts';
 import { gradeDiagramImages } from '../../../src/correction/ports/gradeDiagramImages.ts';
 import { validateRubric, type Rubric } from '../../../src/correction/domain/rubric.ts';
 import { scoreDiagramFacts } from '../../../src/correction/domain/diagramFacts.ts';
@@ -45,7 +45,7 @@ it.each([false, true])('runs real provider grading with targeted re-reading enab
       output: [{ type: 'message', content: [{ type: 'output_text', text: JSON.stringify(result) }] }],
     }), { headers: { 'Content-Type': 'application/json' } });
   };
-  const provider = createOllamaProvider({
+  const provider = createGradingProvider({
     endpoint: 'http://localhost:1234/v1/responses', apiCompatible: true,
     correctionMethod: 'generative', analysisModel: 'qwen',
   }, fetchMock);

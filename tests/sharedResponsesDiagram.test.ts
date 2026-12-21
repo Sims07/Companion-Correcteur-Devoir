@@ -1,9 +1,9 @@
 import { readFileSync } from 'node:fs';
 import { afterEach, expect, it, vi } from 'vitest';
-import type { OllamaSettings } from '../src/correction/ports/aiProvider.ts';
+import type { GradingModelSettings } from '../src/correction/ports/aiProvider.ts';
 import { probeVisualChoice } from '../src/shared/adapters/ai/visualChoiceTransport.ts';
 import { SCIENTIFIC_DIAGRAM_FIXTURES } from '../src/evaluation/domain/scientificDiagramFixtures.ts';
-import { createOllamaProvider } from '../src/correction/adapters/ai/ollamaProvider.ts';
+import { createGradingProvider } from '../src/correction/adapters/ai/gradingProvider.ts';
 import { gradeDiagramImages } from '../src/correction/ports/gradeDiagramImages.ts';
 import type { Rubric } from '../src/correction/domain/rubric.ts';
 import { measureDiagramConcurrency, sharedHybridBenchmarkIssue, summarizeResponsesRounds } from '../src/evaluation/application/diagramConcurrencyBenchmark.ts';
@@ -18,7 +18,7 @@ const rubric: Rubric = { title: 'Schéma', criteria: [{
   id: 'diagram', title: 'Dessin', description: 'Observable', maxPoints: 19,
   subcriteria: Array.from({ length: 19 }, (_, i) => ({ id: 'leaf-' + i, title: 'Feuille ' + i, description: 'Visible', maxPoints: 1 })),
 }] };
-const makeProvider = (fetchMock: typeof fetch, smartZoom = false) => () => createOllamaProvider({
+const makeProvider = (fetchMock: typeof fetch, smartZoom = false) => () => createGradingProvider({
   endpoint, apiCompatible: true, analysisModel: 'vision', correctionMethod: 'generative', multimodalPrefixMode: 'parallel', smartZoom,
 }, fetchMock);
 const completed = (output_text: string, id?: string, usage?: object) => ({ status: 'completed', id, output_text, usage });
@@ -271,7 +271,7 @@ function setupHybrid(options: {
   intercept?: (call: { model: string; kind: string; prompt: string }) => Promise<Response | undefined>;
 }) {
   prepareImages();
-  const decision: OllamaSettings = { endpoint, apiCompatible: true, analysisModel: 'vision',
+  const decision: GradingModelSettings = { endpoint, apiCompatible: true, analysisModel: 'vision',
     correctionMethod: 'generative', multimodalPrefixMode: 'parallel' };
   const generation = { ...decision, analysisModel: options.generationModel ?? 'vision' };
   const abort = new AbortController();
@@ -328,8 +328,8 @@ function setupHybrid(options: {
     } finally { active--; }
   };
   vi.stubGlobal('fetch', fetchMock);
-  return { abort, requests, getPeak: () => peak, createProvider: (smartZoom = false) => createOllamaProvider({ ...generation, smartZoom }, fetchMock),
-    hybrid: { decision, generation, createDecisionProvider: () => createOllamaProvider(decision, fetchMock), probe: probeVisualChoice } };
+  return { abort, requests, getPeak: () => peak, createProvider: (smartZoom = false) => createGradingProvider({ ...generation, smartZoom }, fetchMock),
+    hybrid: { decision, generation, createDecisionProvider: () => createGradingProvider(decision, fetchMock), probe: probeVisualChoice } };
 }
 
 function measureHybrid(run: ReturnType<typeof setupHybrid>, zoom = false) {

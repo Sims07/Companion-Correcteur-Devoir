@@ -3,7 +3,7 @@ import type { VisualLogprobProbe } from '../../shared/ports/visualLogprobProbe.t
 import type { CopyAnnotation, CopyAnnotationPage, CopyPdfRubricRow } from '../domain/copyAnnotationFeature.ts';
 import type { CopyAnnotationCriterion } from '../domain/copyAnnotationSuggestions.ts';
 import type { ContractPreparation, ContractSources } from '../domain/contractPreparation.ts';
-import type { ImageInput, GradingProvider, OllamaModel, OllamaSettings } from './aiProvider.ts';
+import type { ImageInput, GradingProvider, DiscoveredModel, GradingModelSettings } from './aiProvider.ts';
 import type { Rubric } from '../domain/rubric.ts';
 import type { TeacherAnnotationInkColor } from '../domain/teacherAnnotationColor.ts';
 
@@ -13,7 +13,7 @@ export interface CopyAnnotationModelSettings {
   apiCompatible: boolean;
   apiKey: string;
   thinking?: boolean;
-  thinkingLevel?: OllamaSettings['thinkingLevel'];
+  thinkingLevel?: GradingModelSettings['thinkingLevel'];
   omitReasoningParameter?: boolean;
 }
 
@@ -65,21 +65,18 @@ export interface ImportedRubric {
 
 
 /** Outbound ports required by the correction workspace. */
-export interface OllamaGateway {
+export interface GradingModelGateway {
   probeVisualLogprobs?: VisualLogprobProbe;
   probeVisualChoice?: import('../../shared/ports/visualChoiceProbe.ts').VisualChoiceProbe;
   generateCopyAnnotations?(images: readonly ImageInput[], criteria: readonly CopyAnnotationCriterion[],
     settings: CopyAnnotationModelSettings, signal: AbortSignal,
     onPhase: (phase: CopyAnnotationGenerationPhase) => void): Promise<CopyAnnotation[]>;
-  prepareQuestionContracts?(rubric: Rubric, sources: ContractSources, settings: OllamaSettings, onProgress?: (message: string) => void, signal?: AbortSignal): Promise<ContractPreparation>;
-  checkReady(settings: OllamaSettings, signal?: AbortSignal): Promise<void>;
-  prewarmModel?(settings: OllamaSettings, model: string, signal?: AbortSignal): Promise<void>;
-  unloadModel?(settings: OllamaSettings, model: string): Promise<void>;
-  listModels(endpoint: string, signal?: AbortSignal): Promise<OllamaModel[]>;
-  discoverCompatibleModels?(endpoint: string, token: string, signal?: AbortSignal): Promise<OllamaModel[] | undefined>;
-  createProvider(settings: OllamaSettings): GradingProvider;
-  readRubricPdfDirectly?(file: File, settings: OllamaSettings, signal: AbortSignal, onSend: () => void): Promise<DirectRubricPage[]>;
-  importRubricImage(images: ImageInput[], settings: OllamaSettings, onProgress?: (progress: RubricImportProgress) => void, signal?: AbortSignal): Promise<ImportedRubric>;
+  prepareQuestionContracts?(rubric: Rubric, sources: ContractSources, settings: GradingModelSettings, onProgress?: (message: string) => void, signal?: AbortSignal): Promise<ContractPreparation>;
+  checkReady(settings: GradingModelSettings, signal?: AbortSignal): Promise<void>;
+  discoverCompatibleModels?(endpoint: string, token: string, signal?: AbortSignal): Promise<DiscoveredModel[] | undefined>;
+  createProvider(settings: GradingModelSettings): GradingProvider;
+  readRubricPdfDirectly?(file: File, settings: GradingModelSettings, signal: AbortSignal, onSend: () => void): Promise<DirectRubricPage[]>;
+  importRubricImage(images: ImageInput[], settings: GradingModelSettings, onProgress?: (progress: RubricImportProgress) => void, signal?: AbortSignal): Promise<ImportedRubric>;
 }
 
 export interface LocalFileGateway {

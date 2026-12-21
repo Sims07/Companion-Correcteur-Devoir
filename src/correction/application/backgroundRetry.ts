@@ -2,9 +2,9 @@ import type { BackgroundCorrectionJob } from '../domain/backgroundCorrection.ts'
 import { restoreCopyAnnotations } from '../domain/copyAnnotationFeature.ts';
 import { directDiagramAssignmentIssue } from '../domain/directDiagramAssignment.ts';
 import type { Rubric } from '../domain/rubric.ts';
-import type { OllamaSettings } from '../ports/aiProvider.ts';
+import type { GradingModelSettings } from '../ports/aiProvider.ts';
 
-export function directDiagramSettings(job: BackgroundCorrectionJob, settings: OllamaSettings) {
+export function directDiagramSettings(job: BackgroundCorrectionJob, settings: GradingModelSettings) {
   const visual = job.executionSnapshot?.diagram ?? settings.executionSnapshot?.diagram ?? settings;
   return { endpoint: visual.endpoint, analysisModel: visual.analysisModel ?? job.analysisModel,
     correctionMethod: visual.correctionMethod ?? job.correctionMethod ?? 'generative' };
@@ -18,7 +18,7 @@ export interface RetryOverrides {
 
 /** Pure transition. The queue retains ownership of persistence and scheduling. */
 export function prepareBackgroundRetry(
-  job: BackgroundCorrectionJob, settings: OllamaSettings, activeLoop: boolean, now: string,
+  job: BackgroundCorrectionJob, settings: GradingModelSettings, activeLoop: boolean, now: string,
   gradingFlow?: BackgroundCorrectionJob['gradingFlow'], overrides?: RetryOverrides,
 ): BackgroundCorrectionJob | null {
   // A queued attempt can be refreshed before its first run, but never

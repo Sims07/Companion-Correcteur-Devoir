@@ -3,7 +3,7 @@ import { expect, test } from '@playwright/test';
 
 test('evaluation does not add a permanent provider/privacy banner regardless of selected configuration', async ({ page }) => {
   const configuration = {
-    endpoint: 'http://localhost:11434', apiCompatible: false, apiKey: '',
+    endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true, apiKey: '',
     visionModel: 'qwen3.5:4b', analysisModel: 'qwen3.5:4b',
     transcriptionTokenLimit: 2048, transcriptionPromptMode: 'auto',
     transcriptionRepeatPenalty: 1.05, transcriptionPenaltyParameter: 'none',

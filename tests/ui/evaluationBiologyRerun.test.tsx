@@ -19,7 +19,7 @@ function profile(method: 'generative' | 'decision'): AiModelProfile {
 function observation(method: string, caseId: string, repetition = 1): BiologyRadarObservation {
   return {
     id: [method, caseId, repetition].join(':'), profileId: 'd1-profile', profile: 'D1',
-    model: 'd1:3b', provider: 'ollama', method, protocol: 'contract', caseId,
+    model: 'd1:3b', provider: 'openai-compatible', method, protocol: 'contract', caseId,
     recordedAt: '2026-11-12T09:' + String(repetition).padStart(2, '0') + ':00Z',
     status: 'success', score: 5, referenceScore: 5,
     decisions: Array.from({ length: 10 }, (_, index) => ({

@@ -301,9 +301,9 @@ export function blindGraphVisionModel(profile: AiModelProfile): string {
 /** A disabled experiment must explain precisely what the teacher can fix. */
 export function blindGraphProfileIssue(profile: AiModelProfile): string | null {
   const config = profile.configuration;
-  if (!config.apiCompatible && isNativeDecisionModel(blindGraphVisionModel(profile))) {
+  if (isNativeDecisionModel(blindGraphVisionModel(profile))) {
     return 'Le graphe nécessite un modèle Vision génératif. Le modèle décisionnel « '
-      + blindGraphVisionModel(profile) + ' » ne prend pas en charge /api/chat.';
+      + blindGraphVisionModel(profile) + ' » ne prend pas en charge Chat Completions.';
   }
   if (!blindGraphVisionModel(profile)) {
     return 'Profil « ' + profile.name + ' » : aucun modèle Vision. Définissez un modèle génératif avec vision ou un modèle de lecture des images.';
@@ -313,15 +313,7 @@ export function blindGraphProfileIssue(profile: AiModelProfile): string | null {
     if (url.username || url.password || url.hash) {
       return 'Profil « ' + profile.name + ' » : retirez les identifiants et fragments de l’adresse du serveur.';
     }
-    if (!config.apiCompatible) {
-      // A teacher may run Ollama on another machine of the same network.
-      // Use the explicit saved provider/endpoint rather than forcing localhost.
-      if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-        return 'Profil « ' + profile.name + ' » : l’adresse Ollama doit commencer par http:// ou https://.';
-      }
-      return !url.search && (url.pathname === '/' || url.pathname === '')
-        ? null : 'Profil « ' + profile.name + ' » : utilisez l’adresse racine du serveur Ollama, sans /api/chat ni paramètres.';
-    }
+    if (!config.apiCompatible || url.search) return 'Choisissez une API compatible sans paramètres dans l’adresse.';
     const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
     return url.protocol === 'https:' || (loopback && url.protocol === 'http:')
       ? null : 'Profil « ' + profile.name + ' » : une API distante doit utiliser HTTPS.';
@@ -330,7 +322,7 @@ export function blindGraphProfileIssue(profile: AiModelProfile): string | null {
   }
 }
 
-/** The saved Ollama (including a LAN host) or OpenAI-compatible Vision profile is eligible. */
+/** The saved compatible Vision profile is eligible. */
 export function canObserveBlindGraph(profile: AiModelProfile): boolean {
   return blindGraphProfileIssue(profile) === null;
 }
@@ -379,6 +371,6 @@ export function buildBlindVisualObservationReport(
       experiments: runs.filter((run) => run.caseId === id).map(({ caseId: _caseId, ...rest }) => rest),
     })),
     statistics: summarizeDiagramSensitivity(readings),
-    limitations: 'Les variantes de seconde lecture ciblée ajoutent jusqu’à deux appels par image pour les flèches (recadrage si localisation disponible, sinon image entière) ou un appel pour les contours. Les observations originales et les réponses des seconds passages restent inspectables, et les contradictions spatiales sont indécidables. Extraction visuelle indépendante (locale pour Ollama ; vers le fournisseur pour un profil OpenAI-compatible distant) : aucun barème ni réponse attendue envoyés au modèle. Le comparateur de graphe vérifie trois relations de référence après extraction. Une flèche manquante est considérée absente seulement si le modèle affirme avoir parcouru toutes les flèches ; cette affirmation peut être fausse. Une absence de preuve n’est pas un zéro. Une seule relance de format est autorisée si la réponse JSON est invalide ; les décisions visuelles fausses mais valides ne sont pas automatiquement corrigées. S5 est indécidable sur la première flèche. Références synthétiques provisoires, à valider par un professeur. Diagnostic des six dessins synthétiques : graphe extrait et réponse du modèle (24 000 caractères maximum) inclus. Aucun pixel, prompt, endpoint ni clé de configuration exportés. Les textes du modèle restent des données non fiables.',
+    limitations: 'Les variantes de seconde lecture ciblée ajoutent jusqu’à deux appels par image pour les flèches (recadrage si localisation disponible, sinon image entière) ou un appel pour les contours. Les observations originales et les réponses des seconds passages restent inspectables, et les contradictions spatiales sont indécidables. Extraction visuelle indépendante via le serveur configuré : aucun barème ni réponse attendue envoyés au modèle. Le comparateur de graphe vérifie trois relations de référence après extraction. Une flèche manquante est considérée absente seulement si le modèle affirme avoir parcouru toutes les flèches ; cette affirmation peut être fausse. Une absence de preuve n’est pas un zéro. Une seule relance de format est autorisée si la réponse JSON est invalide ; les décisions visuelles fausses mais valides ne sont pas automatiquement corrigées. S5 est indécidable sur la première flèche. Références synthétiques provisoires, à valider par un professeur. Diagnostic des six dessins synthétiques : graphe extrait et réponse du modèle (24 000 caractères maximum) inclus. Aucun pixel, prompt, endpoint ni clé de configuration exportés. Les textes du modèle restent des données non fiables.',
   };
 }

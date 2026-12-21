@@ -1,3 +1,4 @@
+import { completionFixture } from './helpers/chatCompletions.ts';
 import { expect, test } from '@playwright/test';
 import { openActiveAssignment } from './helpers/teacher-workspace';
 
@@ -13,7 +14,7 @@ for (const personal of [false, true]) {
       sessionStorage.setItem('mixed-methods-seeded', 'true');
       const method = (category: 'standard' | 'diagram', model: string, temperature: number) => ({
         revision: category + '-test', profile: {
-          version: 1, validatedWorkload: category, validatedTransport: 'ollama',
+          version: 1, validatedWorkload: category, validatedTransport: 'openai',
           roles: { generation: { connectionId: 'primary', model }, ...(category === 'diagram' && { diagram: { connectionId: 'primary', model } }) },
           strategy: 'generative', scheduling: 'continuous', concurrency: 1, granularity: 'criterion',
           parameters: { thinking: false, criterionByCriterion: true, temperature }, required: [], fallback: 'none',
@@ -22,7 +23,7 @@ for (const personal of [false, true]) {
       const text = method('standard', 'texte:4b', .21);
       const diagram = method('diagram', 'croquis:4b', .63);
       localStorage.setItem('companion:correction-ai:v1', JSON.stringify({
-        primary: { provider: 'ollama', model: 'texte:4b', address: 'http://localhost:11434', token: '' },
+        primary: { provider: 'compatible', model: 'texte:4b', address: 'http://localhost:1234', token: '' },
         diagram: { enabled: true, model: 'croquis:4b' }, adopted: [],
         assignments: { standard: [text], diagram: [diagram] },
       }));
@@ -38,14 +39,16 @@ for (const personal of [false, true]) {
     }, rubric);
 
     const observed: Array<{ model: string; temperature: number; prompt: string }> = [];
-    await page.route('http://localhost:11434/**', async route => {
+    await page.route('http://localhost:1234/**', async rawRoute => {
+  const route = completionFixture(rawRoute);
+  if (new URL(route.request().url()).pathname === '/v1/models') return route.fulfill({ json: { data: [] } });
       const path = new URL(route.request().url()).pathname;
       const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET,POST,OPTIONS' };
       if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
       if (path === '/api/tags') return route.fulfill({ headers, json: { models: [{ name: 'texte:4b' }, { name: 'croquis:4b' }] } });
       if (path === '/api/show') return route.fulfill({ headers, json: { capabilities: ['completion', 'vision'] } });
       if (path === '/api/ps') return route.fulfill({ headers, json: { models: [] } });
-      if (path !== '/api/chat') return route.fulfill({ status: 404, headers, body: '{}' });
+      if (path !== '/v1/chat/completions') return route.fulfill({ status: 404, headers, body: '{}' });
       const body = route.request().postDataJSON();
       if (body.format?.properties?.kind?.enum?.includes('mixed')) return route.fulfill({
         headers, json: { message: { content: JSON.stringify({ pageNumber: 1, kind: 'mixed', confidence: 1,

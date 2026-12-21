@@ -1,3 +1,4 @@
+import { supportsLocalSystemOne } from '../../shared/domain/lmStudioTransport.ts';
 import { defaultAiModelConfiguration, type AiModelProfile } from '../../shared/domain/aiModelProfiles.ts';
 import type { ModelEvaluationRecord, ModelEvaluationResultSnapshot } from './modelEvaluation.ts';
 import { type Rubric } from '../../correction/api/index.ts';
@@ -108,29 +109,15 @@ export const PILOT_CASES: readonly PilotCase[] = [
   },
 ];
 
-/** Detect local Ollama for safe memory cleanup; other configured providers can run the tests. */
-export function isLocalPilotConfiguration(configuration: { endpoint: string; apiCompatible?: boolean; apiKey?: string }): boolean {
-  if (configuration.apiCompatible || configuration.apiKey) return false;
-  try {
-    const url = new URL(configuration.endpoint);
-    return url.protocol === 'http:' && !url.username && !url.password &&
-      ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
-  } catch { return false; }
-}
-
-export function isLocalPilotProfile(profile: AiModelProfile): boolean {
-  return isLocalPilotConfiguration(profile.configuration);
-}
-
 /** Local compatible servers own their model lifecycle. Never probe their native memory APIs. */
 export function supportsPilotConcurrency(profile: AiModelProfile): boolean {
-  if (!profile.configuration.apiCompatible) return isLocalPilotProfile(profile);
+  if (!profile.configuration.apiCompatible) return false;
   if (!isSupportedPilotProfile(profile)) return false;
   const url = new URL(profile.configuration.endpoint);
   return ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
 }
 
-/** A profile can target the teacher-selected Ollama or OpenAI-compatible API.
+/** A profile can target the teacher-selected API.
  * Do not allow embedded URL credentials or unsupported schemes. */
 export function isSupportedPilotProfile(profile: AiModelProfile): boolean {
   try {
@@ -162,7 +149,7 @@ export function pilotSelectionIssue(profiles: readonly AiModelProfile[], stage: 
   if (unsupported.length) return 'Vérifiez l’URL du serveur (HTTP ou HTTPS, sans identifiants intégrés) : ' +
     unsupported.map((profile) => profile.name).join(', ') + '.';
   const invalidMethod = profiles.filter((profile) =>
-    stage !== 'vision' && profile.configuration.apiCompatible
+    stage !== 'vision' && !supportsLocalSystemOne(profile.configuration)
     && (profile.configuration.correctionMethod === 'decision'
       || profile.configuration.correctionMethod === 'visual-decision'));
   if (invalidMethod.length) return 'La méthode décisionnelle System One n’est pas disponible via l’API compatible OpenAI. Utilisez une méthode classique pour : ' +
@@ -185,12 +172,12 @@ export function pilotSelectionIssue(profiles: readonly AiModelProfile[], stage: 
 }
 
 export function makePilotProfiles(endpoint: string, timestamp: string): AiModelProfile[] {
-  // Only local Ollama: no configured cloud endpoint or credential may be inherited.
+  // Local LM Studio: no configured cloud endpoint or credential may be inherited.
   const localEndpoint = (() => {
     try {
       const url = new URL(endpoint);
       return url.protocol === 'http:' && ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
-        ? url.origin : defaultAiModelConfiguration.endpoint;
+        ? url.origin + '/api/v1/chat' : defaultAiModelConfiguration.endpoint;
     } catch { return defaultAiModelConfiguration.endpoint; }
   })();
   return [
@@ -207,7 +194,7 @@ export function makePilotProfiles(endpoint: string, timestamp: string): AiModelP
       correctionMethod: preset.method,
       criterionByCriterion: true,
       analysisThinking: false,
-      apiCompatible: false,
+      apiCompatible: true,
       apiKey: '',
     },
   }));

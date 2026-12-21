@@ -1,3 +1,4 @@
+import { completionFixture } from './helpers/chatCompletions.ts';
 import { expect, test } from '@playwright/test';
 import { openActiveAssignment } from './helpers/teacher-workspace';
 
@@ -10,10 +11,10 @@ test('runs an isolated campaign, publishes and adopts an execution version expli
     if (sessionStorage.getItem('lab-publication-fixture')) return;
     sessionStorage.setItem('lab-publication-fixture', 'true');
     localStorage.setItem('companion:correction-ai:v1', JSON.stringify({
-      primary: { provider: 'ollama', address: 'http://localhost:11434', model: 'test:4b', token: '' }, adopted: [],
+      primary: { provider: 'compatible', address: 'http://localhost:1234', model: 'test:4b', token: '' }, adopted: [],
     }));
     localStorage.setItem('companion-correcteur:ollama-configuration:v1', JSON.stringify({
-      endpoint: 'http://localhost:11434', visionModel: 'test:4b', analysisModel: 'test:4b', analysisTemperature: 0.1,
+      endpoint: 'http://localhost:1234/v1/chat/completions', apiCompatible: true, visionModel: 'test:4b', analysisModel: 'test:4b', analysisTemperature: 0.1,
     }));
     localStorage.setItem('companion-correcteur:assignments:v1', JSON.stringify([{
       id: 'assignment-default', title: 'Devoir officiel', question: 'Quel est le rôle de la membrane ?',
@@ -27,11 +28,13 @@ test('runs an isolated campaign, publishes and adopts an execution version expli
   let block = true;
   let fail = false;
   const temperatures: Array<number | undefined> = [];
-  await page.route('http://localhost:11434/**', async route => {
+  await page.route('http://localhost:1234/**', async rawRoute => {
+  const route = completionFixture(rawRoute);
+  if (new URL(route.request().url()).pathname === '/v1/models') return route.fulfill({ json: { data: [{ id: 'test:4b' }] } });
     const path = new URL(route.request().url()).pathname;
     if (path === '/api/tags') return route.fulfill({ json: { models: [{ name: 'test:4b' }] } });
     if (path === '/api/show') return route.fulfill({ json: { capabilities: ['completion', 'vision'] } });
-    if (path !== '/api/chat') return route.fulfill({ status: 404, body: '{}' });
+    if (path !== '/v1/chat/completions') return route.fulfill({ status: 404, body: '{}' });
     const body = route.request().postDataJSON();
     if (!body.stream) return route.fulfill({ json: { message: { content: 'OK' } } });
     calls += 1;

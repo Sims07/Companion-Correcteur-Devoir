@@ -11,7 +11,7 @@ beforeEach(() => localStorage.clear());
 it('migrates teacher settings once and isolates later edits both ways', () => {
   const repository = operationalConfigurationStorage(localStorage);
   localStorage.setItem(LEGACY_AI_CONFIGURATION_KEY, JSON.stringify({
-    analysisModel: 'initial', visionModel: 'ocr', analysisThinking: true, analysisTopP: 0.9,
+    endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true, analysisModel: 'initial', visionModel: 'ocr', analysisThinking: true, analysisTopP: 0.9,
   }));
   const teacher = repository.read();
   expect(teacher).toMatchObject({ primary: { model: 'initial' }, transcription: 'ocr' });
@@ -102,4 +102,28 @@ it('retains the personal draft with no connection fields and ignores out-of-rang
   expect(restored.personalMethods?.standard).toMatchObject({ strategy: 'generative', concurrency: 1, parameters: { outputTokens: 4096 } });
   repository.save(restored);
   expect(repository.read()).toEqual(restored);
+});
+
+it('resets a retired primary without copying a token from the laboratory', () => {
+  const repository = operationalConfigurationStorage(localStorage);
+  const initial = repository.read();
+  localStorage.setItem(LEGACY_AI_CONFIGURATION_KEY, JSON.stringify({
+    apiCompatible: true, endpoint: 'https://lab.example/v1/responses', apiKey: 'lab-secret', analysisModel: 'lab',
+  }));
+  localStorage.setItem(OPERATIONAL_CONFIGURATION_KEY, JSON.stringify({
+    primary: { provider: 'ollama', address: 'http://localhost:11434', model: 'old', token: 'old-secret' },
+  }));
+  expect(repository.read()).toEqual(initial);
+  expect(initial.primary).toMatchObject({ provider: 'lmstudio', token: '', model: '' });
+});
+
+it('keeps the working primary when a specialist has a retired connection', () => {
+  const repository = operationalConfigurationStorage(localStorage);
+  const primary = { ...repository.read().primary, token: 'current', model: 'current' };
+  localStorage.setItem(OPERATIONAL_CONFIGURATION_KEY, JSON.stringify({
+    primary, diagram: { model: 'old', useSeparateConnection: true,
+      connection: { provider: 'ollama', address: 'http://localhost:11434', token: 'old-secret' } },
+  }));
+  expect(repository.read().primary).toEqual(primary);
+  expect(repository.read().diagram).toBeUndefined();
 });

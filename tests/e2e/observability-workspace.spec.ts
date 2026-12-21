@@ -44,7 +44,7 @@ test('opens the observability workspace and explores a trace without exposing co
       images: [{ base64: 'PRIVATE_EVALUATION_IMAGE', mimeType: 'image/jpeg' }],
       subjectImages: [],
       subjectTranscription: null,
-      configurations: [{ id: 'profile-e2e', name: 'Profil Qwen local', endpoint: 'http://localhost:11434', visionModel: 'qwen3.5:4b', analysisModel: 'gemma3:4b', thinking: false }],
+      configurations: [{ id: 'profile-e2e', name: 'Profil Qwen local', endpoint: 'http://localhost:1234/v1/chat/completions', apiCompatible: true, visionModel: 'qwen3.5:4b', analysisModel: 'gemma3:4b', thinking: false }],
       results: [{
         profileId: 'profile-e2e',
         profileName: 'Qwen 3.5 · test comparatif',

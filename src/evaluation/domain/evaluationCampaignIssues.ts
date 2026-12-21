@@ -12,7 +12,7 @@ const CAUSES: Record<string, string> = {
   'model-unavailable': 'modèle non installé',
   connection: 'connexion au serveur impossible',
   'system-one-unavailable': 'API System One incompatible ou indisponible',
-  'unsupported-chat': 'modèle incompatible avec /api/chat',
+  'unsupported-chat': 'modèle incompatible avec Chat Completions',
   'generation-limit': 'limite de génération atteinte',
   'invalid-or-incomplete-output': 'réponse du modèle invalide ou incomplète',
   timeout: 'délai dépassé',

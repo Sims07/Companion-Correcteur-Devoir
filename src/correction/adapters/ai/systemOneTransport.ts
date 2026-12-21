@@ -5,12 +5,11 @@ import { annotateNetworkRequest } from '../../../shared/ports/networkRequestMeta
 import type { SystemOneEnvelope, SystemOnePayload } from '../../domain/systemOneDecision.ts';
 
 /**
- * Native local decision-model transport. Unlike /api/chat it neither generates text
+ * Native local decision-model transport. Unlike /v1/chat/completions it neither generates text
  * nor streams tokens: a single HTTP response contains independent scored choices.
  */
 export async function requestSystemOneDecision(input: {
   endpoint: string;
-  lmStudio?: boolean;
   apiKey?: string;
   model: string;
   prepared: SystemOnePayload;
@@ -20,9 +19,9 @@ export async function requestSystemOneDecision(input: {
   onDiagnosticResult?: (result: DiagnosticModelResult) => void;
 }): Promise<SystemOneEnvelope> {
   const { endpoint, model, prepared, images, fetchImpl, signal, onDiagnosticResult } = input;
-  const url = (input.lmStudio ? endpoint.replace(/\/(?:api\/v1\/chat|v1\/responses)\/?$/, '') : endpoint) + '/v1/systemone';
+  const url = endpoint.replace(/\/(?:api\/v1\/chat|v1\/responses)\/?$/, '') + '/v1/systemone';
   const payload = { model, state: prepared.state, questions: prepared.questions,
-    ...(images?.length ? { images: images.map((item) => input.lmStudio ? `data:${item.mimeType};base64,${item.base64}` : item.base64) } : {}) };
+    ...(images?.length ? { images: images.map((item) => `data:${item.mimeType};base64,${item.base64}`) } : {}) };
   // The network request carries image bytes; diagnostic history must never do so.
   const safePayload = { ...payload, ...(images?.length ? { images: images.map(() => '[IMAGE_REDACTED]') } : {}) };
   const startedAt = Date.now();
@@ -35,9 +34,9 @@ export async function requestSystemOneDecision(input: {
       model,
       requestPayload: JSON.stringify(safePayload, null, 2),
       requestMetadata: {
-        provider: input.lmStudio ? 'openai-compatible' : 'ollama', endpoint: url, transport: 'system-one',
+        provider: 'openai-compatible', endpoint: url, transport: 'system-one',
         stream: false, think: false, imageCount: images?.length ?? 0,
-        keepAlive: input.lmStudio ? 'non applicable' : 'Ollama default',
+        keepAlive: 'non applicable',
         // This API does not accept generation controls or a stream token budget.
         options: { contextTokens: 0, generationTokenLimit: 0 },
       },
@@ -58,7 +57,7 @@ export async function requestSystemOneDecision(input: {
       throw new Error('System One accepte de 1 à 64 questions par appel. Le barème doit être adapté avant la requête.');
     }
     const encoder = new TextEncoder();
-    // Ollama enforces 64 KiB of JSON text/schema separately from its 32 MiB
+    // The decision service limits 64 KiB of JSON text/schema separately from its 32 MiB
     // whole-body limit. JavaScript string.length is not a UTF-8 byte count.
     const textBody = JSON.stringify({ model, state: prepared.state, questions: prepared.questions });
     if (encoder.encode(textBody).byteLength > 64 * 1024) {
@@ -71,7 +70,7 @@ export async function requestSystemOneDecision(input: {
     const response = await fetchImpl(url, annotateNetworkRequest({
       method: 'POST',
       redirect: 'error',
-      headers: { 'Content-Type': 'application/json', ...(input.lmStudio && input.apiKey?.trim() ? { Authorization: 'Bearer ' + input.apiKey.trim() } : {}) },
+      headers: { 'Content-Type': 'application/json', ...(input.apiKey?.trim() ? { Authorization: 'Bearer ' + input.apiKey.trim() } : {}) },
       body,
       ...(signal ? { signal } : {}),
     }, 'Décider des attendus du barème', 'API System One · modèle ' + model));

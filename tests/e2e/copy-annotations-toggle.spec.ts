@@ -1,3 +1,4 @@
+import { completionFixture } from './helpers/chatCompletions.ts';
 import { expect, test, type Page } from '@playwright/test';
 import { openActiveAssignment } from './helpers/teacher-workspace';
 
@@ -7,7 +8,7 @@ async function openAnnotationReview(page: Page, scan: { width: number; height: n
   await page.evaluate(async ({ scan, reasoning }) => {
     localStorage.setItem('companion-correcteur:auto-background-correction:v1', 'false');
     localStorage.removeItem('companion:correction-ai:v1');
-    localStorage.setItem('companion-correcteur:ollama-configuration:v1', JSON.stringify({ endpoint: 'http://127.0.0.1:11434', visionModel: 'vision', generativeModel: 'analysis' }));
+    localStorage.setItem('companion-correcteur:ollama-configuration:v1', JSON.stringify({ endpoint: 'http://127.0.0.1:1234/v1/chat/completions', apiCompatible: true, visionModel: 'vision', generativeModel: 'analysis' }));
     if (reasoning) localStorage.setItem('companion:correction-ai:v1', JSON.stringify({
       primary: { provider: 'lmstudio', address: 'http://127.0.0.1:1234/v1/responses', model: 'analysis', token: '' },
       personalMethods: {
@@ -177,7 +178,9 @@ test('generates reviewable suggestions, survives tab navigation and supports can
   let calls = 0;
   let release = () => {};
   const deductionId = 'deduction-%5B%22membrane%22%2Cnull%5D';
-  await page.route('http://127.0.0.1:11434/api/chat', async (route) => {
+  await page.route('http://127.0.0.1:1234/v1/chat/completions', async rawRoute => {
+  const route = completionFixture(rawRoute);
+  if (new URL(route.request().url()).pathname === '/v1/models') return route.fulfill({ json: { data: [] } });
     if (route.request().method() === 'OPTIONS') {
       await route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type' } });
       return;
@@ -223,7 +226,9 @@ test('generates reviewable suggestions, survives tab navigation and supports can
 });
 
 test('keeps a missed deduction visible when the local model returns no annotations', async ({ page }) => {
-  await page.route('http://127.0.0.1:11434/api/chat', async (route) => {
+  await page.route('http://127.0.0.1:1234/v1/chat/completions', async rawRoute => {
+  const route = completionFixture(rawRoute);
+  if (new URL(route.request().url()).pathname === '/v1/models') return route.fulfill({ json: { data: [] } });
     await route.fulfill({
       headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': 'content-type' },
       ...(route.request().method() === 'OPTIONS'

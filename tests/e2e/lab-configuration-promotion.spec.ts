@@ -1,3 +1,4 @@
+import { completionFixture } from './helpers/chatCompletions.ts';
 import { expect, test } from '@playwright/test';
 import { openCustomTests } from './helpers/evaluation-models.ts';
 
@@ -7,17 +8,19 @@ test('a configuration is promoted without a Radar run and editing it cannot chan
     if (sessionStorage.getItem('configuration-promotion-seeded')) return;
     sessionStorage.setItem('configuration-promotion-seeded','true');
     localStorage.setItem('companion:correction-ai:v1', JSON.stringify({
-      primary: { provider: 'ollama', model, address: 'http://localhost:11434', token: '' }, adopted: [],
+      primary: { provider: 'compatible', model, address: 'http://localhost:1234', token: '' }, adopted: [],
     }));
     localStorage.setItem('companion-correcteur:ollama-profiles:v1', JSON.stringify([{
       id: 'historique', name: 'Ma configuration', mode: 'single', updatedAt: '2026-12-03',
-      configuration: { endpoint: 'http://laboratoire.local:11434', apiKey: 'ne-pas-copier', apiCompatible: false,
+      configuration: { endpoint: 'http://laboratoire.local:1234/v1/chat/completions', apiKey: 'ne-pas-copier', apiCompatible: true,
         visionModel: model, analysisModel: model, generativeModel: model, diagnosticStrategy: 'single',
         secondAnalysisModel: '', arbitratorModel: '', analysisThinking: false, correctionMethod: 'generative',
         criterionByCriterion: true, analysisTemperature: .25 },
     }]));
   }, model);
-  await page.route('http://localhost:11434/**', async route => {
+  await page.route('http://localhost:1234/**', async rawRoute => {
+  const route = completionFixture(rawRoute);
+  if (new URL(route.request().url()).pathname === '/v1/models') return route.fulfill({ json: { data: [{ id: model }] } });
     const headers = { 'access-control-allow-origin': '*', 'access-control-allow-methods': 'GET,POST,OPTIONS', 'access-control-allow-headers': '*' };
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
     return route.fulfill({ headers, json: { models: [{ name: model }], capabilities: ['completion', 'vision'] } });

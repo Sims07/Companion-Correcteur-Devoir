@@ -17,8 +17,8 @@ describe('AI model configuration defaults', () => {
   it('keeps Thinking off by default and restores the per-profile opt-in', () => {
     expect(defaultAiModelConfiguration.analysisThinking).toBe(false);
     expect(parseAiModelConfiguration(null).analysisThinking).toBe(false);
-    expect(parseAiModelConfiguration(JSON.stringify({ analysisThinking: true })).analysisThinking).toBe(true);
-    expect(parseAiModelConfiguration(JSON.stringify({ analysisThinking: 'true' })).analysisThinking).toBe(false);
+    expect(parseAiModelConfiguration(JSON.stringify({ endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true,  analysisThinking: true })).analysisThinking).toBe(true);
+    expect(parseAiModelConfiguration(JSON.stringify({ endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true,  analysisThinking: 'true' })).analysisThinking).toBe(false);
     const profile = {
       id: 'think-on', name: 'Qwen Thinking', mode: 'single', updatedAt: '2026-11-17T10:00:00Z',
       configuration: { ...defaultAiModelConfiguration, analysisThinking: true },
@@ -28,8 +28,8 @@ describe('AI model configuration defaults', () => {
   });
 
   it('migrates old boolean Thinking profiles and persists supported effort levels', () => {
-    expect(parseAiModelConfiguration(JSON.stringify({ analysisThinking: true })).analysisReasoningEffort).toBe('medium');
-    expect(parseAiModelConfiguration(JSON.stringify({ analysisThinking: false })).analysisReasoningEffort).toBe('medium');
+    expect(parseAiModelConfiguration(JSON.stringify({ endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true,  analysisThinking: true })).analysisReasoningEffort).toBe('medium');
+    expect(parseAiModelConfiguration(JSON.stringify({ endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true,  analysisThinking: false })).analysisReasoningEffort).toBe('medium');
     for (const level of ['low', 'medium', 'high'] as const) {
       const profile = {
         id: 'effort-' + level, name: level, mode: 'single', updatedAt: '2026-11-21T19:00:00Z',
@@ -38,7 +38,7 @@ describe('AI model configuration defaults', () => {
       expect(parseAiModelConfiguration(JSON.stringify(profile.configuration)).analysisReasoningEffort).toBe(level);
       expect(parseAiModelProfiles(JSON.stringify([profile]))[0]?.configuration.analysisReasoningEffort).toBe(level);
     }
-    expect(parseAiModelConfiguration(JSON.stringify({ analysisReasoningEffort: 'unsupported' })).analysisReasoningEffort).toBe('medium');
+    expect(parseAiModelConfiguration(JSON.stringify({ endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true,  analysisReasoningEffort: 'unsupported' })).analysisReasoningEffort).toBe('medium');
   });
 
   it('leaves all model sampling parameters absent unless explicitly configured', () => {
@@ -70,7 +70,7 @@ describe('AI model configuration defaults', () => {
   it('does not expose per-copy annotation detection in AI model configuration', () => {
     expect(defaultAiModelConfiguration).not.toHaveProperty('detectTeacherAnnotations');
     expect(parseAiModelConfiguration(null)).not.toHaveProperty('detectTeacherAnnotations');
-    expect(parseAiModelConfiguration(JSON.stringify({ detectTeacherAnnotations: true }))).not.toHaveProperty('detectTeacherAnnotations');
+    expect(parseAiModelConfiguration(JSON.stringify({ endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true,  detectTeacherAnnotations: true }))).not.toHaveProperty('detectTeacherAnnotations');
   });
 
 
@@ -96,13 +96,13 @@ describe('AI model configuration defaults', () => {
   });
 
   it('migrates the former implicit 0.5 default to no penalty', () => {
-    const parsed = parseAiModelConfiguration(JSON.stringify({ transcriptionPenaltyParameter: 'frequency_penalty', transcriptionFrequencyPenalty: 0.5 }));
+    const parsed = parseAiModelConfiguration(JSON.stringify({ endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true,  transcriptionPenaltyParameter: 'frequency_penalty', transcriptionFrequencyPenalty: 0.5 }));
     expect(parsed.transcriptionPenaltyParameter).toBe('none');
     expect(parsed.transcriptionFrequencyPenalty).toBe(0);
   });
 
   it('preserves an explicitly selected compatible penalty', () => {
-    const parsed = parseAiModelConfiguration(JSON.stringify({
+    const parsed = parseAiModelConfiguration(JSON.stringify({ endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true,
       transcriptionPenaltyParameter: 'frequency_penalty',
       transcriptionFrequencyPenalty: 0.35,
     }));
@@ -113,9 +113,9 @@ describe('AI model configuration defaults', () => {
   it('defaults to the existing reasoning behavior but persists an explicit Instruct opt-out', () => {
     expect(defaultAiModelConfiguration.omitReasoningParameter).toBe(false);
     expect(parseAiModelConfiguration(null).omitReasoningParameter).toBe(false);
-    expect(parseAiModelConfiguration(JSON.stringify({ analysisThinking: false })).omitReasoningParameter).toBe(false);
-    expect(parseAiModelConfiguration(JSON.stringify({ omitReasoningParameter: true })).omitReasoningParameter).toBe(true);
-    expect(parseAiModelConfiguration(JSON.stringify({ omitReasoningParameter: 'true' })).omitReasoningParameter).toBe(false);
+    expect(parseAiModelConfiguration(JSON.stringify({ endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true,  analysisThinking: false })).omitReasoningParameter).toBe(false);
+    expect(parseAiModelConfiguration(JSON.stringify({ endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true,  omitReasoningParameter: true })).omitReasoningParameter).toBe(true);
+    expect(parseAiModelConfiguration(JSON.stringify({ endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true,  omitReasoningParameter: 'true' })).omitReasoningParameter).toBe(false);
     const saved = {
       id: 'qwen-instruct', name: 'Qwen Instruct', mode: 'single', updatedAt: '2026-11-22T12:00:00Z',
       configuration: { ...defaultAiModelConfiguration, apiCompatible: true, omitReasoningParameter: true },
@@ -134,9 +134,9 @@ describe('AI model configuration defaults', () => {
     expect(parseAiModelConfiguration(null).contextLength).toBeUndefined();
     expect(parseAiModelConfiguration(JSON.stringify({ endpoint: 'http://localhost:1234/api/v1/chat' })).contextLength).toBeUndefined();
     for (const invalid of ['', 0, -5, '16384', 1.5, null]) {
-      expect(parseAiModelConfiguration(JSON.stringify({ contextLength: invalid })).contextLength).toBeUndefined();
+      expect(parseAiModelConfiguration(JSON.stringify({ endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true,  contextLength: invalid })).contextLength).toBeUndefined();
     }
-    expect(parseAiModelConfiguration(JSON.stringify({ contextLength: 16384 })).contextLength).toBe(16384);
+    expect(parseAiModelConfiguration(JSON.stringify({ endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true,  contextLength: 16384 })).contextLength).toBe(16384);
     const legacy = { id: 'legacy', name: 'Ancien profil', mode: 'single',
       updatedAt: '2026-11-22T10:00:00Z', configuration: { ...defaultAiModelConfiguration } };
     const migrated = parseAiModelProfiles(JSON.stringify([legacy]))[0]!;
@@ -148,6 +148,6 @@ describe('AI model configuration defaults', () => {
 });
 
 it('restores explicit diagram granularity and rejects unknown values', () => {
-  expect(parseAiModelConfiguration(JSON.stringify({ diagramGranularity: 'subcriterion' })).diagramGranularity).toBe('subcriterion');
-  expect(parseAiModelConfiguration(JSON.stringify({ diagramGranularity: 'unknown' })).diagramGranularity).toBeUndefined();
+  expect(parseAiModelConfiguration(JSON.stringify({ endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true,  diagramGranularity: 'subcriterion' })).diagramGranularity).toBe('subcriterion');
+  expect(parseAiModelConfiguration(JSON.stringify({ endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true,  diagramGranularity: 'unknown' })).diagramGranularity).toBeUndefined();
 });

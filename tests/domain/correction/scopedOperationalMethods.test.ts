@@ -4,12 +4,12 @@ import { adoptExecutionProfile, previousMethod, selectStandardMethod } from '../
 import { describeExecution, hasAdoptedDiagramStrategy, migrateMethodAssignments, resolveOperationalExecution,
   type OperationalConfiguration } from '../../../src/correction/domain/operationalConfiguration.ts';
 
-const primary = { provider: 'ollama' as const, model: 'texte', address: 'http://localhost:11434', token: 'secret-texte' };
+const primary = { provider: 'compatible' as const, model: 'texte', address: 'http://localhost:11434', token: 'secret-texte' };
 const diagram = { model: 'schéma', connection: { provider: 'lmstudio' as const, address: 'https://mini.local/v1/responses', token: 'secret-graphique' } };
 const configuration: OperationalConfiguration = { primary, diagram, adopted: [] };
 const textBinding = { connectionId: 'primary', model: 'texte' };
 const visualBinding = { connectionId: 'primary', model: 'schéma' };
-const text: ExecutionProfile = { version: 1, validatedWorkload: 'standard', validatedTransport: 'ollama',
+const text: ExecutionProfile = { version: 1, validatedWorkload: 'standard', validatedTransport: 'openai',
   strategy: 'generative', scheduling: 'continuous', concurrency: 2, granularity: 'criterion',
   roles: { generation: textBinding }, required: [], fallback: 'none', parameters: { thinking: false, temperature: 0.3 } };
 const visual: ExecutionProfile = { ...text, validatedWorkload: 'diagram', validatedTransport: 'lmstudio-responses',

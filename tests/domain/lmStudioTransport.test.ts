@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { aiTransport, endpointForTransport, responsesEndpoint } from '../../src/shared/domain/lmStudioTransport.ts';
+import { aiTransport, endpointForTransport, responsesEndpoint, supportsLocalSystemOne } from '../../src/shared/domain/lmStudioTransport.ts';
 import { compatibleEndpoint } from '../../src/shared/adapters/ai/lmStudioDiagramChat.ts';
 
 describe('AI transport selection', () => {
@@ -22,4 +22,11 @@ describe('AI transport selection', () => {
     expect(responsesEndpoint(host + '/api/chat')).toBeUndefined();
     expect(responsesEndpoint('not an address/v1/responses')).toBeUndefined();
   });
+});
+
+it('requires explicit LM Studio configuration before sending decision requests', () => {
+  const endpoint = 'http://localhost:1234/v1/responses';
+  expect(supportsLocalSystemOne({ endpoint })).toBe(false);
+  expect(supportsLocalSystemOne({ endpoint, apiCompatible: false })).toBe(false);
+  expect(supportsLocalSystemOne({ endpoint, apiCompatible: true })).toBe(true);
 });

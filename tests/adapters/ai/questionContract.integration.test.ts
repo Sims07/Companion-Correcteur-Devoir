@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createOllamaProvider } from '../../../src/correction/adapters/ai/ollamaProvider.ts';
+import { createGradingProvider } from '../../../src/correction/adapters/ai/gradingProvider.ts';
 import type { RubricCriterion } from '../../../src/correction/domain/rubric.ts';
 
 const criteria: RubricCriterion[] = ['1', '2'].map(id => ({
@@ -9,22 +9,21 @@ const criteria: RubricCriterion[] = ['1', '2'].map(id => ({
 }));
 const transcription = 'Question 1\nÉnoncé : SECRET_SUJET\nRéponse :\nPREUVE_UNIQUE_A\nQuestion 2\nRéponse :\nPREUVE_UNIQUE_B';
 const request = { question: 'Devoir', rubric: JSON.stringify({ title: 'Test', criteria }), transcription };
-const settings = { endpoint: 'http://localhost:11434', visionModel: 'local', analysisModel: 'local', criterionByCriterion: true };
-function stream(content: string, openai = false) {
-  return new Response(openai
-    ? 'data: ' + JSON.stringify({ choices: [{ delta: { content } }] }) + '\n\ndata: [DONE]\n\n'
-    : JSON.stringify({ message: { content }, done: true }) + '\n');
+const settings = { endpoint: 'http://localhost:1234/v1/responses', apiCompatible: true, visionModel: 'local', analysisModel: 'local', criterionByCriterion: true };
+function stream(content: string) {
+  return new Response('data: ' + JSON.stringify({ choices: [{ delta: { content } }] }) + '\n\ndata: [DONE]\n\n',
+    { headers: { 'Content-Type': 'text/event-stream' } });
 }
 
 describe('variant B provider boundary', () => {
-  it.each([false, true])('isolates question evidence and retains the same generative model (OpenAI=%s)', async (apiCompatible) => {
+  it('isolates question evidence and retains the same generative model', async () => {
     const payloads: any[] = [];
     const fetchMock = vi.fn<typeof fetch>(async (_url, init) => {
       const body = JSON.parse(String(init?.body)); payloads.push(body);
       const id = payloads.length;
-      return stream(JSON.stringify({ criterionId: 'c' + id, points: 1, evidence: id === 1 ? 'PREUVE_UNIQUE_A' : 'PREUVE_UNIQUE_B', rationale: '', confidence: 'high', annotationSuggestion: '', subcriteria: [{ subcriterionId: 's' + id, points: 1, evidence: 'preuve' }] }), apiCompatible);
+      return stream(JSON.stringify({ criterionId: 'c' + id, points: 1, evidence: id === 1 ? 'PREUVE_UNIQUE_A' : 'PREUVE_UNIQUE_B', rationale: '', confidence: 'high', annotationSuggestion: '', subcriteria: [{ subcriterionId: 's' + id, points: 1, evidence: 'preuve' }] }));
     });
-    const raw = await createOllamaProvider({ ...settings, apiCompatible, correctionMethod: 'generative' }, fetchMock).generate(request);
+    const raw = await createGradingProvider({ ...settings, endpoint: 'http://localhost:1234/v1/chat/completions', correctionMethod: 'generative' }, fetchMock).generate(request);
     expect(JSON.parse(raw).finalScore).toBe(2);
     expect(payloads).toHaveLength(2);
     payloads.forEach((body, index) => {
@@ -53,7 +52,7 @@ describe('variant B provider boundary', () => {
       return new Response(JSON.stringify({ model: 'local', answers }));
     });
     const third = { ...criteria[0], id: 'c3' };
-    const raw = await createOllamaProvider({ ...settings, correctionMethod: 'decision' }, fetchMock).generate({ ...request, rubric: JSON.stringify({ title: 'Test', criteria: [...criteria, third] }) });
+    const raw = await createGradingProvider({ ...settings, correctionMethod: 'decision' }, fetchMock).generate({ ...request, rubric: JSON.stringify({ title: 'Test', criteria: [...criteria, third] }) });
     expect(payloads).toHaveLength(2);
     expect(payloads[0].state).toContain('PREUVE_UNIQUE_A');
     expect(payloads[0].state).not.toContain('PREUVE_UNIQUE_B');
@@ -64,7 +63,7 @@ describe('variant B provider boundary', () => {
 
   it.each(['generative', 'decision'] as const)('blocks ALL analysis on unresolved scope in %s mode', async correctionMethod => {
     const fetchMock = vi.fn<typeof fetch>();
-    await expect(createOllamaProvider({ ...settings, correctionMethod }, fetchMock).generate({ ...request, transcription: 'Question 1\nRéponse : une réponse' })).rejects.toThrow('Question 2');
+    await expect(createGradingProvider({ ...settings, correctionMethod }, fetchMock).generate({ ...request, transcription: 'Question 1\nRéponse : une réponse' })).rejects.toThrow('Question 2');
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
@@ -74,7 +73,7 @@ describe('variant B provider boundary', () => {
       calls.push(JSON.parse(String(init?.body)));
       return stream('Transcription sans repères');
     });
-    await expect(createOllamaProvider({ ...settings, correctionMethod: 'generative' }, fetchMock).generate({ ...request, transcription: undefined, images: [{ base64: 'aGVsbG8=', mimeType: 'image/png' }] })).rejects.toThrow('rattachement');
+    await expect(createGradingProvider({ ...settings, correctionMethod: 'generative' }, fetchMock).generate({ ...request, transcription: undefined, images: [{ base64: 'aGVsbG8=', mimeType: 'image/png' }] })).rejects.toThrow('rattachement');
     expect(calls).toHaveLength(1);
     expect(JSON.stringify(calls[0].messages)).toContain('Réponse :');
   });

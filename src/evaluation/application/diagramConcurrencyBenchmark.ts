@@ -8,7 +8,7 @@ import type { VisualChoiceProbe } from '../../shared/ports/visualChoiceProbe.ts'
 import { supportsSharedResponsesContext, type ResponsesRoundMetrics } from '../../shared/domain/sharedResponsesContext.ts';
 import { sharedParentPrefixMode, type MultimodalCampaignMode } from '../../shared/domain/multimodalPrefix.ts';
 import { sumGradeScores } from '../../shared/domain/scorePrecision.ts';
-import { createDecisionDiagramShortcut, diagramSubcriterionPlan, gradeDiagramImages, type DiagramDecisionRun, type CriterionProposal, type OllamaSettings, getRubricSubcriteria, type GradingProvider, type GradingProposal, type SharedDiagramEvent } from '../../correction/api/index.ts';
+import { createDecisionDiagramShortcut, diagramSubcriterionPlan, gradeDiagramImages, type DiagramDecisionRun, type CriterionProposal, type GradingModelSettings, getRubricSubcriteria, type GradingProvider, type GradingProposal, type SharedDiagramEvent } from '../../correction/api/index.ts';
 import { criterionLevels, type CriterionWorkerLevel } from '../../shared/domain/criterionConcurrency.ts';
 import type { ImageInput } from '../../shared/domain/imageInput.ts';
 import { diagramTargetKey } from '../domain/scientificDiagramProtocol.ts';
@@ -71,8 +71,8 @@ export function concurrencyBenchmarkRubric(groups: DiagramBenchmarkGroups) {
 }
 
 interface HybridBenchmark {
-  decision: OllamaSettings;
-  generation: OllamaSettings;
+  decision: GradingModelSettings;
+  generation: GradingModelSettings;
   createDecisionProvider?: () => GradingProvider;
   probe: VisualChoiceProbe;
 }
@@ -113,7 +113,7 @@ export async function measureDiagramConcurrency(fixture: ScientificDiagramFixtur
   zoomSettings?: Pick<AiModelConfiguration, 'smartZoomCopyBudget' | 'smartZoomRejections' | 'inspectionConcurrency'>, hybrid?: HybridBenchmark,
   retainPartialOnCancel = false, scheduling?: {
     mode: AiCallScheduling; repetition: number; onWave?: (wave: AiWave) => void;
-    logprobs?: { settings: OllamaSettings; probe: VisualLogprobProbe };
+    logprobs?: { settings: GradingModelSettings; probe: VisualLogprobProbe };
   }) {
   const rubric = concurrencyBenchmarkRubric(subcriterionMode ? 4 : groups);
   const taskPlan = diagramSubcriterionPlan(rubric);

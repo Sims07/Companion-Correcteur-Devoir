@@ -1,5 +1,5 @@
 import { expect, it, vi } from 'vitest';
-import { createOllamaProvider } from '../../../src/correction/adapters/ai/ollamaProvider.ts';
+import { createGradingProvider } from '../../../src/correction/adapters/ai/gradingProvider.ts';
 import { gradeDiagramImages } from '../../../src/correction/ports/gradeDiagramImages.ts';
 import { clearNetworkHistory, installNetworkInspector, loadNetworkHistory } from '../../../src/shared/adapters/network/networkInspector.ts';
 import { loadGradingHistory } from '../../../src/shared/adapters/network/gradingHistory.ts';
@@ -46,7 +46,7 @@ it('keeps HTTP, syntax, grading and retry outcomes correlated for parallel subcr
   clearNetworkHistory();
   const restore = installNetworkInspector();
   try {
-    const createProvider = () => createOllamaProvider({ endpoint: 'http://localhost:1234/v1/responses', apiCompatible: true,
+    const createProvider = () => createGradingProvider({ endpoint: 'http://localhost:1234/v1/responses', apiCompatible: true,
       analysisModel: 'qwen', correctionMethod: 'generative' }, window.fetch);
     const leaves = ['local', 'out-of-range', 'retry', 'failed'];
     const proposal = await gradeDiagramImages(createProvider(), {

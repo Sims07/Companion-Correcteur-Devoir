@@ -1,5 +1,6 @@
+import { completionServer } from '../../helpers/completionServer.ts';
 import { describe, expect, it, vi } from 'vitest';
-import { createOllamaProvider } from '../../../src/correction/adapters/ai/ollamaProvider.ts';
+import { createGradingProvider } from '../../../src/correction/adapters/ai/gradingProvider.ts';
 import { parseGradingProposal } from '../../../src/correction/domain/grading.ts';
 import { PILOT_CASES, PILOT_RUBRIC } from '../../../src/evaluation/domain/pilotEvaluationProtocol.ts';
 import type { Rubric } from '../../../src/correction/domain/rubric.ts';
@@ -19,13 +20,13 @@ const envelope = (aligned: string) => ({
     ...Object.fromEntries(Array.from({length:5},(_,i)=>['support_'+(i+1),answer('supported')])) },
   usage: { input_tokens: 295, output_tokens: 6 },
 });
-describe('native Ollama System One routing', () => {
+describe('local LM Studio System One routing', () => {
   it('uses Chat only for the photographed copy transcription and System One for kev:latest scoring', async () => {
     const seen: string[] = [];
     const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
       const url = String(input);
       seen.push(url);
-      if (url.endsWith('/api/chat')) {
+      if (url.endsWith('/v1/chat/completions')) {
         return new Response([
           JSON.stringify({ message: { content: 'CO2 et H2O avec lumière produisent du glucose et de l’oxygène dans les chloroplastes.' }, done: false }),
           JSON.stringify({ message: {}, done: true, eval_count: 40, prompt_eval_count: 80 }),
@@ -36,17 +37,17 @@ describe('native Ollama System One routing', () => {
       }
       throw new Error('Endpoint inattendu : ' + url);
     });
-    const provider = createOllamaProvider({
-      endpoint: 'http://localhost:11434', visionModel: 'gemma4e:4b', analysisModel: 'kev:latest',
+    const provider = createGradingProvider({
+      endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true, visionModel: 'gemma4e:4b', analysisModel: 'kev:latest',
       correctionMethod: 'decision',
-    }, fetchMock);
+    }, completionServer(fetchMock));
     await provider.generate({
       question: 'Décrire la photosynthèse', rubric: JSON.stringify(rubric),
       images: [{ fileName: 'copie-1.png', mimeType: 'image/png', base64: 'aGVsbG8=' }],
     });
     expect(seen).toEqual([
-      'http://localhost:11434/api/chat',
-      'http://localhost:11434/v1/systemone',
+      'http://localhost:1234/v1/chat/completions',
+      'http://localhost:1234/v1/systemone',
     ]);
     const chat = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
     expect(chat.model).toBe('gemma4e:4b');
@@ -59,7 +60,7 @@ describe('native Ollama System One routing', () => {
     const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (input) => {
       const url = String(input);
       seen.push(url);
-      if (url.endsWith('/api/chat')) {
+      if (url.endsWith('/v1/chat/completions')) {
         return new Response([
           JSON.stringify({ message: { content: 'CO2 et H2O avec lumière produisent du glucose et de l’oxygène dans les chloroplastes.' }, done: false }),
           JSON.stringify({ message: {}, done: true, eval_count: 40, prompt_eval_count: 80 }),
@@ -70,18 +71,18 @@ describe('native Ollama System One routing', () => {
       }
       throw new Error('Endpoint inattendu : ' + url);
     });
-    const provider = createOllamaProvider({
-      endpoint: 'http://localhost:11434', visionModel: 'gemma4e:4b', analysisModel: 'kev:latest',
+    const provider = createGradingProvider({
+      endpoint: 'http://localhost:1234', visionModel: 'gemma4e:4b', analysisModel: 'kev:latest',
       correctionMethod: 'decision',
-      decisionConnection: { endpoint: 'http://localhost:11435', apiCompatible: false, apiKey: '' },
-    }, fetchMock);
+      decisionConnection: { endpoint: 'http://localhost:1235/v1/responses', apiCompatible: true, apiKey: '' },
+    }, completionServer(fetchMock));
     await provider.generate({
       question: 'Décrire la photosynthèse', rubric: JSON.stringify(rubric),
       images: [{ fileName: 'copie-1.png', mimeType: 'image/png', base64: 'aGVsbG8=' }],
     });
     expect(seen).toEqual([
-      'http://localhost:11434/api/chat',
-      'http://localhost:11435/v1/systemone',
+      'http://localhost:1234/v1/chat/completions',
+      'http://localhost:1235/v1/systemone',
     ]);
     const chat = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
     expect(chat.model).toBe('gemma4e:4b');
@@ -95,15 +96,15 @@ describe('native Ollama System One routing', () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify(envelope('aligned')),{status:200}));
     const diagnostic = vi.fn();
     const onUpdate = vi.fn();
-    const provider = createOllamaProvider({
-      endpoint:'http://localhost:11434',visionModel:'qwen3.5:4b',analysisModel:'d3:4b',
+    const provider = createGradingProvider({
+      endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true,visionModel:'qwen3.5:4b',analysisModel:'d3:4b',
       correctionMethod:'decision',
-    },fetchMock);
+    },completionServer(fetchMock));
     const transcription='Réponse de l\'étudiant\nCO2 et H2O grâce à la lumière produisent le glucose et le O2 dans les chloroplastes.';
     const raw = await provider.generate({question:'Décrire la photosynthèse',rubric:JSON.stringify(rubric),transcription},
       undefined,undefined,undefined,diagnostic,onUpdate);
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock.mock.calls[0][0]).toBe('http://localhost:11434/v1/systemone');
+    expect(fetchMock.mock.calls[0][0]).toBe('http://localhost:1234/v1/systemone');
     const payload=JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
     expect(Object.keys(payload)).toEqual(['model','state','questions']);
     expect(payload).not.toHaveProperty('messages');
@@ -130,16 +131,16 @@ describe('native Ollama System One routing', () => {
       { status: 200 },
     ));
     const diagnostic = vi.fn();
-    const provider = createOllamaProvider({
-      endpoint: 'http://localhost:11434', visionModel: 'qwen3.5:4b', analysisModel: 'tev1:4b',
+    const provider = createGradingProvider({
+      endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true, visionModel: 'qwen3.5:4b', analysisModel: 'tev1:4b',
       correctionMethod: 'decision',
-    }, fetchMock);
+    }, completionServer(fetchMock));
     const raw = await provider.generate({
       question: 'Biologie', rubric: JSON.stringify(PILOT_RUBRIC),
       transcription: testCase.transcription,
     }, undefined, undefined, undefined, diagnostic);
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock.mock.calls[0]![0]).toBe('http://localhost:11434/v1/systemone');
+    expect(fetchMock.mock.calls[0]![0]).toBe('http://localhost:1234/v1/systemone');
     const payload = JSON.parse(String(fetchMock.mock.calls[0]![1]?.body));
     expect(Object.keys(payload.questions)).toHaveLength(21);
     expect(payload.questions.criterion_2_expected_1.instructions).not.toContain(PILOT_RUBRIC.criteria[1]!.description);
@@ -158,19 +159,19 @@ describe('native Ollama System One routing', () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(
       new Response(JSON.stringify({ ...envelope('aligned'), model: 'pplx-decider-flash:4b' }), { status: 200 }),
     );
-    const provider = createOllamaProvider({
-      endpoint: 'http://localhost:11434',
+    const provider = createGradingProvider({
+      endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true,
       visionModel: 'gemma4e:4b',
       analysisModel: 'pplx-decider-flash:4b',
       correctionMethod: 'decision',
-    }, fetchMock);
+    }, completionServer(fetchMock));
     const raw = await provider.generate({
       question: 'Décrire la photosynthèse',
       rubric: JSON.stringify(rubric),
       transcription: "Réponse de l'étudiant\nCO2 et H2O grâce à la lumière produisent le glucose et le O2 dans les chloroplastes.",
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock.mock.calls[0][0]).toBe('http://localhost:11434/v1/systemone');
+    expect(fetchMock.mock.calls[0][0]).toBe('http://localhost:1234/v1/systemone');
     const request = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
     expect(request).toMatchObject({ model: 'pplx-decider-flash:4b', state: expect.any(String), questions: expect.any(Object) });
     expect(request).not.toHaveProperty('messages');
@@ -180,20 +181,20 @@ describe('native Ollama System One routing', () => {
 
   it('uses classic Chat routing when classic mode is explicitly selected, regardless of the model name', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response('Unsupported API', { status: 400 }));
-    const provider = createOllamaProvider({
-      endpoint: 'http://localhost:11434', visionModel: 'gemma4e:4b',
+    const provider = createGradingProvider({
+      endpoint: 'http://localhost:1234', visionModel: 'gemma4e:4b',
       analysisModel: 'pplx-decider-flash:4b', correctionMethod: 'generative',
-    }, fetchMock);
+    }, completionServer(fetchMock));
     await expect(provider.generate({
       question: 'Décrire la photosynthèse', rubric: JSON.stringify(rubric), transcription: 'Réponse.',
     })).rejects.toThrow();
     expect(fetchMock).toHaveBeenCalled();
-    expect(fetchMock.mock.calls[0][0]).toBe('http://localhost:11434/api/chat');
+    expect(fetchMock.mock.calls[0][0]).toBe('http://localhost:1234/v1/chat/completions');
   });
 
   it('flags a mismatched rubric and copy for teacher review rather than granting points', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify(envelope('different')),{status:200}));
-    const provider = createOllamaProvider({endpoint:'http://localhost:11434',visionModel:'qwen3.5:4b',analysisModel:'d3:4b',correctionMethod:'decision'},fetchMock);
+    const provider = createGradingProvider({endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true,visionModel:'qwen3.5:4b',analysisModel:'d3:4b',correctionMethod:'decision'},completionServer(fetchMock));
     const raw=await provider.generate({question:'Devoir de biologie',rubric:JSON.stringify(rubric),transcription:'Réponse de l\'étudiant\nLa respiration cellulaire produit de l\'ATP avec la mitochondrie.'});
     const parsed=parseGradingProposal(raw,rubric);
     expect(parsed.scoreIncomplete).toBe(true);
@@ -203,22 +204,22 @@ describe('native Ollama System One routing', () => {
   });
   it('reports native API mismatch directly without sending a second chat request', async () => {
     const fetchMock=vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({error:'Unsupported API'}),{status:400}));
-    const provider=createOllamaProvider({endpoint:'http://localhost:11434',visionModel:'vision:4b',analysisModel:'d3:4b',correctionMethod:'decision'},fetchMock);
+    const provider=createGradingProvider({endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true,visionModel:'vision:4b',analysisModel:'d3:4b',correctionMethod:'decision'},completionServer(fetchMock));
     await expect(provider.generate({question:'Photosynthèse',rubric:JSON.stringify(rubric),transcription:'Réponse.'})).rejects.toThrow(/HTTP 400/);
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(fetchMock.mock.calls[0][0]).toBe('http://localhost:11434/v1/systemone');
+    expect(fetchMock.mock.calls[0][0]).toBe('http://localhost:1234/v1/systemone');
   });
   it('never auto-overrides a classic-mode user selection based on a known decision model name', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response('Unsupported API', { status: 400 }));
-    const provider = createOllamaProvider({
-      endpoint: 'http://localhost:11434', visionModel: 'vision:4b',
+    const provider = createGradingProvider({
+      endpoint: 'http://localhost:1234', visionModel: 'vision:4b',
       analysisModel: 'd3:4b', correctionMethod: 'generative',
-    }, fetchMock);
+    }, completionServer(fetchMock));
     await expect(provider.generate({
       question: 'Photosynthèse', rubric: JSON.stringify(rubric), transcription: 'Réponse.',
     })).rejects.toThrow();
     expect(fetchMock).toHaveBeenCalled();
-    expect(fetchMock.mock.calls[0][0]).toBe('http://localhost:11434/api/chat');
+    expect(fetchMock.mock.calls[0][0]).toBe('http://localhost:1234/v1/chat/completions');
   });
   it('grades a complete four-criterion, twenty-point rubric in ONE native request, without withholding low-probability proposals', async () => {
     const fullRubric: Rubric = {
@@ -246,9 +247,9 @@ describe('native Ollama System One routing', () => {
       usage:{input_tokens:1200,output_tokens:0},
     };
     const fetchMock=vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify(native),{status:200}));
-    const provider=createOllamaProvider({
-      endpoint:'http://localhost:11434',visionModel:'qwen3.5:4b',analysisModel:'d3:4b',correctionMethod:'decision',
-    },fetchMock);
+    const provider=createGradingProvider({
+      endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true,visionModel:'qwen3.5:4b',analysisModel:'d3:4b',correctionMethod:'decision',
+    },completionServer(fetchMock));
     const raw=await provider.generate({
       question:'Quatre questions de biologie',rubric:JSON.stringify(fullRubric),
       transcription:'Réponse de l\'étudiant\nLa photosynthèse se déroule dans les chloroplastes avec la lumière. La respiration produit ATP dans les mitochondries. La génétique repose sur les chromosomes et ADN. En écologie, les êtres vivants interagissent.',

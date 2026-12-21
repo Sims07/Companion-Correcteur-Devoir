@@ -3,7 +3,7 @@ import { awaitOrAbort } from '../../shared/domain/awaitOrAbort.ts';
 import { describeAiConnectionFailure } from '../../shared/domain/aiConnectionDiagnostic.ts';
 import type { AiModelConfiguration, AiModelOption } from '../../shared/domain/aiModelProfiles.ts';
 import type { PublishedMethod } from '../../ai-engine/api/profile.ts';
-import type { OllamaSettings } from '../../correction/ports/aiProvider.ts';
+import type { GradingModelSettings } from '../../correction/ports/aiProvider.ts';
 import type { OperationalConfigurationStorage } from '../../correction/ports/operationalConfigurationStorage.ts';
 import type { CorrectionWorkspaceService } from '../../correction/application/correctionWorkspaceService.ts';
 import { previousMethod, selectStandardMethod } from '../../correction/application/adoptExecutionProfile.ts';
@@ -23,7 +23,7 @@ export type TeacherConnectionFeedback = {
 };
 
 export function useTeacherAiConfiguration(
-  service: Pick<CorrectionWorkspaceService, 'discoverCompatibleModels' | 'listModels' | 'checkReady' | 'probeVisualChoice' | 'probeVisualLogprobs'>,
+  service: Pick<CorrectionWorkspaceService, 'discoverCompatibleModels' | 'checkReady' | 'probeVisualChoice' | 'probeVisualLogprobs'>,
   workload: CorrectionWorkload, readLegacyConfiguration: () => AiModelConfiguration,
   operationalStorage?: OperationalConfigurationStorage,
   listMethods?: () => Promise<PublishedMethod[]>,
@@ -91,7 +91,7 @@ export function useTeacherAiConfiguration(
       teacherConfigurationIssue = cause instanceof Error ? cause.message : 'La configuration de correction est incompatible.';
   }
   const teacherConnection = operationalTransport(operationalConfiguration.primary);
-  const teacherSettings: OllamaSettings = teacherExecution?.standard ?? { ...teacherConnection, analysisModel: '', visionModel: '' };
+  const teacherSettings: GradingModelSettings = teacherExecution?.standard ?? { ...teacherConnection, analysisModel: '', visionModel: '' };
   const teacherDiagramSettings = teacherExecution?.diagram ?? teacherSettings;
   const teacherGenerationModel = operationalConfiguration.primary.model;
   const teacherVisionModel = teacherSettings.visionModel ?? '';
@@ -118,12 +118,10 @@ export function useTeacherAiConfiguration(
     teacherConnectionRequest.current = { id, controller };
     const write = (value: TeacherConnectionFeedback) => setTeacherConnectionFeedback(current => ({ ...current, [id]: value }));
     write({ status: 'running', startedAt: Date.now(), message: 'Test en cours · lecture des modèles du serveur…' });
-    const { endpoint, apiCompatible, apiKey } = operationalTransport(connection);
+    const { endpoint, apiKey } = operationalTransport(connection);
     try {
       checkOperationalAddress(connection);
-      const models = await awaitOrAbort(async () => apiCompatible
-        ? service.discoverCompatibleModels?.(endpoint, apiKey, controller.signal)
-        : service.listModels(endpoint, controller.signal), controller.signal);
+      const models = await awaitOrAbort(async () => service.discoverCompatibleModels?.(endpoint, apiKey, controller.signal), controller.signal);
       controller.signal.throwIfAborted();
       write({ status: 'success', models, message: models?.length
         ? `Connexion réussie · ${models.length} modèle(s) détecté(s).`

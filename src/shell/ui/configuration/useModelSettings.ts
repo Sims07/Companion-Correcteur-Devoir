@@ -1,6 +1,6 @@
 import type { CriterionLevel, DiagramGranularity } from '../../../shared/domain/criterionConcurrency.ts';
 import { useState } from 'react';
-import type { DiagnosticStrategy, OllamaModel } from '../../../correction/ports/aiProvider.ts';
+import type { DiagnosticStrategy, DiscoveredModel } from '../../../correction/ports/aiProvider.ts';
 import {
   aiModelRoles, correctionModelFor, type AiModelConfiguration, type AiModelProfile,
   type AnalysisReasoningEffort,
@@ -13,7 +13,7 @@ export function useModelSettings() {
 
   const [initialSettings] = useState(readAiModelConfiguration);
   const [endpoint, setEndpoint] = useState(() => initialSettings.endpoint);
-  const [apiCompatible, setApiCompatible] = useState(() => initialSettings.apiCompatible);
+  const apiCompatible = true;
   const [apiKey, setApiKey] = useState(() => initialSettings.apiKey);
   const [visionModel, setVisionModel] = useState(() => initialSettings.visionModel);
   const [transcriptionTokenLimit, setTranscriptionTokenLimit] = useState(() => initialSettings.transcriptionTokenLimit);
@@ -62,13 +62,13 @@ export function useModelSettings() {
   const [managingAiProfiles, setManagingAiProfiles] = useState(false);
   const [managingEvaluationProfiles, setManagingEvaluationProfiles] = useState(false);
 
-  const [detectedModels, setDetectedModels] = useState<OllamaModel[]>([]);
+  const [detectedModels, setDetectedModels] = useState<DiscoveredModel[]>([]);
   const availableModels = detectedModels.map(model => model.name);
 
   return {
     visionModel, analysisModel, setGenerativeModel, generativeModel, setVisionModel, correctionMethod,
     setDecisionModel, aiModelProfiles, setDetectedModels, setEndpoint, endpoint, apiCompatible,
-    analysisThinking, setOmitReasoningParameter, setApiCompatible, setApiKey, setAnalysisThinking,
+    analysisThinking, setOmitReasoningParameter, setApiKey, setAnalysisThinking,
     setAnalysisReasoningEffort, apiKey, diagnosticThinking, omitReasoningParameter, decisionModel,
     transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty,
     transcriptionPenaltyParameter, transcriptionFrequencyPenalty, secondAnalysisModel, arbitratorModel,

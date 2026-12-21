@@ -8,7 +8,7 @@ import { sendLmStudioZoomDiagramTurn } from '../../../shared/adapters/ai/lmStudi
 import { aiTransport } from '../../../shared/domain/lmStudioTransport.ts';
 import { annotateNetworkRequest } from '../../../shared/ports/networkRequestMetadata.ts';
 import { resizeVisionImage } from '../../../shared/adapters/image/resizeVisionImage.ts';
-import { readGenerationStream } from './ollamaProvider.ts';
+import { readGenerationStream } from './gradingProvider.ts';
 
 export async function generateCopyAnnotations(
   images: readonly ImageInput[],
@@ -49,8 +49,7 @@ export async function generateCopyAnnotations(
   const turn = {
     model, store: false, think, omitReasoningParameter: settings.omitReasoningParameter,
     options: { num_predict: Math.max(2048, deductions.length * 200 + 1024) },
-    messages: [{ role: 'user', content: prompt, images: pages.map((image) => settings.apiCompatible
-      ? `data:${image.mimeType};base64,${image.base64}` : image.base64) }],
+    messages: [{ role: 'user', content: prompt, images: pages.map((image) => `data:${image.mimeType};base64,${image.base64}`) }],
   };
   // Network redirects are blocked even when the initial endpoint is private.
   const localFetch: typeof fetch = (input, init) => {
@@ -60,18 +59,16 @@ export async function generateCopyAnnotations(
   };
   const init = annotateNetworkRequest({
     method: 'POST', redirect: 'error', signal, headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ model, think: transport === 'ollama' && think === 'on' ? true : think, options: turn.options, messages: turn.messages, stream: false, format: 'json' }),
+    body: JSON.stringify({ model, think: think, options: turn.options, messages: turn.messages, stream: false, format: 'json' }),
   }, 'Générer les annotations de copie', 'Modèle local : ' + model);
 
   onPhase('waiting');
-  const providerFetch = transport === 'openai'
-    ? createOpenAiCompatibleFetch({ endpoint, apiKey: settings.apiKey, omitReasoningParameter: settings.omitReasoningParameter }, localFetch)
-    : localFetch;
+  const providerFetch = createOpenAiCompatibleFetch({ endpoint, apiKey: settings.apiKey, omitReasoningParameter: settings.omitReasoningParameter }, localFetch);
   const response = transport === 'lmstudio-chat'
     ? await sendLmStudioDiagramTurn(endpoint, settings.apiKey, {}, turn, init, localFetch, () => {})
     : transport === 'lmstudio-responses'
       ? await sendLmStudioZoomDiagramTurn(endpoint, settings.apiKey, {}, turn, [], init, localFetch, () => {}, undefined, false)
-      : await providerFetch(endpoint + '/api/chat', init);
+      : await providerFetch(endpoint + '/v1/chat/completions', init);
   if (!response.ok) throw new Error(`Le modèle local a refusé la génération (HTTP ${response.status}). Vérifiez le modèle de vision et ses réglages.`);
   onPhase('receiving');
   let content: string;

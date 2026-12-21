@@ -9,7 +9,7 @@ const prepared = {
 };
 
 describe('System One transport with direct image proof', () => {
-  it('sends bare image base64 to Ollama, never to observability, and does not stream', async () => {
+  it('sends an image data URL to LM Studio, never to observability, and does not stream', async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({
       answers: { forks: { type: 'choice', choice: 'present', confidence: 0.9, probabilities: { present: 0.9 } } },
       usage: { input_tokens: 42, output_tokens: 0 },
@@ -23,11 +23,11 @@ describe('System One transport with direct image proof', () => {
     expect(fetchImpl).toHaveBeenCalledTimes(1);
     expect(fetchImpl.mock.calls[0]?.[0]).toBe('http://localhost:11434/v1/systemone');
     const body = JSON.parse(String(fetchImpl.mock.calls[0]?.[1]?.body));
-    expect(body.images).toEqual(['aGVsbG8=']);
+    expect(body.images).toEqual(['data:image/jpeg;base64,aGVsbG8=']);
     expect(body).not.toHaveProperty('messages');
     expect(body).not.toHaveProperty('stream');
     const trace = diagnostic.mock.calls[0]?.[0];
-    expect(trace.requestMetadata).toMatchObject({ stream: false, imageCount: 1, provider: 'ollama', transport: 'system-one' });
+    expect(trace.requestMetadata).toMatchObject({ stream: false, imageCount: 1, provider: 'openai-compatible', transport: 'system-one' });
     expect(trace.promptId).toBe('decision.system-one-visual');
     expect(trace.promptVersion).toBe(7);
     expect(trace.requestPayload).toContain('[IMAGE_REDACTED]');

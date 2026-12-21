@@ -13,12 +13,12 @@ afterEach(() => window.localStorage.removeItem('companion:radar-method-exclusion
 
 const profile = {
   id: 'profile-1', name: 'Qwen', mode: 'single' as const, updatedAt: '2026-11-15T09:00:00Z',
-  configuration: { ...defaultAiModelConfiguration, analysisModel: 'qwen:4b',
+  configuration: { ...defaultAiModelConfiguration, endpoint: 'http://localhost:1234', analysisModel: 'qwen:4b',
     visionModel: 'qwen:4b', correctionMethod: 'generative' as const },
 };
 const history: BiologyRadarObservation[] = [{
   id: 'case-a', profileId: 'profile-1', profile: 'Qwen', model: 'qwen:4b',
-  provider: 'ollama', method: 'generative', protocol: 'contract', caseId: 'A',
+  provider: 'openai-compatible', method: 'generative', protocol: 'contract', caseId: 'A',
   recordedAt: '2026-11-15T10:00:00Z', status: 'success', score: 8, referenceScore: 8,
   decisions: Array.from({length: 10}, (_, index) => ({
     id: 'criterion-'+index, expected: (index % 2) as 0 | 1, awarded: index % 2,
@@ -197,7 +197,7 @@ it('excludes a named biological variant from both the gallery and automatic futu
   const props = { entries:[], history:[history[0]!, decision], profiles:[profile], model:'qwen:4b',
     choose:vi.fn(), busy:false, manage:vi.fn(), details:vi.fn(), campaigns:vi.fn(),
     runScience:vi.fn(), runBiology:vi.fn(), runBiologyBatch:batch, initialLab:'biology' as const };
-  const label = biologyRunMethodLabel('contract', 'generative', 'ollama');
+  const label = biologyRunMethodLabel('contract', 'generative', 'openai-compatible');
   try {
     await act(async () => root.render(createElement(EvaluationRadarHome, props)));
     const cardNames = [...node.querySelectorAll('.lab-radar-gallery-card strong')]

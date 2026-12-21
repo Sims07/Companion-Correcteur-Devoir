@@ -1,3 +1,4 @@
+import { completionFixture } from './helpers/chatCompletions.ts';
 import { chooseEvaluationModel } from './helpers/evaluation-models';
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
@@ -35,13 +36,15 @@ test('scientific batteries explain the exact 10-point rubric and personal diagra
 test('Qwen direct diagram repairs missing evidence and exports all 19 decisions without OCR', async ({ page }) => {
   await page.addInitScript(() => localStorage.setItem('companion-correcteur:ollama-profiles:v1', JSON.stringify([{
     id: 'qwen-direct', name: 'Qwen direct', mode: 'single', updatedAt: '2026-11-08T00:00:00Z',
-    configuration: { endpoint: 'http://localhost:11434', apiCompatible: false, apiKey: '',
+    configuration: { endpoint: 'http://localhost:1234/v1/chat/completions', apiCompatible: true, apiKey: '',
       visionModel: 'unused-ocr', analysisModel: 'qwen3.5:4b', correctionMethod: 'generative',
       secondAnalysisModel: '', arbitratorModel: '',
       diagnosticStrategy: 'single', analysisThinking: false, criterionByCriterion: false },
   }])));
   const payloads: Record<string, any>[] = [];
-  await page.route('http://localhost:11434/**', async route => {
+  await page.route('http://localhost:1234/**', async rawRoute => {
+  const route = completionFixture(rawRoute);
+  if (new URL(route.request().url()).pathname === '/v1/models') return route.fulfill({ json: { data: [] } });
     const path = new URL(route.request().url()).pathname;
     const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*',
       'access-control-allow-methods': 'GET,POST,OPTIONS' };
@@ -49,7 +52,7 @@ test('Qwen direct diagram repairs missing evidence and exports all 19 decisions 
     if (path === '/api/tags') return route.fulfill({ headers, json: { models: [{ name: 'qwen3.5:4b' }] } });
     if (path === '/api/ps') return route.fulfill({ headers, json: { models: [] } });
     const body = route.request().postDataJSON();
-    if (path === '/api/chat' && body.messages?.[0]?.images?.length) {
+    if (path === '/v1/chat/completions' && body.messages?.[0]?.images?.length) {
       payloads.push(body);
       const criteria = Object.fromEntries(SCIENTIFIC_DIAGRAM_FIXTURE_RUBRIC.criteria.map(c => [c.id, {
         evidence: 'Observation visible', confidence: 'medium', questionForTeacher: '',
@@ -144,8 +147,8 @@ test('manual D/E sends the saved LM Studio reasoning level for real grading requ
 
 test('a scientific diagram protocol accepts a photo, rubric, teacher decisions and saved models', async ({ page }) => {
   const configuration = {
-    endpoint: 'http://localhost:11434',
-    apiCompatible: false, apiKey: '', visionModel: '',
+    endpoint: 'http://localhost:1234/api/v1/chat',
+    apiCompatible: true, apiKey: '', visionModel: '',
     transcriptionTokenLimit: 2048, transcriptionPromptMode: 'auto',
     transcriptionRepeatPenalty: 1.05, transcriptionPenaltyParameter: 'none',
     transcriptionFrequencyPenalty: 0, analysisModel: 'd1:3b',
@@ -208,8 +211,8 @@ test('a scientific diagram protocol accepts a photo, rubric, teacher decisions a
 
 test('the scientific-diagram lab exposes an explicit multimodal comparison independently from teacher correction', async ({ page }) => {
   const configuration = {
-    endpoint: 'http://localhost:11434',
-    apiCompatible: false, apiKey: '', visionModel: 'glm-ocr:4b',
+    endpoint: 'http://localhost:1234/v1/chat/completions',
+    apiCompatible: true, apiKey: '', visionModel: 'glm-ocr:4b',
     transcriptionTokenLimit: 2048, transcriptionPromptMode: 'auto',
     transcriptionRepeatPenalty: 1.05, transcriptionPenaltyParameter: 'none',
     transcriptionFrequencyPenalty: 0, analysisModel: 'qwen3.5:9b',
@@ -247,7 +250,7 @@ test('the scientific-diagram lab exposes an explicit multimodal comparison indep
 
 test('a personal diagram runs once without teacher references and exports a readable result', async ({ page }) => {
   const configuration = {
-    endpoint: 'http://localhost:11434', apiCompatible: false, apiKey: '',
+    endpoint: 'http://localhost:1234/v1/chat/completions', apiCompatible: true, apiKey: '',
     visionModel: '', analysisModel: 'qwen3.5:4b', correctionMethod: 'generative',
     secondAnalysisModel: '', arbitratorModel: '', diagnosticStrategy: 'single',
     analysisThinking: false, criterionByCriterion: true,
@@ -259,7 +262,9 @@ test('a personal diagram runs once without teacher references and exports a read
     updatedAt: '2026-11-15T00:00:00Z', configuration });
 
   const chatPayloads: Record<string, any>[] = [];
-  await page.route('http://localhost:11434/**', async route => {
+  await page.route('http://localhost:1234/**', async rawRoute => {
+  const route = completionFixture(rawRoute);
+  if (new URL(route.request().url()).pathname === '/v1/models') return route.fulfill({ json: { data: [] } });
     const path = new URL(route.request().url()).pathname;
     const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*',
       'access-control-allow-methods': 'GET,POST,OPTIONS' };
@@ -267,7 +272,7 @@ test('a personal diagram runs once without teacher references and exports a read
     if (path === '/api/tags') return route.fulfill({ headers, json: { models: [{ name: 'qwen3.5:4b' }] } });
     if (path === '/api/ps') return route.fulfill({ headers, json: { models: [] } });
     if (path === '/api/show') return route.fulfill({ headers, json: { capabilities: ['completion', 'vision'] } });
-    if (path === '/api/chat') {
+    if (path === '/v1/chat/completions') {
       chatPayloads.push(route.request().postDataJSON());
       return route.fulfill({ headers, contentType: 'application/x-ndjson', body:
         JSON.stringify({ message: { content: JSON.stringify({ criteria: {

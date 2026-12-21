@@ -2,14 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import { FilePicker } from '../../shared/ui/components/FilePicker.tsx';
 import { Button, StatusNotice } from '../../shared/ui/design-system/index.ts';
 import { summarizeDirectRubric, type DirectRubricPage } from '../domain/directRubricRead.ts';
-import type { OllamaSettings } from '../ports/aiProvider.ts';
-import type { OllamaGateway } from '../ports/correctionWorkspace.ts';
+import type { GradingModelSettings } from '../ports/aiProvider.ts';
+import type { GradingModelGateway } from '../ports/correctionWorkspace.ts';
 
 const points = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 8 });
 
 export function DirectRubricExperiment({ read, settings, disabled }: {
-  read: NonNullable<OllamaGateway['readRubricPdfDirectly']>;
-  settings: OllamaSettings;
+  read: NonNullable<GradingModelGateway['readRubricPdfDirectly']>;
+  settings: GradingModelSettings;
   disabled: boolean;
 }) {
   const request = useRef<AbortController | null>(null);

@@ -3,8 +3,8 @@ import { createBackgroundCorrectionService } from '../../src/correction/applicat
 import { createBackgroundCorrection } from '../../src/correction/domain/backgroundCorrection.ts';
 import type { BackgroundCorrectionJob } from '../../src/correction/domain/backgroundCorrection.ts';
 import type { BackgroundCorrectionRepository } from '../../src/correction/ports/backgroundCorrectionRepository.ts';
-import type { OllamaGateway } from '../../src/correction/ports/correctionWorkspace.ts';
-import type { GradingRequest, OllamaSettings } from '../../src/correction/ports/aiProvider.ts';
+import type { GradingModelGateway } from '../../src/correction/ports/correctionWorkspace.ts';
+import type { GradingRequest, GradingModelSettings } from '../../src/correction/ports/aiProvider.ts';
 import type { RubricCriterion } from '../../src/correction/domain/rubric.ts';
 
 const criteria: RubricCriterion[] = [
@@ -54,10 +54,9 @@ function createHarness(method: 'decision' | 'generative', analysisModel: string)
   });
   const workspace = {
     checkReady: vi.fn(async () => undefined),
-    prewarmModel: vi.fn(async () => undefined),
     createProvider: vi.fn(() => ({ id: 'fake-model', generate })),
-  } as unknown as OllamaGateway;
-  const settings: OllamaSettings = {
+  } as unknown as GradingModelGateway;
+  const settings: GradingModelSettings = {
     endpoint: 'http://localhost:11434', visionModel: 'qwen3.5:4b', analysisModel,
     correctionMethod: method, autoBackgroundCorrection: false,
   };

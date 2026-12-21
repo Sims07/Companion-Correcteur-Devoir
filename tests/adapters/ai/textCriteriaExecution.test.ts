@@ -1,5 +1,6 @@
+import { completionServer, readCompletionRequest } from '../../helpers/completionServer.ts';
 import { expect, it, vi } from 'vitest';
-import { createOllamaProvider } from '../../../src/correction/adapters/ai/ollamaProvider.ts';
+import { createGradingProvider } from '../../../src/correction/adapters/ai/gradingProvider.ts';
 
 const question = 'Comparer deux observations.';
 const transcription = 'Une observation synthétique et correctement justifiée.';
@@ -23,15 +24,15 @@ it('runs at most eight text criteria concurrently and merges out-of-order result
   let active = 0;
   let peak = 0;
   const fetcher = vi.fn<typeof fetch>(async (_url, init) => {
-    const id = JSON.parse(String(init?.body)).format.properties.criterionId.enum[0] as string;
+    const id = readCompletionRequest(String(init?.body)).format.properties.criterionId.enum[0] as string;
     peak = Math.max(peak, ++active);
     await new Promise<void>(resolve => running.push({ id, resolve }));
     active--;
     return new Response(JSON.stringify({ message: { content: proposal(id) }, done: true, done_reason: 'stop' }) + '\n',
       { headers: { 'Content-Type': 'application/x-ndjson' } });
   });
-  const provider = createOllamaProvider({ endpoint: 'http://localhost:11434', model: 'test',
-    textCriteriaExecution: { concurrency: 8, sharedContext: false } }, fetcher);
+  const provider = createGradingProvider({ endpoint: 'http://localhost:11434', model: 'test',
+    textCriteriaExecution: { concurrency: 8, sharedContext: false } }, completionServer(fetcher));
   const pending = provider.generate(request(10));
   await vi.waitFor(() => expect(running).toHaveLength(8));
   running[7].resolve();
@@ -58,8 +59,8 @@ it.each([false, true])('shares one local Responses parent and recovers a rejecte
     return new Response('data: ' + JSON.stringify({ choices: [{ delta: { content: proposal(id) }, finish_reason: 'stop' }] })
       + '\n\ndata: [DONE]\n\n', { headers: { 'Content-Type': 'text/event-stream' } });
   });
-  const provider = createOllamaProvider({ endpoint: 'https://macmini.local/v1/responses', apiCompatible: true,
-    model: 'test', textCriteriaExecution: { concurrency: 1, sharedContext: true } }, fetcher);
+  const provider = createGradingProvider({ endpoint: 'https://macmini.local/v1/responses', apiCompatible: true,
+    model: 'test', textCriteriaExecution: { concurrency: 1, sharedContext: true } }, completionServer(fetcher));
   const result = JSON.parse(await provider.generate(request(2)));
   expect(result.criteria.map((criterion: { criterionId: string }) => criterion.criterionId)).toEqual(['c0', 'c1']);
   const calls = fetcher.mock.calls.map(([url, init]) => ({ url: String(url), body: JSON.parse(String(init?.body)), redirect: init?.redirect }));
@@ -88,8 +89,8 @@ it('keeps a contracted question on its scoped text instead of attaching a full-c
     const output = JSON.stringify({ choices: [{ delta: { content: proposal('c0') }, finish_reason: 'stop' }] });
     return new Response(`data: ${output}\n\ndata: [DONE]\n\n`, { headers: { 'Content-Type': 'text/event-stream' } });
   });
-  const provider = createOllamaProvider({ endpoint: 'https://macmini.local/v1/responses', apiCompatible: true,
-    model: 'test', textCriteriaExecution: { concurrency: 2, sharedContext: true } }, fetcher);
+  const provider = createGradingProvider({ endpoint: 'https://macmini.local/v1/responses', apiCompatible: true,
+    model: 'test', textCriteriaExecution: { concurrency: 2, sharedContext: true } }, completionServer(fetcher));
   const contract = { question: { id: '1', instruction: 'Justifier le choix.' }, expectedRelation: 'Justification',
     acceptedAlternatives: '', contradictions: '' };
   await provider.generate({ question, transcription: fullCopy, rubric: JSON.stringify({ title: 'Test',
@@ -112,8 +113,8 @@ it('retries a Responses branch cut at the output limit despite completed status'
     return calls.length === 1 ? responses('resp_cut', truncated, body.max_output_tokens)
       : responses('resp_valid', proposal('c0'), body.max_output_tokens);
   });
-  const provider = createOllamaProvider({ endpoint: 'https://macmini.local/v1/responses', apiCompatible: true,
-    model: 'test', thinking: false, textCriteriaExecution: { concurrency: 1, sharedContext: true } }, fetcher);
+  const provider = createGradingProvider({ endpoint: 'https://macmini.local/v1/responses', apiCompatible: true,
+    model: 'test', thinking: false, textCriteriaExecution: { concurrency: 1, sharedContext: true } }, completionServer(fetcher));
   expect(JSON.parse(await provider.generate(request(1))).finalScore).toBe(1);
   expect(calls.map(call => call.max_output_tokens)).toEqual([1024, 2048]);
   expect(calls.map(call => call.previous_response_id)).toEqual(['resp_text_parent', 'resp_text_parent']);
@@ -135,8 +136,8 @@ it('reserves more space for nine detailed subcriteria without enabling Thinking'
     // Complete JSON exactly at the budget must NOT trigger a retry.
     return responses('resp_dense', result, body.max_output_tokens);
   });
-  const provider = createOllamaProvider({ endpoint: 'https://macmini.local/v1/responses', apiCompatible: true,
-    model: 'test', thinking: false, detailedJustifications: true, textCriteriaExecution: { concurrency: 1, sharedContext: true } }, fetcher);
+  const provider = createGradingProvider({ endpoint: 'https://macmini.local/v1/responses', apiCompatible: true,
+    model: 'test', thinking: false, detailedJustifications: true, textCriteriaExecution: { concurrency: 1, sharedContext: true } }, completionServer(fetcher));
   expect(JSON.parse(await provider.generate({ question, transcription, rubric }))).toMatchObject({
     finalScore: 9, criteria: [{ subcriteria: subcriteria.map(({ id }) => ({ subcriterionId: id, rationale: 'L’observation explique ce point.' })) }],
   });
@@ -152,9 +153,9 @@ it('honors a manual ceiling and does not waste a second call at the same exhaust
     if (body.store) return responses('resp_text_parent', 'OK');
     return responses('resp_cut', '{"criterionId":"c0","rationale":"Cou', body.max_output_tokens);
   });
-  const provider = createOllamaProvider({ endpoint: 'https://macmini.local/v1/responses', apiCompatible: true,
+  const provider = createGradingProvider({ endpoint: 'https://macmini.local/v1/responses', apiCompatible: true,
     model: 'test', thinking: false, gradingOutputTokens: 4096,
-    textCriteriaExecution: { concurrency: 1, sharedContext: true } }, fetcher);
+    textCriteriaExecution: { concurrency: 1, sharedContext: true } }, completionServer(fetcher));
   await expect(provider.generate(request(1))).rejects.toThrow('Critère 0 : limite de génération atteinte');
   expect(fetcher).toHaveBeenCalledTimes(2);
   expect(JSON.parse(String(fetcher.mock.calls[1][1]?.body))).toMatchObject({ max_output_tokens: 4096, reasoning: { effort: 'none' } });

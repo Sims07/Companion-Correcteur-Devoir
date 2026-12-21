@@ -1,5 +1,6 @@
+import { completionServer, readCompletionRequest } from '../../helpers/completionServer.ts';
 import { describe, expect, it, vi } from 'vitest';
-import { createOllamaProvider } from '../../../src/correction/adapters/ai/ollamaProvider.ts';
+import { createGradingProvider } from '../../../src/correction/adapters/ai/gradingProvider.ts';
 import { parseGradingProposal } from '../../../src/correction/domain/grading.ts';
 import { PILOT_RUBRIC } from '../../../src/evaluation/domain/pilotEvaluationProtocol.ts';
 
@@ -24,10 +25,10 @@ describe('incremental Ollama generative fallback without invented penalties', ()
         { subcriterionId: 'p2', points: -1, evidence: 'n’a pas besoin de lumière' },
       ],
     }));
-    const provider = createOllamaProvider({
+    const provider = createGradingProvider({
       endpoint: 'http://localhost:11434', visionModel: 'qwen3.5:4b',
       analysisModel: 'qwen3.5:4b', correctionMethod: 'generative', criterionByCriterion: true,
-    }, fetchMock);
+    }, completionServer(fetchMock));
     const raw = await provider.generate({
       question: 'Décrire la photosynthèse selon le barème.',
       rubric: JSON.stringify(rubric),
@@ -56,10 +57,10 @@ describe('incremental Ollama generative fallback without invented penalties', ()
       })),
     };
     const fetchMock = vi.fn<typeof fetch>().mockImplementation(async () => stream(payload));
-    const provider = createOllamaProvider({
+    const provider = createGradingProvider({
       endpoint: 'http://localhost:11434', visionModel: 'test',
       analysisModel: 'test', correctionMethod: 'generative', criterionByCriterion: true,
-    }, fetchMock);
+    }, completionServer(fetchMock));
     const generate = () => provider.generate({ question: 'Analyser.', rubric: JSON.stringify(testRubric), transcription: evidence.join(' ') });
     if (missingChildEvidence) {
       await expect(generate()).rejects.toThrow(/Analyse incomplète/);
@@ -83,10 +84,10 @@ describe('incremental Ollama generative fallback without invented penalties', ()
         { subcriterionId: 'p2', points: 0, evidence: '' },
       ],
     }));
-    const provider = createOllamaProvider({
+    const provider = createGradingProvider({
       endpoint: 'http://localhost:11434', visionModel: 'qwen3.5:4b',
       analysisModel: 'qwen3.5:4b', correctionMethod: 'generative', criterionByCriterion: true,
-    }, fetchMock);
+    }, completionServer(fetchMock));
     const raw = await provider.generate({
       question: 'Décrire la photosynthèse selon le barème.',
       rubric: JSON.stringify(rubric), transcription: 'Réponse de l’étudiant\nLa photosynthèse se déroule dans les chloroplastes.',
@@ -109,11 +110,11 @@ it.each([true, false])('keeps each justification in the same model call (increme
   };
   const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(stream(criterionByCriterion
     ? score : { summary: 'Correction test.', criteria: [score], questionsForTeacher: [], finalScore: 1 }));
-  const provider = createOllamaProvider({
+  const provider = createGradingProvider({
     endpoint: 'http://localhost:11434', visionModel: 'test', analysisModel: 'test',
     correctionMethod: 'generative', criterionByCriterion, detailedJustifications: true,
     ...(!criterionByCriterion ? { diagnosticStrategy: 'single' as const } : {}),
-  }, fetchMock);
+  }, completionServer(fetchMock));
   const raw = await provider.generate({
     question: 'Décrire la photosynthèse selon le barème.',
     rubric: JSON.stringify(rubric), transcription: 'Réponse de l’étudiant\nLa photosynthèse se déroule dans les chloroplastes.',
@@ -122,7 +123,7 @@ it.each([true, false])('keeps each justification in the same model call (increme
   expect(result.criteria[0]?.subcriteria?.map(sub => sub.rationale)).toEqual(subcriteria.map(sub => sub.rationale));
   expect(result.finalScore).toBe(1);
   expect(fetchMock).toHaveBeenCalledTimes(1);
-  const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+  const body = readCompletionRequest(String(fetchMock.mock.calls[0]?.[1]?.body));
   expect(JSON.stringify(body.format)).toContain('"required":["subcriterionId","points","evidence","rationale"]');
   expect(JSON.stringify(body.messages)).toContain('même à zéro ou au maximum');
 });

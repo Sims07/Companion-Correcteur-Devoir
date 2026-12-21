@@ -1,3 +1,4 @@
+import { completionFixture } from './helpers/chatCompletions.ts';
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 
@@ -24,7 +25,7 @@ test('scientific fixtures can be enlarged, rotated, zoomed and closed without ch
 test('three bundled mitosis diagrams are visible and one click evaluates A/B/C without supplying expected scores to the model', async ({ page }) => {
   test.setTimeout(60_000); // Multiple local model mocks, exports and navigation in one teacher workflow.
   const configuration = {
-    endpoint: 'http://localhost:11434', apiCompatible: false, apiKey: '',
+    endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true, apiKey: '',
     visionModel: '', analysisModel: 'd1:3b',
     transcriptionTokenLimit: 2048, transcriptionPromptMode: 'auto',
     transcriptionRepeatPenalty: 1.05, transcriptionPenaltyParameter: 'none',
@@ -39,7 +40,9 @@ test('three bundled mitosis diagrams are visible and one click evaluates A/B/C w
   // Hold the second model response to exercise export after only A has completed.
   let releaseSecondRequest: () => void = () => undefined;
   const secondResponseGate = new Promise<void>((resolve) => { releaseSecondRequest = resolve; });
-  await page.route('http://localhost:11434/**', async (route) => {
+  await page.route('http://localhost:1234/**', async rawRoute => {
+  const route = completionFixture(rawRoute);
+  if (new URL(route.request().url()).pathname === '/v1/models') return route.fulfill({ json: { data: [{ id: 'qwen:4b' }] } });
     const request = route.request();
     const url = new URL(request.url());
     const headers = {
@@ -232,7 +235,7 @@ test('three bundled mitosis diagrams are visible and one click evaluates A/B/C w
 
 test('paired D/E diagrams test the pointed structure, not just the written label', async ({ page }) => {
   const configuration = {
-    endpoint: 'http://localhost:11434', apiCompatible: false, apiKey: '',
+    endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true, apiKey: '',
     visionModel: '', analysisModel: 'd1:3b',
     transcriptionTokenLimit: 2048, transcriptionPromptMode: 'auto',
     transcriptionRepeatPenalty: 1.05, transcriptionPenaltyParameter: 'none',
@@ -246,7 +249,9 @@ test('paired D/E diagrams test the pointed structure, not just the written label
     updatedAt: '2026-11-08T22:00:00Z', configuration }]);
 
   const requests: Array<{ image: string; state: string; questions: string[] }> = [];
-  await page.route('http://localhost:11434/**', async (route) => {
+  await page.route('http://localhost:1234/**', async rawRoute => {
+  const route = completionFixture(rawRoute);
+  if (new URL(route.request().url()).pathname === '/v1/models') return route.fulfill({ json: { data: [{ id: 'qwen:4b' }] } });
     const path = new URL(route.request().url()).pathname;
     const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*',
       'access-control-allow-methods': 'GET,POST,OPTIONS', 'content-type': 'application/json' };
@@ -300,7 +305,7 @@ test('paired D/E diagrams test the pointed structure, not just the written label
   for (const req of requests) {
     // SVG is rasterized into a real PNG before invoking the model; no vector
     // metadata, reference score or trap disclosure reaches model state.
-    expect(req.image).toMatch(/^iVBORw0KGgo/);
+    expect(req.image).toMatch(/^data:image\/png;base64,iVBORw0KGgo/);
     expect(req.questions.length).toBeGreaterThanOrEqual(19);
     expect(req.state).not.toMatch(/9[.,]32|flèches inversées|piège/i);
   }
@@ -329,16 +334,16 @@ test('paired D/E diagrams test the pointed structure, not just the written label
 
 
 const thinkingModelCases = [
-  { model: 'qwen3.5:4b', values: [false, true], default: false, wire: true },
-  { model: 'qwen3.5:9b', values: [false, true], default: false, wire: true },
-  { model: 'custom-vision-thinker:latest', values: [false, 'low', 'medium', 'high'], default: 'medium', wire: 'medium' },
+  { model: 'qwen3.5:4b', wire: 'low' },
+  { model: 'qwen3.5:9b', wire: 'high' },
+  { model: 'custom-vision-thinker:latest', wire: 'medium' },
 ] as const;
 
 for (const scenario of thinkingModelCases) {
-test(scenario.model + ' compares Think OFF/ON on E with runtime Ollama capabilities', async ({ page }) => {
+test(scenario.model + ' compares Think OFF/ON on E with a configured reasoning effort', async ({ page }) => {
   const configuration = {
-    endpoint: 'http://localhost:11434', apiCompatible: false, apiKey: '',
-    visionModel: '', analysisModel: scenario.model,
+    endpoint: 'http://localhost:1234/v1/chat/completions', apiCompatible: true, apiKey: '',
+    visionModel: '', analysisModel: scenario.model, analysisReasoningEffort: scenario.wire,
     transcriptionTokenLimit: 2048, transcriptionPromptMode: 'auto',
     transcriptionRepeatPenalty: 1.05, transcriptionPenaltyParameter: 'none',
     transcriptionFrequencyPenalty: 0,
@@ -352,22 +357,15 @@ test(scenario.model + ' compares Think OFF/ON on E with runtime Ollama capabilit
     updatedAt: '2026-11-09T10:00:00Z', configuration }]);
 
   const requests: Array<{ think: boolean | string; numPredict: number; image: string; model: string }> = [];
-  await page.route('http://localhost:11434/**', async (route) => {
+  await page.route('http://localhost:1234/**', async rawRoute => {
+  const route = completionFixture(rawRoute);
+  if (new URL(route.request().url()).pathname === '/v1/models') return route.fulfill({ json: { data: [{ id: 'qwen:4b' }] } });
     const req = route.request();
     const path = new URL(req.url()).pathname;
     const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*',
       'access-control-allow-methods': 'GET,POST,OPTIONS', 'content-type': 'application/x-ndjson' };
     if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
-    if (path === '/api/tags') return route.fulfill({ status: 200, headers, body: JSON.stringify({
-      models: [{ name: scenario.model, model: scenario.model }],
-    }) });
-    if (path === '/api/show') return route.fulfill({ status: 200, headers, body: JSON.stringify({
-      model_info: {}, capabilities: ['completion', 'vision'],
-      thinking: { values: scenario.values, default: scenario.default },
-    }) });
-    if (path === '/api/ps') return route.fulfill({ status: 200, headers, body: JSON.stringify({ models: [] }) });
-    if (path === '/api/generate') return route.fulfill({ status: 200, headers, body: '{}' });
-    if (path === '/api/chat') {
+    if (path === '/v1/chat/completions') {
       const body = req.postDataJSON() as {
         model: string; think: boolean | string; options: { num_predict: number };
         messages: Array<{ images?: string[]; content?: string }>;
@@ -422,10 +420,10 @@ test(scenario.model + ' compares Think OFF/ON on E with runtime Ollama capabilit
   expect(requests).toHaveLength(2);
   expect(requests.map((req) => [req.think, req.numPredict])).toEqual([[false, 5120], [scenario.wire, 6144]]);
   expect(requests.every((req) => req.model === scenario.model)).toBe(true);
-  expect(requests[0]?.image).toMatch(/^iVBORw0KGgo/);
+  expect(requests[0]?.image).toMatch(/^data:image\/png;base64,iVBORw0KGgo/);
   expect(requests[0]?.image).toBe(requests[1]?.image);
   await expect(results.getByText(/OFF \/ non détectée/)).toBeVisible();
-  await expect(results.getByText(scenario.wire === true ? /ON \/ émise/ : /ON \(medium\) \/ émise/)).toBeVisible();
+  await expect(results.getByText(new RegExp('ON .*' + scenario.wire + '.*émise'))).toBeVisible();
   await expect(results.getByText('0/1 détection(s)', { exact: true })).toBeVisible();
   await expect(results.getByText('1/1 détection(s)', { exact: true })).toBeVisible();
 
@@ -463,16 +461,18 @@ test('graph-first grades with the original image and the blind observation', asy
   const { chooseEvaluationModel } = await import('./helpers/evaluation-models.ts');
   await page.addInitScript(cfg => localStorage.setItem('companion-correcteur:ollama-profiles:v1', JSON.stringify([{
     id:'graph-test', name:'Vision graphe', mode:'single', updatedAt:'2026-11-14T09:00:00Z',
-    configuration:{...cfg, analysisModel:'qwen:4b', visionModel:'qwen:4b', correctionMethod:'generative'},
+    configuration:{...cfg, endpoint:'http://localhost:1234/v1/chat/completions', analysisModel:'qwen:4b', visionModel:'qwen:4b', correctionMethod:'generative'},
   }])), defaultAiModelConfiguration);
   const graph = {labels:['repère de test'], arrows:[], containment:[], arrowsComplete:false};
   const calls: {text:string; image?:string; extraction:boolean}[] = [];
-  await page.route('http://localhost:11434/**', async route => {
+  await page.route('http://localhost:1234/**', async rawRoute => {
+  const route = completionFixture(rawRoute);
+  if (new URL(route.request().url()).pathname === '/v1/models') return route.fulfill({ json: { data: [{ id: 'qwen:4b' }] } });
     const req = route.request();
     const path = new URL(req.url()).pathname;
     const headers = {'access-control-allow-origin':'*','access-control-allow-headers':'*','access-control-allow-methods':'*'};
     if (req.method() === 'OPTIONS') return route.fulfill({status:204,headers});
-    if (path === '/api/chat') {
+    if (path === '/v1/chat/completions') {
       const body = req.postDataJSON();
       const extraction = !!body.format?.properties?.arrows;
       calls.push({extraction, text:JSON.stringify(body.messages.map((m:{content:string}) => m.content)),

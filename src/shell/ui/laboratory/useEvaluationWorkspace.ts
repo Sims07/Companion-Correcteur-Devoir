@@ -109,7 +109,6 @@ export function useEvaluationWorkspace({ modelSettings, workspaceRoute, services
     setDiagramHistoryError, radarTrial,
     blindGraphAbortRef, pilotStopRef,
   } = reports;
-  const pilotMemoryErrorRef = useRef<string | null>(null);
   const [modelEvaluationResults, setModelEvaluationResults] = useState<ModelEvaluationResultSnapshot[]>([]);
   const [sessionEvaluations, setSessionEvaluations] = useState<ModelEvaluationRecord[]>([]);
   const sessionOnlyEvaluationIds = useMemo(() => sessionEvaluations.map(record => record.id), [sessionEvaluations]);
@@ -146,7 +145,7 @@ export function useEvaluationWorkspace({ modelSettings, workspaceRoute, services
     setPendingEvaluationArchive, setEvaluationArchiveError, updateEvaluationHistory, setSessionEvaluations,
     biologyCampaign, evaluationStageMode, radarTrial, evaluationVisualDirect, selectedEvaluationProfileIds,
     evaluationCancelledRef, evaluationAbortController, setEvaluationProgress, setEvaluationStage,
-    setPilotMessage, pilotMemoryErrorRef, pilotStopRef, setEvaluationCriterion, setEvaluationActivity,
+    setPilotMessage, pilotStopRef, setEvaluationCriterion, setEvaluationActivity,
     setDiagramProtocolProgress, radarBatteryRef, setEvaluationJourney, setBiologyRadarOpen,
     setEvaluationBiologyScenario, pilotMessageRef, setReportId, setDiagramLabView, showCampaigns,
     evaluationActivity, reports, setEvaluationVisualDirect, methodBatchStopped, scienceMethodQueue,

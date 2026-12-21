@@ -27,15 +27,14 @@ export function AiConnectionFields(props: Props) {
       <label className="field-label" htmlFor={providerId}>Connexion IA</label>
       <DesignSystemSelect id={providerId} disabled={disabled}
         value={lmStudio ? 'lmstudio-chat' : transport} onChange={event => props.onTransport(event.target.value as AiTransport)}>
-        {!apiCompatible && <option disabled value="ollama">Ancienne connexion Ollama</option>}
         <option value="lmstudio-chat">LM Studio</option>
         <option value="openai">Serveur compatible OpenAI</option>
       </DesignSystemSelect>
     </div>
     <div className="evaluation-config-field">
-      <label className="field-label" htmlFor={endpointId}>{apiCompatible ? 'URL de l’API IA' : 'Adresse du serveur Ollama'}</label>
+      <label className="field-label" htmlFor={endpointId}>URL de l’API IA</label>
       <input id={endpointId} value={endpoint} disabled={disabled} onChange={event => props.onEndpoint(event.target.value)}
-        placeholder={lmStudio ? 'http://localhost:1234/api/v1/chat' : apiCompatible ? 'https://serveur/v1/chat/completions' : 'http://localhost:11434'} />
+        placeholder={lmStudio ? 'http://localhost:1234/api/v1/chat' : 'https://serveur/v1/chat/completions'} />
     </div>
     {lmStudio && <div className="evaluation-config-field">
         <label className="field-label" htmlFor={prefix + '-diagram-api'}>API des schémas</label>
@@ -46,14 +45,14 @@ export function AiConnectionFields(props: Props) {
         </DesignSystemSelect>
         <p className="hint">Les deux API conservent la conversation. Avec le zoom activé, les schémas utilisent Responses. La lecture des copies et les autres appels utilisent Chat Completions.</p>
       </div>}
-    {apiCompatible && <details className="ai-model-advanced">
+    <details className="ai-model-advanced">
       <summary>Options de connexion</summary>
       <div className="evaluation-config-field">
         <label className="field-label" htmlFor={prefix + '-api-key'}>Jeton API (facultatif)</label>
         <input id={prefix + '-api-key'} type="password" autoComplete="new-password" disabled={disabled}
           value={props.apiKey} onChange={event => props.onApiKey(event.target.value)} />
       </div>
-    </details>}
+    </details>
     <div className="ai-config-connection-actions">
       <Button disabled={disabled || connecting} aria-busy={connecting} onClick={props.onConnect}>
         {connecting ? 'Connexion en cours…' : 'Tester la connexion et détecter les modèles'}
