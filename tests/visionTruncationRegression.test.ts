@@ -1,3 +1,4 @@
+import { completionServer, readCompletionRequest } from './helpers/completionServer.ts';
 import { describe, expect, it, vi } from 'vitest';
 import { createOpenAiScientificDiagramAnalyzer } from '../src/correction/adapters/ai/openAiScientificDiagramAnalyzer.ts';
 import { parseScientificDiagramAnalysis, recoverTruncatedScientificDiagramAnalysis } from '../src/correction/domain/scientificDiagram.ts';
@@ -54,14 +55,14 @@ describe('non-decision scientific diagrams: Qwen 9B long JSON', () => {
     const fetchMock = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(new Response(JSON.stringify({ message: { content: truncated }, done_reason: 'length' }), { status: 200 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ message: { content: JSON.stringify(last) }, done_reason: 'stop' }), { status: 200 }));
-    const analysis = await createOpenAiScientificDiagramAnalyzer(fetchMock).analyze({
-      endpoint: 'http://localhost:11434', apiCompatible: false, apiKey: '',
+    const analysis = await createOpenAiScientificDiagramAnalyzer(completionServer(fetchMock)).analyze({
+      endpoint: 'http://localhost:1234', apiCompatible: true, apiKey: '',
       model: 'qwen3.5:9b', question: 'Représenter la mitose', rubric,
       images: [{ base64: 'AQ==', mimeType: 'image/png' }],
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    const firstCall = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
-    const secondCall = JSON.parse(String(fetchMock.mock.calls[1][1]?.body));
+    const firstCall = readCompletionRequest(String(fetchMock.mock.calls[0][1]?.body));
+    const secondCall = readCompletionRequest(String(fetchMock.mock.calls[1][1]?.body));
     expect(firstCall.options.num_predict).toBe(2048);
     expect(firstCall.format.properties.diagrams.items.required).not.toContain('bounds');
     expect(firstCall.format.properties.diagrams.items.properties).not.toHaveProperty('bounds');
@@ -79,8 +80,8 @@ describe('non-decision scientific diagrams: Qwen 9B long JSON', () => {
     const fetchMock = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(new Response(JSON.stringify({ message: { content: truncated }, done_reason: 'length' }), { status: 200 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ message: { content: '{"diagrams":' }, done_reason: 'length' }), { status: 200 }));
-    const analysis = await createOpenAiScientificDiagramAnalyzer(fetchMock).analyze({
-      endpoint: 'http://localhost:11434', apiCompatible: false, apiKey: '',
+    const analysis = await createOpenAiScientificDiagramAnalyzer(completionServer(fetchMock)).analyze({
+      endpoint: 'http://localhost:1234', apiCompatible: true, apiKey: '',
       model: 'qwen3.5:9b', question: 'Représenter la mitose', rubric,
       images: [{ base64: 'AQ==', mimeType: 'image/png' }],
     });

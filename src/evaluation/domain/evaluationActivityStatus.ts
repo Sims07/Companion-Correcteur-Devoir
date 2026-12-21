@@ -4,7 +4,6 @@ export type EvaluationActivityStatus = 'running' | 'completed' | 'partial' | 'ca
 export interface EvaluationActivityOutcome {
   journey: EvaluationActivityJourney;
   interrupted: boolean;
-  pilotMemoryError: string | null;
   pilotMessage: string;
   outcome: unknown;
 }
@@ -14,7 +13,7 @@ export interface EvaluationActivityOutcome {
 /** Only fixed categories from archived diagram experiments are shown. Never echo
  * provider errors, transcriptions, prompts or the contents of a student's copy. */
 const diagramFailureLabels: Record<string, string> = {
-  'model-unavailable': 'Modèle absent sur le serveur Ollama',
+  'model-unavailable': 'Modèle absent sur le serveur',
   'unsupported-chat': 'Modèle décisionnel utilisé en Vision : /api/chat non pris en charge',
   connection: 'Connexion au serveur impossible',
   'system-one-unavailable': 'API System One indisponible ou refusée (vérifier /v1/systemone et le modèle décisionnel)',
@@ -76,7 +75,7 @@ export function resolveEvaluationActivityOutcome(value: EvaluationActivityOutcom
     /^(Erreur|Échec|Gestionnaire|Le benchmark|Ajoutez|Sélectionnez|Essai «.+ interrompu)/i.test(value.pilotMessage)
       ? value.pilotMessage : '';
   const batch = value.outcome;
-  if (value.journey === 'biology' && !value.pilotMemoryError && !pilotMessageError &&
+  if (value.journey === 'biology' && !pilotMessageError &&
       batch && typeof batch === 'object' && 'usable' in batch && typeof batch.usable === 'number' &&
       'planned' in batch && typeof batch.planned === 'number') {
     if (batch.usable === 0) return { status: 'failed', error: 'Aucun résultat exploitable pour cette tentative.' };
@@ -84,11 +83,11 @@ export function resolveEvaluationActivityOutcome(value: EvaluationActivityOutcom
     return { status: 'completed' };
   }
   const diagramIssue = value.journey === 'diagrams' ? diagramReportIssue(value.outcome) : null;
-  const failed = Boolean(value.pilotMemoryError || pilotMessageError || diagramIssue ||
+  const failed = Boolean(pilotMessageError || diagramIssue ||
     (value.journey === 'custom' && value.outcome === undefined) ||
     (typeof value.outcome === 'number' && value.outcome === 0));
   return failed
-    ? { status: 'failed', error: value.pilotMemoryError || pilotMessageError ||
+    ? { status: 'failed', error: pilotMessageError ||
       diagramIssue || 'Aucun résultat exploitable pour cette tentative.' }
     : { status: 'completed' };
 }

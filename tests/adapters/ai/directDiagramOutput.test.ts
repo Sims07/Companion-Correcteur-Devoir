@@ -1,6 +1,7 @@
+import { completionServer, readCompletionRequest } from '../../helpers/completionServer.ts';
 import { describe, expect, it, vi } from 'vitest';
 import { directDiagramSchema, parseDirectDiagramOutput, findSingleInvalidDiagramPoint, applyDirectDiagramPointRepair, directDiagramGenerationTokenLimit } from '../../../src/correction/adapters/ai/directDiagramOutput.ts';
-import { createOllamaProvider } from '../../../src/correction/adapters/ai/ollamaProvider.ts';
+import { createGradingProvider } from '../../../src/correction/adapters/ai/gradingProvider.ts';
 import { diagramAnalysisDiagnostics, diagramFailureCategory } from '../../../src/evaluation/domain/scientificDiagramProtocol.ts';
 import { SCIENTIFIC_DIAGRAM_FIXTURE_RUBRIC } from '../../../src/evaluation/domain/scientificDiagramFixtures.ts';
 
@@ -28,8 +29,8 @@ describe('compact direct diagram output', () => {
     repeated.criteria.title.subcriteria.content.points = 0;
     const fetchMock = vi.fn().mockResolvedValueOnce(stream(JSON.stringify(bad)))
       .mockResolvedValueOnce(stream(JSON.stringify(repeated)));
-    const raw = await createOllamaProvider({ endpoint: 'http://localhost:11434',
-      analysisModel: 'qwen3.5:4b', correctionMethod: 'generative' }, fetchMock).generate(request);
+    const raw = await createGradingProvider({ endpoint: 'http://localhost:11434',
+      analysisModel: 'qwen3.5:4b', correctionMethod: 'generative' }, completionServer(fetchMock)).generate(request);
     expect(JSON.parse(raw).finalScore).toBe(0.34);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
@@ -130,8 +131,8 @@ describe('compact direct diagram output', () => {
       .mockResolvedValueOnce(stream(JSON.stringify({
         points: 0.33, evidence: 'Le titre est bien écrit horizontalement.',
       })));
-    const raw = await createOllamaProvider({ endpoint: 'http://localhost:11434',
-      analysisModel: 'qwen3.5:4b', correctionMethod: 'generative' }, mock).generate({
+    const raw = await createGradingProvider({ endpoint: 'http://localhost:11434',
+      analysisModel: 'qwen3.5:4b', correctionMethod: 'generative' }, completionServer(mock)).generate({
         ...request, rubric: JSON.stringify(rubric),
       });
     expect(mock).toHaveBeenCalledTimes(2);
@@ -139,7 +140,7 @@ describe('compact direct diagram output', () => {
     const all = output.criteria.flatMap((c: {subcriteria: {points: number}[]}) => c.subcriteria);
     expect(all.filter((s: {points: number}) => s.points > 0)).toHaveLength(1);
     expect(output.finalScore).toBe(0.33);
-    const bodies = mock.mock.calls.map(c => JSON.parse(String(c[1]?.body)));
+    const bodies = mock.mock.calls.map(c => readCompletionRequest(String(c[1]?.body)));
     expect(bodies[0].format.properties.criteria.properties.title.properties.subcriteria.properties['title-horizontal'].properties.points)
       .toMatchObject({ minimum: 0, maximum: 0.33 });
     expect(bodies[0].messages[0].content).toContain('maxPoints: 0.33');
@@ -156,14 +157,14 @@ describe('compact direct diagram output', () => {
     bad.criteria.title.subcriteria.position.points = -0.33;
     const fetchMock = vi.fn().mockResolvedValueOnce(stream(JSON.stringify(bad)))
       .mockResolvedValueOnce(stream(JSON.stringify({ points: 0, evidence: 'Position incorrecte' })));
-    const raw = await createOllamaProvider({ endpoint: 'http://localhost:11434',
-      analysisModel: 'qwen3.5:4b', correctionMethod: 'generative' }, fetchMock).generate(request);
+    const raw = await createGradingProvider({ endpoint: 'http://localhost:11434',
+      analysisModel: 'qwen3.5:4b', correctionMethod: 'generative' }, completionServer(fetchMock)).generate(request);
     const result = JSON.parse(raw);
     expect(result.finalScore).toBe(0.34);
     expect(result.criteria[0].subcriteria.map((s: {points:number})=>s.points)).toEqual([0, 0.34]);
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    const first = JSON.parse(fetchMock.mock.calls[0]![1].body);
-    const repair = JSON.parse(fetchMock.mock.calls[1]![1].body);
+    const first = readCompletionRequest(fetchMock.mock.calls[0]![1].body);
+    const repair = readCompletionRequest(fetchMock.mock.calls[1]![1].body);
     expect(first.messages[0].content).toContain('jamais une chaîne, null ou une pénalité négative');
     for (const body of [first, repair]) {
       expect(body.messages[0].content).toContain('Examiner le titre commun.');
@@ -180,8 +181,8 @@ describe('compact direct diagram output', () => {
     bad.criteria.title.subcriteria.position.points = -0.5;
     const fetchMock = vi.fn().mockResolvedValueOnce(stream(JSON.stringify(bad)))
       .mockResolvedValueOnce(stream(JSON.stringify({ points: -0.5, evidence: 'Toujours négatif' })));
-    await expect(createOllamaProvider({ endpoint: 'http://localhost:11434',
-      analysisModel: 'qwen3.5:4b', correctionMethod: 'generative' }, fetchMock).generate(request))
+    await expect(createGradingProvider({ endpoint: 'http://localhost:11434',
+      analysisModel: 'qwen3.5:4b', correctionMethod: 'generative' }, completionServer(fetchMock)).generate(request))
       .rejects.toThrow(/\[diagram-output:invalid-points\].*position\.points/);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
@@ -208,12 +209,12 @@ describe('compact direct diagram output', () => {
         item1: { points: 0, evidence: 'Titre incorrectement placé' },
         item2: { points: 0.34, evidence: 'Sujet précis' },
       } })));
-    const result = await createOllamaProvider({ endpoint: 'http://localhost:11434',
-      analysisModel: 'qwen3.5:4b', correctionMethod: 'generative' }, fetchMock).generate(request);
+    const result = await createGradingProvider({ endpoint: 'http://localhost:11434',
+      analysisModel: 'qwen3.5:4b', correctionMethod: 'generative' }, completionServer(fetchMock)).generate(request);
     expect(JSON.parse(result).criteria[0].subcriteria.map((item: {points: number}) => item.points)).toEqual([0, 0.34]);
     expect(JSON.parse(result).finalScore).toBe(0.34);
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    const repairRequest = JSON.parse(fetchMock.mock.calls[1]![1].body);
+    const repairRequest = readCompletionRequest(fetchMock.mock.calls[1]![1].body);
     expect(repairRequest.format.properties.criteria).toBeUndefined();
     expect(Object.keys(repairRequest.format.properties.corrections.properties)).toEqual(['item1', 'item2']);
     expect(repairRequest.messages[0].content).toContain('UNIQUEMENT');
@@ -236,8 +237,8 @@ describe('compact direct diagram output', () => {
         item1: { points: 0, evidence: 'Pas centré' },
         item2: { points: 0.33, evidence: 'Titre horizontal lisible' },
       } })));
-    const result = JSON.parse(await createOllamaProvider({ endpoint: 'http://localhost:11434',
-      analysisModel: 'qwen3.5:4b', correctionMethod: 'generative' }, fetchMock).generate({
+    const result = JSON.parse(await createGradingProvider({ endpoint: 'http://localhost:11434',
+      analysisModel: 'qwen3.5:4b', correctionMethod: 'generative' }, completionServer(fetchMock)).generate({
         ...request, rubric: JSON.stringify(rubric),
       }));
     const leaves = result.criteria.flatMap((c: {subcriteria: {subcriterionId:string;points:number}[]}) => c.subcriteria);
@@ -254,8 +255,8 @@ describe('compact direct diagram output', () => {
       .mockResolvedValueOnce(stream(JSON.stringify({ points: 1, evidence: 'Reste invalide' })));
     let reportedError = '';
     try {
-      await createOllamaProvider({ endpoint: 'http://localhost:11434', analysisModel: 'qwen3.5:4b',
-        correctionMethod: 'generative' }, mock).generate(request);
+      await createGradingProvider({ endpoint: 'http://localhost:11434', analysisModel: 'qwen3.5:4b',
+        correctionMethod: 'generative' }, completionServer(mock)).generate(request);
     } catch (e) {
       reportedError = String(e instanceof Error ? e.message : e);
     }
@@ -288,11 +289,11 @@ describe('compact direct diagram output', () => {
     delete (bad.criteria.title.subcriteria as Partial<typeof bad.criteria.title.subcriteria>).position;
     const fetchMock = vi.fn().mockResolvedValueOnce(stream(JSON.stringify(bad))).mockResolvedValueOnce(stream(JSON.stringify(answer())));
     const trace = vi.fn();
-    const raw = await createOllamaProvider({ endpoint: 'http://localhost:11434', analysisModel: model,
-      correctionMethod: 'generative' }, fetchMock).generate(request, undefined, undefined, undefined, trace);
+    const raw = await createGradingProvider({ endpoint: 'http://localhost:11434', analysisModel: model,
+      correctionMethod: 'generative' }, completionServer(fetchMock)).generate(request, undefined, undefined, undefined, trace);
     expect(JSON.parse(raw).finalScore).toBe(0.67);
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    const bodies = fetchMock.mock.calls.map(c => JSON.parse(c[1].body));
+    const bodies = fetchMock.mock.calls.map(c => readCompletionRequest(c[1].body));
     for (const body of bodies) {
       expect(body.model).toBe(model);
       expect(body.think).toBe(false);
@@ -306,8 +307,8 @@ describe('compact direct diagram output', () => {
   });
   it('rejects a second invalid answer with a safe, exportable validation reason', async () => {
     const fetchMock = vi.fn(async () => stream('{'));
-    await expect(createOllamaProvider({ endpoint: 'http://localhost:11434', analysisModel: 'qwen3.5:4b',
-      correctionMethod: 'generative' }, fetchMock).generate(request)).rejects.toThrow('[diagram-output:invalid-json]');
+    await expect(createGradingProvider({ endpoint: 'http://localhost:11434', analysisModel: 'qwen3.5:4b',
+      correctionMethod: 'generative' }, completionServer(fetchMock)).generate(request)).rejects.toThrow('[diagram-output:invalid-json]');
     expect(fetchMock).toHaveBeenCalledTimes(2);
     const error = 'secret [diagram-output:invalid-json]';
     expect(diagramAnalysisDiagnostics({ error }).outputFailure).toBe('invalid-json');
@@ -316,8 +317,8 @@ describe('compact direct diagram output', () => {
   });
   it('never accepts a length-stopped answer even if its JSON happens to be valid', async () => {
     const fetchMock = vi.fn(async () => stream(JSON.stringify(answer()), 'length'));
-    await expect(createOllamaProvider({ endpoint: 'http://localhost:11434', analysisModel: 'qwen3.5:9b',
-      correctionMethod: 'generative' }, fetchMock).generate(request)).rejects.toThrow(/num_predict=2048, num_ctx=8192.*\[diagram-output:generation-limit\]/);
+    await expect(createGradingProvider({ endpoint: 'http://localhost:11434', analysisModel: 'qwen3.5:9b',
+      correctionMethod: 'generative' }, completionServer(fetchMock)).generate(request)).rejects.toThrow(/num_predict=2048, num_ctx=8192.*\[diagram-output:generation-limit\]/);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
   it.each(['stop', 'length'])('recovers a teacher diagram after a reasoning-only length stop, second finish %s', async finish => {
@@ -327,8 +328,8 @@ describe('compact direct diagram output', () => {
     const fetchMock = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(completion({ reasoning_content: 'Analyse du dessin' }, 'length'))
       .mockResolvedValueOnce(completion({ content: JSON.stringify(answer()) }, finish));
-    const provider = createOllamaProvider({ endpoint: 'https://example.invalid', apiCompatible: true,
-      analysisModel: 'gemma', correctionMethod: 'generative', thinking: true, thinkingLevel: 'low' }, fetchMock);
+    const provider = createGradingProvider({ endpoint: 'https://example.invalid', apiCompatible: true,
+      analysisModel: 'gemma', correctionMethod: 'generative', thinking: true, thinkingLevel: 'low' }, completionServer(fetchMock));
     const result = provider.generate({ ...request, retryDiagramGenerationLimit: true });
     if (finish === 'length') await expect(result).rejects.toThrow('[diagram-output:generation-limit]');
     else expect(JSON.parse(await result).finalScore).toBe(0.67);
@@ -341,24 +342,24 @@ describe('compact direct diagram output', () => {
     const fetchMock = vi.fn<typeof fetch>(async () => new Response('data: ' + JSON.stringify({
       choices: [{ delta: { reasoning_content: 'Analyse' }, finish_reason: 'length' }],
     }) + '\n\ndata: [DONE]\n\n', { headers: { 'Content-Type': 'text/event-stream' } }));
-    const provider = createOllamaProvider({ endpoint: 'https://example.invalid', apiCompatible: true,
-      analysisModel: 'gemma', correctionMethod: 'generative', thinking: true, gradingOutputTokens: 16384 }, fetchMock);
+    const provider = createGradingProvider({ endpoint: 'https://example.invalid', apiCompatible: true,
+      analysisModel: 'gemma', correctionMethod: 'generative', thinking: true, gradingOutputTokens: 16384 }, completionServer(fetchMock));
     await expect(provider.generate({ ...request, retryDiagramGenerationLimit: true })).rejects.toThrow('generation-limit');
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(JSON.parse(String(fetchMock.mock.calls[0]![1]?.body)).max_tokens).toBe(16384);
   });
   it('does not retry a failed HTTP request', async () => {
     const fetchMock = vi.fn(async () => new Response('unavailable', { status: 503 }));
-    await expect(createOllamaProvider({ endpoint: 'http://localhost:11434', analysisModel: 'qwen3.5:4b',
-      correctionMethod: 'generative' }, fetchMock).generate(request)).rejects.toThrow();
+    await expect(createGradingProvider({ endpoint: 'http://localhost:11434', analysisModel: 'qwen3.5:4b',
+      correctionMethod: 'generative' }, completionServer(fetchMock)).generate(request)).rejects.toThrow();
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
   it('keeps the same compact contract through an OpenAI-compatible multimodal endpoint', async () => {
     const fetchMock = vi.fn(async () => new Response('data: ' + JSON.stringify({ choices: [{
       delta: { content: JSON.stringify(answer()) }, finish_reason: 'stop',
     }] }) + '\n\ndata: [DONE]\n', { headers: { 'Content-Type': 'text/event-stream' } }));
-    const raw = await createOllamaProvider({ endpoint: 'https://example.invalid/v1/chat/completions',
-      apiCompatible: true, analysisModel: 'qwen3.5:9b', correctionMethod: 'generative' }, fetchMock).generate(request);
+    const raw = await createGradingProvider({ endpoint: 'https://example.invalid/v1/chat/completions',
+      apiCompatible: true, analysisModel: 'qwen3.5:9b', correctionMethod: 'generative' }, completionServer(fetchMock)).generate(request);
     expect(JSON.parse(raw).finalScore).toBe(0.67);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
@@ -393,14 +394,14 @@ describe('compact direct diagram output', () => {
       ])),
     }]));
     const fetchMock = vi.fn().mockResolvedValueOnce(stream(JSON.stringify({ criteria: scores })));
-    await createOllamaProvider({ endpoint: 'http://localhost:11434', analysisModel: model,
-      correctionMethod: 'generative' }, fetchMock).generate({ ...request, rubric: JSON.stringify(rubric) });
+    await createGradingProvider({ endpoint: 'http://localhost:11434', analysisModel: model,
+      correctionMethod: 'generative' }, completionServer(fetchMock)).generate({ ...request, rubric: JSON.stringify(rubric) });
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    const body = JSON.parse(fetchMock.mock.calls[0]![1].body);
+    const body = readCompletionRequest(fetchMock.mock.calls[0]![1].body);
     expect(body.model).toBe(model);
     expect(body.options.num_predict).toBe(5120);
     expect(body.think).toBe(false);
-    expect(body.options.num_ctx).toBe(10240);
+    expect(body).not.toHaveProperty('num_ctx');
     expect(body.format.properties.criteria.required).toHaveLength(rubric.criteria.length);
   });
 
@@ -411,8 +412,8 @@ describe('compact direct diagram output', () => {
     ].join('\n') + '\n');
     const fetchMock = vi.fn().mockResolvedValue(exhausted);
     const diagnostics = vi.fn();
-    await expect(createOllamaProvider({ endpoint: 'http://localhost:11434', analysisModel: 'qwen3.5:4b',
-      correctionMethod: 'generative' }, fetchMock).generate(request, undefined, undefined, undefined, diagnostics))
+    await expect(createGradingProvider({ endpoint: 'http://localhost:11434', analysisModel: 'qwen3.5:4b',
+      correctionMethod: 'generative' }, completionServer(fetchMock)).generate(request, undefined, undefined, undefined, diagnostics))
       .rejects.toThrow(/done_reason=length.*\[diagram-output:generation-limit\]/);
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(diagnostics).toHaveBeenCalledOnce();

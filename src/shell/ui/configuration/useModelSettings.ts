@@ -1,6 +1,6 @@
 import type { CriterionLevel, DiagramGranularity } from '../../../shared/domain/criterionConcurrency.ts';
 import { useState } from 'react';
-import type { DiagnosticStrategy, OllamaModel } from '../../../correction/ports/aiProvider.ts';
+import type { DiagnosticStrategy, DiscoveredModel } from '../../../correction/ports/aiProvider.ts';
 import {
   aiModelRoles, correctionModelFor, type AiModelConfiguration, type AiModelProfile,
   type AnalysisReasoningEffort,
@@ -62,7 +62,7 @@ export function useModelSettings() {
   const [managingAiProfiles, setManagingAiProfiles] = useState(false);
   const [managingEvaluationProfiles, setManagingEvaluationProfiles] = useState(false);
 
-  const [detectedModels, setDetectedModels] = useState<OllamaModel[]>([]);
+  const [detectedModels, setDetectedModels] = useState<DiscoveredModel[]>([]);
   const availableModels = detectedModels.map(model => model.name);
 
   return {

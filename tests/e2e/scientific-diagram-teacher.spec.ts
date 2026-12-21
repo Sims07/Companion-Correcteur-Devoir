@@ -1,9 +1,10 @@
+import { completionFixture } from './helpers/chatCompletions.ts';
 import { expect, test, type Page } from '@playwright/test';
 import { SCIENTIFIC_DIAGRAM_REFERENCE_RUBRIC } from '../../src/correction/domain/scientificDiagramRubric.ts';
 
 const onePixelPng = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/ZckAAAAASUVORK5CYII=', 'base64');
 const configuration = {
-  endpoint: 'http://localhost:11434', apiCompatible: false, apiKey: '',
+  endpoint: 'http://localhost:1234/v1/chat/completions', apiCompatible: true, apiKey: '',
   visionModel: '', analysisModel: 'qwen3.5:4b',
   transcriptionTokenLimit: 2048, transcriptionPromptMode: 'auto',
   transcriptionRepeatPenalty: 1.05, transcriptionPenaltyParameter: 'none',
@@ -57,8 +58,10 @@ async function addCopies(page: Page, names: string[], buffers: Buffer[] = []) {
   await expect(page.locator('.copy-overview-grid .correction-series-card')).toHaveCount(names.length);
 }
 
-function mockOllama(page: Page, requests: Record<string, any>[], failed: () => boolean = () => false) {
-  return page.route('http://localhost:11434/**', async (route) => {
+function mockChatCompletions(page: Page, requests: Record<string, any>[], failed: () => boolean = () => false) {
+  return page.route('http://localhost:1234/**', async rawRoute => {
+    const route = completionFixture(rawRoute);
+    if (new URL(route.request().url()).pathname === '/v1/models') return route.fulfill({ json: { data: [] } });
     const path = new URL(route.request().url()).pathname;
     const headers = {
       'access-control-allow-origin': '*', 'access-control-allow-headers': '*',
@@ -68,7 +71,7 @@ function mockOllama(page: Page, requests: Record<string, any>[], failed: () => b
     if (path === '/api/tags') return route.fulfill({ headers, json: { models: [{ name: 'qwen3.5:4b' }, { name: 'schema-local:4b' }] } });
     if (path === '/api/show') return route.fulfill({ headers, json: { model_info: {} } });
     if (path === '/api/ps') return route.fulfill({ headers, json: { models: [] } });
-    if (path === '/api/chat') {
+    if (path === '/v1/chat/completions') {
       const payload = route.request().postDataJSON() as Record<string, any>;
       requests.push(payload);
       if (failed()) return route.fulfill({ status: 503, headers, body: 'Serveur indisponible' });
@@ -88,7 +91,7 @@ test.beforeEach(async ({ page }, testInfo) => {
     localStorage.setItem('companion-correcteur:ollama-configuration:v1', JSON.stringify(config));
     if (batch) {
       localStorage.setItem('companion:correction-ai:v1', JSON.stringify({
-        primary: { provider: 'ollama', model: config.analysisModel, address: config.endpoint, token: '' },
+        primary: { provider: 'compatible', model: config.analysisModel, address: config.endpoint, token: '' },
         adopted: [{ revision: 'batch-1', profile: {
           version: 1, strategy: 'generative', scheduling: 'continuous', concurrency: 1, granularity: 'auto',
           roles: {}, required: [], fallback: 'none', parameters: { criterionByCriterion: false },
@@ -123,7 +126,7 @@ test('rubric consultation stays read-only and editing moves to Barème et consig
 
 test('an individually corrected scientific diagram uses one direct image request per criterion without any Vision classification', async ({ page }) => {
   const requests: Record<string, any>[] = [];
-  await mockOllama(page, requests);
+  await mockChatCompletions(page, requests);
   await page.goto('/');
   await createDiagramAssignment(page, 'Mitose directe individuelle');
 
@@ -147,16 +150,18 @@ test('an individually corrected scientific diagram uses one direct image request
   expect(requests[0].messages?.[0]?.images).toHaveLength(1);
   expect(String(requests[0].messages[0].content)).toContain('BARÈME ENSEIGNANT');
   expect(String(requests[0].messages[0].content)).not.toContain('Classer la page');
-  expect(requests[0].options?.num_ctx).toBe(8192);
+  expect(requests[0].max_tokens).toBeGreaterThan(0);
 });
 
 test('direct diagram grading keeps the original image on screen and does not claim zero pages were read', async ({ page }) => {
   const requests: Record<string, any>[] = [];
-  await mockOllama(page, requests);
+  await mockChatCompletions(page, requests);
   let releaseResponse: () => void = () => undefined;
   const responseGate = new Promise<void>((resolve) => { releaseResponse = resolve; });
   // Keep the local model busy while checking the real teacher-facing progress screen.
-  await page.route('http://localhost:11434/api/chat', async (route) => {
+  await page.route('http://localhost:1234/v1/chat/completions', async rawRoute => {
+  const route = completionFixture(rawRoute);
+  if (new URL(route.request().url()).pathname === '/v1/models') return route.fulfill({ json: { data: [] } });
     requests.push(route.request().postDataJSON() as Record<string, any>);
     await responseGate;
     await route.fulfill({
@@ -194,7 +199,7 @@ test('direct diagram grading keeps the original image on screen and does not cla
 
 test('a large PNG copy is downsized on the multimodal wire but preserved locally for the teacher', async ({ page }) => {
   const requests: Record<string, any>[] = [];
-  await mockOllama(page, requests);
+  await mockChatCompletions(page, requests);
   await page.goto('/');
   await createDiagramAssignment(page, 'Grande copie scientifique');
 
@@ -225,7 +230,7 @@ test('a large PNG copy is downsized on the multimodal wire but preserved locally
   expect(sent).not.toBe(originalBase64);
   const dimensions = await page.evaluate(async (base64) => {
     const image = new Image();
-    image.src = 'data:image/jpeg;base64,' + base64;
+    image.src = base64;
     await image.decode();
     return [image.naturalWidth, image.naturalHeight];
   }, sent);
@@ -237,7 +242,7 @@ test('a large PNG copy is downsized on the multimodal wire but preserved locally
 
 test('a diagram devoir has the normal library, several copies, review rail and locally archived corrections', async ({ page }) => {
   const requests: Record<string, any>[] = [];
-  await mockOllama(page, requests);
+  await mockChatCompletions(page, requests);
   await page.goto('/');
   await createDiagramAssignment(page);
 
@@ -313,7 +318,7 @@ test('a diagram devoir has the normal library, several copies, review rail and l
 test('a failed diagram image call becomes À reprendre and retry restores an unvalidated suggestion', async ({ page }) => {
   const requests: Record<string, any>[] = [];
   let failed = true;
-  await mockOllama(page, requests, () => failed);
+  await mockChatCompletions(page, requests, () => failed);
   await page.goto('/');
   await createDiagramAssignment(page, 'Schémas à relancer');
   await addCopies(page, ['étudiant.png']);

@@ -99,7 +99,7 @@ export function configurationCompatibility(config: AiModelConfiguration, context
   };
   const systemOne = (visual: boolean): Compatibility => {
     if (forDiagram) return result('not-applicable', 'En Correction, ce parcours de schémas utilise une méthode générative.');
-    if (!supportsLocalSystemOne(config)) return result('incompatible', 'System One requiert Ollama ou une route LM Studio locale.');
+    if (!supportsLocalSystemOne(config)) return result('incompatible', 'System One requiert une route LM Studio locale.');
     if (!decisionModel.trim()) return result('unknown', 'Choisissez le modèle décisionnel en complément du modèle génératif.');
     if (visual && !(catalogueDecision?.vision ?? isVisualDecisionModel(decisionModel))) {
       return result(catalogueDecision?.vision === false ? 'incompatible' : 'unknown',

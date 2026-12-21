@@ -2,7 +2,7 @@ import { currentFetch } from '../../../shared/adapters/ai/currentFetch.ts';
 import { isPrivateInferenceEndpoint, responsesEndpoint } from '../../../shared/domain/lmStudioTransport.ts';
 import { annotateNetworkRequest } from '../../../shared/ports/networkRequestMetadata.ts';
 import { parseDirectRubricPage, type DirectRubricPage } from '../../domain/directRubricRead.ts';
-import type { OllamaSettings } from '../../ports/aiProvider.ts';
+import type { GradingModelSettings } from '../../ports/aiProvider.ts';
 
 function localResponsesUrl(endpoint: string): string {
   const clean = endpoint.trim().replace(/\/+$/, '');
@@ -41,7 +41,7 @@ const prompt = [
 
 /** Test the Responses file input itself. Never transcribe, convert to images or fall back. */
 export async function readRubricPdfDirectly(
-  file: File, settings: OllamaSettings, signal: AbortSignal, onSend: () => void,
+  file: File, settings: GradingModelSettings, signal: AbortSignal, onSend: () => void,
   fetchImpl: typeof fetch = currentFetch,
 ): Promise<DirectRubricPage[]> {
   const url = localResponsesUrl(settings.endpoint);

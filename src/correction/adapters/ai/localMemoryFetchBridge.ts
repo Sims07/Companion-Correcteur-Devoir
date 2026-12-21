@@ -45,14 +45,14 @@ export async function augmentAnalysisPromptWithLocalMemory(content: string, repo
 }
 
 /**
- * Keeps the existing Ollama adapter unchanged while injecting only the locally
+ * Keeps the grading adapter unchanged while injecting only the locally
  * scoped teacher memory into grading prompts. Vision/transcription requests are untouched.
  */
 export function installLocalMemoryFetchBridge(repository: LocalCorrectionRepository): () => void {
   const originalFetch = window.fetch.bind(window);
   window.fetch = async (input: RequestInfo | URL, init?: RequestInit) => {
     const requestUrl = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
-    if (!requestUrl.endsWith('/api/chat') || !init?.body || typeof init.body !== 'string') {
+    if (!requestUrl.endsWith('/v1/chat/completions') || !init?.body || typeof init.body !== 'string') {
       return originalFetch(input, init);
     }
 

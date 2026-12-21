@@ -9,7 +9,7 @@ test(release ? 'a closed saved copy reloads only its archived pages on browser B
   : batch ? 'a batch reuses imported pages and sends the saved assignment instruction to every latest copy'
   : `a validated copy uses the edited rubric (${staleAttempt ? 'existing stale attempt' : 'first attempt'})`, async ({ page }) => {
   await page.route('https://ai.example/**', (route) => route.abort());
-  if (batch) await page.route('http://localhost:11434/**', route => route.abort());
+  if (batch) await page.route('http://localhost:1234/**', route => route.abort());
   await page.goto('/');
   await page.evaluate(async ({ staleAttempt, batch, append }) => {
     const request = indexedDB.open('companion-correcteur-devoir');
@@ -110,7 +110,7 @@ test(release ? 'a closed saved copy reloads only its archived pages on browser B
     localStorage.setItem('companion-correcteur:active-assignment:v1', 'assignment-default');
     localStorage.setItem('companion-correcteur:auto-background-correction:v1', 'false');
     if (batch) localStorage.setItem('companion:correction-ai:v1', JSON.stringify({
-      primary: { provider: 'ollama', model: 'analysis-model', address: 'http://localhost:11434', token: '' },
+      primary: { provider: 'compatible', model: 'analysis-model', address: 'http://localhost:1234', token: '' },
       transcription: 'vision-model', adopted: [],
     }));
     localStorage.setItem('companion-correcteur:ollama-configuration:v1', JSON.stringify({

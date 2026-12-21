@@ -135,7 +135,7 @@ export function EvaluationProfilesDialog({
               <input type="checkbox" checked={checked} disabled={disabled} onChange={(event) => toggle(profile.id, event.target.checked)} />
               <span>
                 <strong>{profile.name}</strong>
-                <small>{profile.configuration.visionModel || 'Vision non définie'} · {profile.configuration.analysisModel || 'Analyse non définie'} · {profile.configuration.apiCompatible ? 'API compatible' : 'Ollama'}</small>
+                <small>{profile.configuration.visionModel || 'Vision non définie'} · {profile.configuration.analysisModel || 'Analyse non définie'} · API compatible</small>
               </span>
             </label>
             <div className="evaluation-profiles-dialog-item-actions">

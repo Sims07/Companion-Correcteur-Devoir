@@ -8,14 +8,14 @@ export function createEvaluationMonitor({ evaluationWorkspace, workspaceRoute, t
     evaluationCancelledRef, evaluationAbortController, setEvaluationProgress, setEvaluationActivity,
     setPilotMessage, setDiagramProtocolProgress, pilotStopRef, biologyCampaign, radarBatteryRef,
     setEvaluationJourney, setEvaluationWorkspaceStep, setBiologyRadarOpen, setEvaluationBiologyScenario,
-    pilotMemoryErrorRef, pilotMessageRef, setReportId, setEvaluationJumpTarget, setDiagramLabView,
+    pilotMessageRef, setReportId, setEvaluationJumpTarget, setDiagramLabView,
     showCampaigns, evaluationActivity,
   } = evaluationWorkspace;
   const { setError, visibility, setInterfaceMode } = workspaceRoute;
   const { setShowAiSettings, setShowAssignmentsHome, setTeacherStep } = teacherWorkspace;
 
   function cancelModelEvaluation() {
-    // Abort the active Ollama/OpenAI request, not only the next evaluation step.
+    // Abort the active model request, not only the next evaluation step.
     evaluationCancelledRef.current = true;
     evaluationAbortController.current?.abort();
     setEvaluationProgress((current) => current?.status === 'running'
@@ -50,7 +50,7 @@ export function createEvaluationMonitor({ evaluationWorkspace, workspaceRoute, t
       const outcome = await execute();
       const result = resolveEvaluationActivityOutcome({
         journey: activity.journey, interrupted: evaluationCancelledRef.current || pilotStopRef.current,
-        pilotMemoryError: pilotMemoryErrorRef.current, pilotMessage: pilotMessageRef.current, outcome,
+        pilotMessage: pilotMessageRef.current, outcome,
       });
       const campaignResult = campaignId ?? (outcome && typeof outcome === 'object' &&
         'format' in outcome && 'createdAt' in outcome ? String(outcome.format) + ':' + outcome.createdAt :

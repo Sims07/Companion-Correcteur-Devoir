@@ -66,7 +66,7 @@ Depuis GitHub Pages, le navigateur peut bloquer la connexion HTTP à localhost. 
 
 Ne publiez pas le port du serveur sur Internet. Si le serveur tourne sur un autre ordinateur, les documents quittent l’appareil qui affiche la PWA.
 
-Les profils natifs historiques restent associés à leur adresse d’origine. Pour passer à LM Studio, choisissez ce fournisseur dans les réglages, vérifiez l’adresse et l’authentification puis sélectionnez un modèle détecté. La suppression d’un profil laisse les résultats antérieurs consultables.
+Les anciens profils natifs Ollama sont ignorés. Dans les réglages IA, vérifiez l’adresse locale de LM Studio et l’authentification, puis sélectionnez un modèle détecté. Les profils compatibles et les résultats antérieurs restent consultables.
 
 ### Plusieurs PWA sur le même domaine GitHub Pages
 

@@ -6,7 +6,7 @@ describe('System One diagnostic identity', () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ answers: {} }));
     const onDiagnosticResult = vi.fn();
     await requestSystemOneDecision({
-      endpoint: 'https://mac-mini.local/proxy' + route, model: 'clef', lmStudio: true, apiKey: 'secret',
+      endpoint: 'https://mac-mini.local/proxy' + route, model: 'clef', apiKey: 'secret',
       prepared: { state: 'Schéma', questions: { check: { type: 'choice', instructions: 'Visible ?', criteria: { yes: 'oui', no: 'non' } } } },
       images: [{ mimeType: 'image/png', base64: 'YWJj' }], fetchImpl, onDiagnosticResult,
     });

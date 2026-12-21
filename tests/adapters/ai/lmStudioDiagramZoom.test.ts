@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { sendLmStudioZoomDiagramTurn, type ZoomConversation } from '../../../src/shared/adapters/ai/lmStudioDiagramZoom.ts';
 import { cropOriginalDiagram } from '../../../src/shared/adapters/image/cropOriginalDiagram.ts';
-import { createOllamaProvider } from '../../../src/correction/adapters/ai/ollamaProvider.ts';
+import { createGradingProvider } from '../../../src/correction/adapters/ai/gradingProvider.ts';
 import { gradeDiagramImages } from '../../../src/correction/ports/gradeDiagramImages.ts';
 import { exportedZoomDiagnostics } from '../../../src/evaluation/domain/diagramZoomDiagnostics.ts';
 import { subscribeGradingDiagnostics } from '../../../src/shared/ports/gradingDiagnostics.ts';
@@ -280,7 +280,7 @@ describe('LM Studio on-demand smart zoom (Responses API)', () => {
       output: [{ type: 'reasoning', summary: [{ type: 'summary_text', text: '{"criteria":{}}' }] }],
       usage: { output_tokens: 10 },
     }));
-    const provider = createOllamaProvider({
+    const provider = createGradingProvider({
       endpoint, apiCompatible: true, correctionMethod: 'generative', analysisModel: 'gemma-26b',
       smartZoom: true, omitReasoningParameter: true,
     }, fetchMock);
@@ -304,7 +304,7 @@ describe('LM Studio on-demand smart zoom (Responses API)', () => {
       { type: 'response.output_text.delta', delta: answer.slice(13) },
       { type: 'response.completed', response: { id: 'resp_grade', output: [] } },
     ].map(event => 'data: ' + JSON.stringify(event) + '\n\n').join(''), { headers: { 'Content-Type': 'text/event-stream' } });
-    const provider = createOllamaProvider({ endpoint, apiCompatible: true, correctionMethod: 'generative',
+    const provider = createGradingProvider({ endpoint, apiCompatible: true, correctionMethod: 'generative',
       analysisModel: 'gemma-26b', smartZoom: true }, fetchMock);
     const grade = await gradeDiagramImages(provider, { rubric, question: 'Observer le dessin', images: originals }, true);
     expect(grade.criteria[0]).toMatchObject({ points: 1 });
@@ -319,7 +319,7 @@ describe('LM Studio on-demand smart zoom (Responses API)', () => {
     const fetchMock: typeof fetch = async () => ++calls === 1
       ? completion('resp_zoom', [toolCall('zoom_1')], 50)
       : completion('resp_grade', [{ type: 'message', content: [{ type: 'output_text', text: answer.slice(0, -1) }] }], 2040);
-    const provider = createOllamaProvider({ endpoint, apiCompatible: true, correctionMethod: 'generative',
+    const provider = createGradingProvider({ endpoint, apiCompatible: true, correctionMethod: 'generative',
       analysisModel: 'gemma-26b', smartZoom: true }, fetchMock);
     const onDiagnosticResult = vi.fn();
     const grade = await gradeDiagramImages(provider, { rubric, question: 'Observer le dessin', images: originals, onDiagnosticResult }, true);
@@ -347,7 +347,7 @@ describe('LM Studio on-demand smart zoom (Responses API)', () => {
       const output = JSON.stringify({ criteria: { [id]: { evidence: 'Structure visible', points: 1, confidence: 'high', questionForTeacher: '' } } });
       return completion('resp_' + calls.length, [{ type: 'message', content: [{ type: 'output_text', text: output }] }]);
     };
-    const provider = createOllamaProvider({
+    const provider = createGradingProvider({
       endpoint, apiCompatible: true, correctionMethod: 'generative', analysisModel: 'gemma-26b',
       smartZoom: true, omitReasoningParameter: true,
     }, fetchMock);
@@ -414,7 +414,7 @@ describe('adaptive inspections', () => {
       ].map(event => 'data: ' + JSON.stringify(event) + '\n\n').join(''),
       { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
     };
-    const createProvider = () => createOllamaProvider({ endpoint, apiCompatible: true,
+    const createProvider = () => createGradingProvider({ endpoint, apiCompatible: true,
       analysisModel: 'qwen3.8-27b', thinking: true, thinkingLevel: 'low', correctionMethod: 'generative', smartZoom: true, gradingOutputTokens: 4096 }, fetchMock);
     try {
       const pending = gradeDiagramImages(createProvider(), { rubric, question: 'Observer le dessin', images: originals,

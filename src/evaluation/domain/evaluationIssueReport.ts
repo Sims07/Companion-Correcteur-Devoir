@@ -57,7 +57,7 @@ export function failureCategory(message?: string): string {
   if (/aucun passage scientifique enregistré/i.test(message)) return 'Aucun passage enregistré';
   if (/Modèle décisionnel utilisé en Vision|ne prend pas en charge le chat/i.test(message)) return 'Modèle décisionnel incompatible avec la lecture Vision';
   if (/API System One indisponible|API System One refusée/i.test(message)) return 'API System One indisponible ou incompatible';
-  if (/Modèle absent sur le serveur Ollama/i.test(message)) return 'Modèle non installé';
+  if (/Modèle absent sur le serveur/i.test(message)) return 'Modèle non installé';
   if (/Connexion au serveur impossible|Erreur réseau/i.test(message)) return 'Connexion au serveur impossible';
   if (/Réponse du modèle incomplète ou invalide|Observation visuelle invalide/i.test(message)) return 'Résultat IA invalide';
   if (/\bJSON\b|parsing|parse error/i.test(message)) return 'Réponse JSON non exploitable';

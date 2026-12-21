@@ -2,16 +2,16 @@ import { describe, expect, it, vi } from 'vitest';
 import { createHybridDiagramShortcut as createShortcut } from '../../src/correction/ports/hybridDiagramShortcut.ts';
 import { probeVisualLogprobs } from '../../src/shared/adapters/ai/visualLogprobTransport.ts';
 import type { ImageInput } from '../../src/shared/domain/imageInput.ts';
-function createHybridDiagramShortcut(settings: OllamaSettings, images: ImageInput[], question: string, fetchImpl?: typeof fetch) {
+function createHybridDiagramShortcut(settings: GradingModelSettings, images: ImageInput[], question: string, fetchImpl?: typeof fetch) {
   return createShortcut(settings, images, question, (config, photos, target, context, signal) =>
     probeVisualLogprobs(config, photos, target, context, signal, fetchImpl));
 }
 import { gradeDiagramImages } from '../../src/correction/ports/gradeDiagramImages.ts';
 import { parseAiModelConfiguration, defaultAiModelConfiguration, parseAiModelProfiles } from '../../src/shared/domain/aiModelProfiles.ts';
 import type { Rubric } from '../../src/correction/domain/rubric.ts';
-import type { GradingProvider, OllamaSettings } from '../../src/correction/ports/aiProvider.ts';
+import type { GradingProvider, GradingModelSettings } from '../../src/correction/ports/aiProvider.ts';
 
-const settings: OllamaSettings = { endpoint: 'https://mac.local/v1/responses', apiCompatible: true,
+const settings: GradingModelSettings = { endpoint: 'https://mac.local/v1/responses', apiCompatible: true,
   analysisModel: 'any-vision', correctionMethod: 'generative', hybridVisualLogprobs: true };
 const criterion = { id: 'c', title: 'Titre', description: 'Forme', analysisMode: 'scientific-diagram' as const,
   maxPoints: 2, subcriteria: [{ id: 's1', title: 'Présent', description: 'Visible', maxPoints: 1 },

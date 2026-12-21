@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createCorrectionWorkspaceService } from '../src/correction/application/correctionWorkspaceService.ts';
-import type { OllamaGateway, LocalFileGateway } from '../src/correction/ports/correctionWorkspace.ts';
+import type { GradingModelGateway, LocalFileGateway } from '../src/correction/ports/correctionWorkspace.ts';
 import type { ImageInput } from '../src/correction/ports/aiProvider.ts';
 
 describe('correction workspace service', () => {
@@ -13,7 +13,7 @@ describe('correction workspace service', () => {
       listModels: vi.fn(),
       createProvider: vi.fn(),
       importRubricImage: vi.fn(),
-    } as unknown as OllamaGateway;
+    } as unknown as GradingModelGateway;
     const files = {
       prepareFiles: vi.fn(),
       rotateImage,

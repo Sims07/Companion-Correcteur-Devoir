@@ -5,7 +5,7 @@ import { personalMethodDefaults } from '../../../src/correction/domain/personalC
 import { defaultAiModelConfiguration } from '../../../src/shared/domain/aiModelProfiles.ts';
 import type { ExecutionProfile } from '../../../src/ai-engine/api/profile.ts';
 
-const primary = { provider: 'ollama' as const, model: 'lecture-et-analyse', address: 'http://localhost:11434', token: '' };
+const primary = { provider: 'lmstudio' as const, model: 'lecture-et-analyse', address: 'http://localhost:1234/api/v1/chat', token: '' };
 const profile: ExecutionProfile = { version: 1, strategy: 'generative', scheduling: 'continuous',
   concurrency: 2, granularity: 'subcriterion', roles: {}, required: [], fallback: 'none' };
 
@@ -88,7 +88,7 @@ it('ignores inactive models and retained connections without changing snapshots 
 });
 
 it('uses an explicitly enabled local decision model for text and preserves the primary image reader', () => {
-  const connection = { provider: 'ollama' as const, address: 'http://localhost:11435', token: 'decision-secret' };
+  const connection = { provider: 'lmstudio' as const, address: 'http://localhost:1235/api/v1/chat', token: 'decision-secret' };
   const decision = { model: 'tev1:4b', enabled: true, connection };
   const configuration = { primary, decision, adopted: [] };
   const run = resolveOperationalExecution(configuration, {}, 'standard');

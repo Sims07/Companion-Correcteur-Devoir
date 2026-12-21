@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseDirectDiagramOutput } from '../../../src/correction/adapters/ai/directDiagramOutput.ts';
-import { createOllamaProvider } from '../../../src/correction/adapters/ai/ollamaProvider.ts';
+import { createGradingProvider } from '../../../src/correction/adapters/ai/gradingProvider.ts';
 import { gradeDiagramImages } from '../../../src/correction/ports/gradeDiagramImages.ts';
 import { SCIENTIFIC_DIAGRAM_REFERENCE_RUBRIC } from '../../../src/correction/domain/scientificDiagramRubric.ts';
 
@@ -55,7 +55,7 @@ describe('optional teacher question in direct diagram output', () => {
         ],
       }), { headers: { 'Content-Type': 'application/json' } });
     };
-    const provider = createOllamaProvider({
+    const provider = createGradingProvider({
       endpoint: 'https://mac-mini.test/api/v1/chat', apiCompatible: true, correctionMethod: 'generative',
       analysisModel: 'gemma-26b', smartZoom: true, omitReasoningParameter: true,
     }, fetchMock);

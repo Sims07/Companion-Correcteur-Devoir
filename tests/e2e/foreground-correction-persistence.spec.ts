@@ -1,3 +1,4 @@
+import { completionFixture } from './helpers/chatCompletions.ts';
 import { expect, test } from '@playwright/test';
 import { openActiveAssignment } from './helpers/teacher-workspace';
 
@@ -8,12 +9,14 @@ const pagePng = Buffer.from(
 test('individual correction retains every page after AI failure, refresh and retry without importing again', async ({ page }) => {
   await page.addInitScript(() => {
     localStorage.setItem('companion-correcteur:ollama-configuration:v1', JSON.stringify({
-      endpoint: 'http://localhost:11434', apiCompatible: false,
+      endpoint: 'http://localhost:1234/v1/chat/completions', apiCompatible: true,
       visionModel: 'vision:4b', analysisModel: 'analysis:4b',
     }));
   });
   let inferenceCalls = 0;
-  await page.route('http://localhost:11434/**', async route => {
+  await page.route('http://localhost:1234/**', async rawRoute => {
+  const route = completionFixture(rawRoute);
+  if (new URL(route.request().url()).pathname === '/v1/models') return route.fulfill({ json: { data: [] } });
     const url = new URL(route.request().url());
     const headers = {
       'access-control-allow-origin': '*',
@@ -29,7 +32,7 @@ test('individual correction retains every page after AI failure, refresh and ret
     if (url.pathname === '/api/show') {
       return route.fulfill({ headers, json: { modelfile: 'FROM model' } });
     }
-    if (url.pathname === '/api/chat') {
+    if (url.pathname === '/v1/chat/completions') {
       if (route.request().postDataJSON()?.stream) {
         inferenceCalls++;
         return route.fulfill({ status: 503, headers, json: { error: 'AI_SERVER_TEST_FAILURE' } });

@@ -16,8 +16,8 @@ import { sumGradeScores } from '../../shared/domain/scorePrecision.ts';
 import { toBackgroundJobOverview, toBackgroundJobSummary, type BackgroundCorrectionJob, type BackgroundJobSummary } from '../domain/backgroundCorrection.ts';
 import type { Rubric } from '../domain/rubric.ts';
 import type { BackgroundCorrectionRepository } from '../ports/backgroundCorrectionRepository.ts';
-import type { GradingProgressEvent, OllamaSettings } from '../ports/aiProvider.ts';
-import type { OllamaGateway } from '../ports/correctionWorkspace.ts';
+import type { GradingProgressEvent, GradingModelSettings } from '../ports/aiProvider.ts';
+import type { GradingModelGateway } from '../ports/correctionWorkspace.ts';
 import { resolveIdentifiedCopyLabel, type StudentIdentity } from '../domain/studentIdentity.ts';
 import { partitionScientificRubric, mergeScientificDiagramCriteria } from '../domain/scientificRubricRouting.ts';
 import { mergeDecisionScientificDiagramCriteria } from '../domain/scientificDiagramDecisions.ts';
@@ -27,18 +27,17 @@ import type { ScientificDiagramAnalyzer } from '../ports/scientificDiagramAnalys
 // Abort requests that stop producing any response, without limiting slow but active
 // local inference. A single page or criterion can legitimately take several minutes.
 export interface BackgroundCorrectionService {
-  enqueue(job: BackgroundCorrectionJob, settings: OllamaSettings): Promise<void>;
-  enqueueBatch?(jobs: AsyncIterable<BackgroundCorrectionJob>, settings: OllamaSettings): Promise<void>;
-  updateImages(jobId: string, images: BackgroundCorrectionJob['images'], rotationAngles: NonNullable<BackgroundCorrectionJob['rotationAngles']>, settings: OllamaSettings): Promise<void>;
+  enqueue(job: BackgroundCorrectionJob, settings: GradingModelSettings): Promise<void>;
+  enqueueBatch?(jobs: AsyncIterable<BackgroundCorrectionJob>, settings: GradingModelSettings): Promise<void>;
+  updateImages(jobId: string, images: BackgroundCorrectionJob['images'], rotationAngles: NonNullable<BackgroundCorrectionJob['rotationAngles']>, settings: GradingModelSettings): Promise<void>;
   listJobs(assignmentId?: string): Promise<BackgroundCorrectionJob[]>;
   listJobOverviews?(assignmentId?: string): Promise<BackgroundCorrectionJob[]>;
   getJob?(id: string): Promise<BackgroundCorrectionJob | null>;
   listJobSummaries(assignmentId?: string): Promise<BackgroundJobSummary[]>;
-  prewarm(settings: OllamaSettings): Promise<void>;
-  pauseAndWait(modelToKeepWarm?: string): Promise<void>;
+  pauseAndWait(): Promise<void>;
   stopAndWait(): Promise<void>;
   resume(assignmentId: string): void;
-  processPending(settings: OllamaSettings, assignmentId: string, releaseHeld?: boolean | readonly string[], signal?: AbortSignal): Promise<void>;
+  processPending(settings: GradingModelSettings, assignmentId: string, releaseHeld?: boolean | readonly string[], signal?: AbortSignal): Promise<void>;
   subscribe(listener: (jobs: BackgroundCorrectionJob[]) => void): () => void;
   subscribeOverviews?(listener: (jobs: BackgroundCorrectionJob[]) => void): () => void;
   subscribeSummaries(listener: (jobs: BackgroundJobSummary[]) => void): () => void;
@@ -47,9 +46,9 @@ export interface BackgroundCorrectionService {
   saveReviewDraft(jobId: string, reviewDraft: BackgroundCorrectionJob['reviewDraft'], teacherQuestionsDraft: string, copyAnnotations?: BackgroundCorrectionJob['copyAnnotations']): Promise<void>;
   markCompleted(jobId: string): Promise<void>;
   remove(jobId: string): Promise<void>;
-  retry(jobId: string, settings: OllamaSettings, gradingFlow?: BackgroundCorrectionJob['gradingFlow'], overrides?: RetryOverrides): Promise<void>;
-  retryDiagramCriterion(jobId: string, criterionId: string, settings: OllamaSettings): Promise<void>;
-  setAutomatic(enabled: boolean, settings: OllamaSettings, assignmentId: string): Promise<void>;
+  retry(jobId: string, settings: GradingModelSettings, gradingFlow?: BackgroundCorrectionJob['gradingFlow'], overrides?: RetryOverrides): Promise<void>;
+  retryDiagramCriterion(jobId: string, criterionId: string, settings: GradingModelSettings): Promise<void>;
+  setAutomatic(enabled: boolean, settings: GradingModelSettings, assignmentId: string): Promise<void>;
 }
 
 function mergeCriteria(previous: BackgroundCorrectionJob['partialCriteria'], next: BackgroundCorrectionJob['partialCriteria']) {
@@ -77,7 +76,7 @@ function createProposal(rubric: Rubric, criteria: BackgroundCorrectionJob['parti
 
 export function createBackgroundCorrectionService(
   repository: BackgroundCorrectionRepository,
-  workspace: OllamaGateway,
+  workspace: GradingModelGateway,
   diagramAnalysis?: ScientificDiagramAnalyzer,
 ): BackgroundCorrectionService {
   let paused = false;
@@ -85,13 +84,13 @@ export function createBackgroundCorrectionService(
   let autoEnabled = true;
   let activeLoop: Promise<void> | null = null;
   let activeLoopAssignmentId: string | null = null;
-  const settingsByAssignment = new Map<string, OllamaSettings>();
+  const settingsByAssignment = new Map<string, GradingModelSettings>();
   // Only teacher-provided reference subjects are reusable, never student copies.
   // Keep the cache in this worker session: do not reuse text across restarts or
   // changed Ollama endpoints/models without a fresh reading.
   const subjectTranscriptionCache = new Map<string, string>();
 
-  async function getSubjectCacheKey(job: BackgroundCorrectionJob, settings: OllamaSettings): Promise<string | null> {
+  async function getSubjectCacheKey(job: BackgroundCorrectionJob, settings: GradingModelSettings): Promise<string | null> {
     if (job.correctionMode !== 'separate' || job.subjectImages.length === 0) return null;
     const fingerprint = await repository.fingerprintImages(job.subjectImages);
     return JSON.stringify([
@@ -114,16 +113,6 @@ export function createBackgroundCorrectionService(
       subjectTranscriptionCache.set(cacheKey, text);
     }
   }
-  let prewarmUntil = 0;
-  let prewarmKey = '';
-  let prewarmPromise: Promise<void> | null = null;
-  let prewarmAbortController: AbortController | null = null;
-  let prewarmInFlightModel: string | null = null;
-  let foregroundPriorityEpoch = 0;
-  let prewarmInFlightKey = '';
-  let prewarmFailedKey = '';
-  let prewarmFailureCount = 0;
-  let prewarmRetryAt = 0;
   let activeRequestAbortController: AbortController | null = null;
   const stagingIds = new Set<string>();
   const listeners = new Set<(jobs: BackgroundCorrectionJob[]) => void>();
@@ -243,15 +232,8 @@ export function createBackgroundCorrectionService(
     return normalized;
   }
 
-  async function run(settings: OllamaSettings, assignmentId: string): Promise<void> {
+  async function run(settings: GradingModelSettings, assignmentId: string): Promise<void> {
     settingsByAssignment.set(assignmentId, settings);
-    // Do not compete with an idle prewarm on a CPU-only machine. Reuse the
-    // same-model load, or cancel an obsolete load after settings changed.
-    if (prewarmPromise) {
-      const wantedKey = [settings.endpoint, 'ollama', settings.visionModel, settings.analysisModel].join('|');
-      if (wantedKey !== prewarmInFlightKey) prewarmAbortController?.abort();
-      await prewarmPromise.catch(() => undefined);
-    }
     if (activeLoop) {
       // A correction already started for another assignment must finish (or be
       // stopped) before the requested assignment can use the model. Never join
@@ -275,7 +257,7 @@ export function createBackgroundCorrectionService(
         if (!job) break;
         const assignmentSettings = settingsByAssignment.get(assignmentId) ?? settings;
         const executionSnapshot = job.executionSnapshot ?? assignmentSettings.executionSnapshot;
-        const jobSettings: OllamaSettings = executionSnapshot
+        const jobSettings: GradingModelSettings = executionSnapshot
           ? job.gradingFlow === 'scientific-diagram-direct' ? executionSnapshot.diagram : executionSnapshot.standard
           : assignmentSettings;
         const diagramSettings = executionSnapshot?.diagram ?? jobSettings;
@@ -683,7 +665,7 @@ export function createBackgroundCorrectionService(
 
   const criterionRetries = new Set<string>();
 
-  async function runRetry(settings: OllamaSettings, assignmentId: string) {
+  async function runRetry(settings: GradingModelSettings, assignmentId: string) {
     autoEnabled = true;
     if (foregroundPriority) { settingsByAssignment.set(assignmentId, settings); return; }
     paused = false;
@@ -702,7 +684,7 @@ export function createBackgroundCorrectionService(
     }
   }
 
-  async function pendingJob(job: BackgroundCorrectionJob, settings: OllamaSettings): Promise<BackgroundCorrectionJob> {
+  async function pendingJob(job: BackgroundCorrectionJob, settings: GradingModelSettings): Promise<BackgroundCorrectionJob> {
     const executionSnapshot = job.executionSnapshot ?? settings.executionSnapshot;
     const snapshot = executionSnapshot ? structuredClone(executionSnapshot) : undefined;
     const fingerprint = await repository.fingerprintImages(job.images);
@@ -733,25 +715,17 @@ export function createBackgroundCorrectionService(
       const pending = await pendingJob(job, settings);
       await persist(pending);
       if (job.holdForTeacher) return;
-      void (async () => {
-        if (autoEnabled) {
-          // The first useful OCR request itself loads the model.
-          await run(settings, job.assignmentId);
-        } else if (job.gradingFlow !== 'scientific-diagram-direct' || !pending.executionSnapshot) {
-          // Manual mode can prewarm reading while the teacher prepares a text batch.
-          try { await this.prewarm(settings); } catch { /* The correction reports provider errors later. */ }
-        }
-      })();
+      if (autoEnabled) void run(settings, job.assignmentId);
     },
     async enqueueBatch(jobs, settings) {
-      const staged: Array<{ id: string; assignmentId: string; held: boolean; prewarm: boolean }> = [];
+      const staged: Array<{ id: string; assignmentId: string; held: boolean }> = [];
       try {
         // A staged job cannot be picked by the running worker. Until all files
         // are prepared successfully there are no queue notifications or AI calls.
         for await (const job of jobs) {
           const pending = await pendingJob(job, settings);
           stagingIds.add(job.id);
-          staged.push({ id: job.id, assignmentId: job.assignmentId, held: Boolean(job.holdForTeacher), prewarm: job.gradingFlow !== 'scientific-diagram-direct' || !pending.executionSnapshot });
+          staged.push({ id: job.id, assignmentId: job.assignmentId, held: Boolean(job.holdForTeacher) });
           await repository.saveJob({ ...pending, holdForTeacher: true });
         }
       } catch (cause) {
@@ -777,94 +751,21 @@ export function createBackgroundCorrectionService(
       }
       for (const assignmentId of new Set(released.map(job => job.assignmentId))) {
         if (autoEnabled) void run(settings, assignmentId);
-        else if (released.some(job => job.assignmentId === assignmentId && job.prewarm)) void this.prewarm(settings).catch(() => undefined);
       }
     },
     listJobs: (assignmentId) => listWithIdentifiedLabels(assignmentId),
     listJobOverviews: (assignmentId) => listOverviewJobs(assignmentId),
     getJob: (id) => readStoredJob(id),
     listJobSummaries: async (assignmentId) => (await listOverviewJobs(assignmentId)).map(toBackgroundJobSummary),
-    async prewarm(settings) {
-      // A remote OpenAI-compatible endpoint must not receive background generation
-      // requests just because a copy was imported or the application was opened.
-      // The first real grading request is the availability signal in this mode.
-      if (settings.apiCompatible || foregroundPriority || activeLoop) return;
-      const key = [settings.endpoint, 'ollama', settings.visionModel, settings.analysisModel].join('|');
-      if (key === prewarmKey && Date.now() < prewarmUntil) return;
-      if (key === prewarmFailedKey && Date.now() < prewarmRetryAt) return;
-
-      if (prewarmPromise) {
-        if (prewarmInFlightKey === key) {
-          // All concurrent callers share the same promise, including its failure.
-          await prewarmPromise;
-          return;
-        }
-        await prewarmPromise.catch(() => undefined);
-        return this.prewarm(settings);
-      }
-
-      prewarmInFlightKey = key;
-      prewarmInFlightModel = settings.visionModel?.trim() || null;
-      const prewarmEpoch = foregroundPriorityEpoch;
-      const controller = new AbortController();
-      prewarmAbortController = controller;
-      const operation = (async () => {
-        await withModelInactivityTimeout(controller, () => workspace.checkReady({ ...settings, model: settings.visionModel }));
-        // Same-model vision + analysis needs one metadata check, not two.
-        const analysisConnection = settings.decisionConnection ?? settings;
-        if (!analysisConnection.apiCompatible && settings.analysisModel?.trim()
-          && (analysisConnection.endpoint !== settings.endpoint || settings.analysisModel.trim() !== settings.visionModel?.trim())) {
-          await withModelInactivityTimeout(controller, () => workspace.checkReady({ ...analysisConnection, model: settings.analysisModel }));
-        }
-        if (controller.signal.aborted || foregroundPriority || prewarmEpoch !== foregroundPriorityEpoch || !settings.visionModel?.trim()) return;
-        await withModelInactivityTimeout(controller, async () => { await workspace.prewarmModel?.(settings, settings.visionModel!, controller.signal); });
-        if (controller.signal.aborted) return;
-        prewarmKey = key;
-        prewarmUntil = Date.now() + 5 * 60_000;
-        prewarmFailedKey = '';
-        prewarmFailureCount = 0;
-        prewarmRetryAt = 0;
-      })();
-      prewarmPromise = operation;
-      try {
-        await operation;
-      } catch (cause) {
-        if (controller.signal.aborted) return;
-        prewarmFailureCount = prewarmFailedKey === key ? prewarmFailureCount + 1 : 1;
-        prewarmFailedKey = key;
-        const backoff = [30_000, 60_000, 300_000][Math.min(prewarmFailureCount - 1, 2)];
-        prewarmRetryAt = Date.now() + backoff;
-        throw cause;
-      } finally {
-        if (prewarmPromise === operation) {
-          prewarmPromise = null;
-          prewarmInFlightKey = '';
-          prewarmInFlightModel = null;
-        }
-        if (prewarmAbortController === controller) prewarmAbortController = null;
-      }
-    },
-    async pauseAndWait(modelToKeepWarm) {
-      foregroundPriorityEpoch += 1;
+    async pauseAndWait() {
       foregroundPriority = true;
       paused = true;
-      const sameModelIsPrewarming = Boolean(modelToKeepWarm && prewarmInFlightModel === modelToKeepWarm);
-      if (prewarmPromise && !sameModelIsPrewarming) {
-        prewarmAbortController?.abort();
-        await prewarmPromise.catch(() => undefined);
-      }
       if (activeLoop) await activeLoop;
-      // Ollama retains resident models across the entire batch and on pause/stop.
-      // Ollama manages resident models and evicts them when memory pressure requires it.
     },
     async stopAndWait() {
       paused = true;
-      prewarmAbortController?.abort();
       activeRequestAbortController?.abort();
       if (activeLoop) await activeLoop;
-      if (prewarmPromise) await prewarmPromise.catch(() => undefined);
-      prewarmKey = '';
-      prewarmUntil = 0;
     },
     resume(assignmentId) {
       foregroundPriority = false;
@@ -932,7 +833,6 @@ export function createBackgroundCorrectionService(
       settingsByAssignment.set(job.assignmentId, settings);
       autoEnabled = settings.autoBackgroundCorrection !== false;
       if (autoEnabled && !foregroundPriority) {
-        void this.prewarm(settings).catch(() => undefined);
         void run(settings, job.assignmentId);
       }
     },

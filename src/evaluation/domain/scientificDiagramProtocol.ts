@@ -68,12 +68,9 @@ export function availableDiagramMethods(profile: AiModelProfile): DiagramMethod[
   return methods;
 }
 
-/** Selection is based on provider and route, never on a model-name list.
- * Per-model thinking and vision capabilities are checked against Ollama
- * /api/show when the test starts, before grading any image. */
 export function supportsDiagramThinking(profile: AiModelProfile): boolean {
   const config = profile.configuration;
-  return !config.apiCompatible
+  return config.apiCompatible && !config.omitReasoningParameter
     && isLoopbackPilotEndpoint(config.endpoint)
     && config.correctionMethod === 'generative'
     && Boolean(config.analysisModel.trim());
@@ -113,7 +110,7 @@ export function diagramMethodIssue(profile: AiModelProfile, selection: DiagramMe
   if (selection === decisionHybridDiagramMethod) return (hybridVisualLogprobIssue(profile.configuration, true) ?? 'Décision visuelle Responses indisponible.') + ' · ' + profile.name;
   if (isLogprobRadarMethod(selection)) return (hybridVisualLogprobIssue(profile.configuration, selection === 'direct-image-hybrid-zoom') ?? 'Logprobs indisponibles pour ce profil.') + ' · ' + profile.name;
   if (selection === 'compare-thinking' || selection === 'direct-image-generative-thinking') {
-    return 'Le test Think nécessite un modèle d’analyse génératif sur Ollama local (pas une API distante). Les capacités Think sont vérifiées auprès d’Ollama au lancement : ' + profile.name;
+    return 'Le test Think nécessite un modèle d’analyse génératif local avec un réglage de raisonnement explicite : ' + profile.name;
   }
   return selection === 'direct-image-generative' || selection === 'direct-image-batch'
     ? 'Le parcours génératif direct exige une configuration générative et un modèle acceptant les images : ' + profile.name

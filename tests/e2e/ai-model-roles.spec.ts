@@ -1,3 +1,4 @@
+import { completionFixture } from './helpers/chatCompletions.ts';
 import { openCustomTests } from './helpers/evaluation-models.ts';
 import { expect, test, type Page } from '@playwright/test';
 import { openActiveAssignment } from './helpers/teacher-workspace';
@@ -135,7 +136,7 @@ test('a migrated Thinking setting stays in the Laboratory across reloads', async
 
 test('a legacy decision profile keeps its reader and cannot accidentally use it for generative preparation', async ({ page }) => {
   await page.addInitScript(key => {
-    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ endpoint: 'http://localhost:11434', visionModel: 'glm-ocr', analysisModel: 'tev1:4b', correctionMethod: 'decision' }));
+    if (!localStorage.getItem(key)) localStorage.setItem(key, JSON.stringify({ endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true, visionModel: 'glm-ocr', analysisModel: 'tev1:4b', correctionMethod: 'decision' }));
   }, settingsKey);
   await page.goto('/');
   const editor = await openEvaluator(page);
@@ -152,13 +153,15 @@ test('a legacy decision profile keeps its reader and cannot accidentally use it 
 
 test('barème preparation uses the generator even when correction is decision based', async ({ page }) => {
   await page.addInitScript(key => {
-    localStorage.setItem(key, JSON.stringify({ endpoint: 'http://localhost:11434', visionModel: 'reader', analysisModel: 'tev1:4b', generativeModel: 'generator', decisionModel: 'tev1:4b', correctionMethod: 'decision' }));
+    localStorage.setItem(key, JSON.stringify({ endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true, visionModel: 'reader', analysisModel: 'tev1:4b', generativeModel: 'generator', decisionModel: 'tev1:4b', correctionMethod: 'decision' }));
   }, settingsKey);
   const models: string[] = [];
-  await page.route('http://localhost:11434/**', async route => {
+  await page.route('http://localhost:1234/**', async rawRoute => {
+  const route = completionFixture(rawRoute);
+  if (new URL(route.request().url()).pathname === '/v1/models') return route.fulfill({ json: { data: [] } });
     const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'content-type': 'application/json' };
     if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
-    if (!route.request().url().endsWith('/api/chat')) return route.fulfill({ status: 200, headers, body: '{}' });
+    if (!route.request().url().endsWith('/v1/chat/completions')) return route.fulfill({ status: 200, headers, body: '{}' });
     const body = route.request().postDataJSON();
     models.push(body.model);
     const content = body.model === 'reader' ? 'Barème de biologie. Structure de la cellule : 2 points.' : JSON.stringify({ title: 'Biologie', criteria: [{ title: 'Structure de la cellule', description: 'Identifier les structures', maxPoints: 2 }] });

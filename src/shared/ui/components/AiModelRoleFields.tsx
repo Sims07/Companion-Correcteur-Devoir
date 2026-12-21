@@ -150,7 +150,7 @@ export function AiModelExpertFields({ prefix, models, configuration, disabled, o
             else if (Number.isFinite(event.target.valueAsNumber) && event.target.valueAsNumber > 0 && event.target.valueAsNumber <= 1)
               onChange({ analysisTopP: event.target.valueAsNumber });
           }} />
-        {(transport === 'ollama' || (transport === 'lmstudio-chat' && !zoom)) && <>
+        {transport === 'lmstudio-chat' && !zoom && <>
         <label className="field-label" htmlFor={prefix + '-top-k'}>Top-k (entier)</label>
         <input id={prefix + '-top-k'} type="number" min="1" max="1000" step="1" placeholder="Défaut du modèle"
           disabled={disabled} value={configuration.analysisTopK ?? ''} onChange={event => {

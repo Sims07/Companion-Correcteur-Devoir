@@ -14,7 +14,7 @@ const models = ['alpha:4b', 'beta:4b', 'gamma:4b'];
 const profiles = models.map((model) => ({
   id: model, name: model, mode: 'single' as const, updatedAt: '2026-11-12T08:00:00Z',
   configuration: {
-    ...defaultAiModelConfiguration, analysisModel: model, visionModel: model,
+    ...defaultAiModelConfiguration, endpoint: 'http://localhost:1234', analysisModel: model, visionModel: model,
     generativeModel: model, correctionMethod: 'generative' as const,
   },
 }));
@@ -31,7 +31,7 @@ function observation(model: string, caseId: string, protocol: 'standard' | 'cont
   const positives = caseId === 'A' ? 10 : caseId === 'B' ? 0 : 5;
   return {
     id: protocol + ':' + model + ':' + caseId, profile: model, profileId: model, model,
-    provider: 'ollama', method: 'generative', protocol, caseId,
+    provider: 'openai-compatible', method: 'generative', protocol, caseId,
     recordedAt: '2026-11-12T08:00:00Z', status: 'success',
     referenceScore: 8, score: model === 'beta:4b' ? 7 : 8,
     decisions: Array.from({ length: 10 }, (_, index) => ({

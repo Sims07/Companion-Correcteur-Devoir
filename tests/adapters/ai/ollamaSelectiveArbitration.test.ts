@@ -1,6 +1,7 @@
+import { completionServer } from '../../helpers/completionServer.ts';
 import { describe, expect, it, vi } from 'vitest';
-import { createOllamaProvider } from '../../../src/correction/adapters/ai/ollamaProvider.ts';
-import type { GradingRequest, OllamaSettings } from '../../../src/correction/ports/aiProvider.ts';
+import { createGradingProvider } from '../../../src/correction/adapters/ai/gradingProvider.ts';
+import type { GradingRequest, GradingModelSettings } from '../../../src/correction/ports/aiProvider.ts';
 
 const rubric = JSON.stringify({
   title: 'Biologie',
@@ -35,7 +36,7 @@ function streamResponse(content: string): Response {
   });
 }
 
-function settings(): OllamaSettings {
+function settings(): GradingModelSettings {
   return {
     endpoint: 'http://localhost:11434',
     visionModel: 'vision-model',
@@ -59,7 +60,7 @@ describe('selective arbitration', () => {
       }));
     });
 
-    const provider = createOllamaProvider(settings(), fetchMock as typeof fetch);
+    const provider = createGradingProvider(settings(), completionServer(fetchMock as typeof fetch));
     const raw = await provider.generate(request);
     const final = JSON.parse(raw) as { finalScore: number; criteria: Array<{ criterionId: string; points: number }> };
     const judge = bodies[2];
@@ -89,7 +90,7 @@ describe('selective arbitration', () => {
       return streamResponse(body.model === 'model-one' ? result(6, 9) : result(7, 9.5));
     });
 
-    const provider = createOllamaProvider(settings(), fetchMock as typeof fetch);
+    const provider = createGradingProvider(settings(), completionServer(fetchMock as typeof fetch));
     const raw = await provider.generate(request);
     const final = JSON.parse(raw) as { finalScore: number; criteria: Array<{ points: number }> };
 

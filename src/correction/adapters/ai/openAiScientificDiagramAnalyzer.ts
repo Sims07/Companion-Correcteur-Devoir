@@ -34,13 +34,13 @@ function diagnosticResult(request: { model: string; endpoint: string; images: Im
     model: request.model,
     requestPrompt: prompt,
     requestMetadata: {
-      provider: request.apiCompatible ? 'openai-compatible' : 'ollama',
+      provider: 'openai-compatible',
       endpoint: request.endpoint,
       stream: false,
       think: false,
       format: jsonObject ? 'json' : 'json-schema',
       imageCount: request.images.length,
-      keepAlive: request.apiCompatible ? 'non applicable' : '5m (Ollama default)',
+      keepAlive: 'non applicable',
       options: {
         contextTokens: effective.options?.num_ctx ?? 0,
         generationTokenLimit,
@@ -162,8 +162,7 @@ export function createOpenAiScientificDiagramAnalyzer(fetchImpl: typeof fetch = 
   return {
     async classifyPages(request: ScientificPageClassificationRequest) {
       let requestPayload = '';
-      const local = request.apiCompatible !== true;
-      const compatibleFetch = local ? fetchImpl : createOpenAiCompatibleFetch({ endpoint: request.endpoint, apiKey: request.apiKey, omitReasoningParameter: request.omitReasoningParameter, onRequest: (payload) => { requestPayload = payload; } }, fetchImpl);
+      const compatibleFetch = createOpenAiCompatibleFetch({ endpoint: request.endpoint, apiKey: request.apiKey, omitReasoningParameter: request.omitReasoningParameter, onRequest: (payload) => { requestPayload = payload; } }, fetchImpl);
       const classifications = [];
       for (const [index, image] of request.images.entries()) {
         if (request.signal?.aborted) throw new DOMException('Traitement interrompu.', 'AbortError');
@@ -178,17 +177,16 @@ export function createOpenAiScientificDiagramAnalyzer(fetchImpl: typeof fetch = 
             const body = {
               model: request.model,
               stream: false,
-              ...(local ? { think: false } : { generation_token_parameter: 'max_tokens' as const }),
+              generation_token_parameter: 'max_tokens' as const,
               format: schema,
-              options: { temperature: 0, num_predict: 1024, ...(local ? { num_ctx: 8192 } : {}) },
-              messages: [{ role: 'user', content, imageDetail: 'high' as const, images: [local ? compactImage.base64 : 'data:' + compactImage.mimeType + ';base64,' + compactImage.base64] }],
+              options: { temperature: 0, num_predict: 1024 },
+              messages: [{ role: 'user', content, imageDetail: 'high' as const, images: ['data:' + compactImage.mimeType + ';base64,' + compactImage.base64] }],
             };
-            if (local) requestPayload = JSON.stringify({ ...body, messages: body.messages.map((message) => ({ ...message, images: ['[IMAGE REDACTED]'] })) });
             const pageNumber = index + 1;
             const imageName = image.fileName?.trim();
             const context = `Modèle ${request.model} · page ${pageNumber}/${request.images.length}${imageName ? ` · ${imageName}` : ''}`;
             const response = await compatibleFetch(
-              `${request.endpoint.replace(/\/+$/, '')}/api/chat`,
+              `${request.endpoint.replace(/\/+$/, '')}/v1/chat/completions`,
               annotateNetworkRequest(
                 { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body), signal: request.signal },
                 `Classer la page ${pageNumber} pour la détection des schémas`,
@@ -229,8 +227,7 @@ export function createOpenAiScientificDiagramAnalyzer(fetchImpl: typeof fetch = 
     async analyze(request) {
       if (request.signal?.aborted) throw new DOMException('Traitement interrompu.', 'AbortError');
       let requestPayload = '';
-      const local = request.apiCompatible !== true;
-      const compatibleFetch = local ? fetchImpl : createOpenAiCompatibleFetch(
+      const compatibleFetch = createOpenAiCompatibleFetch(
         { endpoint: request.endpoint, apiKey: request.apiKey, omitReasoningParameter: request.omitReasoningParameter, onRequest: (payload) => { requestPayload = payload; } },
         fetchImpl,
       );
@@ -249,25 +246,20 @@ export function createOpenAiScientificDiagramAnalyzer(fetchImpl: typeof fetch = 
         const payload = {
           model: request.model,
           stream: false,
-          ...(local ? { think: false } : { generation_token_parameter: 'max_tokens' as const }),
-          options: { temperature: 0, num_predict: 2048, ...(local ? { num_ctx: 8192 } : {}) },
+          generation_token_parameter: 'max_tokens' as const,
+          options: { temperature: 0, num_predict: 2048 },
           messages: [{
             role: 'user',
             content: prompt,
             // Scientific drawing quality depends on retaining the highest available image detail.
             imageDetail: 'high',
-            images: preparedImages.map((image) => local ? image.base64 : 'data:' + image.mimeType + ';base64,' + image.base64),
+            images: preparedImages.map((image) => 'data:' + image.mimeType + ';base64,' + image.base64),
           }],
         };
         const post = (format: unknown) => {
           const body = JSON.stringify({ ...payload, format });
-          if (local) requestPayload = JSON.stringify({
-            ...payload,
-            format,
-            messages: payload.messages.map((message) => ({ ...message, images: message.images.map(() => '[IMAGE REDACTED]') })),
-          });
           return compatibleFetch(
-          request.endpoint.replace(/\/+$/, '') + '/api/chat',
+          request.endpoint.replace(/\/+$/, '') + '/v1/chat/completions',
           annotateNetworkRequest(
             { method: 'POST', headers: { 'Content-Type': 'application/json' }, body, signal: request.signal },
             'Analyser les schémas scientifiques',
@@ -277,7 +269,7 @@ export function createOpenAiScientificDiagramAnalyzer(fetchImpl: typeof fetch = 
         };
 
         let response = await post(schema);
-        if (!local && !response.ok && response.status === 400) {
+        if (!response.ok && response.status === 400) {
           const detail = (await response.text()).slice(0, 500);
           if (/format|schema|json.?schema|unsupported/i.test(detail)) {
             response = await post('json');

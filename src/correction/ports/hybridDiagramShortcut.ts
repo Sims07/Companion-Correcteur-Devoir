@@ -1,4 +1,4 @@
-import type { OllamaSettings, ImageInput } from './aiProvider.ts';
+import type { GradingModelSettings, ImageInput } from './aiProvider.ts';
 import type { DiagramCriterionShortcut } from './gradeDiagramImages.ts';
 import type { RubricCriterion } from '../domain/rubric.ts';
 import { getRubricSubcriteria } from '../domain/rubric.ts';
@@ -37,7 +37,7 @@ function provisionalPositive(criterion: RubricCriterion): GradingProposal {
 
 /** One model and one endpoint; after a technical incompatibility the remaining
  * criteria use the configured generative route, not another provider. */
-export function createHybridDiagramShortcut(settings: OllamaSettings, images: ImageInput[], question: string,
+export function createHybridDiagramShortcut(settings: GradingModelSettings, images: ImageInput[], question: string,
   probe?: VisualLogprobProbe): DiagramCriterionShortcut | undefined {
   if (!settings.hybridVisualLogprobs) return undefined;
   if (!canUseHybridVisualLogprobs(settings)) throw new Error('Le mode hybride expérimental exige un profil génératif Responses local. Désactivez cette option ou adaptez le profil.');

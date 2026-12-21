@@ -1,5 +1,6 @@
+import { completionServer } from './helpers/completionServer.ts';
 import { describe, expect, it, vi } from 'vitest';
-import { createOllamaProvider } from '../src/correction/adapters/ai/ollamaProvider.ts';
+import { createGradingProvider } from '../src/correction/adapters/ai/gradingProvider.ts';
 import type { GradingProgressEvent, GradingRequest } from '../src/correction/ports/aiProvider.ts';
 
 function streamingResponse(content: string): Response {
@@ -24,12 +25,12 @@ describe('teacher progress events', () => {
         rationale: 'Le mécanisme est correctement décrit.',
         evidence: 'semi-conservative',
       })));
-    const provider = createOllamaProvider({
+    const provider = createGradingProvider({
       endpoint: 'http://localhost:11434',
       visionModel: 'vision-model',
       analysisModel: 'analysis-model',
       criterionByCriterion: true,
-    }, fetchMock);
+    }, completionServer(fetchMock));
     const events: GradingProgressEvent[] = [];
 
     await provider.generate(

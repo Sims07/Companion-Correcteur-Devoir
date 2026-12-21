@@ -6,6 +6,7 @@ import { canTryVisualDecision } from '../../shared/domain/decisionModelCapabilit
 import { supportsLocalSystemOne } from '../../shared/domain/lmStudioTransport.ts';
 import { BLIND_GRAPH_PROMPT_VARIANTS, type BlindGraphPromptVariant } from './scientificDiagramBlindGraph.ts';
 import { isNativeDecisionModel } from '../../correction/api/index.ts';
+import { isLoopbackPilotEndpoint } from './pilotEvaluationProtocol.ts';
 import type { DiagramMethodSelection } from './scientificDiagramProtocol.ts';
 import { buildDiagramLabRadar, diagnoseGraphRadarMeasurement, diagnoseUnmeasuredRadarAxis, radarAxesFor, observationRadarProtocol, type RadarAxisId, type RadarCandidate, type RadarModelConfiguration, type RadarRankedCandidate, type RadarGrouping } from './diagramLabRadar.ts';
 import type { DiagramLabArchiveEntry } from './diagramLabHistory.ts';
@@ -275,7 +276,7 @@ export function resolveModelProfile(
     if (requestedMethod === 'graph-first-v1' || requestedMethod === 'graph-first-v2' ||
         requestedMethod === 'direct-image-generative' || requestedMethod === 'direct-image-batch') return cfg.correctionMethod === 'generative';
     if (requestedMethod === 'direct-image-generative-thinking')
-      return cfg.correctionMethod === 'generative' && !cfg.apiCompatible;
+      return cfg.correctionMethod === 'generative' && cfg.apiCompatible === true && !cfg.omitReasoningParameter && isLoopbackPilotEndpoint(cfg.endpoint ?? '');
     if (requestedMethod === 'direct-image-systemone')
       return supportsLocalSystemOne(cfg) && (cfg.correctionMethod === 'decision' || cfg.correctionMethod === 'visual-decision') &&
         canTryVisualDecision(cfg);

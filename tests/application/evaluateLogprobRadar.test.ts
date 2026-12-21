@@ -1,15 +1,15 @@
 import { describe, expect, it, vi } from 'vitest';
 import { evaluateLogprobRadar } from '../../src/evaluation/application/evaluateLogprobRadar.ts';
-import { createOllamaProvider } from '../../src/correction/adapters/ai/ollamaProvider.ts';
+import { createGradingProvider } from '../../src/correction/adapters/ai/gradingProvider.ts';
 import { trialSteps } from '../../src/evaluation/domain/radarTimeline.ts';
 import { diagramObservations, selectDiagramMethods } from '../../src/evaluation/domain/scientificDiagramProtocol.ts';
 import { defaultAiModelConfiguration, type AiModelProfile } from '../../src/shared/domain/aiModelProfiles.ts';
 import type { LogprobRadarTrace } from '../../src/evaluation/domain/logprobRadar.ts';
 import type { LogprobDecision } from '../../src/shared/domain/visualLogprobDecision.ts';
 import type { Rubric } from '../../src/correction/domain/rubric.ts';
-import type { GradingProvider, OllamaSettings } from '../../src/correction/ports/aiProvider.ts';
+import type { GradingProvider, GradingModelSettings } from '../../src/correction/ports/aiProvider.ts';
 import type { ModelEvaluationResultSnapshot } from '../../src/evaluation/domain/modelEvaluation.ts';
-const settings: OllamaSettings = { endpoint: 'https://mac.local/v1/responses', apiCompatible: true,
+const settings: GradingModelSettings = { endpoint: 'https://mac.local/v1/responses', apiCompatible: true,
   analysisModel: 'any-model', correctionMethod: 'generative' };
 const rubric: Rubric = { title: 'Dessin', criteria: [{ id: 'c', title: 'Titre', description: '', maxPoints: 1,
   analysisMode: 'scientific-diagram', subcriteria: [{ id: 's', title: 'Visible', description: '', maxPoints: 1 }] }] };
@@ -160,7 +160,7 @@ it('keeps all eight hybrid grading requests in flight and accepts each locally r
         subcriteria: { [leaf]: { points: 0, evidence: 'Élément absent' } } } },
     }).slice(0, -2) + '**' });
   });
-  const createProvider = () => createOllamaProvider(config, fetchMock);
+  const createProvider = () => createGradingProvider(config, fetchMock);
   const t = trace();
   const diagnostics = vi.fn();
   const result = await evaluateLogprobRadar('direct-image-hybrid-zoom', config, createProvider(), {

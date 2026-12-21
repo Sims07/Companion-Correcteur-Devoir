@@ -12,7 +12,7 @@ const profiles = [{ id: 'qwen', name: 'Qwen', mode: 'single' as const,
   updatedAt: '2026-11-11T10:00:00Z' }];
 const records: BiologyRadarObservation[] = ['A','B','C'].map((caseId, index) => ({
   id: 'item:' + caseId, profileId: 'qwen', profile: 'Qwen', model: 'qwen:4b',
-  provider: 'ollama', method: 'generative', protocol: 'contract', caseId,
+  provider: 'openai-compatible', method: 'generative', protocol: 'contract', caseId,
   recordedAt: '2026-11-11T10:00:00Z', status: 'success',
   score: [10,0,5][index]!, referenceScore: [10,0,5][index]!,
   decisions: Array.from({ length: 10 }, (_, i) => {

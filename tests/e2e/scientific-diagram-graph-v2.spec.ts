@@ -1,3 +1,4 @@
+import { completionFixture } from './helpers/chatCompletions.ts';
 import { expect, test } from '@playwright/test';
 import { readFile } from 'node:fs/promises';
 import { defaultAiModelConfiguration } from '../../src/shared/domain/aiModelProfiles.ts';
@@ -30,16 +31,18 @@ test('one-click D/E V2 traces four swapped targets without giving the grader the
   ),defaultAiModelConfiguration);
   const calls: Array<{extraction:boolean;text:string;image:string}> = [];
   let extractionCount=0;
-  await page.route('http://localhost:11434/**',async route => {
+  await page.route('http://localhost:1234/**', async rawRoute => {
+  const route = completionFixture(rawRoute);
+  if (new URL(route.request().url()).pathname === '/v1/models') return route.fulfill({ json: { data: [] } });
     const req=route.request();const path=new URL(req.url()).pathname;
     const headers={'access-control-allow-origin':'*',
       'access-control-allow-headers':'*','access-control-allow-methods':'GET,POST,OPTIONS',
       'content-type':'application/json'};
     if(req.method()==='OPTIONS') return route.fulfill({status:204,headers});
-    if(path==='/api/chat') {
+    if(path==='/v1/chat/completions') {
       const body=req.postDataJSON() as {format?:{properties?:Record<string,unknown>};
         messages:Array<{content:string;images?:string[]}>};
-      const extraction=Boolean(body.format?.properties?.leaders);
+      const extraction=!req.postDataJSON().stream && req.postDataJSON().response_format?.type === 'json_object';
       calls.push({extraction,text:JSON.stringify(body.messages.map(m=>m.content)),
         image:body.messages.find(m=>m.images?.length)?.images?.[0]??''});
       if(extraction) {

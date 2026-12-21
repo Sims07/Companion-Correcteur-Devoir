@@ -11,7 +11,7 @@ describe('OpenAI-compatible chat transport', () => {
       endpoint: 'https://ai.example/v1/chat/completions',
       apiKey: 'secret-token',
     }, fetchMock);
-    const response = await request('http://localhost:11434/api/chat', {
+    const response = await request('http://localhost:11434/v1/chat/completions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
@@ -31,7 +31,7 @@ describe('OpenAI-compatible chat transport', () => {
   it('uses low image detail when requested by lightweight page classification', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({ choices: [{ message: { content: 'ok' } }] }), { status: 200 }));
     const request = createOpenAiCompatibleFetch({ endpoint: 'https://ai.example', apiKey: '' }, fetchMock);
-    await request('http://localhost:11434/api/chat', { method: 'POST', body: JSON.stringify({ model: 'vision', stream: false, messages: [{ role: 'user', content: 'Classifie les pages', imageDetail: 'low', images: ['data:image/png;base64,abc'] }] }) });
+    await request('http://localhost:11434/v1/chat/completions', { method: 'POST', body: JSON.stringify({ model: 'vision', stream: false, messages: [{ role: 'user', content: 'Classifie les pages', imageDetail: 'low', images: ['data:image/png;base64,abc'] }] }) });
     const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
     expect(body.messages[0].content[1].image_url.detail).toBe('low');
   });
@@ -41,7 +41,7 @@ describe('OpenAI-compatible chat transport', () => {
       .mockResolvedValueOnce(new Response('unsupported detail', { status: 400 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ choices: [{ message: { content: 'ok' } }] }), { status: 200 }));
     const request = createOpenAiCompatibleFetch({ endpoint: 'https://ai.example', apiKey: '' }, fetchMock);
-    const response = await request('http://localhost:11434/api/chat', { method: 'POST', body: JSON.stringify({ model: 'vision', stream: false, messages: [{ role: 'user', content: 'Classifie', imageDetail: 'low', images: ['data:image/png;base64,abc'] }] }) });
+    const response = await request('http://localhost:11434/v1/chat/completions', { method: 'POST', body: JSON.stringify({ model: 'vision', stream: false, messages: [{ role: 'user', content: 'Classifie', imageDetail: 'low', images: ['data:image/png;base64,abc'] }] }) });
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body)).messages[0].content[1].image_url).toEqual({ url: 'data:image/png;base64,abc' });
     expect(response.ok).toBe(true);
@@ -52,7 +52,7 @@ describe('OpenAI-compatible chat transport', () => {
       status: 200, headers: { 'Content-Type': 'text/event-stream' },
     }));
     const request = createOpenAiCompatibleFetch({ endpoint: 'https://ai.example/v1/chat/completions', apiKey: '', repetitionPenaltyParameter: 'frequency_penalty', frequencyPenalty: 0.65 }, fetchMock);
-    await request('http://localhost:11434/api/chat', {
+    await request('http://localhost:11434/v1/chat/completions', {
       method: 'POST',
       body: JSON.stringify({
         model: 'vision', stream: true, messages: [{ role: 'user', content: 'Text Recognition:', images: ['data:image/png;base64,abc'] }],
@@ -82,7 +82,7 @@ describe('OpenAI-compatible chat transport', () => {
     const request = createOpenAiCompatibleFetch({
       endpoint: 'https://ai.example', apiKey: '', repetitionPenaltyParameter: 'repeat_penalty',
     }, fetchMock);
-    await request('http://localhost:11434/api/chat', {
+    await request('http://localhost:11434/v1/chat/completions', {
       method: 'POST', body: JSON.stringify({
         model: 'vision', stream: true, messages: [{ role: 'user', content: 'read' }],
         options: { repeat_penalty: 1.1 },
@@ -96,7 +96,7 @@ describe('OpenAI-compatible chat transport', () => {
   it('does not translate Ollama repeat_penalty into a frequency penalty unless explicitly configured', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response('data: [DONE]\\n\\n', { status: 200, headers: { 'Content-Type': 'text/event-stream' } }));
     const request = createOpenAiCompatibleFetch({ endpoint: 'https://ai.example', apiKey: '' }, fetchMock);
-    await request('http://localhost:11434/api/chat', { method: 'POST', body: JSON.stringify({ model: 'vision', stream: true, messages: [{ role: 'user', content: 'Lis' }], options: { repeat_penalty: 1.05 } }) });
+    await request('http://localhost:11434/v1/chat/completions', { method: 'POST', body: JSON.stringify({ model: 'vision', stream: true, messages: [{ role: 'user', content: 'Lis' }], options: { repeat_penalty: 1.05 } }) });
     const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
     expect(body.repeat_penalty).toBeUndefined();
     expect(body.frequency_penalty).toBeUndefined();
@@ -107,7 +107,7 @@ describe('OpenAI-compatible chat transport', () => {
       .mockResolvedValueOnce(new Response(JSON.stringify({ choices: [{ message: { content: '{"ok":true}' } }] }), { status: 200 }));
     const request = createOpenAiCompatibleFetch({ endpoint: 'https://ai.example', apiKey: '' }, fetchMock);
     const schema = { type: 'object', properties: { ok: { type: 'boolean' } }, required: ['ok'], additionalProperties: false };
-    const response = await request('http://localhost:11434/api/chat', {
+    const response = await request('http://localhost:11434/v1/chat/completions', {
       method: 'POST', body: JSON.stringify({ model: 'vision', stream: false, format: schema, messages: [{ role: 'user', content: 'schema' }] }),
     });
     expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -122,7 +122,7 @@ describe('OpenAI-compatible chat transport', () => {
       .mockResolvedValueOnce(new Response('data: [DONE]\\n\\n', { status: 200, headers: { 'Content-Type': 'text/event-stream' } }));
     const previews: string[] = [];
     const request = createOpenAiCompatibleFetch({ endpoint: 'https://ai.example', apiKey: '', onRequest: (payload) => previews.push(payload) }, fetchMock);
-    await request('http://localhost:11434/api/chat', { method: 'POST', body: JSON.stringify({ model: 'vision', stream: true, messages: [{ role: 'user', content: 'read' }] }) });
+    await request('http://localhost:11434/v1/chat/completions', { method: 'POST', body: JSON.stringify({ model: 'vision', stream: true, messages: [{ role: 'user', content: 'read' }] }) });
     expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).stream_options).toEqual({ include_usage: true });
     expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body)).stream_options).toBeUndefined();
     expect(previews).toHaveLength(2);
@@ -135,7 +135,7 @@ describe('OpenAI-compatible chat transport', () => {
       .mockResolvedValueOnce(new Response('unsupported max_completion_tokens', { status: 422 }))
       .mockResolvedValueOnce(new Response('unsupported max_tokens', { status: 422 }));
     const request = createOpenAiCompatibleFetch({ endpoint: 'https://ai.example', apiKey: '' }, fetchMock);
-    const response = await request('http://localhost:11434/api/chat', {
+    const response = await request('http://localhost:11434/v1/chat/completions', {
       method: 'POST',
       body: JSON.stringify({
         model: 'analysis-model', stream: false, generation_token_parameter: 'max_completion_tokens',
@@ -153,7 +153,7 @@ describe('OpenAI-compatible chat transport', () => {
       new Response('maximum context length exceeded', { status: 422 }),
     );
     const request = createOpenAiCompatibleFetch({ endpoint: 'https://ai.example', apiKey: '' }, fetchMock);
-    const response = await request('http://localhost:11434/api/chat', {
+    const response = await request('http://localhost:11434/v1/chat/completions', {
       method: 'POST',
       body: JSON.stringify({
         model: 'analysis-model', stream: false, generation_token_parameter: 'max_completion_tokens',
@@ -168,7 +168,7 @@ describe('OpenAI-compatible chat transport', () => {
     for (const status of [401, 429, 500, 503]) {
       const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response('failure', { status }));
       const request = createOpenAiCompatibleFetch({ endpoint: 'https://ai.example', apiKey: '' }, fetchMock);
-      const response = await request('http://localhost:11434/api/chat', {
+      const response = await request('http://localhost:11434/v1/chat/completions', {
         method: 'POST',
         body: JSON.stringify({ model: 'vision', stream: true, format: { type: 'object' }, messages: [{ role: 'user', content: 'read' }] }),
       });
@@ -182,7 +182,7 @@ describe('OpenAI-compatible chat transport', () => {
       choices: [{ message: { content: 'lu' } }],
     }), { status: 200 }));
     const request = createOpenAiCompatibleFetch({ endpoint: 'https://ai.example', apiKey: '' }, fetchMock);
-    await request('http://localhost:11434/api/chat', {
+    await request('http://localhost:11434/v1/chat/completions', {
       method: 'POST',
       body: JSON.stringify({ model: 'vision', messages: [{ role: 'user', content: 'Lis cette page', images: ['abc123'] }] }),
     });
@@ -198,7 +198,7 @@ describe('OpenAI-compatible chat transport', () => {
       .mockResolvedValueOnce(new Response('unsupported image detail', { status: 400 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ choices: [{ message: { content: 'lu' } }] }), { status: 200 }));
     const request = createOpenAiCompatibleFetch({ endpoint: 'https://ai.example', apiKey: '' }, fetchMock);
-    const response = await request('http://localhost:11434/api/chat', {
+    const response = await request('http://localhost:11434/v1/chat/completions', {
       method: 'POST',
       body: JSON.stringify({ model: 'vision', stream: false, messages: [{ role: 'user', content: 'Lis', images: ['abc123'] }] }),
     });
@@ -213,7 +213,7 @@ describe('OpenAI-compatible chat transport', () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({ choices: [{ message: { content: 'lu' } }] }), { status: 200 }));
     let preview = '';
     const request = createOpenAiCompatibleFetch({ endpoint: 'https://ai.example', apiKey: 'secret', onRequest: (value) => { preview = value; } }, fetchMock);
-    await request('http://localhost:11434/api/chat', { method: 'POST', body: JSON.stringify({ model: 'vision', stream: false, messages: [{ role: 'user', content: 'Transcris', images: ['data:image/png;base64,PRIVATE_IMAGE_BYTES'] }], options: { temperature: 0, num_predict: 2048 } }) });
+    await request('http://localhost:11434/v1/chat/completions', { method: 'POST', body: JSON.stringify({ model: 'vision', stream: false, messages: [{ role: 'user', content: 'Transcris', images: ['data:image/png;base64,PRIVATE_IMAGE_BYTES'] }], options: { temperature: 0, num_predict: 2048 } }) });
     expect(preview).toContain('vision');
     expect(preview).toContain('temperature');
     expect(preview).toContain('image/png');
@@ -227,7 +227,7 @@ describe('OpenAI-compatible chat transport', () => {
       { status: 200, headers: { 'Content-Type': 'text/event-stream' } },
     ));
     const request = createOpenAiCompatibleFetch({ endpoint: 'https://ai.example/v1/chat/completions', apiKey: '' }, fetchMock);
-    const response = await request('http://localhost:11434/api/chat', {
+    const response = await request('http://localhost:11434/v1/chat/completions', {
       method: 'POST',
       body: JSON.stringify({ model: 'text', stream: true, messages: [{ role: 'user', content: 'test' }] }),
     });
@@ -254,7 +254,7 @@ describe('OpenAI-compatible chat transport', () => {
       headers: { 'Content-Type': 'text/event-stream' },
     }));
     const request = createOpenAiCompatibleFetch({ endpoint: 'https://ai.example/v1/chat/completions', apiKey: '' }, fetchMock);
-    const response = await request('http://localhost:11434/api/chat', {
+    const response = await request('http://localhost:11434/v1/chat/completions', {
       method: 'POST',
       body: JSON.stringify({ model: 'text', stream: true, messages: [{ role: 'user', content: 'test' }] }),
     });
@@ -275,7 +275,7 @@ describe('OpenAI-compatible chat transport', () => {
       .mockResolvedValueOnce(new Response('unsupported parameter: max_completion_tokens', { status: 400 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ choices: [{ message: { content: '{"ok":true}' }, finish_reason: 'stop' }] }), { status: 200 }));
     const request = createOpenAiCompatibleFetch({ endpoint: 'https://ai.example', apiKey: '' }, fetchMock);
-    const response = await request('http://localhost:11434/api/chat', {
+    const response = await request('http://localhost:11434/v1/chat/completions', {
       method: 'POST',
       body: JSON.stringify({
         model: 'analysis',
@@ -304,7 +304,7 @@ describe('OpenAI-compatible chat transport', () => {
       { status: 200, headers: { 'Content-Type': 'text/event-stream' } },
     ));
     const request = createOpenAiCompatibleFetch({ endpoint: 'https://local.example', apiKey: '' }, fetchMock);
-    const response = await request('http://localhost:11434/api/chat', {
+    const response = await request('http://localhost:11434/v1/chat/completions', {
       method: 'POST', body: JSON.stringify({ model: 'google/gemma-4-12b-qat', stream: true, think: false, messages: [{ role: 'user', content: 'Évaluer le schéma' }] }),
     });
     const chunks: string[] = [];
@@ -325,7 +325,7 @@ describe('OpenAI-compatible chat transport', () => {
       '',
     ].join('\n'), { status: 200, headers: { 'Content-Type': 'text/event-stream' } }));
     const request = createOpenAiCompatibleFetch({ endpoint: 'https://local.example', apiKey: '' }, fetchMock);
-    const response = await request('http://localhost:11434/api/chat', {
+    const response = await request('http://localhost:11434/v1/chat/completions', {
       method: 'POST', body: JSON.stringify({ model: 'gemma', stream: true, messages: [{ role: 'user', content: 'read' }] }),
     });
     const chunks: string[] = [];
@@ -339,7 +339,7 @@ describe('OpenAI-compatible chat transport', () => {
       choices: [{ message: { content: '', reasoning_content: 'Private deliberation' }, finish_reason: 'length' }],
     }), { status: 200 }));
     const request = createOpenAiCompatibleFetch({ endpoint: 'https://local.example', apiKey: '' }, fetchMock);
-    const response = await request('http://localhost:11434/api/chat', {
+    const response = await request('http://localhost:11434/v1/chat/completions', {
       method: 'POST', body: JSON.stringify({ model: 'gemma', stream: false, messages: [{ role: 'user', content: 'read' }] }),
     });
     expect(await response.json()).toMatchObject({ message: { content: '', thinking: '[raisonnement interne]' }, done_reason: 'length' });
@@ -350,7 +350,7 @@ describe('OpenAI-compatible chat transport', () => {
       choices: [{ message: { content: '{"grade":2}' }, finish_reason: 'stop' }],
     }), { status: 200 }));
     const request = createOpenAiCompatibleFetch({ endpoint: 'https://local.example', apiKey: '' }, fetchMock);
-    const response = await request('http://localhost:11434/api/chat', {
+    const response = await request('http://localhost:11434/v1/chat/completions', {
       method: 'POST', body: JSON.stringify({ model: 'google/gemma-4-12b-qat', stream: false, think: true, messages: [{ role: 'user', content: 'Note le schéma' }] }),
     });
     expect(response.ok).toBe(true);
@@ -364,7 +364,7 @@ describe('OpenAI-compatible chat transport', () => {
     }), { status: 200 }));
     const request = createOpenAiCompatibleFetch({ endpoint: 'https://local.example', apiKey: '' }, fetchMock);
     for (const think of ['high', 'low', 'off', undefined]) {
-      await request('http://localhost:11434/api/chat', {
+      await request('http://localhost:11434/v1/chat/completions', {
         method: 'POST', body: JSON.stringify({ model: 'gemma', stream: false, think, messages: [{ role: 'user', content: 'read' }] }),
       });
     }
@@ -378,7 +378,7 @@ describe('OpenAI-compatible chat transport', () => {
       .mockResolvedValueOnce(new Response('unsupported chat_template_kwargs', { status: 422 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ choices: [{ message: { content: 'OK' } }] }), { status: 200 }));
     const request = createOpenAiCompatibleFetch({ endpoint: 'https://local.example', apiKey: '' }, fetchMock);
-    const response = await request('http://localhost:11434/api/chat', {
+    const response = await request('http://localhost:11434/v1/chat/completions', {
       method: 'POST', body: JSON.stringify({ model: 'gemma', stream: false, think: true, messages: [{ role: 'user', content: 'read' }] }),
     });
     expect(response.ok).toBe(true);
@@ -396,7 +396,7 @@ describe('OpenAI-compatible chat transport', () => {
       .mockResolvedValueOnce(new Response('unsupported chat_template_kwargs', { status: 400 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ choices: [{ message: { content: 'OK' } }] }), { status: 200 }));
     const request = createOpenAiCompatibleFetch({ endpoint: 'https://local.example', apiKey: '' }, fetchMock);
-    const response = await request('http://localhost:11434/api/chat', {
+    const response = await request('http://localhost:11434/v1/chat/completions', {
       method: 'POST', body: JSON.stringify({ model: 'gemma', stream: false, think: false, messages: [{ role: 'user', content: 'read' }] }),
     });
     expect(response.ok).toBe(true);
@@ -422,7 +422,7 @@ describe('OpenAI-compatible chat transport', () => {
       endpoint: 'https://local.example', apiKey: '', omitReasoningParameter: true,
     }, fetchMock);
     for (const think of [false, true, 'low', 'high']) {
-      const response = await request('http://localhost:11434/api/chat', {
+      const response = await request('http://localhost:11434/v1/chat/completions', {
         method: 'POST', body: JSON.stringify({ model: 'qwen3-vl-32b-instruct-mlx', stream: false, think,
           messages: [{ role: 'user', content: 'Évalue le dessin', images: ['abc123'] }] }),
       });

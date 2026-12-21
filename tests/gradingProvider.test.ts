@@ -1,6 +1,7 @@
+import { completionServer, readCompletionRequest } from './helpers/completionServer.ts';
 import { readGenerationStream } from '../src/correction/adapters/ai/generationStream.ts';
 import { describe, expect, it, vi } from 'vitest';
-import { buildStudentIdentityPrompt, buildTranscriptionPrompt, checkOllamaReady, createOllamaProvider, importRubricImageWithOllama, listOllamaModels } from '../src/correction/adapters/ai/ollamaProvider.ts';
+import { buildStudentIdentityPrompt, buildTranscriptionPrompt, checkModelReady, createGradingProvider, importRubricImageWithAi } from '../src/correction/adapters/ai/gradingProvider.ts';
 import type { GradingRequest } from '../src/correction/ports/aiProvider.ts';
 import { parseStudentIdentityResponse } from '../src/correction/domain/studentIdentity.ts';
 
@@ -38,29 +39,29 @@ const request: GradingRequest = {
 describe('Ollama adapter', () => {
   it('leaves model retention to Ollama after the final vision request', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(streamingResponse('Réponse manuscrite lisible.'));
-    const provider = createOllamaProvider({
+    const provider = createGradingProvider({
       endpoint: 'http://localhost:11434',
       visionModel: 'qwen3.5:4b',
       analysisModel: 'qwen3.5:4b',
-    }, fetchMock);
+    }, completionServer(fetchMock));
 
     await expect(provider.generate({ ...request, visionOnly: true })).resolves.toContain('Réponse manuscrite lisible.');
 
-    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body)) as Record<string, unknown>;
+    const body = readCompletionRequest(String(fetchMock.mock.calls[0][1]?.body)) as Record<string, unknown>;
     expect(body).not.toHaveProperty('keep_alive');
   });
 
   it('does not force-unload vision when analysis uses a different model', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(streamingResponse('Réponse manuscrite lisible.'));
-    const provider = createOllamaProvider({
+    const provider = createGradingProvider({
       endpoint: 'http://localhost:11434',
       visionModel: 'gemma3:4b',
       analysisModel: 'qwen3.5:4b',
-    }, fetchMock);
+    }, completionServer(fetchMock));
 
     await expect(provider.generate({ ...request, visionOnly: true })).resolves.toContain('Réponse manuscrite lisible.');
 
-    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body)) as Record<string, unknown>;
+    const body = readCompletionRequest(String(fetchMock.mock.calls[0][1]?.body)) as Record<string, unknown>;
     expect(body).not.toHaveProperty('keep_alive');
   });
 
@@ -71,14 +72,14 @@ describe('Ollama adapter', () => {
       .mockResolvedValueOnce(streamingResponse('Réponse manuscrite lisible.'));
     const onTranscription = vi.fn();
     const onDiagnosticResult = vi.fn();
-    const provider = createOllamaProvider({ endpoint: 'http://localhost:11434', visionModel: 'gemma3:4b', analysisModel: 'qwen3.5:4b' }, fetchMock);
+    const provider = createGradingProvider({ endpoint: 'http://localhost:11434', visionModel: 'gemma3:4b', analysisModel: 'qwen3.5:4b' }, completionServer(fetchMock));
     await expect(provider.generate({ ...request, identifyStudent: true, visionOnly: true }, undefined, undefined, onTranscription, onDiagnosticResult)).resolves.toBe('[ copie.png ]\nRéponse manuscrite lisible.');
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    const identityBody = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    const identityBody = readCompletionRequest(String(fetchMock.mock.calls[0][1]?.body));
     expect(identityBody.messages[0].content).toContain('uniquement la bande supérieure');
     expect(identityBody.messages[0].content).toContain('en-tête en haut à gauche et en haut à droite');
     expect(identityBody.messages[0].images).toEqual(['aGVsbG8=']);
-    const transcriptionBody = JSON.parse(String(fetchMock.mock.calls[1][1]?.body));
+    const transcriptionBody = readCompletionRequest(String(fetchMock.mock.calls[1][1]?.body));
     expect(transcriptionBody.messages[0].content).toContain('Transcris fidèlement');
     expect(transcriptionBody.messages[0].content).not.toContain('STUDENT_IDENTITY');
     expect(onTranscription).toHaveBeenCalledWith(identity, 'identity');
@@ -95,13 +96,13 @@ describe('Ollama adapter', () => {
       .mockResolvedValueOnce(streamingResponse('Transcription lisible.'));
     const onTranscription = vi.fn();
     const onDiagnosticResult = vi.fn();
-    const provider = createOllamaProvider({ endpoint: 'http://localhost:11434', visionModel: 'vision-model', analysisModel: 'analysis-model' }, fetchMock);
+    const provider = createGradingProvider({ endpoint: 'http://localhost:11434', visionModel: 'vision-model', analysisModel: 'analysis-model' }, completionServer(fetchMock));
 
     await expect(provider.generate({ ...request, identifyStudent: true, visionOnly: true }, undefined, undefined, onTranscription, onDiagnosticResult))
       .resolves.toContain('Transcription lisible.');
     expect(fetchMock).toHaveBeenCalledTimes(3);
-    const initialRequest = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
-    const retryRequest = JSON.parse(String(fetchMock.mock.calls[1][1]?.body));
+    const initialRequest = readCompletionRequest(String(fetchMock.mock.calls[0][1]?.body));
+    const retryRequest = readCompletionRequest(String(fetchMock.mock.calls[1][1]?.body));
     expect(initialRequest.format.type).toBe('object');
     expect(initialRequest.think).toBe(false);
     expect(retryRequest.format).toBe('json');
@@ -118,12 +119,12 @@ describe('Ollama adapter', () => {
     const fetchMock = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(streamingResponse(identity))
       .mockResolvedValueOnce(streamingResponse('Texte de la deuxième page.'));
-    const provider = createOllamaProvider({ endpoint: 'http://localhost:11434', visionModel: 'vision-model', analysisModel: 'analysis-model' }, fetchMock);
+    const provider = createGradingProvider({ endpoint: 'http://localhost:11434', visionModel: 'vision-model', analysisModel: 'analysis-model' }, completionServer(fetchMock));
     const identityImage = { base64: 'cGFnZTE=', mimeType: 'image/png', fileName: 'page1.png' };
     await provider.generate({ ...request, images: [{ base64: 'cGFnZTI=', mimeType: 'image/png', fileName: 'page2.png' }], identityImage, identifyStudent: true, visionOnly: true });
 
-    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).messages[0].images).toEqual(['cGFnZTE=']);
-    expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body)).messages[0].images).toEqual(['cGFnZTI=']);
+    expect(readCompletionRequest(String(fetchMock.mock.calls[0][1]?.body)).messages[0].images).toEqual(['cGFnZTE=']);
+    expect(readCompletionRequest(String(fetchMock.mock.calls[1][1]?.body)).messages[0].images).toEqual(['cGFnZTI=']);
   });
 
   it('does not skip separate identity identification in legacy single-model grading', async () => {
@@ -134,7 +135,7 @@ describe('Ollama adapter', () => {
       .mockResolvedValueOnce(streamingResponse('Réponse de copie.'))
       .mockResolvedValueOnce(streamingResponse(grading));
     const onTranscription = vi.fn();
-    const provider = createOllamaProvider({ endpoint: 'http://localhost:11434', model: 'vision-and-analysis' }, fetchMock);
+    const provider = createGradingProvider({ endpoint: 'http://localhost:11434', model: 'vision-and-analysis' }, completionServer(fetchMock));
 
     await provider.generate({ ...request, identifyStudent: true }, undefined, undefined, onTranscription);
 
@@ -147,7 +148,7 @@ describe('Ollama adapter', () => {
       .mockResolvedValueOnce(new Response('unavailable', { status: 503 }))
       .mockResolvedValueOnce(streamingResponse('Réponse manuscrite lisible.'));
     const onTranscription = vi.fn();
-    const provider = createOllamaProvider({ endpoint: 'http://localhost:11434', visionModel: 'gemma3:4b', analysisModel: 'qwen3.5:4b' }, fetchMock);
+    const provider = createGradingProvider({ endpoint: 'http://localhost:11434', visionModel: 'gemma3:4b', analysisModel: 'qwen3.5:4b' }, completionServer(fetchMock));
     await expect(provider.generate({ ...request, identifyStudent: true, visionOnly: true }, undefined, undefined, onTranscription)).resolves.toBe('[ copie.png ]\nRéponse manuscrite lisible.');
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(onTranscription).not.toHaveBeenCalledWith(expect.any(String), 'identity');
@@ -172,13 +173,13 @@ describe('Ollama adapter', () => {
       .mockResolvedValueOnce(sse('Transcription lue'));
     const onTranscription = vi.fn();
     const onDiagnosticResult = vi.fn();
-    const provider = createOllamaProvider({
+    const provider = createGradingProvider({
       endpoint: 'https://api.example',
       apiCompatible: true,
       apiKey: 'secret-token',
       visionModel: 'vision-model',
       analysisModel: 'analysis-model',
-    }, fetchMock);
+    }, completionServer(fetchMock));
 
     await expect(provider.generate({ ...request, identifyStudent: true, visionOnly: true }, undefined, undefined, onTranscription, onDiagnosticResult))
       .resolves.toBe('[ copie.png ]\nTranscription lue');
@@ -204,9 +205,9 @@ describe('Ollama adapter', () => {
     ].join('\n'), { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(response);
     const diagnostics = vi.fn();
-    const provider = createOllamaProvider({
+    const provider = createGradingProvider({
       endpoint: 'https://local.example', apiCompatible: true, apiKey: '', visionModel: 'google/gemma-4-12b-qat',
-    }, fetchMock);
+    }, completionServer(fetchMock));
 
     await expect(provider.generate({ ...request, visionOnly: true }, undefined, undefined, undefined, diagnostics))
       .resolves.toContain('Transcription utilisable.');
@@ -229,9 +230,9 @@ describe('Ollama adapter', () => {
     ].join('\n'), { status: 200, headers: { 'Content-Type': 'text/event-stream' } });
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(response);
     const diagnostics = vi.fn();
-    const provider = createOllamaProvider({
+    const provider = createGradingProvider({
       endpoint: 'https://local.example', apiCompatible: true, apiKey: '', visionModel: 'google/gemma-4-12b-qat',
-    }, fetchMock);
+    }, completionServer(fetchMock));
 
     await expect(provider.generate({ ...request, visionOnly: true }, undefined, undefined, undefined, diagnostics))
       .rejects.toThrow(/raisonnement interne.*aucune réponse finale/i);
@@ -240,40 +241,33 @@ describe('Ollama adapter', () => {
     }));
   });
 
-  it('checks the installed model through metadata endpoints without generating text', async () => {
-    const fetchMock = vi.fn<typeof fetch>()
-      .mockResolvedValueOnce(new Response(JSON.stringify({ models: [{ name: 'llava' }] }), { status: 200 }))
-      .mockResolvedValueOnce(new Response(JSON.stringify({ modelfile: 'FROM llava' }), { status: 200 }));
-    await expect(checkOllamaReady({ endpoint: 'http://localhost:11434/', model: 'llava' }, fetchMock)).resolves.toBeUndefined();
-    expect(fetchMock).toHaveBeenNthCalledWith(1, 'http://localhost:11434/api/tags', expect.anything());
-    expect(fetchMock).toHaveBeenNthCalledWith(2, 'http://localhost:11434/api/show', expect.objectContaining({
-      method: 'POST',
-      body: JSON.stringify({ model: 'llava' }),
-    }));
-    expect(fetchMock).toHaveBeenCalledTimes(2);
+  it('checks compatible metadata without generating text', async () => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(Response.json({ data: [{ id: 'vision' }] }));
+    await checkModelReady({ endpoint: 'http://localhost:1234', model: 'vision', apiCompatible: true }, fetchMock);
+    expect(fetchMock).toHaveBeenCalledExactlyOnceWith('http://localhost:1234/v1/models', expect.objectContaining({ method: 'GET' }));
   });
 
   it('reports an unreachable Ollama server without attempting generation', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockRejectedValue(new TypeError('Failed to fetch'));
-    await expect(checkOllamaReady({ endpoint: 'http://localhost:11434', model: 'llava' }, fetchMock)).rejects.toThrow(/injoignable/);
+    await expect(checkModelReady({ endpoint: 'http://localhost:11434', model: 'llava' }, fetchMock)).rejects.toThrow(/injoignable/);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
   it('sends the configured model, local image and JSON mode with thinking disabled by default', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(streamingResponse('{"criteria":[]}'));
-    const provider = createOllamaProvider({ endpoint: 'http://localhost:11434/', model: 'llava' }, fetchMock);
+    const provider = createGradingProvider({ endpoint: 'http://localhost:11434/', model: 'llava' }, completionServer(fetchMock));
     await expect(provider.generate(request)).resolves.toBe('{"criteria":[]}');
-    expect(fetchMock).toHaveBeenCalledWith('http://localhost:11434/api/chat', expect.objectContaining({
+    expect(fetchMock).toHaveBeenCalledWith('http://localhost:11434/v1/chat/completions', expect.objectContaining({
       method: 'POST',
       body: expect.stringContaining('"model":"llava"'),
     }));
-    expect(String(fetchMock.mock.calls[0][1]?.body)).toContain('"images":["aGVsbG8="]');
-    expect(String(fetchMock.mock.calls[0][1]?.body)).toContain('"format":{"type":"object"');
+    expect(String(fetchMock.mock.calls[0][1]?.body)).toContain(';base64,aGVsbG8=');
+    expect(String(fetchMock.mock.calls[0][1]?.body)).toContain('"response_format":{"type":"json_schema"');
     expect(String(fetchMock.mock.calls[0][1]?.body)).toContain('"stream":true');
-    expect(String(fetchMock.mock.calls[0][1]?.body)).toContain('"think":false');
+    expect(String(fetchMock.mock.calls[0][1]?.body)).toContain('"reasoning_effort":"none"');
     // The first request for a local model is cancellable and has a five-minute cold-start limit.
     expect(fetchMock.mock.calls[0][1]?.signal).toBeInstanceOf(AbortSignal);
-    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body)) as { messages: Array<{ content: string }> };
+    const body = readCompletionRequest(String(fetchMock.mock.calls[0][1]?.body)) as { messages: Array<{ content: string }> };
     expect(body.messages[0].content).toContain('Le maximum n’est justifié que si tous les attendus essentiels explicitement décrits sont démontrés');
     expect(body.messages[0].content).toContain('Le maximum n’est justifié que si tous les attendus essentiels explicitement décrits sont démontrés');
     expect(body.messages[0].content).toContain('Donne uniquement le fait décisif qui explique les points attribués ou retirés');
@@ -299,12 +293,12 @@ describe('Ollama adapter', () => {
       questionsForTeacher: [],
       finalScore: 5,
     })));
-    const provider = createOllamaProvider({
+    const provider = createGradingProvider({
       endpoint: 'http://localhost:11434',
       visionModel: 'gemma3:4b',
       analysisModel: 'BioMistral-7B',
       diagnosticStrategy: 'single',
-    }, fetchMock);
+    }, completionServer(fetchMock));
     const rubric = JSON.stringify({
       title: 'Biologie moléculaire',
       criteria: [
@@ -320,7 +314,7 @@ describe('Ollama adapter', () => {
       transcription: 'La réplication est semi-conservative.',
     });
 
-    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body)) as { messages: Array<{ content: string }> };
+    const body = readCompletionRequest(String(fetchMock.mock.calls[0][1]?.body)) as { messages: Array<{ content: string }> };
     const prompt = body.messages[0].content;
     expect(prompt).toContain('"replication-adn"');
     expect(prompt).toContain('"enzyme-role"');
@@ -336,14 +330,14 @@ describe('Ollama adapter', () => {
     const rawProposal = JSON.stringify({ summary: 'Proposition à vérifier.', criteria: [], questionsForTeacher: [], finalScore: 0 });
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(streamingResponse(rawProposal));
     const onDiagnosticResult = vi.fn();
-    const provider = createOllamaProvider({ endpoint: 'http://localhost:11434', model: 'llava' }, fetchMock);
+    const provider = createGradingProvider({ endpoint: 'http://localhost:11434', model: 'llava' }, completionServer(fetchMock));
     await provider.generate(request, undefined, undefined, undefined, onDiagnosticResult);
     expect(onDiagnosticResult).toHaveBeenCalledOnce();
     const trace = onDiagnosticResult.mock.calls[0][0];
     expect(trace).toMatchObject({
       model: 'llava',
       requestPayload: expect.stringMatching(/Expliquez la mitose[\s\S]*IMAGE REDACTED/),
-      requestMetadata: { provider: 'ollama', endpoint: 'http://localhost:11434', stream: true, think: false, format: 'json-schema', imageCount: 1, keepAlive: '5m (Ollama default)', options: { contextTokens: 8192, generationTokenLimit: 2048 } },
+      requestMetadata: { provider: 'openai-compatible', endpoint: 'http://localhost:11434', stream: true, think: false, format: 'json-schema', imageCount: 1, keepAlive: 'non applicable', options: { contextTokens: 8192, generationTokenLimit: 2048 } },
       raw: rawProposal,
     });
     expect(JSON.stringify(trace)).not.toContain('aGVsbG8=');
@@ -353,7 +347,7 @@ describe('Ollama adapter', () => {
     const sse = ['data: {"choices":[{"delta":{"content":"Transcription lue"},"finish_reason":"stop"}]}', '', 'data: [DONE]', ''].join('\n');
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response(sse, { status: 200, headers: { 'Content-Type': 'text/event-stream' } }));
     const onDiagnosticResult = vi.fn();
-    const provider = createOllamaProvider({ endpoint: 'https://api.example', apiCompatible: true, apiKey: 'secret-token', model: 'vision-model' }, fetchMock);
+    const provider = createGradingProvider({ endpoint: 'https://api.example', apiCompatible: true, apiKey: 'secret-token', model: 'vision-model' }, completionServer(fetchMock));
     await provider.generate({ ...request, visionOnly: true }, undefined, undefined, undefined, onDiagnosticResult);
     const trace = onDiagnosticResult.mock.calls[0][0];
     expect(trace.requestMetadata).toMatchObject({ provider: 'openai-compatible', endpoint: 'https://api.example', options: { temperature: 0 } });
@@ -375,7 +369,7 @@ describe('Ollama adapter', () => {
       .mockResolvedValueOnce(new Response(body, { status: 200, headers: { 'Content-Type': 'application/x-ndjson' } }))
       .mockResolvedValueOnce(streamingResponse(repaired));
     const onDiagnosticResult = vi.fn();
-    const provider = createOllamaProvider({ endpoint: 'http://localhost:11434', model: 'llava', diagnosticStrategy: 'single' }, fetchMock);
+    const provider = createGradingProvider({ endpoint: 'http://localhost:11434', model: 'llava', diagnosticStrategy: 'single' }, completionServer(fetchMock));
     await expect(provider.generate(request, undefined, undefined, undefined, onDiagnosticResult)).resolves.toBe(repaired);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(onDiagnosticResult).toHaveBeenCalled();
@@ -396,11 +390,11 @@ describe('Ollama adapter', () => {
     });
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response(stream, { status: 200 }));
     const onDiagnosticResult = vi.fn();
-    const provider = createOllamaProvider({
+    const provider = createGradingProvider({
       endpoint: 'http://localhost:11434',
       model: 'llava',
       diagnosticStrategy: 'single',
-    }, fetchMock);
+    }, completionServer(fetchMock));
 
     await expect(provider.generate(request, undefined, undefined, undefined, onDiagnosticResult)).rejects.toThrow(/connection reset/);
     expect(onDiagnosticResult).toHaveBeenCalledOnce();
@@ -418,7 +412,7 @@ describe('Ollama adapter', () => {
     const rawProposal = JSON.stringify({ summary: 'Proposition à vérifier.', criteria: [], questionsForTeacher: [], finalScore: 0 });
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(streamingResponse(rawProposal));
     const onChunk = vi.fn<(chunk: string) => void>();
-    const provider = createOllamaProvider({ endpoint: 'http://localhost:11434', model: 'llava' }, fetchMock);
+    const provider = createGradingProvider({ endpoint: 'http://localhost:11434', model: 'llava' }, completionServer(fetchMock));
     await expect(provider.generate(request, onChunk)).resolves.toBe(rawProposal);
     expect(onChunk).toHaveBeenCalledTimes(rawProposal.length);
     expect(onChunk).toHaveBeenNthCalledWith(1, '{');
@@ -426,25 +420,20 @@ describe('Ollama adapter', () => {
 
   it('rejects invalid endpoints and missing images before networking', async () => {
     const fetchMock = vi.fn<typeof fetch>();
-    await expect(createOllamaProvider({ endpoint: 'file:///tmp', model: 'llava' }, fetchMock).generate(request)).rejects.toThrow(/http/);
-    await expect(createOllamaProvider({ endpoint: 'http://localhost:11434', model: 'llava' }, fetchMock).generate({ ...request, images: [] })).rejects.toThrow(/Ajoutez/);
+    await expect(createGradingProvider({ endpoint: 'file:///tmp', model: 'llava' }, completionServer(fetchMock)).generate(request)).rejects.toThrow(/http/);
+    await expect(createGradingProvider({ endpoint: 'http://localhost:11434', model: 'llava' }, completionServer(fetchMock)).generate({ ...request, images: [] })).rejects.toThrow(/Ajoutez/);
     expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it('surfaces HTTP failures', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response('{}', { status: 503 }));
-    await expect(createOllamaProvider({ endpoint: 'http://localhost:11434', model: 'llava' }, fetchMock).generate(request)).rejects.toThrow(/503/);
+    await expect(createGradingProvider({ endpoint: 'http://localhost:11434', model: 'llava' }, completionServer(fetchMock)).generate(request)).rejects.toThrow(/503/);
   });
 
   it('explains when the browser loses the Ollama connection during grading', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockRejectedValue(new TypeError('Failed to fetch'));
-    const provider = createOllamaProvider({ endpoint: 'http://localhost:11434', model: 'llava' }, fetchMock);
-    await expect(provider.generate(request)).rejects.toThrow(/Connexion à Ollama interrompue.*llava.*1 image.*Failed to fetch/);
-  });
-
-  it('lists available models from Ollama', async () => {
-    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response(JSON.stringify({ models: [{ name: 'llava:latest' }, { name: 'qwen2.5vl:7b' }] }), { status: 200 }));
-    await expect(listOllamaModels('http://localhost:11434', fetchMock)).resolves.toEqual([{ name: 'llava:latest' }, { name: 'qwen2.5vl:7b' }]);
+    const provider = createGradingProvider({ endpoint: 'http://localhost:11434', model: 'llava' }, completionServer(fetchMock));
+    await expect(provider.generate(request)).rejects.toThrow(/Connexion à API compatible OpenAI interrompue.*llava.*1 image.*Failed to fetch/);
   });
 
   it('keeps detected teacher annotations out of the grading prompt', async () => {
@@ -456,10 +445,10 @@ describe('Ollama adapter', () => {
       })))
       .mockResolvedValueOnce(streamingResponse('{"criteria":[]}'));
     const annotations: string[] = [];
-    const provider = createOllamaProvider({ endpoint: 'http://localhost:11434', visionModel: 'gemma3:4b', analysisModel: 'qwen3.5:4b' }, fetchMock);
+    const provider = createGradingProvider({ endpoint: 'http://localhost:11434', visionModel: 'gemma3:4b', analysisModel: 'qwen3.5:4b' }, completionServer(fetchMock));
     await provider.generate({ ...request, detectTeacherAnnotations: true }, undefined, undefined, (value, kind) => { if (kind === 'annotations') annotations.push(value); });
     expect(fetchMock).toHaveBeenCalledTimes(3);
-    const gradingRequest = JSON.parse(String(fetchMock.mock.calls[2][1]?.body));
+    const gradingRequest = readCompletionRequest(String(fetchMock.mock.calls[2][1]?.body));
     expect(gradingRequest.messages[0].content).not.toContain('ANNOTATIONS PRÉEXISTANTES');
     expect(gradingRequest.messages[0].content).not.toContain('<annotations_professeur>');
     expect(gradingRequest.messages[0].content).not.toContain('2/3');
@@ -475,7 +464,7 @@ describe('Ollama adapter', () => {
         studentTranscription: 'Réponse de l’étudiant',
         annotations: [{ text: '1/2', kind: 'score', points: 1, color: 'rouge', location: 'marge', confidence: 'medium' }],
       })));
-    const provider = createOllamaProvider({ endpoint: 'http://localhost:11434', model: 'llava' }, fetchMock);
+    const provider = createGradingProvider({ endpoint: 'http://localhost:11434', model: 'llava' }, completionServer(fetchMock));
     await expect(provider.generate({ ...request, detectTeacherAnnotations: true })).rejects.toThrow(/confirmation de l’enseignant/);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
@@ -486,7 +475,7 @@ describe('Ollama adapter', () => {
       .mockRejectedValueOnce(new TypeError('Failed to fetch'))
       .mockResolvedValueOnce(streamingResponse('{"criteria":[]}'));
     const warnings: string[] = [];
-    const provider = createOllamaProvider({ endpoint: 'http://localhost:11434', visionModel: 'gemma3:4b', analysisModel: 'qwen3.5:4b' }, fetchMock);
+    const provider = createGradingProvider({ endpoint: 'http://localhost:11434', visionModel: 'gemma3:4b', analysisModel: 'qwen3.5:4b' }, completionServer(fetchMock));
     await expect(provider.generate({ ...request, detectTeacherAnnotations: true }, undefined, undefined, (value, kind) => { if (kind === 'warning') warnings.push(value); })).rejects.toThrow(/Détection des annotations non effectuée/);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(warnings[0]).toContain('page 1');
@@ -499,7 +488,7 @@ describe('Ollama adapter', () => {
       .mockRejectedValueOnce(new TypeError('repair unavailable'))
       .mockResolvedValueOnce(streamingResponse('{"criteria":[]}'));
     const warnings: string[] = [];
-    const provider = createOllamaProvider({ endpoint: 'http://localhost:11434', visionModel: 'gemma3:4b', analysisModel: 'qwen3.5:4b' }, fetchMock);
+    const provider = createGradingProvider({ endpoint: 'http://localhost:11434', visionModel: 'gemma3:4b', analysisModel: 'qwen3.5:4b' }, completionServer(fetchMock));
     await expect(provider.generate({ ...request, detectTeacherAnnotations: true }, undefined, undefined, (value, kind) => { if (kind === 'warning') warnings.push(value); }))
       .rejects.toThrow(/Détection des annotations non exploitable/);
     expect(fetchMock).toHaveBeenCalledTimes(3);
@@ -510,17 +499,17 @@ describe('Ollama adapter', () => {
     const fetchMock = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(streamingResponse('Réponse de l’étudiant'))
       .mockResolvedValueOnce(streamingResponse(JSON.stringify({ studentTranscription: 'Une réponse de l’étudiant', annotations: [] })));
-    const provider = createOllamaProvider({ endpoint: 'http://localhost:11434', visionModel: 'gemma3:4b', analysisModel: 'qwen3.5:4b' }, fetchMock);
+    const provider = createGradingProvider({ endpoint: 'http://localhost:11434', visionModel: 'gemma3:4b', analysisModel: 'qwen3.5:4b' }, completionServer(fetchMock));
     await expect(provider.generate({ ...request, detectTeacherAnnotations: true })).rejects.toThrow(/ajouté, reformulé ou réordonné/);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
   it('reuses a cached cleaned transcription without repeating annotation detection', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(streamingResponse('{"criteria":[]}'));
-    const provider = createOllamaProvider({ endpoint: 'http://localhost:11434', visionModel: 'gemma3:4b', analysisModel: 'qwen3.5:4b' }, fetchMock);
+    const provider = createGradingProvider({ endpoint: 'http://localhost:11434', visionModel: 'gemma3:4b', analysisModel: 'qwen3.5:4b' }, completionServer(fetchMock));
     await expect(provider.generate({ ...request, transcription: 'Réponse de l’étudiant', detectTeacherAnnotations: true })).resolves.toBe('{"criteria":[]}');
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    const gradingRequest = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    const gradingRequest = readCompletionRequest(String(fetchMock.mock.calls[0][1]?.body));
     expect(gradingRequest.messages[0].content).toContain('Réponse de l’étudiant');
     expect(gradingRequest.messages[0].content).not.toContain('<annotations_professeur>');
   });
@@ -529,7 +518,7 @@ describe('Ollama adapter', () => {
     const fetchMock = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(streamingResponse('Réponse de l’étudiant'))
       .mockResolvedValueOnce(streamingResponse('{"criteria":[]}'));
-    const provider = createOllamaProvider({ endpoint: 'http://localhost:11434', visionModel: 'gemma3:4b', analysisModel: 'qwen3.5:4b' }, fetchMock);
+    const provider = createGradingProvider({ endpoint: 'http://localhost:11434', visionModel: 'gemma3:4b', analysisModel: 'qwen3.5:4b' }, completionServer(fetchMock));
     await provider.generate(request);
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
@@ -540,14 +529,14 @@ describe('Ollama adapter', () => {
       .mockResolvedValueOnce(streamingResponse(table))
       .mockResolvedValueOnce(streamingResponse('{"criteria":[]}'));
     const transcriptions: string[] = [];
-    const provider = createOllamaProvider({
+    const provider = createGradingProvider({
       endpoint: 'http://localhost:11434', visionModel: 'glm-ocr:latest', analysisModel: 'grader',
-    }, fetchMock);
+    }, completionServer(fetchMock));
 
     await expect(provider.generate(request, undefined, undefined, (value) => transcriptions.push(value))).resolves.toBe('{"criteria":[]}');
 
-    const visionPrompt = JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).messages[0].content as string;
-    const analysisPrompt = JSON.parse(String(fetchMock.mock.calls[1][1]?.body)).messages[0].content as string;
+    const visionPrompt = readCompletionRequest(String(fetchMock.mock.calls[0][1]?.body)).messages[0].content as string;
+    const analysisPrompt = readCompletionRequest(String(fetchMock.mock.calls[1][1]?.body)).messages[0].content as string;
     expect(visionPrompt).toContain('preserve the original row and column structure');
     expect(transcriptions[0]).toContain('| Phase | Durée | Résultat |');
     expect(transcriptions[0]).toContain('| Métaphase | 5 min | Alignement équatorial |');
@@ -559,26 +548,26 @@ describe('Ollama adapter', () => {
       .mockResolvedValueOnce(streamingResponse('Transcription fidèle de la copie\n\n\n'))
       .mockResolvedValueOnce(streamingResponse('{"criteria":[]}'));
     const transcriptions: string[] = [];
-    const provider = createOllamaProvider({
+    const provider = createGradingProvider({
       endpoint: 'http://localhost:11434',
       visionModel: 'gemma3:4b',
       analysisModel: 'qwen3.5:4b',
-    }, fetchMock);
+    }, completionServer(fetchMock));
 
     await expect(provider.generate(request, undefined, undefined, (value) => transcriptions.push(value))).resolves.toBe('{"criteria":[]}');
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    const visionBody = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    const visionBody = readCompletionRequest(String(fetchMock.mock.calls[0][1]?.body));
     expect(visionBody.model).toBe('gemma3:4b');
     expect(visionBody).not.toHaveProperty('keep_alive');
     expect(visionBody.messages[0].content).toContain('Transcris fidèlement');
     expect(visionBody.messages[0].images).toEqual(['aGVsbG8=']);
     expect(visionBody.format).toBeUndefined();
-    expect(visionBody.options).toMatchObject({ temperature: 0, num_predict: 2048, repeat_penalty: 1.05, stop: ['\n\n\n\n'] });
+    expect(visionBody.options).toMatchObject({ temperature: 0, num_predict: 2048, stop: ['\n\n\n\n'] });
     expect(transcriptions[0]).toContain('Transcription fidèle de la copie');
     expect(transcriptions[0]).not.toMatch(/\\n{3,}$/);
 
-    const analysisBody = JSON.parse(String(fetchMock.mock.calls[1][1]?.body));
+    const analysisBody = readCompletionRequest(String(fetchMock.mock.calls[1][1]?.body));
     expect(analysisBody.model).toBe('qwen3.5:4b');
     expect(analysisBody.messages[0].content).toContain('Transcription fidèle de la copie');
     expect(analysisBody.messages[0].images).toBeUndefined();
@@ -601,9 +590,9 @@ describe('Ollama adapter', () => {
       .mockResolvedValueOnce(driftingResponse)
       .mockResolvedValueOnce(streamingResponse('{"criteria":[]}'));
     const transcriptions: string[] = [];
-    const provider = createOllamaProvider({
+    const provider = createGradingProvider({
       endpoint: 'http://localhost:11434', visionModel: 'gemma3:4b', analysisModel: 'grader',
-    }, fetchMock);
+    }, completionServer(fetchMock));
     await expect(provider.generate(request, undefined, undefined, (value) => transcriptions.push(value))).resolves.toBe('{"criteria":[]}');
     expect(cancelled).toBe(true);
     expect(transcriptions[0]).toContain('LECTURE DOUTEUSE');
@@ -616,12 +605,12 @@ describe('Ollama adapter', () => {
       .mockResolvedValueOnce(streamingResponse('Réponse avant le grand blanc.\n\n\n\n'))
       .mockResolvedValueOnce(streamingResponse('{"criteria":[]}'));
     const transcriptions: string[] = [];
-    const provider = createOllamaProvider({
+    const provider = createGradingProvider({
       endpoint: 'http://localhost:11434', visionModel: 'gemma3:4b', analysisModel: 'qwen3.5:4b',
-    }, fetchMock);
+    }, completionServer(fetchMock));
     await expect(provider.generate(request, undefined, undefined, (value) => transcriptions.push(value))).resolves.toBe('{"criteria":[]}');
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).not.toHaveProperty('keep_alive');
+    expect(readCompletionRequest(String(fetchMock.mock.calls[0][1]?.body))).not.toHaveProperty('keep_alive');
     expect(transcriptions[0]).toContain('LECTURE DOUTEUSE');
     expect(transcriptions[0]).toContain('Réponse avant le grand blanc.');
   });
@@ -642,9 +631,9 @@ describe('Ollama adapter', () => {
       .mockResolvedValueOnce(response)
       .mockResolvedValueOnce(streamingResponse('{"criteria":[]}'));
     const transcriptions: string[] = [];
-    const provider = createOllamaProvider({
+    const provider = createGradingProvider({
       endpoint: 'http://localhost:11434', visionModel: 'gemma3:4b', analysisModel: 'grader',
-    }, fetchMock);
+    }, completionServer(fetchMock));
 
     await expect(provider.generate(request, undefined, undefined, (value) => transcriptions.push(value))).resolves.toBe('{"criteria":[]}');
 
@@ -659,9 +648,9 @@ describe('Ollama adapter', () => {
       .mockResolvedValueOnce(streamingResponse('Repeated line\nRepeated line\nRepeated line\n'))
       .mockResolvedValueOnce(streamingResponse('{"criteria":[]}'));
     const transcriptions: string[] = [];
-    const provider = createOllamaProvider({
+    const provider = createGradingProvider({
       endpoint: 'http://localhost:11434', visionModel: 'gemma3:4b', analysisModel: 'grader',
-    }, fetchMock);
+    }, completionServer(fetchMock));
     await expect(provider.generate(request, undefined, undefined, (value) => transcriptions.push(value))).resolves.toBe('{"criteria":[]}');
     expect(transcriptions[0]).toContain('LECTURE DOUTEUSE');
   });
@@ -676,9 +665,9 @@ describe('Ollama adapter', () => {
       .mockResolvedValueOnce(visionStream)
       .mockResolvedValueOnce(streamingResponse('{"criteria":[]}'));
     const transcriptions: string[] = [];
-    const provider = createOllamaProvider({
+    const provider = createGradingProvider({
       endpoint: 'http://localhost:11434', visionModel: 'vision', analysisModel: 'analysis',
-    }, fetchMock);
+    }, completionServer(fetchMock));
 
     await expect(provider.generate(request, undefined, undefined, (value) => transcriptions.push(value))).resolves.toBe('{"criteria":[]}');
     expect(transcriptions[0]).toContain('CE 6/10');
@@ -697,7 +686,7 @@ describe('Ollama adapter', () => {
       .mockReturnValueOnce(firstRequest)
       .mockResolvedValueOnce(streamingResponse(JSON.stringify({ criterionId: 'reasoning', points: 3, confidence: 'medium', rationale: 'Le lien causal est incomplet.', evidence: 'La conséquence est absente.', annotationSuggestion: 'Précise la conséquence de la division.' })));
     const updates: Array<{ status: string; criterionId: string }> = [];
-    const provider = createOllamaProvider({ endpoint: 'http://localhost:11434', visionModel: 'vision-model', analysisModel: 'analysis-model' }, fetchMock);
+    const provider = createGradingProvider({ endpoint: 'http://localhost:11434', visionModel: 'vision-model', analysisModel: 'analysis-model' }, completionServer(fetchMock));
     const grading = provider.generate({ question: request.question, rubric, images: [], transcription: 'La cellule se divise. Cela produit deux cellules.' }, undefined, undefined, undefined, undefined, (update) => updates.push({ status: update.status, criterionId: update.criterionId }));
     await Promise.resolve();
     expect(fetchMock).toHaveBeenCalledOnce();
@@ -705,8 +694,8 @@ describe('Ollama adapter', () => {
     const raw = await grading;
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    const first = JSON.parse(String(fetchMock.mock.calls[0][1]?.body)) as { messages: Array<{ content: string }>; options: { num_predict: number } };
-    const second = JSON.parse(String(fetchMock.mock.calls[1][1]?.body)) as { messages: Array<{ content: string }>; options: { num_predict: number } };
+    const first = readCompletionRequest(String(fetchMock.mock.calls[0][1]?.body)) as { messages: Array<{ content: string }>; options: { num_predict: number } };
+    const second = readCompletionRequest(String(fetchMock.mock.calls[1][1]?.body)) as { messages: Array<{ content: string }>; options: { num_predict: number } };
     const firstPrompt = first.messages[0].content;
     const secondPrompt = second.messages[0].content;
     const firstSuffix = firstPrompt.slice(firstPrompt.indexOf('MODE INCRÉMENTAL'));
@@ -717,8 +706,8 @@ describe('Ollama adapter', () => {
     expect(firstSuffix).toContain('N’évalue aucun autre critère');
     expect(secondSuffix).toContain('"id":"reasoning"');
     expect(first.options.num_predict).toBeGreaterThanOrEqual(1024);
-    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body))).not.toHaveProperty('keep_alive');
-    expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body))).not.toHaveProperty('keep_alive');
+    expect(readCompletionRequest(String(fetchMock.mock.calls[0][1]?.body))).not.toHaveProperty('keep_alive');
+    expect(readCompletionRequest(String(fetchMock.mock.calls[1][1]?.body))).not.toHaveProperty('keep_alive');
     expect(JSON.parse(raw)).toMatchObject({ finalScore: 7, criteria: [{ criterionId: 'knowledge', points: 4 }, { criterionId: 'reasoning', points: 3, annotationSuggestion: 'Précise la conséquence de la division.' }] });
     expect(updates.filter((item) => item.status === 'completed').map((item) => item.criterionId)).toEqual(['knowledge', 'reasoning']);
   });
@@ -732,15 +721,15 @@ describe('Ollama adapter', () => {
       .mockResolvedValueOnce(streamingResponse(JSON.stringify({ criterionId: 'knowledge', points: 4, confidence: 'high', rationale: 'Correct.', evidence: 'La mitose.' })))
       .mockResolvedValueOnce(streamingResponse(JSON.stringify({ criterionId: 'reasoning', points: 3, confidence: 'medium', rationale: 'Partiel.', evidence: 'Lien incomplet.' })));
     const onDiagnosticResult = vi.fn();
-    const provider = createOllamaProvider({
+    const provider = createGradingProvider({
       endpoint: 'http://localhost:11434', visionModel: 'vision-model', analysisModel: 'analysis-model',
       diagnosticStrategy: 'single', criterionByCriterion: true,
-    }, fetchMock);
+    }, completionServer(fetchMock));
     const raw = await provider.generate({ question: request.question, rubric, images: [], transcription: 'Réponse transcrite.' }, undefined, undefined, undefined, onDiagnosticResult);
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).messages[0].content).toContain('"id":"knowledge"');
-    expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body)).messages[0].content).toContain('"id":"reasoning"');
+    expect(readCompletionRequest(String(fetchMock.mock.calls[0][1]?.body)).messages[0].content).toContain('"id":"knowledge"');
+    expect(readCompletionRequest(String(fetchMock.mock.calls[1][1]?.body)).messages[0].content).toContain('"id":"reasoning"');
     expect(onDiagnosticResult).toHaveBeenCalledOnce();
     expect(onDiagnosticResult.mock.calls[0][0]).toMatchObject({ requestCount: 2, stage: 'analysis', kind: 'model' });
     expect(JSON.parse(onDiagnosticResult.mock.calls[0][0].raw).criteria).toHaveLength(2);
@@ -757,14 +746,14 @@ describe('Ollama adapter', () => {
       { criterionId: 'reasoning', points: 3, rationale: 'Partiel.', evidence: 'Lien incomplet.', confidence: 'medium' },
     ], questionsForTeacher: [], finalScore: 7 });
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(streamingResponse(wholeProposal));
-    const provider = createOllamaProvider({
+    const provider = createGradingProvider({
       endpoint: 'http://localhost:11434', visionModel: 'vision-model', analysisModel: 'analysis-model',
       diagnosticStrategy: 'single', criterionByCriterion: false,
-    }, fetchMock);
+    }, completionServer(fetchMock));
 
     await expect(provider.generate({ question: request.question, rubric, images: [], transcription: 'Réponse transcrite.' })).resolves.toBe(wholeProposal);
     expect(fetchMock).toHaveBeenCalledOnce();
-    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).messages[0].content).not.toContain('MODE INCRÉMENTAL');
+    expect(readCompletionRequest(String(fetchMock.mock.calls[0][1]?.body)).messages[0].content).not.toContain('MODE INCRÉMENTAL');
   });
 
   it('retries only a criterion whose JSON response is invalid and keeps earlier proposals', async () => {
@@ -777,7 +766,7 @@ describe('Ollama adapter', () => {
       .mockResolvedValueOnce(streamingResponse('{"criterionId":'))
       .mockResolvedValueOnce(streamingResponse(JSON.stringify({ criterionId: 'second', points: 1, confidence: 'medium', rationale: 'Partiel.', evidence: 'Attendu 2 partiel' })));
     const updates: Array<{ status: string; criterionId: string }> = [];
-    const provider = createOllamaProvider({ endpoint: 'http://localhost:11434', visionModel: 'vision-model', analysisModel: 'analysis-model' }, fetchMock);
+    const provider = createGradingProvider({ endpoint: 'http://localhost:11434', visionModel: 'vision-model', analysisModel: 'analysis-model' }, completionServer(fetchMock));
     const raw = await provider.generate({ question: request.question, rubric, images: [], transcription: 'Réponse' }, undefined, undefined, undefined, undefined, (update) => updates.push({ status: update.status, criterionId: update.criterionId }));
     expect(fetchMock).toHaveBeenCalledTimes(3);
     expect(updates.filter((item) => item.status === 'completed').map((item) => item.criterionId)).toEqual(['first', 'second']);
@@ -798,7 +787,7 @@ describe('Ollama adapter', () => {
       .mockResolvedValueOnce(streamingResponse('{"criterionId":'))
       .mockResolvedValueOnce(streamingResponse(JSON.stringify({ criterionId: 'third', points: 4, confidence: 'medium', rationale: 'Un élément manque.', evidence: 'Attendu 3 partiel' })));
     const updates: Array<{ status: string; criterionId: string }> = [];
-    const provider = createOllamaProvider({ endpoint: 'http://localhost:11434', visionModel: 'vision-model', analysisModel: 'analysis-model' }, fetchMock);
+    const provider = createGradingProvider({ endpoint: 'http://localhost:11434', visionModel: 'vision-model', analysisModel: 'analysis-model' }, completionServer(fetchMock));
     await expect(provider.generate({ question: request.question, rubric, images: [], transcription: 'Réponse' }, undefined, undefined, undefined, undefined, (update) => updates.push({ status: update.status, criterionId: update.criterionId })))
       .rejects.toThrow(/second critère/i);
     expect(fetchMock).toHaveBeenCalledTimes(4);
@@ -811,13 +800,13 @@ describe('Ollama adapter', () => {
     const fetchMock = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(streamingResponse(response))
       .mockResolvedValueOnce(streamingResponse(response));
-    const provider = createOllamaProvider({
+    const provider = createGradingProvider({
       endpoint: 'http://localhost:11434',
       visionModel: 'gemma3:4b',
       analysisModel: 'qwen3.5:4b',
       secondAnalysisModel: 'phi4-mini',
       diagnosticStrategy: 'compare',
-    }, fetchMock);
+    }, completionServer(fetchMock));
 
     await expect(provider.generate({
       question: request.question,
@@ -826,8 +815,8 @@ describe('Ollama adapter', () => {
       transcription: 'Transcription déjà disponible',
     })).resolves.toBe(response);
 
-    const firstAnalysis = JSON.parse(String(fetchMock.mock.calls[0][1]?.body)) as { model: string; keep_alive?: string | number };
-    const secondAnalysis = JSON.parse(String(fetchMock.mock.calls[1][1]?.body)) as { model: string; keep_alive?: string | number };
+    const firstAnalysis = readCompletionRequest(String(fetchMock.mock.calls[0][1]?.body)) as { model: string; keep_alive?: string | number };
+    const secondAnalysis = readCompletionRequest(String(fetchMock.mock.calls[1][1]?.body)) as { model: string; keep_alive?: string | number };
     expect(firstAnalysis.model).toBe('qwen3.5:4b');
     expect(firstAnalysis).not.toHaveProperty('keep_alive');
     expect(secondAnalysis.model).toBe('phi4-mini');
@@ -840,9 +829,9 @@ describe('Ollama adapter', () => {
       .mockResolvedValueOnce(streamingResponse('Transcription page 1'))
       .mockResolvedValueOnce(streamingResponse('Transcription page 2'))
       .mockResolvedValueOnce(streamingResponse('{"criteria":[]}'));
-    const provider = createOllamaProvider({
+    const provider = createGradingProvider({
       endpoint: 'http://localhost:11434', visionModel: 'gemma3:4b', analysisModel: 'qwen3.5:4b',
-    }, fetchMock);
+    }, completionServer(fetchMock));
     await expect(provider.generate({
       ...request,
       identifyStudent: true,
@@ -852,10 +841,10 @@ describe('Ollama adapter', () => {
       ],
     })).resolves.toBe('{"criteria":[]}');
     expect(fetchMock).toHaveBeenCalledTimes(4);
-    const identityBody = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
-    const firstPage = JSON.parse(String(fetchMock.mock.calls[1][1]?.body));
-    const lastPage = JSON.parse(String(fetchMock.mock.calls[2][1]?.body));
-    const analysis = JSON.parse(String(fetchMock.mock.calls[3][1]?.body));
+    const identityBody = readCompletionRequest(String(fetchMock.mock.calls[0][1]?.body));
+    const firstPage = readCompletionRequest(String(fetchMock.mock.calls[1][1]?.body));
+    const lastPage = readCompletionRequest(String(fetchMock.mock.calls[2][1]?.body));
+    const analysis = readCompletionRequest(String(fetchMock.mock.calls[3][1]?.body));
     expect(identityBody.messages[0].content).toContain('uniquement la bande supérieure');
     expect(identityBody.messages[0].images).toEqual(['cGFnZTE=']);
     expect(firstPage.messages[0].content).toContain('Transcris fidèlement');
@@ -874,18 +863,18 @@ describe('Ollama adapter', () => {
       .mockResolvedValueOnce(streamingResponse('Question 1 : Décrire la mitose.\n\n\n\n'))
       .mockResolvedValueOnce(streamingResponse('La mitose comporte quatre phases.'))
       .mockResolvedValueOnce(streamingResponse('{\"criteria\":[]}'));
-    const provider = createOllamaProvider({ endpoint: 'http://localhost:11434', visionModel: 'gemma3:4b', analysisModel: 'qwen3.5:4b' }, fetchMock);
+    const provider = createGradingProvider({ endpoint: 'http://localhost:11434', visionModel: 'gemma3:4b', analysisModel: 'qwen3.5:4b' }, completionServer(fetchMock));
     const subject = { base64: 'c3ViamV0', mimeType: 'image/png', fileName: 'sujet.png' };
     await expect(provider.generate({ ...request, subjectImages: [subject] })).resolves.toBe('{\"criteria\":[]}');
     expect(fetchMock).toHaveBeenCalledTimes(3);
-    const subjectBody = JSON.parse(String(fetchMock.mock.calls[0][1]?.body)) as { keep_alive?: string | number; messages: Array<{ content: string; images?: string[] }> };
+    const subjectBody = readCompletionRequest(String(fetchMock.mock.calls[0][1]?.body)) as { keep_alive?: string | number; messages: Array<{ content: string; images?: string[] }> };
     expect(subjectBody.messages[0].content).toContain('sans corriger ni résoudre les questions');
     expect(subjectBody.messages[0].images).toEqual(['c3ViamV0']);
     expect(subjectBody).not.toHaveProperty('keep_alive'); // Ollama's default idle retention spans the next operation.
-    const copyBody = JSON.parse(String(fetchMock.mock.calls[1][1]?.body)) as { keep_alive?: string | number; messages: Array<{ content: string; images?: string[] }> };
+    const copyBody = readCompletionRequest(String(fetchMock.mock.calls[1][1]?.body)) as { keep_alive?: string | number; messages: Array<{ content: string; images?: string[] }> };
     expect(copyBody.messages[0].content).toContain('Transcris fidèlement');
     expect(copyBody).not.toHaveProperty('keep_alive'); // Do not force an unload at the page boundary.
-    const gradingBody = JSON.parse(String(fetchMock.mock.calls[2][1]?.body)) as { messages: Array<{ content: string }> };
+    const gradingBody = readCompletionRequest(String(fetchMock.mock.calls[2][1]?.body)) as { messages: Array<{ content: string }> };
     expect(gradingBody.messages[0].content).toContain('<sujet_reference>');
     expect(gradingBody.messages[0].content).toContain('Question 1 : Décrire la mitose.');
     expect(gradingBody.messages[0].content).not.toContain('mitose.\n\n\n');
@@ -894,10 +883,10 @@ describe('Ollama adapter', () => {
 
   it('reuses a cached subject transcription without sending subject images to vision again', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(streamingResponse('{\"criteria\":[]}'));
-    const provider = createOllamaProvider({ endpoint: 'http://localhost:11434', visionModel: 'gemma3:4b', analysisModel: 'qwen3.5:4b' }, fetchMock);
+    const provider = createGradingProvider({ endpoint: 'http://localhost:11434', visionModel: 'gemma3:4b', analysisModel: 'qwen3.5:4b' }, completionServer(fetchMock));
     await expect(provider.generate({ ...request, images: [], transcription: 'Réponse de l’étudiant', subjectImages: [{ base64: 'c3ViamV0', mimeType: 'image/png' }], subjectTranscription: 'Question 1 : Décrire la mitose.' })).resolves.toBe('{\"criteria\":[]}');
     expect(fetchMock).toHaveBeenCalledOnce();
-    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body)) as { messages: Array<{ content: string; images?: string[] }> };
+    const body = readCompletionRequest(String(fetchMock.mock.calls[0][1]?.body)) as { messages: Array<{ content: string; images?: string[] }> };
     expect(body.messages[0].content).toContain('Question 1 : Décrire la mitose.');
     expect(body.messages[0].content).toContain('Réponse de l’étudiant');
     expect(body.messages[0].images).toBeUndefined();
@@ -905,12 +894,12 @@ describe('Ollama adapter', () => {
 
   it('enables thinking for the analysis model only when explicitly configured', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(streamingResponse('{"criteria":[]}'));
-    const provider = createOllamaProvider({
+    const provider = createGradingProvider({
       endpoint: 'http://localhost:11434',
       visionModel: 'gemma3:4b',
       analysisModel: 'qwen3.5:4b',
       thinking: true,
-    }, fetchMock);
+    }, completionServer(fetchMock));
 
     await expect(provider.generate({
       question: request.question,
@@ -919,9 +908,9 @@ describe('Ollama adapter', () => {
       transcription: 'Transcription déjà extraite',
     })).resolves.toBe('{"criteria":[]}');
 
-    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body)) as { model: string; think?: boolean };
+    const body = readCompletionRequest(String(fetchMock.mock.calls[0][1]?.body)) as { model: string; think?: boolean };
     expect(body.model).toBe('qwen3.5:4b');
-    expect(body.think).toBe(true);
+    expect(body.think).toBe('medium');
   });
 
   it('sends high reasoning effort to LM Studio for full generative grading', async () => {
@@ -932,10 +921,10 @@ describe('Ollama adapter', () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response(sse, {
       status: 200, headers: { 'Content-Type': 'text/event-stream' },
     }));
-    const provider = createOllamaProvider({
+    const provider = createGradingProvider({
       endpoint: 'https://mac-mini.local:8443', apiCompatible: true,
       analysisModel: 'google/gemma-4-12b-qat', thinking: true, thinkingLevel: 'high',
-    }, fetchMock);
+    }, completionServer(fetchMock));
     await expect(provider.generate({
       question: 'Biologie', rubric: '{"criteria":[]}', transcription: 'Réponse de l’étudiant.',
     })).resolves.toBe('{"criteria":[]}');
@@ -945,22 +934,22 @@ describe('Ollama adapter', () => {
 
   it('keeps Thinking disabled even when a stale effort level remains', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(streamingResponse('{"criteria":[]}'));
-    const provider = createOllamaProvider({
+    const provider = createGradingProvider({
       endpoint: 'http://localhost:11434', visionModel: 'gemma3:4b',
       analysisModel: 'qwen3.5:4b', thinking: false, thinkingLevel: 'high',
-    }, fetchMock);
+    }, completionServer(fetchMock));
     await provider.generate({ question: 'Biologie', rubric: '{"criteria":[]}', transcription: 'Réponse.' });
-    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).think).toBe(false);
+    expect(readCompletionRequest(String(fetchMock.mock.calls[0][1]?.body)).think).toBe(false);
   });
 
   it('reuses a cached transcription and skips vision inference on re-analysis', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockResolvedValueOnce(streamingResponse('{"criteria":[]}'));
     const onTranscription = vi.fn<(transcription: string) => void>();
-    const provider = createOllamaProvider({
+    const provider = createGradingProvider({
       endpoint: 'http://localhost:11434',
       visionModel: 'gemma3:4b',
       analysisModel: 'qwen3.5:4b',
-    }, fetchMock);
+    }, completionServer(fetchMock));
 
     await expect(provider.generate({
       question: request.question,
@@ -970,7 +959,7 @@ describe('Ollama adapter', () => {
     }, undefined, undefined, onTranscription)).resolves.toBe('{"criteria":[]}');
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body)) as { model: string; messages: Array<{ content: string; images?: string[] }> };
+    const body = readCompletionRequest(String(fetchMock.mock.calls[0][1]?.body)) as { model: string; messages: Array<{ content: string; images?: string[] }> };
     expect(body.model).toBe('qwen3.5:4b');
     expect(body.messages[0].content).toContain('Transcription déjà extraite');
     expect(body.messages[0].images).toBeUndefined();
@@ -990,16 +979,16 @@ describe('Ollama adapter', () => {
       .mockResolvedValueOnce(new Response(JSON.stringify({ message: { content: rubricJson } }), { status: 200 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ message: { content: rubricJson } }), { status: 200 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ message: { content: rubricJson } }), { status: 200 }));
-    const imported = await importRubricImageWithOllama(
+    const imported = await importRubricImageWithAi(
       { base64: 'aGVsbG8=', mimeType: 'image/png', fileName: 'bareme.png' },
       { endpoint: 'http://localhost:11434/', visionModel: 'qwen3.5:4b', analysisModel: 'text-model' },
-      fetchMock,
+      completionServer(fetchMock),
     );
 
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(fetchMock).toHaveBeenNthCalledWith(1, 'http://localhost:11434/api/chat', expect.objectContaining({ method: 'POST' }));
-    expect(fetchMock).toHaveBeenNthCalledWith(2, 'http://localhost:11434/api/chat', expect.objectContaining({ method: 'POST' }));
-    const visionBody = JSON.parse(String(fetchMock.mock.calls[0][1]?.body)) as {
+    expect(fetchMock).toHaveBeenNthCalledWith(1, 'http://localhost:11434/v1/chat/completions', expect.objectContaining({ method: 'POST' }));
+    expect(fetchMock).toHaveBeenNthCalledWith(2, 'http://localhost:11434/v1/chat/completions', expect.objectContaining({ method: 'POST' }));
+    const visionBody = readCompletionRequest(String(fetchMock.mock.calls[0][1]?.body)) as {
       model: string; stream: boolean; think: boolean; keep_alive?: string | number; format?: unknown;
       messages: Array<{ content: string; images: string[] }>;
     };
@@ -1010,7 +999,7 @@ describe('Ollama adapter', () => {
     expect(visionBody.format).toBeUndefined();
     expect(visionBody.messages[0].content).toContain('Transcris ce qui est réellement visible');
     expect(visionBody.messages[0].images).toEqual(['aGVsbG8=']);
-    const analysisBody = JSON.parse(String(fetchMock.mock.calls[1][1]?.body)) as {
+    const analysisBody = readCompletionRequest(String(fetchMock.mock.calls[1][1]?.body)) as {
       model: string; stream: boolean; think: boolean; keep_alive?: string | number; format: { type: string; properties: Record<string, unknown> };
       messages: Array<{ content: string; images?: string[] }>;
     };
@@ -1044,16 +1033,16 @@ describe('Ollama adapter', () => {
       .mockResolvedValueOnce(new Response(JSON.stringify({ message: { content: rubricJson } }), { status: 200 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ message: { content: rubricJson } }), { status: 200 }));
 
-    await importRubricImageWithOllama([
+    await importRubricImageWithAi([
       { base64: 'cGFnZTE=', mimeType: 'image/png', fileName: 'bareme-page-1.png' },
       { base64: 'cGFnZTI=', mimeType: 'image/png', fileName: 'bareme-page-2.png' },
-    ], { endpoint: 'http://localhost:11434', visionModel: 'vision-model', analysisModel: 'analysis-model' }, fetchMock);
+    ], { endpoint: 'http://localhost:11434', visionModel: 'vision-model', analysisModel: 'analysis-model' }, completionServer(fetchMock));
 
     expect(fetchMock).toHaveBeenCalledTimes(3);
 
-    const firstPage = JSON.parse(String(fetchMock.mock.calls[0][1]?.body)) as { keep_alive?: string | number };
-    const lastPage = JSON.parse(String(fetchMock.mock.calls[1][1]?.body)) as { keep_alive?: string | number };
-    const analysis = JSON.parse(String(fetchMock.mock.calls[2][1]?.body)) as { keep_alive?: string | number };
+    const firstPage = readCompletionRequest(String(fetchMock.mock.calls[0][1]?.body)) as { keep_alive?: string | number };
+    const lastPage = readCompletionRequest(String(fetchMock.mock.calls[1][1]?.body)) as { keep_alive?: string | number };
+    const analysis = readCompletionRequest(String(fetchMock.mock.calls[2][1]?.body)) as { keep_alive?: string | number };
     expect(firstPage).not.toHaveProperty('keep_alive');
     expect(lastPage).not.toHaveProperty('keep_alive');
     expect(analysis).not.toHaveProperty('keep_alive');
@@ -1065,10 +1054,10 @@ describe('Ollama adapter', () => {
       .mockResolvedValueOnce(new Response(JSON.stringify({ message: { content: JSON.stringify({
         title: 'Barème', criteria: [{ title: 'Critère', description: '', maxPoints: -2 }],
       }) } }), { status: 200 }));
-    const result = await importRubricImageWithOllama(
+    const result = await importRubricImageWithAi(
       { base64: 'aGVsbG8=', mimeType: 'image/jpeg' },
       { endpoint: 'http://localhost:11434', visionModel: 'vision-model', analysisModel: 'analysis-model' },
-      fetchMock,
+      completionServer(fetchMock),
     );
     expect(result.rubric.criteria).toEqual([
       { id: 'critere', title: 'Critère', description: 'À préciser par l’enseignant.', maxPoints: -2 },
@@ -1079,10 +1068,10 @@ describe('Ollama adapter', () => {
 
   it('rejects rubric image imports without a vision model before networking', async () => {
     const fetchMock = vi.fn<typeof fetch>();
-    await expect(importRubricImageWithOllama(
+    await expect(importRubricImageWithAi(
       { base64: 'aGVsbG8=', mimeType: 'image/png' },
       { endpoint: 'http://localhost:11434' },
-      fetchMock,
+      completionServer(fetchMock),
     )).rejects.toThrow(/modèle de vision/);
     expect(fetchMock).not.toHaveBeenCalled();
   });
@@ -1096,7 +1085,7 @@ describe('Ollama generation cancellation', () => {
     const fetchMock = vi.fn<typeof fetch>((_input, init) => new Promise<Response>((_resolve, reject) => {
       init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError')), { once: true });
     }));
-    const provider = createOllamaProvider({ endpoint: 'http://localhost:11434', model: 'llava' }, fetchMock);
+    const provider = createGradingProvider({ endpoint: 'http://localhost:11434', model: 'llava' }, completionServer(fetchMock));
     const generation = provider.generate(request, undefined, undefined, undefined, undefined, undefined, undefined, undefined, controller.signal);
     // Image preparation is async: wait until transport is active before aborting.
     await vi.waitFor(() => expect(fetchMock).toHaveBeenCalledTimes(1));

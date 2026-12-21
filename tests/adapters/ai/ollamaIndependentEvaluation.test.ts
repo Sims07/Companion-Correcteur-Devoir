@@ -1,5 +1,6 @@
+import { completionServer } from '../../helpers/completionServer.ts';
 import { describe, expect, it, vi } from 'vitest';
-import { createOllamaProvider } from '../../../src/correction/adapters/ai/ollamaProvider.ts';
+import { createGradingProvider } from '../../../src/correction/adapters/ai/gradingProvider.ts';
 
 function streamResponse(content: string): Response {
   return new Response(`${JSON.stringify({ message: { content }, done: true })}\n`, {
@@ -12,11 +13,11 @@ describe('Ollama independent model evaluation', () => {
   it('runs Vision only and returns the transcription without invoking analysis', async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(streamResponse('Transcription de la copie'));
     const onTranscription = vi.fn();
-    const provider = createOllamaProvider({
+    const provider = createGradingProvider({
       endpoint: 'http://localhost:11434',
       visionModel: 'vision-local',
       analysisModel: '',
-    }, fetchImpl);
+    }, completionServer(fetchImpl));
 
     const result = await provider.generate({
       question: 'Transcrire fidèlement la copie.',
@@ -35,11 +36,11 @@ describe('Ollama independent model evaluation', () => {
   it('runs Analysis only from a supplied transcription without invoking Vision', async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(streamResponse('{"summary":"ok"}'));
     const onStage = vi.fn();
-    const provider = createOllamaProvider({
+    const provider = createGradingProvider({
       endpoint: 'http://localhost:11434',
       visionModel: '',
       analysisModel: 'analysis-local',
-    }, fetchImpl);
+    }, completionServer(fetchImpl));
 
     const result = await provider.generate({
       question: 'Évalue la réponse.',

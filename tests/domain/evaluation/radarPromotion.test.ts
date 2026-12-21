@@ -50,7 +50,7 @@ it('recovers a historical diagram only with matching scope, recorded execution a
   const hash = await radarExecutionFingerprint({configuration,protocol:scope.protocol,method:scope.methodSelection,
     plannedRepetitions:1,caseIds:['A'],rubric:{},protocolId:'protocol'});
   const run = {profileId:'p',model:'llm',method:'parallel-no-zoom',thinkingRequested:false,thinkingSetting:false,
-    execution:{concurrency:4,granularity:'subcriterion'},benchmarkSettings:{temperature:.15,transport:'ollama',thinking:false,zoom:false,
+    execution:{concurrency:4,granularity:'subcriterion'},benchmarkSettings:{temperature:.15,transport:'lmstudio-responses',thinking:false,zoom:false,
       topK:null,topP:null,contextLength:null}};
   const entry = {protocol:'reference',report:{format:'companion-scientific-diagram-fixture-report',plannedRepetitions:1,
     protocolId:'protocol',rubric:{},resumeScope:scope,resumeFingerprints:{'p::parallel-no-zoom':hash},cases:[{experiments:[run]}]}} as unknown as import('../../../src/evaluation/domain/diagramLabHistory.ts').DiagramLabArchiveEntry;

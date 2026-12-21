@@ -1,5 +1,6 @@
+import { completionServer, readCompletionRequest } from '../../helpers/completionServer.ts';
 import { describe, expect, it, vi } from 'vitest';
-import { createOllamaProvider } from '../../../src/correction/adapters/ai/ollamaProvider.ts';
+import { createGradingProvider } from '../../../src/correction/adapters/ai/gradingProvider.ts';
 import { parseGradingProposal, toReviewedCriteria } from '../../../src/correction/domain/grading.ts';
 
 const rubric = { title: 'Biologie', criteria: [{
@@ -29,10 +30,10 @@ describe('decision grading Ollama integration', () => {
   it('uses the selected decision method to send kev:latest closed decisions to System One, then scores in TypeScript', async () => {
     const mock = vi.fn<typeof fetch>().mockResolvedValue(nativeResponse('present', 'absent'));
     const updates: string[] = [];
-    const provider = createOllamaProvider({
+    const provider = createGradingProvider({
       endpoint: 'http://localhost:11434', visionModel: 'gemma4e:4b', analysisModel: 'kev:latest',
       correctionMethod: 'decision',
-    }, mock);
+    }, completionServer(mock));
     const raw = await provider.generate({
       question: 'Quel est le rôle des mitochondries ?', rubric: JSON.stringify(rubric), transcription,
     }, undefined, undefined, undefined, undefined, (item) => updates.push(item.status));
@@ -42,7 +43,7 @@ describe('decision grading Ollama integration', () => {
     expect(updates).toEqual(['started', 'completed']);
     expect(mock).toHaveBeenCalledTimes(1);
     expect(mock.mock.calls[0][0]).toBe('http://localhost:11434/v1/systemone');
-    const request = JSON.parse(String(mock.mock.calls[0][1]?.body));
+    const request = readCompletionRequest(String(mock.mock.calls[0][1]?.body));
     expect(request.model).toBe('kev:latest');
     expect(request.questions).toHaveProperty('expected_1');
     expect(request.questions).toHaveProperty('expected_2');
@@ -52,10 +53,10 @@ describe('decision grading Ollama integration', () => {
 
   it('keeps undecidable partial answers pending for the teacher instead of silently scoring them zero', async () => {
     const mock = vi.fn<typeof fetch>().mockResolvedValue(nativeResponse('present', 'partial'));
-    const provider = createOllamaProvider({
+    const provider = createGradingProvider({
       endpoint: 'http://localhost:11434', visionModel: 'vision', analysisModel: 'kev:latest',
       correctionMethod: 'decision',
-    }, mock);
+    }, completionServer(mock));
     const raw = await provider.generate({ question: 'Rôle des mitochondries', rubric: JSON.stringify(rubric), transcription });
     const proposed = parseGradingProposal(raw, rubric);
     expect(proposed.criteria[0].assessmentStatus).toBe('not-evaluated');
@@ -66,10 +67,10 @@ describe('decision grading Ollama integration', () => {
 
   it('does not retry through Chat if System One rejects the model', async () => {
     const mock = vi.fn<typeof fetch>().mockResolvedValue(new Response('incompatible', { status: 400 }));
-    const provider = createOllamaProvider({
+    const provider = createGradingProvider({
       endpoint: 'http://localhost:11434', visionModel: 'vision', analysisModel: 'model-with-unknown-name',
       correctionMethod: 'decision',
-    }, mock);
+    }, completionServer(mock));
     await expect(provider.generate({ question: 'Rôle des mitochondries', rubric: JSON.stringify(rubric), transcription }))
       .rejects.toThrow(/Décision native indisponible.*HTTP 400/);
     expect(mock).toHaveBeenCalledTimes(1);
@@ -78,12 +79,12 @@ describe('decision grading Ollama integration', () => {
 
   it('rejects an OpenAI-compatible provider for native decision mode rather than sending Chat', async () => {
     const mock = vi.fn<typeof fetch>();
-    const provider = createOllamaProvider({
+    const provider = createGradingProvider({
       endpoint: 'https://api.example/v1/chat/completions', apiCompatible: true,
       visionModel: 'vision', analysisModel: 'kev:latest', correctionMethod: 'decision',
-    }, mock);
+    }, completionServer(mock));
     await expect(provider.generate({ question: 'Rôle des mitochondries', rubric: JSON.stringify(rubric), transcription }))
-      .rejects.toThrow(/Ollama local/);
+      .rejects.toThrow(/adresse locale LM Studio/);
     expect(mock).not.toHaveBeenCalled();
   });
 });

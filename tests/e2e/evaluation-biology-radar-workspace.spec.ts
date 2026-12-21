@@ -2,6 +2,10 @@ import { expect, test } from '@playwright/test';
 import { defaultAiModelConfiguration } from '../../src/shared/domain/aiModelProfiles.ts';
 
 test('a biology evaluation launched from the radar replaces the previous custom test screen', async ({ page }) => {
+  await page.route('http://localhost:1234/**', async route => {
+    if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'Access-Control-Allow-Origin': '*', 'Access-Control-Allow-Headers': '*' } });
+    await new Promise<void>(resolve => page.once('close', () => resolve()));
+  });
   await page.goto('/');
   await page.evaluate((configuration) => {
     localStorage.setItem('companion-correcteur:ollama-profiles:v1', JSON.stringify([{
@@ -40,7 +44,7 @@ test('a biology evaluation launched from the radar replaces the previous custom 
   if (await running.isVisible()) {
     await expect(page.getByRole('group', { name: 'Parcours de test' })).toHaveCount(0);
     await expect(running.getByRole('progressbar', { name: 'Progression de l’étape biologique' })).toBeVisible();
-    await expect(running.getByRole('button', { name: 'Arrêter après l’appel en cours' })).toBeVisible();
+    await expect(running.getByRole('button', { name: 'Arrêter maintenant' })).toBeVisible();
   } else {
     await expect(families.getByRole('button', { name: 'Biologie' })).toHaveAttribute('aria-pressed', 'true');
   }

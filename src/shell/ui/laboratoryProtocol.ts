@@ -8,7 +8,6 @@ import type { DiagramThinkSetting } from '../../evaluation/ports/evaluationVisio
 import type { DiagramDecisionCheckpoint } from '../../evaluation/domain/diagramLabHistory.ts';
 import type { DiagramMethod } from '../../evaluation/domain/scientificDiagramProtocol.ts';
 import type { QuestionContractVariant, QuestionContractCase } from '../../evaluation/domain/questionContractPilot.ts';
-import type { PilotModelMemoryRelease } from '../../evaluation/ports/pilotModelMemory.ts';
 import type { RefObject } from 'react';
 
 export interface PilotRunOptions {
@@ -25,10 +24,8 @@ export interface LaboratoryProtocol {
   busy: boolean;
   aiModelProfiles: AiModelProfile[];
   selectedEvaluationProfileIds: string[];
-  releasePilotModels?: PilotModelMemoryRelease;
   startModelEvaluation: (options: PilotRunOptions) => Promise<ModelEvaluationRecord | undefined>;
   evaluationAbortController: RefObject<AbortController | null>;
   evaluationCancelledRef: RefObject<boolean>;
-  pilotMemoryErrorRef: RefObject<string | null>;
   reports: ReturnType<typeof useLaboratoryReports>;
 }

@@ -4,7 +4,7 @@ import type { ModelEvaluationRecord, ModelEvaluationResultSnapshot } from '../..
 import { validateRubric } from '../../../src/correction/domain/rubric.ts';
 import {
   PILOT_CASES, PILOT_PROTOCOL_ID, PILOT_QUESTION, PILOT_RUBRIC,
-  buildPilotReport, comparePilotTranscription, isLocalPilotProfile, supportsPilotConcurrency, makePilotProfiles, pilotSelectionIssue, selectPilotProfiles, summarizePilotResult,
+  buildPilotReport, comparePilotTranscription, supportsPilotConcurrency, makePilotProfiles, pilotSelectionIssue, selectPilotProfiles, summarizePilotResult,
 } from '../../../src/evaluation/domain/pilotEvaluationProtocol.ts';
 
 function resultFor(caseId: 'A' | 'B' | 'C', override?: Record<string, number>): ModelEvaluationResultSnapshot {
@@ -76,32 +76,22 @@ describe('protocole pilote de biologie', () => {
     expect(PILOT_CASES[1]!.transcription).toContain('ne se déroule pas');
   });
 
-  it('creates three independent local-only Ollama profiles without inheriting a cloud URL or token', () => {
+  it('creates three independent local LM Studio profiles without inheriting a cloud URL or token', () => {
     const profiles = makePilotProfiles('https://ai.example/v1/chat/completions', '2026-11-06T09:00:00.000Z');
     expect(profiles.map((item) => item.configuration.analysisModel)).toEqual(['qwen3.5:4b', 'd1:3b', 'tev1:4b']);
     expect(profiles.map((item) => item.configuration.correctionMethod)).toEqual(['generative', 'decision', 'decision']);
-    expect(profiles.every((item) => item.configuration.endpoint === 'http://localhost:11434' &&
-      item.configuration.apiKey === '' && item.configuration.apiCompatible === false)).toBe(true);
-    expect(makePilotProfiles('http://127.0.0.1:11434', 'now')[0]!.configuration.endpoint).toBe('http://127.0.0.1:11434');
-  });
-
-  it('blocks any changed pilot profile that points outside local Ollama, even after preparation', () => {
-    const original = makePilotProfiles('http://localhost:11434', 'now')[0]!;
-    expect(isLocalPilotProfile(original)).toBe(true);
-    expect(isLocalPilotProfile({ ...original, configuration: { ...original.configuration, endpoint: 'https://ai.example/v1' } })).toBe(false);
-    expect(isLocalPilotProfile({ ...original, configuration: { ...original.configuration, apiCompatible: true } })).toBe(false);
-    expect(isLocalPilotProfile({ ...original, configuration: { ...original.configuration, apiKey: 'secret' } })).toBe(false);
-    expect(isLocalPilotProfile({ ...original, configuration: { ...original.configuration, endpoint: 'http://127.0.0.1.evil.example:11434' } })).toBe(false);
+    expect(profiles.every((item) => item.configuration.endpoint === 'http://localhost:1234/api/v1/chat' &&
+      item.configuration.apiKey === '' && item.configuration.apiCompatible === true)).toBe(true);
+    expect(makePilotProfiles('http://127.0.0.1:1234', 'now')[0]!.configuration.endpoint).toBe('http://127.0.0.1:1234/api/v1/chat');
   });
 
   it('allows local Chat Completions benchmarks without granting model unload rights', () => {
-    const original = makePilotProfiles('http://localhost:11434', 'now')[0]!;
+    const original = makePilotProfiles('http://localhost:1234', 'now')[0]!;
     const profile = (endpoint: string) => ({ ...original, configuration: {
       ...original.configuration, apiCompatible: true, apiKey: 'secret', endpoint,
     } });
     for (const endpoint of ['http://localhost:1234', 'https://127.0.0.1/v1', 'http://[::1]:1234']) {
       expect(supportsPilotConcurrency(profile(endpoint))).toBe(true);
-      expect(isLocalPilotProfile(profile(endpoint))).toBe(false);
     }
     for (const endpoint of ['http://localhost.example', 'https://user@localhost', 'ftp://localhost', 'invalid']) {
       expect(supportsPilotConcurrency(profile(endpoint))).toBe(false);
@@ -109,7 +99,7 @@ describe('protocole pilote de biologie', () => {
   });
 
   it('uses any saved evaluator profiles selected below the protocol, without replacing their settings', () => {
-    const prepared = makePilotProfiles('http://localhost:11434', 'now');
+    const prepared = makePilotProfiles('http://localhost:1234', 'now');
     const existing = [
       { ...prepared[0]!, id: 'custom-llm', name: 'Mon génératif', configuration: { ...prepared[0]!.configuration, analysisModel: 'gemma3:4b', analysisThinking: true } },
       { ...prepared[1]!, id: 'custom-decision', name: 'Mon décisionnel', configuration: { ...prepared[1]!.configuration, analysisModel: 'd1:3b', visionModel: '' } },
@@ -128,7 +118,7 @@ describe('protocole pilote de biologie', () => {
   });
 
   it('accepts user-selected OpenAI-compatible or remote servers for Vision, analysis and integrated tests', () => {
-    const [local] = makePilotProfiles('http://localhost:11434', 'now');
+    const [local] = makePilotProfiles('http://localhost:1234', 'now');
     expect(pilotSelectionIssue([local!], 'integrated')).toBeNull();
     const remote = { ...local!, id: 'external-profile', name: 'Serveur collègue',
       configuration: { ...local!.configuration, apiCompatible: true, apiKey: 'token', endpoint: 'https://ai.example/v1/chat/completions' } };
@@ -146,21 +136,21 @@ describe('protocole pilote de biologie', () => {
   });
 
   it('continues to validate missing Vision and analysis models independently of the provider', () => {
-    const [local] = makePilotProfiles('http://localhost:11434', 'now');
+    const [local] = makePilotProfiles('http://localhost:1234', 'now');
     expect(pilotSelectionIssue([{ ...local!, configuration: { ...local!.configuration, analysisModel: '' } }], 'analysis')).toContain('modèle d’analyse');
     expect(pilotSelectionIssue([{ ...local!, configuration: { ...local!.configuration, visionModel: '' } }], 'analysis')).toBeNull();
     expect(pilotSelectionIssue([{ ...local!, configuration: { ...local!.configuration, visionModel: '' } }], 'integrated')).toContain('Vision');
   });
 
   it('accepts a compatible direct-image decision model without a separate Vision model, but never TEV1 in native image mode', () => {
-    const [sample] = makePilotProfiles('http://localhost:11434', 'now');
+    const [sample] = makePilotProfiles('http://localhost:1234', 'now');
     const clef = { ...sample!, configuration: {
       ...sample!.configuration, visionModel: '', analysisModel: 'clef-flash',
       correctionMethod: 'visual-decision' as const,
     } };
     expect(pilotSelectionIssue([clef], 'integrated')).toBeNull();
     expect(pilotSelectionIssue([clef], 'analysis')).toContain('besoin de l’image');
-    expect(pilotSelectionIssue([{ ...clef, configuration: { ...clef.configuration, apiCompatible: true } }], 'integrated')).toContain('System One');
+    expect(pilotSelectionIssue([{ ...clef, configuration: { ...clef.configuration, endpoint: 'https://remote.example/v1/chat/completions', apiCompatible: true } }], 'integrated')).toContain('System One');
     expect(pilotSelectionIssue([clef], 'vision')).toContain('Vision');
   });
 
@@ -206,7 +196,7 @@ describe('protocole pilote de biologie', () => {
   });
 
   it('allows Vision seule with only a vision model, while retaining strict analysis checks', () => {
-    const [local] = makePilotProfiles('http://localhost:11434', 'now');
+    const [local] = makePilotProfiles('http://localhost:1234', 'now');
     const onlyVision = { ...local!, configuration: { ...local!.configuration, analysisModel: '' } };
     expect(pilotSelectionIssue([onlyVision], 'vision')).toBeNull();
     expect(pilotSelectionIssue([onlyVision], 'analysis')).toContain('modèle d’analyse');

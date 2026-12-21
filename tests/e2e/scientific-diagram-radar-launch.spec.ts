@@ -1,3 +1,4 @@
+import { completionFixture } from './helpers/chatCompletions.ts';
 import { expect, test } from '@playwright/test';
 import { buildBlindVisualObservationReport } from '../../src/evaluation/domain/scientificDiagramBlindGraph.ts';
 import { DIAGRAM_SENSITIVITY_CASES } from '../../src/evaluation/domain/scientificDiagramSensitivity.ts';
@@ -15,7 +16,9 @@ const report = buildBlindVisualObservationReport(DIAGRAM_SENSITIVITY_CASES.map((
 test('D1 radar evaluation unloads the native model without calling unsupported Chat', async ({ page }) => {
   const requests: Array<{ path: string; model: string; keepAlive?: unknown }> = [];
   const loaded = new Set(['d1:3b', 'qwen3.5:4b']);
-  await page.route('http://localhost:11434/**', async (route) => {
+  await page.route('http://localhost:1234/**', async rawRoute => {
+  const route = completionFixture(rawRoute);
+  if (new URL(route.request().url()).pathname === '/v1/models') return route.fulfill({ json: { data: [] } });
     const request = route.request();
     const path = new URL(request.url()).pathname;
     const body = request.method() === 'POST' ? JSON.parse(request.postData() || '{}') as {
@@ -55,7 +58,7 @@ test('D1 radar evaluation unloads the native model without calling unsupported C
       if (body.keep_alive === 0) loaded.delete(body.model ?? '');
       await route.fulfill({ status: 200, headers, body: JSON.stringify({ done: true }) }); return;
     }
-    if (path === '/api/chat' && body.model === 'qwen3.5:4b') {
+    if (path === '/v1/chat/completions' && body.model === 'qwen3.5:4b') {
       loaded.add('qwen3.5:4b');
       await route.fulfill({ status: 200, headers, body: JSON.stringify({
         model: 'qwen3.5:4b', message: { content: 'Cellule végétale, noyau, ADN, mitose.' },
@@ -69,7 +72,7 @@ test('D1 radar evaluation unloads the native model without calling unsupported C
     localStorage.setItem('companion-correcteur:ollama-profiles:v1', JSON.stringify([{
       id: 'd1-with-vision', name: 'D1 avec Vision', mode: 'single',
       updatedAt: '2026-11-12T13:00:00Z',
-      configuration: { ...configuration, endpoint: 'http://localhost:11434',
+      configuration: { ...configuration, endpoint: 'http://localhost:1234/api/v1/chat',
         visionModel: 'qwen3.5:4b', analysisModel: 'd1:3b', decisionModel: 'd1:3b',
         correctionMethod: 'decision' },
     }]));
@@ -79,17 +82,19 @@ test('D1 radar evaluation unloads the native model without calling unsupported C
   const science = page.getByRole('region', { name: 'Tableau de bord des radars' })
     .getByRole('article', { name: 'Schémas scientifiques' });
   await science.getByRole('button', { name: 'Évaluer en schémas scientifiques' }).click();
-  // Two successful memory cleanups prove the sequence continued into the
+  // Two decision calls prove the sequence continued into the
   // next scientific fixture instead of being cancelled after the first D1 run.
   await expect.poll(() => requests.filter((req) => req.path === '/v1/systemone'
-    && req.model === 'd1:3b' && req.keepAlive === 0).length, { timeout: 30_000 })
+    && req.model === 'd1:3b').length, { timeout: 30_000 })
     .toBeGreaterThanOrEqual(2);
-  expect(requests.filter((req) => req.path === '/api/chat' && req.model === 'd1:3b')).toEqual([]);
+  expect(requests.filter((req) => req.path === '/v1/chat/completions' && req.model === 'd1:3b')).toEqual([]);
 });
 
 test('D1 with a legacy self-Vision setting uses native image decisions, never unsupported Chat', async ({ page }) => {
   const calls: string[] = [];
-  await page.route('http://localhost:11434/**', async (route) => {
+  await page.route('http://localhost:1234/**', async rawRoute => {
+  const route = completionFixture(rawRoute);
+  if (new URL(route.request().url()).pathname === '/v1/models') return route.fulfill({ json: { data: [] } });
     const request = route.request();
     const path = new URL(request.url()).pathname;
     calls.push(path);
@@ -124,7 +129,7 @@ test('D1 with a legacy self-Vision setting uses native image decisions, never un
   await page.evaluate((configuration) => {
     localStorage.setItem('companion-correcteur:ollama-profiles:v1', JSON.stringify([{
       id: 'd1-wrong-reader', name: 'D1', mode: 'single', updatedAt: '2026-11-12T13:00:00Z',
-      configuration: { ...configuration, endpoint: 'http://localhost:11434',
+      configuration: { ...configuration, endpoint: 'http://localhost:1234/api/v1/chat',
         analysisModel: 'd1:3b', decisionModel: 'd1:3b', visionModel: 'd1:3b',
         correctionMethod: 'decision' },
     }]));
@@ -135,12 +140,14 @@ test('D1 with a legacy self-Vision setting uses native image decisions, never un
     .getByRole('article', { name: 'Schémas scientifiques' });
   await scientific.getByRole('button', { name: 'Évaluer en schémas scientifiques' }).click();
   await expect.poll(() => calls.includes('/v1/systemone'), { timeout: 30_000 }).toBe(true);
-  expect(calls).not.toContain('/api/chat');
+  expect(calls).not.toContain('/v1/chat/completions');
 });
 
-test('the dashboard launches scientific batteries on a configured Ollama LAN host', async ({ page }) => {
-  const ollamaRequests: string[] = [];
-  await page.route('http://192.168.1.42:11434/**', async (route) => {
+test('the dashboard launches scientific batteries on a configured compatible LAN host', async ({ page }) => {
+  const serverRequests: string[] = [];
+  await page.route('https://192.168.1.42:1234/**', async rawRoute => {
+  const route = completionFixture(rawRoute);
+  if (new URL(route.request().url()).pathname === '/v1/models') return route.fulfill({ json: { data: [] } });
     const path = new URL(route.request().url()).pathname;
     const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*',
       'access-control-allow-methods': 'GET,POST,OPTIONS', 'content-type': 'application/json' };
@@ -148,7 +155,7 @@ test('the dashboard launches scientific batteries on a configured Ollama LAN hos
       await route.fulfill({ status: 204, headers });
       return;
     }
-    ollamaRequests.push(path);
+    serverRequests.push(path);
     await route.fulfill({ status: 200, headers, body: JSON.stringify(path === '/api/tags'
       ? { models: [{ name: 'gemma4:e4b', model: 'gemma4:e4b' }] }
       : path === '/api/show'
@@ -160,8 +167,8 @@ test('the dashboard launches scientific batteries on a configured Ollama LAN hos
     localStorage.setItem('companion-correcteur:ollama-profiles:v1', JSON.stringify([{
       id: 'gemma-no-vision', name: 'Gemma directe', mode: 'single',
       updatedAt: '2026-11-12T10:00:00Z',
-      configuration: { ...configuration, endpoint: 'http://192.168.1.42:11434',
-        apiCompatible: false, visionModel: '', analysisModel: 'gemma4:e4b',
+      configuration: { ...configuration, endpoint: 'https://192.168.1.42:1234/v1/chat/completions',
+        apiCompatible: true, visionModel: '', analysisModel: 'gemma4:e4b',
         generativeModel: 'gemma4:e4b', correctionMethod: 'generative' },
     }]));
   }, defaultAiModelConfiguration);
@@ -185,7 +192,7 @@ test('the dashboard launches scientific batteries on a configured Ollama LAN hos
   await expect(radarContext).toContainText('Batterie');
   await expect(radarContext).toContainText('Moteur utilisé :');
   // The former graph-only localhost check aborted before any Ollama request.
-  await expect.poll(() => ollamaRequests.includes('/api/chat'), { timeout: 30_000 }).toBe(true);
+  await expect.poll(() => serverRequests.includes('/v1/chat/completions'), { timeout: 30_000 }).toBe(true);
   await expect(page.getByRole('status', { name: 'Suivi du lancement depuis le radar' }))
     .not.toContainText('Lancement impossible');
 });
@@ -255,12 +262,14 @@ test('evaluating a new model continues both batteries after switching to Teacher
   let firstRun = true;
   let releaseFirstRequest!: () => void;
   const firstRequestGate = new Promise<void>(resolve => { releaseFirstRequest = resolve; });
-  await page.route('http://localhost:11434/**', async route => {
+  await page.route('http://localhost:1234/**', async rawRoute => {
+  const route = completionFixture(rawRoute);
+  if (new URL(route.request().url()).pathname === '/v1/models') return route.fulfill({ json: { data: [] } });
     const path = new URL(route.request().url()).pathname;
     if (path === '/api/tags') return route.fulfill({ json: { models: [{ name: 'fresh:4b' }] } });
     if (path === '/api/show') return route.fulfill({ json: { capabilities: ['completion', 'vision'] } });
     if (path === '/api/ps') return route.fulfill({ json: { models: [] } });
-    if (path !== '/api/chat') return route.fulfill({ status: 404, body: '{}' });
+    if (path !== '/v1/chat/completions') return route.fulfill({ status: 404, body: '{}' });
     if (route.request().postDataJSON()?.keep_alive === 0) return route.fulfill({ json: { done: true } });
     if (firstRun) {
       firstRun = false;
@@ -272,7 +281,7 @@ test('evaluating a new model continues both batteries after switching to Teacher
   await page.evaluate((configuration) => {
     localStorage.setItem('companion-correcteur:ollama-profiles:v1', JSON.stringify([{
       id: 'new-radar-model', name: 'Nouveau modèle', mode: 'single', updatedAt: '2026-11-11T12:00:00Z',
-      configuration: { ...configuration, visionModel: 'fresh:4b', analysisModel: 'fresh:4b',
+      configuration: { ...configuration, endpoint: 'http://localhost:1234/v1/chat/completions', visionModel: 'fresh:4b', analysisModel: 'fresh:4b',
         generativeModel: 'fresh:4b', correctionMethod: 'generative' },
     }]));
   }, defaultAiModelConfiguration);

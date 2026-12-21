@@ -1,3 +1,4 @@
+import { completionFixture } from './helpers/chatCompletions.ts';
 import { expect, test } from '@playwright/test';
 import { openActiveAssignment } from './helpers/teacher-workspace';
 
@@ -17,7 +18,7 @@ test('reopens a partial diagram and retries only the ungraded criterion', async 
     localStorage.setItem('companion-correcteur:auto-background-correction:v1', 'false');
     localStorage.removeItem('companion:correction-ai:v1');
     localStorage.setItem('companion-correcteur:ollama-configuration:v1', JSON.stringify({
-      endpoint: 'http://127.0.0.1:11434', generativeModel: 'analysis', correctionMethod: 'generative',
+      endpoint: 'http://127.0.0.1:1234/v1/chat/completions', apiCompatible: true, generativeModel: 'analysis', correctionMethod: 'generative',
     }));
     const db = await new Promise<IDBDatabase>((resolve, reject) => {
       const request = indexedDB.open('companion-correcteur-devoir');
@@ -50,7 +51,9 @@ test('reopens a partial diagram and retries only the ungraded criterion', async 
   let finish!: () => void;
   const responsePending = new Promise<void>(resolve => { finish = resolve; });
   const scoredCriteria: string[][] = [];
-  await page.route('http://127.0.0.1:11434/**', async route => {
+  await page.route('http://127.0.0.1:1234/**', async rawRoute => {
+  const route = completionFixture(rawRoute);
+  if (new URL(route.request().url()).pathname === '/v1/models') return route.fulfill({ json: { data: [] } });
     const request = route.request();
     const path = new URL(request.url()).pathname;
     const headers = {
@@ -59,7 +62,7 @@ test('reopens a partial diagram and retries only the ungraded criterion', async 
     };
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
     if (path === '/api/tags') return route.fulfill({ headers, json: { models: [{ name: 'analysis' }] } });
-    if (path === '/api/chat') {
+    if (path === '/v1/chat/completions') {
       const payload = request.postDataJSON();
       if (payload.format?.properties?.criteria) {
         scoredCriteria.push(Object.keys(payload.format.properties.criteria.properties));

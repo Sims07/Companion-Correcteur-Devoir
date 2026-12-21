@@ -96,7 +96,7 @@ export const SCIENCE_METHOD_PRESENTATION: Record<ScienceMethod, MethodGuidePrese
   },
   'direct-image-generative-thinking': {
     title: 'Image → correction directe (Think ON)',
-    summary: 'Même correction directe, raisonnement Think demandé à Ollama.',
+    summary: 'Même correction directe, raisonnement Think demandé au serveur local.',
     illustration: 'thinking-grading',
     visualFocus: 'Raisonnement demandé au modèle',
     visualCaption: 'Mêmes images et critères que Think OFF, mais avec le mode Think explicitement activé.',

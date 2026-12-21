@@ -7,7 +7,7 @@ import { isNativeDecisionModel, isVisualDecisionModel } from '../../shared/domai
 import type { CorrectionMethod } from '../../shared/domain/correctionMethod.ts';
 import { personalCandidate, type PersonalWorkload, type PersonalCorrectionMethod } from './personalCorrectionMethod.ts';
 
-export type TeacherProvider = 'ollama' | 'lmstudio' | 'compatible';
+export type TeacherProvider = 'lmstudio' | 'compatible';
 export interface TeacherConnection { provider: TeacherProvider; address: string; token: string }
 export interface TeacherModel {
   model: string;
@@ -59,15 +59,16 @@ export interface CorrectionExecutionSnapshot {
 
 export const standardRevision = 'standard-v1';
 export const defaultTeacherAddress: Record<TeacherProvider, string> = {
-  ollama: 'http://localhost:11434',
+
   lmstudio: 'http://localhost:1234',
   compatible: '',
 };
 
 export function migrateOperationalConfiguration(legacy: AiModelConfiguration): OperationalConfiguration {
+  if (!legacy.apiCompatible) legacy = defaultAiModelConfiguration;
   const { generativeModel, decisionModel } = aiModelRoles(legacy);
   const transport = aiTransport(legacy.apiCompatible, legacy.endpoint);
-  const provider = transport === 'ollama' ? 'ollama' : transport === 'openai' ? 'compatible' : 'lmstudio';
+  const provider = transport === 'openai' ? 'compatible' : 'lmstudio';
   return {
     primary: { provider, address: legacy.endpoint, token: legacy.apiKey, model: generativeModel || legacy.visionModel },
     ...(legacy.visionModel && legacy.visionModel !== generativeModel ? { transcription: legacy.visionModel } : {}),
@@ -78,7 +79,7 @@ export function migrateOperationalConfiguration(legacy: AiModelConfiguration): O
 
 export function operationalTransport(connection: TeacherConnection) {
   const address = connection.address.trim();
-  const apiCompatible = connection.provider !== 'ollama';
+  const apiCompatible = true;
   const transport = aiTransport(apiCompatible, address);
   const endpoint = !address ? '' : connection.provider === 'lmstudio'
     ? endpointForTransport(address, transport, transport === 'lmstudio-responses' ? 'lmstudio-responses' : 'lmstudio-chat')

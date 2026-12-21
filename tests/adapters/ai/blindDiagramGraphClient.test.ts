@@ -1,5 +1,6 @@
+import { completionServer, readCompletionRequest } from '../../helpers/completionServer.ts';
 import { describe, expect, it, vi } from 'vitest';
-import { cropObservedArrow, auditBlindGraphImage, blindGraphLocalUrl, blindGraphCompatibleUrl, extractBlindVisualGraph } from '../../../src/evaluation/adapters/ai/blindDiagramGraphClient.ts';
+import { cropObservedArrow, auditBlindGraphImage, blindGraphCompatibleUrl, extractBlindVisualGraph } from '../../../src/evaluation/adapters/ai/blindDiagramGraphClient.ts';
 import { BLIND_VISUAL_OBSERVATION_PROMPT, BLIND_VISUAL_OBSERVATION_SCHEMA } from '../../../src/evaluation/domain/scientificDiagramBlindGraph.ts';
 
 describe('client graphe visuel indépendant', () => {
@@ -17,26 +18,25 @@ describe('client graphe visuel indépendant', () => {
   });
   it('rejects malformed, credentialled and proxied Ollama URLs before sending image bytes', async () => {
     const forbidden = [
-      'https://ai.zaup.org/v1/chat/completions',
-      'http://me:pass@localhost:11434', 'http://localhost:11434/v1',
+      'http://me:pass@localhost:11434',
       'http://localhost:11434/?proxy=cloud', 'file:///tmp/ollama',
     ];
     const transport = vi.fn();
     for (const endpoint of forbidden) {
       await expect(extractBlindVisualGraph({
         endpoint, model: 'qwen3.5:4b', image: { base64: 'PRIVATE_PIXEL_BYTES', mimeType: 'image/png' },
-      }, transport)).rejects.toThrow(/local|locale|invalide/);
+      }, completionServer(transport))).rejects.toThrow(/local|locale|invalide|HTTPS/);
     }
     expect(transport).not.toHaveBeenCalled();
-    expect(blindGraphLocalUrl('http://127.0.0.1:11434')).toBe('http://127.0.0.1:11434/api/chat');
-    expect(blindGraphLocalUrl('http://192.168.1.42:11434')).toBe('http://192.168.1.42:11434/api/chat');
-    expect(blindGraphLocalUrl('https://ollama.home.example')).toBe('https://ollama.home.example/api/chat');
+    expect(blindGraphCompatibleUrl('http://127.0.0.1:11434')).toBe('http://127.0.0.1:11434/v1/chat/completions');
+    expect(blindGraphCompatibleUrl('https://192.168.1.42:11434')).toBe('https://192.168.1.42:11434/v1/chat/completions');
+    expect(blindGraphCompatibleUrl('https://ollama.home.example')).toBe('https://ollama.home.example/v1/chat/completions');
   });
 
   it('sends the same blind graph request to a user-configured Ollama LAN host', async () => {
     const network = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
-      expect(String(input)).toBe('http://192.168.1.42:11434/api/chat');
-      const body = JSON.parse(String(init?.body)) as { model: string; messages: Array<{ images?: string[] }> };
+      expect(String(input)).toBe('https://192.168.1.42:11434/v1/chat/completions');
+      const body = readCompletionRequest(String(init?.body)) as { model: string; messages: Array<{ images?: string[] }> };
       expect(body.model).toBe('gemma4:e4b');
       expect(body.messages[1]?.images).toEqual(['LOCAL_PIXELS']);
       return new Response(JSON.stringify({
@@ -47,9 +47,9 @@ describe('client graphe visuel indépendant', () => {
       }), { status: 200 });
     });
     const result = await extractBlindVisualGraph({
-      endpoint: 'http://192.168.1.42:11434', model: 'gemma4:e4b',
+      endpoint: 'https://192.168.1.42:11434', model: 'gemma4:e4b',
       image: { base64: 'LOCAL_PIXELS', mimeType: 'image/png' },
-    }, network);
+    }, completionServer(network));
     expect(network).toHaveBeenCalledOnce();
     expect(result.labels).toEqual(['ADN', 'ARN']);
   });
@@ -60,7 +60,7 @@ describe('client graphe visuel indépendant', () => {
       containment: [], arrowsComplete: true,
     };
     const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-      const payload = JSON.parse(String(init?.body)) as {
+      const payload = readCompletionRequest(String(init?.body)) as {
         model: string; messages: Array<{ role: string; content: string; images?: string[] }>;
         stream: boolean; think: boolean; keep_alive: number; format: unknown;
       };
@@ -71,7 +71,7 @@ describe('client graphe visuel indépendant', () => {
       expect(JSON.stringify(payload)).not.toContain('ADN → ARN');
       expect(payload.stream).toBe(false);
       expect(payload.think).toBe(false);
-      expect(payload.keep_alive).toBe(0);
+      expect(payload.keep_alive).toBeUndefined();
       expect(payload.format).toEqual(BLIND_VISUAL_OBSERVATION_SCHEMA);
       expect(JSON.stringify(payload.format)).not.toMatch(/ADN|ARN|Protéine/);
       return new Response(JSON.stringify({ message: { content: JSON.stringify(graph) } }),
@@ -80,15 +80,15 @@ describe('client graphe visuel indépendant', () => {
     await expect(extractBlindVisualGraph({
       endpoint: 'http://localhost:11434', model: 'qwen3.5:4b',
       image: { base64: 'PRIVATE_PIXEL_BYTES', mimeType: 'image/png' },
-    }, fetchMock)).resolves.toEqual(graph);
+    }, completionServer(fetchMock))).resolves.toEqual(graph);
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('http://localhost:11434/api/chat');
+    expect(String(fetchMock.mock.calls[0]?.[0])).toBe('http://localhost:11434/v1/chat/completions');
   });
 
   it('sends the experimental geometric prompt with the same image and no expected relations', async () => {
     const bodies: Array<{ messages: Array<{ role: string; content: string; images?: string[] }> }> = [];
     const fetchMock = vi.fn(async (_input: RequestInfo | URL, init?: RequestInit) => {
-      bodies.push(JSON.parse(String(init?.body)));
+      bodies.push(readCompletionRequest(String(init?.body)));
       return new Response(JSON.stringify({ message: { content: JSON.stringify({
         labels: ['X', 'Y'], arrows: [{ first: 'X', second: 'Y', tip: 'first' }],
         containment: [{ inner: 'Y', outer: 'X', relation: 'outside' }], arrowsComplete: true,
@@ -98,7 +98,7 @@ describe('client graphe visuel indépendant', () => {
       endpoint: 'http://localhost:11434', model: 'vision-test',
       image: { base64: 'PRIVATE_PIXEL_BYTES', mimeType: 'image/png' },
       promptVariant: 'isolated-arrows-outside',
-    }, fetchMock);
+    }, completionServer(fetchMock));
     expect(bodies).toHaveLength(1);
     expect(bodies[0]?.messages[0]?.content).toContain('EXAMEN INDÉPENDANT');
     expect(bodies[0]?.messages[0]?.content).toContain('INVENTAIRE SPATIAL');
@@ -135,7 +135,7 @@ describe('client graphe visuel indépendant', () => {
       endpoint: 'https://ai.zaup.org/v1/chat/completions', apiCompatible: true,
       apiKey: 'test-secret', model: 'vision-27b', image: { base64: 'PRIVATE_PNG', mimeType: 'image/png' },
       onDiagnostic,
-    }, transport)).resolves.toEqual(graph);
+    }, completionServer(transport))).resolves.toEqual(graph);
     expect(onDiagnostic).toHaveBeenCalledWith(expect.objectContaining({
       rawResponse: JSON.stringify(graph), rawResponseTruncated: false, doneReason: 'stop', outputTokens: 135,
     }));
@@ -154,7 +154,7 @@ describe('client graphe visuel indépendant', () => {
       await extractBlindVisualGraph({
         endpoint: 'http://localhost:1234', apiCompatible: true, model: 'gemma-26b',
         image: { mimeType: 'image/png', base64: 'LOCAL_IMAGE' }, think,
-      }, network);
+      }, completionServer(network));
     }
     expect(efforts).toEqual(['none', 'low', 'high']);
     expect(network).toHaveBeenCalledTimes(3);
@@ -178,7 +178,7 @@ describe('client graphe visuel indépendant', () => {
       await expect(extractBlindVisualGraph({
         endpoint: apiCompatible ? 'https://vision.example/v1/chat/completions' : 'http://localhost:11434',
         apiCompatible, model: 'vision', image: { base64: 'SAME_PIXELS', mimeType: 'image/png' }, onDiagnostic,
-      }, transport)).resolves.toEqual(graph);
+      }, completionServer(transport))).resolves.toEqual(graph);
       expect(transport).toHaveBeenCalledTimes(2);
       expect(onDiagnostic).toHaveBeenCalledTimes(1);
       expect(onDiagnostic).toHaveBeenCalledWith(expect.objectContaining({
@@ -203,7 +203,7 @@ describe('client graphe visuel indépendant', () => {
     await expect(extractBlindVisualGraph({
       endpoint: 'http://localhost:11434', model: 'vision', image: { base64: 'PIXELS', mimeType: 'image/png' },
       onDiagnostic: diagnostic,
-    }, invalid)).rejects.toThrow('arrows[0].tip');
+    }, completionServer(invalid))).rejects.toThrow('arrows[0].tip');
     expect(invalid).toHaveBeenCalledTimes(2);
     expect(diagnostic).toHaveBeenCalledTimes(1);
     expect(diagnostic).toHaveBeenCalledWith(expect.objectContaining({
@@ -213,23 +213,19 @@ describe('client graphe visuel indépendant', () => {
     const failure = vi.fn(async () => new Response('{}', { status: 503 }));
     await expect(extractBlindVisualGraph({
       endpoint: 'http://localhost:11434', model: 'vision', image: { base64: 'PIXELS', mimeType: 'image/png' },
-    }, failure)).rejects.toThrow('local');
+    }, completionServer(failure))).rejects.toThrow('OpenAI-compatible');
     expect(failure).toHaveBeenCalledTimes(1);
   });
 
   it('keeps the Ollama-only boundary and rejects non-HTTPS remote OpenAI-compatible providers', async () => {
     const transport = vi.fn();
-    expect(blindGraphCompatibleUrl('https://ai.zaup.org/v1/chat/completions')).toBe('https://ai.zaup.org/api/chat');
+    expect(blindGraphCompatibleUrl('https://ai.zaup.org/v1/chat/completions')).toBe('https://ai.zaup.org/v1/chat/completions');
     for (const endpoint of ['http://remote.example/v1/chat/completions', 'https://me:secret@remote.example/v1/chat/completions']) {
       await expect(extractBlindVisualGraph({
         endpoint, apiCompatible: true, model: 'vision-27b',
         image: { base64: 'PRIVATE_PNG', mimeType: 'image/png' },
-      }, transport)).rejects.toThrow(/HTTPS|adresse/);
+      }, completionServer(transport))).rejects.toThrow(/HTTPS|adresse/);
     }
-    await expect(extractBlindVisualGraph({
-      endpoint: 'https://ai.zaup.org/v1/chat/completions', model: 'vision-27b',
-      image: { base64: 'PRIVATE_PNG', mimeType: 'image/png' },
-    }, transport)).rejects.toThrow(/Ollama|racine/);
     expect(transport).not.toHaveBeenCalled();
   });
 
@@ -241,8 +237,8 @@ describe('client graphe visuel indépendant', () => {
       ], containment: [], arrowsComplete: true,
     };
     const transport = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
-      const body = JSON.parse(String(init?.body)) as { messages: Array<{ content: string; images?: string[] }>; keep_alive: number; format: unknown };
-      expect(body.keep_alive).toBe(0);
+      const body = readCompletionRequest(String(init?.body)) as { messages: Array<{ content: string; images?: string[] }>; keep_alive: number; format: unknown };
+      expect(body.keep_alive).toBeUndefined();
       if (body.messages[0]?.content.includes('agrandie')) {
         expect(body.messages[0]?.content).toContain('les deux extrémités et le trait complet');
         expect(body.messages[0]?.content).toContain('objet JSON avec la clé tip');
@@ -261,7 +257,7 @@ describe('client graphe visuel indépendant', () => {
       endpoint: 'http://localhost:11434', model: 'qwen',
       image: { base64: 'PRIVATE_ORIGINAL', mimeType: 'image/png' },
       zoomUncertainArrows: true, prepareZoom: crop, onDiagnostic,
-    }, transport);
+    }, completionServer(transport));
     expect(transport).toHaveBeenCalledTimes(2);
     expect(crop).toHaveBeenCalledTimes(1);
     expect(result.arrows.map((arrow) => arrow.tip)).toEqual(['second', 'unclear']);
@@ -274,7 +270,7 @@ describe('client graphe visuel indépendant', () => {
     const graph = { labels: ['A', 'B'], arrows: [{ first: 'A', second: 'B', tip: 'none',
       bounds: { left: 100, top: 100, right: 600, bottom: 600 } }], containment: [], arrowsComplete: true };
     const transport = vi.fn(async (_url: RequestInfo | URL, init?: RequestInit) => {
-      const body = JSON.parse(String(init?.body)) as { messages: Array<{ content: string }> };
+      const body = readCompletionRequest(String(init?.body)) as { messages: Array<{ content: string }> };
       return new Response(JSON.stringify({ message: { content: body.messages[0]?.content.includes('agrandie')
         ? '{' : JSON.stringify(graph) } }));
     });
@@ -282,7 +278,7 @@ describe('client graphe visuel indépendant', () => {
     const result = await extractBlindVisualGraph({ endpoint: 'http://localhost:11434', model: 'qwen',
       image: { base64: 'PRIVATE', mimeType: 'image/png' }, zoomUncertainArrows: true,
       prepareZoom: async () => ({ mimeType: 'image/png', base64: 'ZOOM_PIXELS' }), onDiagnostic,
-    }, transport);
+    }, completionServer(transport));
     expect(result.arrows[0]?.tip).toBe('none');
     expect(onDiagnostic).toHaveBeenLastCalledWith(expect.objectContaining({
       zoom: { candidates: 1, attempted: 1, resolved: 0, unavailable: 0, failures: 1 },
@@ -297,15 +293,15 @@ describe('client graphe visuel indépendant', () => {
     const transport = (content: string, done_reason = 'stop') => vi.fn(async () => new Response(JSON.stringify({
       message: { content }, done_reason, eval_count: 768, endpoint: 'PRIVATE_SERVER', apiKey: 'PRIVATE_KEY',
     })));
-    await expect(extractBlindVisualGraph(request, transport(raw))).resolves.toEqual(graph);
+    await expect(extractBlindVisualGraph(request, completionServer(transport(raw)))).resolves.toEqual(graph);
     expect(request.onDiagnostic).toHaveBeenLastCalledWith(expect.objectContaining({ rawResponse: raw, rawResponseTruncated: false, doneReason: 'stop', outputTokens: 768 }));
-    await expect(extractBlindVisualGraph(request, transport('{', 'length'))).rejects.toThrow('JSON');
+    await expect(extractBlindVisualGraph(request, completionServer(transport('{', 'length')))).rejects.toThrow('JSON');
     expect(request.onDiagnostic).toHaveBeenLastCalledWith(expect.objectContaining({ rawResponse: '{', rawResponseTruncated: false,
       doneReason: 'length', outputTokens: 768, validationError: 'JSON visuel illisible.' }));
     expect(JSON.stringify(request.onDiagnostic.mock.calls)).not.toMatch(/PRIVATE_PIXELS|PRIVATE_KEY|PRIVATE_SERVER/);
-    await expect(extractBlindVisualGraph(request, transport(''))).rejects.toThrow('aucune observation');
+    await expect(extractBlindVisualGraph(request, completionServer(transport('')))).rejects.toThrow('aucune observation');
     expect(request.onDiagnostic.mock.calls.at(-1)?.[0].rawResponse).toBe('');
-    await expect(extractBlindVisualGraph(request, transport('x'.repeat(24_001)))).rejects.toThrow('trop longue');
+    await expect(extractBlindVisualGraph(request, completionServer(transport('x'.repeat(24_001))))).rejects.toThrow('trop longue');
     expect(request.onDiagnostic.mock.calls.at(-1)?.[0]).toMatchObject({ rawResponseTruncated: true });
     expect(request.onDiagnostic.mock.calls.at(-1)?.[0].rawResponse).toHaveLength(24_000);
   });
@@ -316,18 +312,18 @@ describe('client graphe visuel indépendant', () => {
     await expect(extractBlindVisualGraph({
       endpoint: 'http://localhost:11434', model: 'qwen', signal,
       image: { base64: 'PRIVATE', mimeType: 'image/png' },
-    }, transport)).rejects.toMatchObject({ name: 'AbortError' });
+    }, completionServer(transport))).rejects.toMatchObject({ name: 'AbortError' });
     expect(transport).not.toHaveBeenCalled();
     const invalid = vi.fn(async () => new Response(JSON.stringify({ message: { content: '{"labels":[]}' } }), { status: 200 }));
     await expect(extractBlindVisualGraph({
       endpoint: 'http://localhost:11434', model: 'qwen',
       image: { base64: 'PRIVATE', mimeType: 'image/png' },
-    }, invalid)).rejects.toThrow('Structure');
+    }, completionServer(invalid))).rejects.toThrow('Structure');
     const failed = vi.fn(async () => new Response('{}', { status: 500 }));
     await expect(extractBlindVisualGraph({
       endpoint: 'http://localhost:11434', model: 'qwen',
       image: { base64: 'PRIVATE', mimeType: 'image/png' },
-    }, failed)).rejects.toThrow('local');
+    }, completionServer(failed))).rejects.toThrow('OpenAI-compatible');
   });
 });
 
@@ -359,15 +355,15 @@ describe('independent targeted visual rechecks', () => {
     const result = await extractBlindVisualGraph({
       endpoint: 'http://localhost:11434', model: 'vision', image,
       promptVariant: 'recheck-arrows', prepareZoom: crop, onDiagnostic,
-    }, transport);
+    }, completionServer(transport));
     expect(transport).toHaveBeenCalledTimes(3);
     expect(crop).toHaveBeenCalledTimes(2);
     expect(result.arrows.map((item) => item.tip)).toEqual(['second', 'first']);
-    const main = JSON.parse(String(transport.mock.calls[0]?.[1]?.body));
+    const main = readCompletionRequest(String(transport.mock.calls[0]?.[1]?.body));
     expect(JSON.stringify(main.format)).toContain('bounds');
     expect(main.messages[0].content).toContain('coordonnées 0..1000');
     for (const call of transport.mock.calls.slice(1)) {
-      const payload = JSON.parse(String(call[1]?.body));
+      const payload = readCompletionRequest(String(call[1]?.body));
       expect(payload.messages[0].content).toContain('indépendante');
       expect(payload.messages[1].images).toEqual(['ONLY_CROP']);
       expect(payload.messages[0].content).not.toMatch(/ADN|ARN|Protéine|Noyau/);
@@ -390,12 +386,12 @@ describe('independent targeted visual rechecks', () => {
     const result = await extractBlindVisualGraph({
       endpoint: 'http://localhost:11434', model: 'vision', image,
       promptVariant: 'recheck-arrows', onDiagnostic,
-    }, transport);
+    }, completionServer(transport));
     expect(result.arrows[1]?.tip).toBe('first');
     expect(onDiagnostic).toHaveBeenLastCalledWith(expect.objectContaining({
       recheck: expect.objectContaining({ attempted: 2, changed: 1, fullImageFallbacks: 2 }),
     }));
-    expect(JSON.parse(String(transport.mock.calls[1]?.[1]?.body)).messages[1].images)
+    expect(readCompletionRequest(String(transport.mock.calls[1]?.[1]?.body)).messages[1].images)
       .toEqual(['PRIVATE_IMAGE_PIXELS']);
   });
 
@@ -412,10 +408,10 @@ describe('independent targeted visual rechecks', () => {
     const result = await extractBlindVisualGraph({
       endpoint: 'http://localhost:11434', model: 'vision', image,
       promptVariant: 'recheck-contours', onDiagnostic,
-    }, transport);
+    }, completionServer(transport));
     expect(result.containment).toContainEqual({ inner: 'Noyau', outer: 'Cellule', relation: 'outside' });
     expect(transport).toHaveBeenCalledTimes(2);
-    const second = JSON.parse(String(transport.mock.calls[1]?.[1]?.body));
+    const second = readCompletionRequest(String(transport.mock.calls[1]?.[1]?.body));
     expect(second.messages[0].content).toContain('outside');
     expect(second.messages[0].content).not.toContain('Noyau');
     expect(second.messages[1].content).toContain('étiquettes transcrites');
@@ -434,7 +430,7 @@ describe('independent targeted visual rechecks', () => {
     const result = await extractBlindVisualGraph({
       endpoint: 'http://localhost:11434', model: 'vision', image,
       promptVariant: 'recheck-contours',
-    }, transport);
+    }, completionServer(transport));
     expect(result.containment).toContainEqual({ inner: 'Noyau', outer: 'Cellule', relation: 'unclear' });
   });
 
@@ -448,7 +444,7 @@ describe('independent targeted visual rechecks', () => {
       endpoint: 'http://localhost:11434', model: 'vision', image,
       promptVariant: 'recheck-arrows', onDiagnostic: diagnostic,
       prepareZoom: async () => image,
-    }, transport);
+    }, completionServer(transport));
     expect(result.arrows[0]?.tip).toBe('second');
     expect(result.arrows[1]?.tip).toBe('first');
     expect(diagnostic).toHaveBeenLastCalledWith(expect.objectContaining({
@@ -462,7 +458,7 @@ describe('independent targeted visual rechecks', () => {
     await expect(extractBlindVisualGraph({
       endpoint: 'http://localhost:11434', model: 'vision', image,
       signal: controller.signal, promptVariant: 'recheck-arrows',
-    }, aborting)).rejects.toMatchObject({ name: 'AbortError' });
+    }, completionServer(aborting))).rejects.toMatchObject({ name: 'AbortError' });
   });
 });
 
@@ -486,7 +482,7 @@ describe('crop geometry and uncertain zoom responses', () => {
     const result = await extractBlindVisualGraph({ endpoint: 'http://localhost:11434', model: 'vision',
       image: { mimeType: 'image/png', base64: 'ORIGINAL' }, zoomUncertainArrows: true,
       prepareZoom: async () => ({ mimeType: 'image/png', base64: 'ZOOM' }),
-    }, transport);
+    }, completionServer(transport));
     expect(result.arrows[0]?.tip).toBe('unclear');
     expect(transport).toHaveBeenCalledTimes(2);
   });
@@ -517,10 +513,10 @@ describe('Ollama-native timing of the independent graph pipeline', () => {
     await expect(extractBlindVisualGraph({
       endpoint: 'http://localhost:11434', model: 'qwen3.5:4b',
       image, promptVariant: 'recheck-arrows', onDiagnostic,
-    }, transport)).resolves.toMatchObject({ labels: graph.labels });
+    }, completionServer(transport))).resolves.toMatchObject({ labels: graph.labels });
     expect(transport).toHaveBeenCalledTimes(4);
     expect(onDiagnostic).toHaveBeenLastCalledWith(expect.objectContaining({
-      attempts: 2, providerDurationMs: 2000, providerTimingCalls: 4,
+      attempts: 2, providerDurationMs: null, providerTimingCalls: 0,
       recheck: expect.objectContaining({ attempted: 2, failures: 0 }),
     }));
   });
@@ -536,9 +532,9 @@ describe('Ollama-native timing of the independent graph pipeline', () => {
     await extractBlindVisualGraph({
       endpoint: 'http://localhost:11434', model: 'qwen3.5:4b',
       image, promptVariant: 'recheck-arrows', onDiagnostic,
-    }, transport);
+    }, completionServer(transport));
     expect(onDiagnostic).toHaveBeenLastCalledWith(expect.objectContaining({
-      providerDurationMs: null, providerTimingCalls: 2,
+      providerDurationMs: null, providerTimingCalls: 0,
     }));
     expect(transport).toHaveBeenCalledTimes(3);
   });
@@ -556,10 +552,10 @@ describe('Ollama-native timing of the independent graph pipeline', () => {
     await extractBlindVisualGraph({
       endpoint: 'http://localhost:11434', model: 'qwen3.5:4b',
       image, promptVariant: 'recheck-arrows', onDiagnostic,
-    }, transport);
+    }, completionServer(transport));
     expect(transport).toHaveBeenCalledTimes(3);
     expect(onDiagnostic).toHaveBeenLastCalledWith(expect.objectContaining({
-      providerDurationMs: null, providerTimingCalls: 2,
+      providerDurationMs: null, providerTimingCalls: 0,
       recheck: expect.objectContaining({ failures: 1 }),
     }));
   });
@@ -573,7 +569,7 @@ describe('Ollama-native timing of the independent graph pipeline', () => {
     await extractBlindVisualGraph({
       endpoint: 'https://vision.example/v1/chat/completions',
       apiCompatible: true, model: 'remote', image, onDiagnostic,
-    }, transport);
+    }, completionServer(transport));
     expect(onDiagnostic).toHaveBeenLastCalledWith(expect.objectContaining({
       providerDurationMs: null, providerTimingCalls: 0,
     }));
@@ -590,7 +586,7 @@ describe('Ollama-native timing of the independent graph pipeline', () => {
       endpoint: 'http://localhost:1234', apiCompatible: true, omitReasoningParameter: true,
       model: 'qwen3-vl-32b-instruct-mlx',
       image: { mimeType: 'image/png', base64: 'LOCAL_IMAGE' }, think: false,
-    }, network)).resolves.toMatchObject(graph);
+    }, completionServer(network))).resolves.toMatchObject(graph);
     expect(network).toHaveBeenCalledTimes(1);
     expect(JSON.parse(String(network.mock.calls[0]?.[1]?.body))).not.toHaveProperty('reasoning_effort');
   });

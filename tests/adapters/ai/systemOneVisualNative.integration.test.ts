@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createOllamaProvider } from '../../../src/correction/adapters/ai/ollamaProvider.ts';
+import { createGradingProvider } from '../../../src/correction/adapters/ai/gradingProvider.ts';
 import { parseGradingProposal } from '../../../src/correction/domain/grading.ts';
 import type { Rubric } from '../../../src/correction/domain/rubric.ts';
 
@@ -20,7 +20,7 @@ describe('experimental direct visual grading', () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(Response.json({
       models: [{ key: 'clef-flash', type: 'decision', capabilities: { vision: false } }],
     }));
-    const provider = createOllamaProvider({
+    const provider = createGradingProvider({
       endpoint: 'https://mac-mini.local:8443/v1/responses', apiCompatible: true,
       analysisModel: 'clef-flash', correctionMethod: 'visual-decision',
     }, fetchImpl);
@@ -34,7 +34,7 @@ describe('experimental direct visual grading', () => {
   it('sends the student image only once to D1 without any preceding OCR call', async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(ok());
     const diagnostics = vi.fn();
-    const provider = createOllamaProvider({
+    const provider = createGradingProvider({
       endpoint: 'http://localhost:11434', visionModel: '', analysisModel: 'd1',
       correctionMethod: 'decision',
     }, fetchImpl);
@@ -49,7 +49,7 @@ describe('experimental direct visual grading', () => {
     const [endpoint, init] = fetchImpl.mock.calls[0]!;
     expect(endpoint).toBe('http://localhost:11434/v1/systemone');
     const request = JSON.parse(String(init?.body));
-    expect(request.images).toEqual(['aGVsbG8=']);
+    expect(request.images).toEqual(['data:image/png;base64,aGVsbG8=']);
     expect(request.state).toContain('PREUVE ÉTUDIANTE');
     expect(request.state).not.toContain('RÉPONSE DE L’ÉTUDIANT (seule source');
     expect(parsed.finalScore).toBe(2);
@@ -62,7 +62,7 @@ describe('experimental direct visual grading', () => {
   it('runs a SINGLE System One request with the image and typed questions when the explicit visual-decision method is selected', async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(ok());
     const diagnostics = vi.fn();
-    const provider = createOllamaProvider({
+    const provider = createGradingProvider({
       endpoint: 'http://localhost:11434', visionModel: '', analysisModel: 'clef-flash',
       correctionMethod: 'visual-decision',
     }, fetchImpl);
@@ -76,7 +76,7 @@ describe('experimental direct visual grading', () => {
     expect(fetchImpl.mock.calls[0]?.[0]).toBe('http://localhost:11434/v1/systemone');
     const body = JSON.parse(String(fetchImpl.mock.calls[0]?.[1]?.body)) as Record<string, unknown>;
     expect(body.model).toBe('clef-flash');
-    expect(body.images).toEqual(['aGVsbG8=']);
+    expect(body.images).toEqual(['data:image/png;base64,aGVsbG8=']);
     expect(Object.keys(body.questions as Record<string, unknown>)).toEqual(['alignment', 'score']);
     expect(body.state).toContain('PREUVE ÉTUDIANTE');
     expect(parseGradingProposal(raw, rubric).criteria[0]?.questionForTeacher).toContain('photo originale');
@@ -89,7 +89,7 @@ describe('experimental direct visual grading', () => {
 
   it('rejects TEV1 for native image decisions BEFORE sending the diagram anywhere', async () => {
     const fetchImpl = vi.fn<typeof fetch>();
-    const provider = createOllamaProvider({
+    const provider = createGradingProvider({
       endpoint: 'http://localhost:11434', visionModel: '', analysisModel: 'tev1:4b',
       correctionMethod: 'visual-decision',
     }, fetchImpl);
@@ -106,7 +106,7 @@ describe('experimental direct visual grading', () => {
       { status: 400 },
     ));
     const diagnostics = vi.fn();
-    const provider = createOllamaProvider({
+    const provider = createGradingProvider({
       endpoint: 'http://localhost:11434', analysisModel: 'clef-flash',
       correctionMethod: 'visual-decision',
     }, fetchImpl);
@@ -121,7 +121,7 @@ describe('experimental direct visual grading', () => {
 
   it('does not silently enable image scoring for non-vision decision models', async () => {
     const fetchImpl = vi.fn<typeof fetch>();
-    const provider = createOllamaProvider({
+    const provider = createGradingProvider({
       endpoint: 'http://localhost:11434', analysisModel: 'tev1',
       correctionMethod: 'decision',
     }, fetchImpl);
@@ -135,7 +135,7 @@ describe('experimental direct visual grading', () => {
 
   it('keeps original text-first System One execution unchanged', async () => {
     const fetchImpl = vi.fn<typeof fetch>().mockResolvedValue(ok());
-    const provider = createOllamaProvider({
+    const provider = createGradingProvider({
       endpoint: 'http://localhost:11434', visionModel: 'gemma3:4b', analysisModel: 'd1',
       correctionMethod: 'decision',
     }, fetchImpl);

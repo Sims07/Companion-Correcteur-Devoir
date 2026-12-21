@@ -1,3 +1,4 @@
+import { completionServer, readCompletionRequest } from '../../helpers/completionServer.ts';
 import { describe, expect, it, vi } from 'vitest';
 import { createOpenAiScientificDiagramAnalyzer } from '../../../src/correction/adapters/ai/openAiScientificDiagramAnalyzer.ts';
 import { getNetworkRequestMetadata } from '../../../src/shared/ports/networkRequestMetadata.ts';
@@ -22,7 +23,7 @@ describe('OpenAI scientific diagram adapter', () => {
     const fetchMock = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(pageOne) } }] }), { status: 200 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(pageTwo) } }] }), { status: 200 }));
-    const analyzer = createOpenAiScientificDiagramAnalyzer(fetchMock);
+    const analyzer = createOpenAiScientificDiagramAnalyzer(completionServer(fetchMock));
     const diagnostic = vi.fn();
     await expect(analyzer.classifyPages({ ...request, onDiagnosticResult: diagnostic, images: [...request.images, { base64: 'cG5nMg==', mimeType: 'image/png' }] })).resolves.toMatchObject([
       { pageNumber: 1, kind: 'text' }, { pageNumber: 2, kind: 'mixed', suggestedRotation: 90, orientationConfidence: 0.97 },
@@ -54,7 +55,7 @@ describe('OpenAI scientific diagram adapter', () => {
   it('propagates cancellation to both classification and scientific-diagram requests', async () => {
     const controller = new AbortController();
     const fetchMock = vi.fn<typeof fetch>().mockImplementation(async () => new Response('Unavailable', { status: 503 }));
-    const analyzer = createOpenAiScientificDiagramAnalyzer(fetchMock);
+    const analyzer = createOpenAiScientificDiagramAnalyzer(completionServer(fetchMock));
     await expect(analyzer.classifyPages({ ...request, signal: controller.signal })).rejects.toThrow('HTTP 503');
     expect(fetchMock.mock.calls[0][1]?.signal).toBe(controller.signal);
     await expect(analyzer.analyze({ ...request, signal: controller.signal })).rejects.toThrow('HTTP 503');
@@ -64,33 +65,18 @@ describe('OpenAI scientific diagram adapter', () => {
     expect(fetchMock).toHaveBeenCalledTimes(2);
   });
 
-  it('uses native Ollama chat with constrained JSON schema and a 1024-token budget', async () => {
+  it('uses Chat Completions with constrained JSON schema and a 1024-token budget', async () => {
     const nativeResponse = { message: { content: '{"pageNumber":1,"kind":"text","confidence":0.9,"reason":"texte manuscrit","suggestedRotation":0,"orientationConfidence":0.9}' }, done_reason: 'stop' };
     const fetchMock = vi.fn<typeof fetch>().mockImplementation(async () => new Response(JSON.stringify(nativeResponse), { status: 200 }));
-    await expect(createOpenAiScientificDiagramAnalyzer(fetchMock).classifyPages({ ...request, apiCompatible: false })).resolves.toMatchObject([{ kind: 'text', confidence: 0.9 }]);
-    expect(String(fetchMock.mock.calls[0][0])).toBe('https://ai.example/api/chat');
-    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
-    expect(body.think).toBe(false);
+    await expect(createOpenAiScientificDiagramAnalyzer(completionServer(fetchMock)).classifyPages({ ...request, apiCompatible: true })).resolves.toMatchObject([{ kind: 'text', confidence: 0.9 }]);
+    expect(String(fetchMock.mock.calls[0][0])).toBe('https://ai.example/v1/chat/completions');
+    const body = readCompletionRequest(String(fetchMock.mock.calls[0][1]?.body));
+    expect(body).not.toHaveProperty('reasoning_effort');
     expect(body).not.toHaveProperty('keep_alive');
     expect(body.options.num_predict).toBe(1024);
-    expect(body.options.num_ctx).toBe(8192);
+    expect(body).not.toHaveProperty('num_ctx');
     expect(body.format.properties.kind.enum).toEqual(['text', 'scientific-diagram', 'mixed', 'ambiguous']);
     expect(body.format.properties.suggestedRotation.enum).toEqual([0, 90, 180, 270]);
-  });
-
-  it('classifies large scientific pages when the image needs over 4096 context tokens', async () => {
-    const fetchMock = vi.fn<typeof fetch>().mockImplementation(async (_url, init) => {
-      const body = JSON.parse(String(init?.body));
-      // Reproduce an Ollama response for the 4379-token request from a teacher copy.
-      if ((body.options?.num_ctx ?? 4096) < 4379) {
-        return new Response('{"error":"request (4379 tokens) exceeds the available context size (4096 tokens)"}', { status: 400 });
-      }
-      return new Response(JSON.stringify({ message: { content: '{"pageNumber":1,"kind":"scientific-diagram","confidence":0.95,"reason":"mitose"}' } }), { status: 200 });
-    });
-    const result = await createOpenAiScientificDiagramAnalyzer(fetchMock).classifyPages({ ...request, apiCompatible: false });
-    expect(result[0]).toMatchObject({ kind: 'scientific-diagram', confidence: 0.95 });
-    expect(fetchMock).toHaveBeenCalledTimes(1);
-    expect(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).options.num_ctx).toBe(8192);
   });
 
   it('repairs malformed classification JSON once, records both attempts and does not hide the cause', async () => {
@@ -99,10 +85,10 @@ describe('OpenAI scientific diagram adapter', () => {
       .mockResolvedValueOnce(new Response(JSON.stringify({ message: { content: '{"kind":' }, done_reason: 'stop' }), { status: 200 }))
       .mockResolvedValueOnce(new Response(JSON.stringify(valid), { status: 200 }));
     const diagnostic = vi.fn();
-    const result = await createOpenAiScientificDiagramAnalyzer(fetchMock).classifyPages({ ...request, apiCompatible: false, onDiagnosticResult: diagnostic });
+    const result = await createOpenAiScientificDiagramAnalyzer(completionServer(fetchMock)).classifyPages({ ...request, apiCompatible: true, onDiagnosticResult: diagnostic });
     expect(result[0].kind).toBe('text');
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body)).messages[0].content).toContain('Erreur à corriger');
+    expect(readCompletionRequest(String(fetchMock.mock.calls[1][1]?.body)).messages[0].content).toContain('Erreur à corriger');
     expect(diagnostic).toHaveBeenCalledWith(expect.objectContaining({ purpose: 'scientific-diagram-classification', error: expect.stringContaining('JSON') }));
     expect(diagnostic).toHaveBeenCalledWith(expect.objectContaining({ purpose: 'scientific-diagram-classification', raw: valid.message.content }));
     expect(JSON.stringify(diagnostic.mock.calls)).not.toContain('cG5n');
@@ -110,7 +96,7 @@ describe('OpenAI scientific diagram adapter', () => {
 
   it('does not retry HTTP failures during classification', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockImplementation(async () => new Response('Service unavailable', { status: 503 }));
-    await expect(createOpenAiScientificDiagramAnalyzer(fetchMock).classifyPages({ ...request, apiCompatible: false })).rejects.toThrow(/HTTP 503/);
+    await expect(createOpenAiScientificDiagramAnalyzer(completionServer(fetchMock)).classifyPages({ ...request, apiCompatible: true })).rejects.toThrow(/HTTP 503/);
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
@@ -119,9 +105,9 @@ describe('OpenAI scientific diagram adapter', () => {
     const fetchMock = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(new Response(JSON.stringify({ message: { content: '{"kind":' }, done_reason: 'length' }), { status: 200 }))
       .mockResolvedValueOnce(new Response(JSON.stringify(valid), { status: 200 }));
-    await expect(createOpenAiScientificDiagramAnalyzer(fetchMock).classifyPages({ ...request, apiCompatible: false })).resolves.toMatchObject([{ kind: 'text' }]);
+    await expect(createOpenAiScientificDiagramAnalyzer(completionServer(fetchMock)).classifyPages({ ...request, apiCompatible: true })).resolves.toMatchObject([{ kind: 'text' }]);
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    expect(String(JSON.parse(String(fetchMock.mock.calls[1][1]?.body)).messages[0].content)).toContain('Réponse précédente à réparer');
+    expect(String(readCompletionRequest(String(fetchMock.mock.calls[1][1]?.body)).messages[0].content)).toContain('Réponse précédente à réparer');
   });
 
   it('repairs an OpenAI-compatible classification response when finish_reason is length', async () => {
@@ -129,7 +115,7 @@ describe('OpenAI scientific diagram adapter', () => {
     const fetchMock = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(new Response(JSON.stringify({ choices: [{ message: { content: '{"kind":' }, finish_reason: 'length' }] }), { status: 200 }))
       .mockResolvedValueOnce(new Response(JSON.stringify(valid), { status: 200 }));
-    await expect(createOpenAiScientificDiagramAnalyzer(fetchMock).classifyPages({ ...request, apiCompatible: true })).resolves.toMatchObject([{ kind: 'text' }]);
+    await expect(createOpenAiScientificDiagramAnalyzer(completionServer(fetchMock)).classifyPages({ ...request, apiCompatible: true })).resolves.toMatchObject([{ kind: 'text' }]);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body)).messages[0].content[0].text).toContain('Réponse précédente à réparer');
   });
@@ -141,11 +127,11 @@ describe('OpenAI scientific diagram adapter', () => {
       message: { content: '{"diagrams":' },
       done_reason: 'length',
     }), { status: 200 }));
-    await expect(createOpenAiScientificDiagramAnalyzer(fetchMock).analyze({ ...request, apiCompatible: false }))
+    await expect(createOpenAiScientificDiagramAnalyzer(completionServer(fetchMock)).analyze({ ...request, apiCompatible: true }))
       .rejects.toThrow(/Réponse tronquée après une tentative allégée/i);
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    const first = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
-    const second = JSON.parse(String(fetchMock.mock.calls[1][1]?.body));
+    const first = readCompletionRequest(String(fetchMock.mock.calls[0][1]?.body));
+    const second = readCompletionRequest(String(fetchMock.mock.calls[1][1]?.body));
     expect(second.messages[0].content.length).toBeLessThan(first.messages[0].content.length);
     expect(second.messages[0].content).toContain('summary ≤ 10 mots');
     expect(second.messages[0].images).toEqual(first.messages[0].images);
@@ -178,8 +164,8 @@ describe('OpenAI scientific diagram adapter', () => {
     const fetchMock = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(new Response(JSON.stringify({ message: { content: truncated }, done_reason: 'length' }), { status: 200 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ message: { content: JSON.stringify(retryOutput) }, done_reason: 'stop' }), { status: 200 }));
-    const result = await createOpenAiScientificDiagramAnalyzer(fetchMock).analyze({
-      ...request, apiCompatible: false, rubric: visualRubric,
+    const result = await createOpenAiScientificDiagramAnalyzer(completionServer(fetchMock)).analyze({
+      ...request, apiCompatible: true, rubric: visualRubric,
     });
     expect(result.criteria?.map((score) => [score.criterionId, score.points])).toEqual([
       ['drawing', 3], ['title', 1], ['legend', 1.5], ['phases', 1.5],
@@ -188,12 +174,12 @@ describe('OpenAI scientific diagram adapter', () => {
     expect(graded.finalScore).toBe(7);
     expect(graded.scoreIncomplete).toBe(false);
     expect(fetchMock).toHaveBeenCalledTimes(2);
-    const retry = JSON.parse(String(fetchMock.mock.calls[1][1]?.body));
+    const retry = readCompletionRequest(String(fetchMock.mock.calls[1][1]?.body));
     expect(retry.format.properties.criteria.items.properties.criterionId.enum).toEqual(['phases']);
     expect(retry.messages[0].content).toContain('Interphase et télophase avec phragmoplaste');
     expect(retry.messages[0].content).toContain('Phases attendues');
     expect(retry.messages[0].content).not.toContain('Qualité du dessin');
-    expect(retry.messages[0].images).toEqual(JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).messages[0].images);
+    expect(retry.messages[0].images).toEqual(readCompletionRequest(String(fetchMock.mock.calls[0][1]?.body)).messages[0].images);
   });
 
   it('retains completed Qwen criteria when both attempts hit the token limit, without giving missing criteria false zeros', async () => {
@@ -205,8 +191,8 @@ describe('OpenAI scientific diagram adapter', () => {
     const fetchMock = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(new Response(JSON.stringify({ message: { content: first }, done_reason: 'length' }), { status: 200 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ message: { content: '{"diagrams":' }, done_reason: 'length' }), { status: 200 }));
-    const result = await createOpenAiScientificDiagramAnalyzer(fetchMock).analyze({
-      ...request, apiCompatible: false, rubric: visualRubric,
+    const result = await createOpenAiScientificDiagramAnalyzer(completionServer(fetchMock)).analyze({
+      ...request, apiCompatible: true, rubric: visualRubric,
     });
     expect(result.criteria?.map((item) => [item.criterionId, item.points])).toEqual([['drawing', 3]]);
     const graded = mergeScientificDiagramCriteria(visualRubric, null, result);
@@ -221,10 +207,10 @@ describe('OpenAI scientific diagram adapter', () => {
     const fetchMock = vi.fn<typeof fetch>().mockImplementation(async () => new Response(JSON.stringify({
       message: { content: JSON.stringify(result) }, done_reason: 'stop',
     }), { status: 200 }));
-    const parsed = await createOpenAiScientificDiagramAnalyzer(fetchMock).analyze({ ...request, apiCompatible: false });
+    const parsed = await createOpenAiScientificDiagramAnalyzer(completionServer(fetchMock)).analyze({ ...request, apiCompatible: true });
     expect(parsed).toMatchObject({ diagrams: [], criteria: [], overallUncertainties: result.overallUncertainties });
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    const prompt = JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).messages[0].content as string;
+    const prompt = readCompletionRequest(String(fetchMock.mock.calls[0][1]?.body)).messages[0].content as string;
     expect(prompt).toContain('N’invente jamais de dessin ou de note');
   });
 
@@ -233,12 +219,12 @@ describe('OpenAI scientific diagram adapter', () => {
       message: { content: JSON.stringify(output) }, done_reason: 'stop',
     }), { status: 200 }));
     const diagnostic = vi.fn();
-    await createOpenAiScientificDiagramAnalyzer(fetchMock).analyze({ ...request, apiCompatible: false, onDiagnosticResult: diagnostic });
+    await createOpenAiScientificDiagramAnalyzer(completionServer(fetchMock)).analyze({ ...request, apiCompatible: true, onDiagnosticResult: diagnostic });
     const trace = diagnostic.mock.calls.at(-1)?.[0];
-    expect(trace.requestPayload).toContain('[IMAGE REDACTED]');
+    expect(trace.requestPayload).toContain('[IMAGE REDACTED');
     expect(trace.requestPayload).not.toContain('cG5n');
     expect(trace.requestPayload).toContain('"messages"');
-    expect(trace.requestMetadata).toMatchObject({ provider: 'ollama', imageCount: 1 });
+    expect(trace.requestMetadata).toMatchObject({ provider: 'openai-compatible', imageCount: 1 });
     expect(trace).toMatchObject({ promptId: 'diagram.scientific-analysis', promptVersion: 8 });
     expect(getNetworkRequestMetadata(fetchMock.mock.calls[0][1])).toMatchObject({
       intent: 'Analyser les schémas scientifiques',
@@ -253,8 +239,8 @@ describe('OpenAI scientific diagram adapter', () => {
     } }), { status: 200 }));
     const rubric = { title: 'Mitose', criteria: [{ id: 'title', title: 'Titre', description: 'Titre manuscrit', maxPoints: 2,
       subcriteria: [{ id: 'global', title: 'Titre global', description: 'Global et lisible', maxPoints: 2 }] }] };
-    await createOpenAiScientificDiagramAnalyzer(fetchMock).analyze({ ...request, rubric, apiCompatible: false });
-    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
+    await createOpenAiScientificDiagramAnalyzer(completionServer(fetchMock)).analyze({ ...request, rubric, apiCompatible: true });
+    const body = readCompletionRequest(String(fetchMock.mock.calls[0][1]?.body));
     const item = body.format.properties.criteria.items.properties.elements.items;
     expect(item.required).toContain('origin');
     expect(item.required).toContain('uncertainty');
@@ -262,16 +248,16 @@ describe('OpenAI scientific diagram adapter', () => {
     expect(body.messages[0].content).toContain('titre principal descriptif de l’ENSEMBLE de la composition');
   });
 
-  it('uses native Ollama chat and a JSON Schema for local diagram analysis too', async () => {
+  it('uses Chat Completions and a JSON Schema for local diagram analysis too', async () => {
     const nativeResponse = { message: { content: JSON.stringify(output) }, done_reason: 'stop' };
     const fetchMock = vi.fn<typeof fetch>().mockImplementation(async () => new Response(JSON.stringify(nativeResponse), { status: 200 }));
-    await expect(createOpenAiScientificDiagramAnalyzer(fetchMock).analyze({ ...request, apiCompatible: false }))
+    await expect(createOpenAiScientificDiagramAnalyzer(completionServer(fetchMock)).analyze({ ...request, apiCompatible: true }))
       .resolves.toMatchObject({ diagrams: [{ pageNumber: 1, criteria: [{ points: 2 }] }] });
-    expect(String(fetchMock.mock.calls[0][0])).toBe('https://ai.example/api/chat');
-    const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
-    expect(body.think).toBe(false);
+    expect(String(fetchMock.mock.calls[0][0])).toBe('https://ai.example/v1/chat/completions');
+    const body = readCompletionRequest(String(fetchMock.mock.calls[0][1]?.body));
+    expect(body).not.toHaveProperty('reasoning_effort');
     expect(body).not.toHaveProperty('keep_alive');
-    expect(body.options.num_ctx).toBe(8192);
+    expect(body).not.toHaveProperty('num_ctx');
     expect(body.options.num_predict).toBe(2048);
     expect(body.format.properties.criteria.type).toBe('array');
     expect(body.format.properties.diagrams.items.required).not.toContain('bounds');
@@ -282,7 +268,7 @@ describe('OpenAI scientific diagram adapter', () => {
 
   it('sends the original page image and rubric to the configured OpenAI-compatible Vision endpoint', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockImplementation(async () => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(output) } }] }), { status: 200 }));
-    const analyzer = createOpenAiScientificDiagramAnalyzer(fetchMock);
+    const analyzer = createOpenAiScientificDiagramAnalyzer(completionServer(fetchMock));
     const diagnostic = vi.fn();
     await expect(analyzer.analyze({ ...request, onDiagnosticResult: diagnostic })).resolves.toMatchObject({ diagrams: [{ pageNumber: 1, criteria: [{ points: 2, maxPoints: 2 }] }] });
     expect(diagnostic).toHaveBeenCalledWith(expect.objectContaining({ purpose: 'scientific-diagram-analysis', model: 'vision-model', raw: JSON.stringify(output), requestPayload: expect.stringContaining('[IMAGE REDACTED') }));
@@ -301,7 +287,7 @@ describe('OpenAI scientific diagram adapter', () => {
   });
   it('sends the JSON Schema through the provider format without duplicating it in the prompt', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockImplementation(async () => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(output) } }] }), { status: 200 }));
-    await createOpenAiScientificDiagramAnalyzer(fetchMock).analyze(request);
+    await createOpenAiScientificDiagramAnalyzer(completionServer(fetchMock)).analyze(request);
     const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
     const prompt = body.messages[0].content[0].text as string;
     const schema = body.response_format.json_schema.schema;
@@ -324,14 +310,14 @@ describe('OpenAI scientific diagram adapter', () => {
     const fetchMock = vi.fn<typeof fetch>().mockImplementation(async () => new Response(JSON.stringify({
       choices: [{ message: { content: JSON.stringify(outputWithoutGlobalUncertainties) } }],
     }), { status: 200 }));
-    await expect(createOpenAiScientificDiagramAnalyzer(fetchMock).analyze(request))
+    await expect(createOpenAiScientificDiagramAnalyzer(completionServer(fetchMock)).analyze(request))
       .resolves.toMatchObject({ diagrams: [{ criteria: [{ points: 2 }] }], overallUncertainties: [] });
   });
 
   it('asks Vision to evaluate only the teacher-defined subcriteria', async () => {
     const markedRequest = { ...request, rubric: { title: 'Barème', criteria: [{ id: 'labels', title: 'Schéma', description: '', maxPoints: 3, analysisMode: 'scientific-diagram' as const, subcriteria: [{ id: 'membrane', title: 'Membrane', description: 'Contour fermé', maxPoints: 2 }, { id: 'nucleus', title: 'Noyau', description: '', maxPoints: 1 }] }] } };
     const fetchMock = vi.fn<typeof fetch>().mockImplementation(async () => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(output) } }] }), { status: 200 }));
-    await createOpenAiScientificDiagramAnalyzer(fetchMock).analyze(markedRequest);
+    await createOpenAiScientificDiagramAnalyzer(completionServer(fetchMock)).analyze(markedRequest);
     const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
     const prompt = body.messages[0].content[0].text as string;
     expect(prompt).toContain('Membrane');
@@ -343,23 +329,23 @@ describe('OpenAI scientific diagram adapter', () => {
   it('records failed diagram Vision calls in observability', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockImplementation(async () => new Response('vision unavailable', { status: 503 }));
     const diagnostic = vi.fn();
-    await expect(createOpenAiScientificDiagramAnalyzer(fetchMock).analyze({ ...request, onDiagnosticResult: diagnostic })).rejects.toThrow(/HTTP 503/);
+    await expect(createOpenAiScientificDiagramAnalyzer(completionServer(fetchMock)).analyze({ ...request, onDiagnosticResult: diagnostic })).rejects.toThrow(/HTTP 503/);
     expect(diagnostic).toHaveBeenCalledWith(expect.objectContaining({ purpose: 'scientific-diagram-analysis', error: expect.stringContaining('HTTP 503') }));
   });
   it('does not retry authentication and server errors', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockImplementation(async () => new Response('unauthorized', { status: 401 }));
-    await expect(createOpenAiScientificDiagramAnalyzer(fetchMock).analyze(request)).rejects.toThrow(/HTTP 401/);
+    await expect(createOpenAiScientificDiagramAnalyzer(completionServer(fetchMock)).analyze(request)).rejects.toThrow(/HTTP 401/);
     expect(fetchMock).toHaveBeenCalledOnce();
   });
   it('rejects invalid model output rather than inventing a score', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockImplementation(async () => new Response(JSON.stringify({ choices: [{ message: { content: '{bad json}' } }] }), { status: 200 }));
-    await expect(createOpenAiScientificDiagramAnalyzer(fetchMock).analyze(request)).rejects.toThrow(/JSON valide/);
+    await expect(createOpenAiScientificDiagramAnalyzer(completionServer(fetchMock)).analyze(request)).rejects.toThrow(/JSON valide/);
   });
   it('never requests more than the 2048-token limit on OpenAI-compatible Vision endpoints', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockImplementation(async () => new Response(JSON.stringify({
       choices: [{ message: { content: JSON.stringify(output) }, finish_reason: 'stop' }],
     }), { status: 200 }));
-    await createOpenAiScientificDiagramAnalyzer(fetchMock).analyze(request);
+    await createOpenAiScientificDiagramAnalyzer(completionServer(fetchMock)).analyze(request);
     for (const [, init] of fetchMock.mock.calls) {
       const body = JSON.parse(String(init?.body));
       expect(body.max_tokens).toBeLessThanOrEqual(2048);
@@ -371,7 +357,7 @@ describe('OpenAI scientific diagram adapter', () => {
     const fetchMock = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(new Response(JSON.stringify({ choices: [{ message: { content: '{"diagrams":[' }, finish_reason: 'length' }] }), { status: 200 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(globalOutput) }, finish_reason: 'stop' }] }), { status: 200 }));
-    const result = await createOpenAiScientificDiagramAnalyzer(fetchMock).analyze(request);
+    const result = await createOpenAiScientificDiagramAnalyzer(completionServer(fetchMock)).analyze(request);
     expect(result.criteria?.[0].points).toBe(1);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body)).max_tokens).toBe(2048);
@@ -383,7 +369,7 @@ describe('OpenAI scientific diagram adapter', () => {
       .mockResolvedValueOnce(new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(invalid) }, finish_reason: 'stop' }] }), { status: 200 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(validGlobal) }, finish_reason: 'stop' }] }), { status: 200 }));
     const diagnostic = vi.fn();
-    const result = await createOpenAiScientificDiagramAnalyzer(fetchMock).analyze({ ...request, onDiagnosticResult: diagnostic });
+    const result = await createOpenAiScientificDiagramAnalyzer(completionServer(fetchMock)).analyze({ ...request, onDiagnosticResult: diagnostic });
     expect(result.criteria?.[0].points).toBe(1);
     expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(diagnostic).toHaveBeenCalledWith(expect.objectContaining({ raw: JSON.stringify(invalid), error: expect.stringContaining('points hors barème') }));
@@ -395,7 +381,7 @@ describe('OpenAI scientific diagram adapter', () => {
       .mockResolvedValueOnce(new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(empty) } }] }), { status: 200 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(empty) } }] }), { status: 200 }));
     const diagnostic = vi.fn();
-    await expect(createOpenAiScientificDiagramAnalyzer(fetchMock).analyze({
+    await expect(createOpenAiScientificDiagramAnalyzer(completionServer(fetchMock)).analyze({
       ...request,
       pageNumbers: [4],
       onDiagnosticResult: diagnostic,
@@ -428,7 +414,7 @@ describe('OpenAI scientific diagram adapter', () => {
 
   it('refuses multi-image analysis so callers must use the sequential application workflow', async () => {
     const fetchMock = vi.fn<typeof fetch>();
-    await expect(createOpenAiScientificDiagramAnalyzer(fetchMock).analyze({
+    await expect(createOpenAiScientificDiagramAnalyzer(completionServer(fetchMock)).analyze({
       ...request,
       images: [...request.images, { base64: 'cG5nMg==', mimeType: 'image/png' }],
     })).rejects.toThrow(/une seule image par requête/);
@@ -437,7 +423,7 @@ describe('OpenAI scientific diagram adapter', () => {
 
   it('uses the supplied subject transcription and sends the rubric only once', async () => {
     const fetchMock = vi.fn<typeof fetch>().mockImplementation(async () => new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(output) } }] }), { status: 200 }));
-    await createOpenAiScientificDiagramAnalyzer(fetchMock).analyze({ ...request, subjectTranscription: 'La cellule possède une membrane et un noyau.' });
+    await createOpenAiScientificDiagramAnalyzer(completionServer(fetchMock)).analyze({ ...request, subjectTranscription: 'La cellule possède une membrane et un noyau.' });
     const prompt = JSON.parse(String(fetchMock.mock.calls[0][1]?.body)).messages[0].content[0].text as string;
     expect(prompt).toContain('SUJET DE RÉFÉRENCE (transcription fournie) : La cellule possède une membrane et un noyau.');
     expect(prompt.match(/CRITÈRES VISUELS/g)).toHaveLength(1);
@@ -450,7 +436,7 @@ describe('OpenAI scientific diagram adapter', () => {
     const fetchMock = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(invalid) }, finish_reason: 'stop' }] }), { status: 200 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(validGlobal) }, finish_reason: 'stop' }] }), { status: 200 }));
-    await createOpenAiScientificDiagramAnalyzer(fetchMock).analyze(request);
+    await createOpenAiScientificDiagramAnalyzer(completionServer(fetchMock)).analyze(request);
     const repairPrompt = JSON.parse(String(fetchMock.mock.calls[1][1]?.body)).messages[0].content[0].text as string;
     expect(repairPrompt).toContain('Corrige précisément ce champ');
     expect(repairPrompt).toContain(JSON.stringify(invalid));
@@ -460,7 +446,7 @@ describe('OpenAI scientific diagram adapter', () => {
     const fetchMock = vi.fn<typeof fetch>()
       .mockResolvedValueOnce(new Response('unsupported schema format', { status: 400 }))
       .mockResolvedValueOnce(new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(output) } }] }), { status: 200 }));
-    await createOpenAiScientificDiagramAnalyzer(fetchMock).analyze(request);
+    await createOpenAiScientificDiagramAnalyzer(completionServer(fetchMock)).analyze(request);
     const firstBody = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
     const secondBody = JSON.parse(String(fetchMock.mock.calls[1][1]?.body));
     expect(firstBody.response_format.type).toBe('json_schema');

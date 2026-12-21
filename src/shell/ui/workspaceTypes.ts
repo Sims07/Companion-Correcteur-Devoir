@@ -21,7 +21,6 @@ import type { LocalCorrectionService } from '../../correction/application/localC
 import type { BackgroundCorrectionService } from '../../correction/application/backgroundCorrectionService.ts';
 import type { EvaluationVisionGateway } from '../../evaluation/ports/evaluationVision.ts';
 import type { DiagramLabArchiveRepository } from '../../evaluation/ports/diagramLabArchiveRepository.ts';
-import type { PilotModelMemoryRelease } from '../../evaluation/ports/pilotModelMemory.ts';
 import type { WorkspacePreferencesStorage } from '../ports/workspacePreferences.ts';
 
 export type EvaluationStageMode = 'vision' | 'analysis' | 'integrated';
@@ -77,7 +76,6 @@ export interface AppServices {
   diagramAnalysisService: ScientificDiagramAnalysisService;
   diagramLabArchive?: DiagramLabArchiveRepository;
   storageDiagnosticsService?: StorageDiagnosticsService;
-  releasePilotModels?: PilotModelMemoryRelease;
   publishedExecutionProfiles?: PublishedExecutionProfiles;
   operationalStorage?: OperationalConfigurationStorage;
   experimentalLab?: ExperimentalLabRepository;

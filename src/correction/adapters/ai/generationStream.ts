@@ -87,7 +87,7 @@ export async function readGenerationStream(response: Response, onChunk?: (chunk:
   let suspiciousStop = false;
   let finalEvent: GenerationEvent | undefined;
   const consume = (event: GenerationEvent) => {
-    if (event.error) throw new Error('Ollama signale une erreur pendant la génération.');
+    if (event.error) throw new Error('Le serveur IA signale une erreur pendant la génération.');
     const chunk = event.message?.content ?? '';
     if (event.message?.thinking?.trim()) thinkingPresent = true;
     if (chunk) {

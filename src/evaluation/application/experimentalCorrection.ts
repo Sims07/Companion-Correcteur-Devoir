@@ -4,7 +4,7 @@ import {
   correctScientificDiagramDirect, mergeScientificDiagramCriteria, parseGradingProposal,
   partitionScientificRubric, routeScientificPages, transcribeSubjectReference, validateRubric,
   type CorrectionWorkspaceService, type DiagnosticModelResult, type GradingProposal,
-  type OllamaSettings, type Rubric, type ScientificDiagramAnalysisService,
+  type GradingModelSettings, type Rubric, type ScientificDiagramAnalysisService,
 } from '../../correction/api/index.ts';
 import type { ExecutionProfile } from '../../ai-engine/api/profile.ts';
 import type { ScheduledAiCall } from '../../ai-engine/api/execution.ts';
@@ -103,7 +103,7 @@ async function runCopy(
 ): Promise<GradingProposal> {
   const { applied: configuration, textCriteria, diagramCriteria, directDecision } = plan;
   const wholeCopy = directDecision || input.category === 'biology' || configuration.correctionMethod === 'decision';
-  const settings: OllamaSettings = {
+  const settings: GradingModelSettings = {
     ...configuration,
     thinking: configuration.analysisThinking,
     thinkingLevel: configuration.analysisThinking ? configuration.analysisReasoningEffort : undefined,

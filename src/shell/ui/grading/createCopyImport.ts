@@ -3,12 +3,12 @@ import { accumulateClockwiseRotation } from '../../../correction/domain/scientif
 import type { WorkspaceBindings } from '../workspaceBindings.ts';
 
 export function createCopyImport({
-  workspaceRoute, copyReview, services, modelSettings, correctionQueueService, teacherWorkspace,
-  teacherModels, copyPages, correctionProgress, correctionOverview, queueViewer, copyNavigator,
+  workspaceRoute, copyReview, services, teacherWorkspace,
+  copyPages, correctionProgress, correctionOverview, queueViewer, copyNavigator,
   queueWorkspace, annotationActions,
 }: Pick<WorkspaceBindings,
-  'workspaceRoute' | 'copyReview' | 'services' | 'modelSettings' | 'correctionQueueService' | 'teacherWorkspace' |
-  'teacherModels' | 'copyPages' | 'correctionProgress' | 'correctionOverview' | 'queueViewer' | 'copyNavigator' |
+  'workspaceRoute' | 'copyReview' | 'services' | 'teacherWorkspace' |
+  'copyPages' | 'correctionProgress' | 'correctionOverview' | 'queueViewer' | 'copyNavigator' |
   'queueWorkspace' | 'annotationActions'
 >) {
   const { interfaceMode, setError } = workspaceRoute;
@@ -18,10 +18,7 @@ export function createCopyImport({
     setReview, isFinalized, setCopyAnnotations, setTeacherQuestions, setIsFinalized, copyAnnotations,
   } = copyReview;
   const { service } = services;
-  const { visionModel, analysisModel } = modelSettings;
-  const { backgroundService } = correctionQueueService;
-  const { isScientificDiagramAssignment, setTeacherStep, foregroundExecution } = teacherWorkspace;
-  const { teacherDiagramSettings, teacherSettings } = teacherModels;
+  const { setTeacherStep, foregroundExecution } = teacherWorkspace;
   const {
     setImages, originalImages, setManualRotationAngles, setOriginalImages, setRotationSuggestions,
     setPageClassifications, setScientificDiagramAnalysis, setScientificDiagramError, setTranscription, images,
@@ -44,9 +41,6 @@ export function createCopyImport({
     setReviewMessage('');
     try {
       const prepared = await service.prepareFiles(files);
-      if (visionModel.trim() && analysisModel.trim()) {
-        void backgroundService.prewarm(isScientificDiagramAssignment ? teacherDiagramSettings : teacherSettings).catch(() => { /* The teacher can still continue and retry model setup later. */ });
-      }
       setAnnotationInkColorPreview(null);
       setAnnotationInkColorApplied(annotationInkColor === 'none');
       if (annotationInkColorApplied && annotationInkColor !== 'none') {

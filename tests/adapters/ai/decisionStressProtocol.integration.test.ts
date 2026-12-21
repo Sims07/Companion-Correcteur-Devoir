@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createOllamaProvider } from '../../../src/correction/adapters/ai/ollamaProvider.ts';
+import { createGradingProvider } from '../../../src/correction/adapters/ai/gradingProvider.ts';
 import { questionGroups } from '../../../src/correction/domain/questionContract.ts';
 import {
   QUESTION_CONTRACT_QUESTION, QUESTION_CONTRACT_STRESS_CASES, questionContractRubric,
@@ -35,7 +35,7 @@ describe('decision stress protocol: native scoring + contract evidence isolation
       return new Response(JSON.stringify({ model: 'tev1:4b', answers }), { status: 200 });
     });
 
-    const raw = await createOllamaProvider({
+    const raw = await createGradingProvider({
       endpoint: 'http://localhost:11434', visionModel: 'vision:4b',
       analysisModel: 'tev1:4b', correctionMethod: 'decision',
     }, fetchMock).generate({

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createOllamaProvider } from '../../../src/correction/adapters/ai/ollamaProvider.ts';
+import { createGradingProvider } from '../../../src/correction/adapters/ai/gradingProvider.ts';
 import type { DiagnosticModelResult } from '../../../src/correction/ports/aiProvider.ts';
 
 function sse(events: unknown[]): Response {
@@ -50,7 +50,7 @@ describe('Gemma incremental grading via LM Studio-compatible Chat Completions', 
           ]);
     });
     const diagnostic: DiagnosticModelResult[] = [];
-    const provider = createOllamaProvider({
+    const provider = createGradingProvider({
       endpoint: 'https://local-proxy.example', apiCompatible: true, analysisModel: 'google/gemma-4-12b-qat',
       correctionMethod: 'generative', criterionByCriterion: true, thinking: true, thinkingLevel: 'medium',
     }, fetchMock);
@@ -74,7 +74,7 @@ describe('Gemma incremental grading via LM Studio-compatible Chat Completions', 
     const fetchMock = vi.fn<typeof fetch>(async () => sse([
       { choices: [{ delta: { content: completeAnswer }, finish_reason: 'stop' }] },
     ]));
-    const provider = createOllamaProvider({
+    const provider = createGradingProvider({
       endpoint: 'https://local-proxy.example', apiCompatible: true, analysisModel: 'gemma',
       correctionMethod: 'generative', criterionByCriterion: true,
       gradingOutputTokens: 16384, thinking: effort !== 'none', thinkingLevel: effort === 'none' ? 'high' : effort,
@@ -93,7 +93,7 @@ describe('Gemma incremental grading via LM Studio-compatible Chat Completions', 
         { choices: [{ delta: {}, finish_reason: 'stop' }] },
       ]);
     });
-    const provider = createOllamaProvider({
+    const provider = createGradingProvider({
       endpoint: 'https://local-proxy.example', apiCompatible: true, analysisModel: 'google/gemma-4-12b-qat',
       correctionMethod: 'generative', criterionByCriterion: true, thinking: true, thinkingLevel: 'medium',
     }, fetchMock);

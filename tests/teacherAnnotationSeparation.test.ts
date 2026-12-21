@@ -1,5 +1,6 @@
+import { completionServer, readCompletionRequest } from './helpers/completionServer.ts';
 import { describe, expect, it, vi } from 'vitest';
-import { createOllamaProvider } from '../src/correction/adapters/ai/ollamaProvider.ts';
+import { createGradingProvider } from '../src/correction/adapters/ai/gradingProvider.ts';
 
 function streamResponse(content: string): Response {
   return new Response([
@@ -22,7 +23,7 @@ describe('teacher annotation separation in the grading pipeline', () => {
       .mockResolvedValueOnce(streamResponse('{"criteria":[]}'));
     const copyTranscriptions: string[] = [];
     const annotationTranscriptions: string[] = [];
-    const provider = createOllamaProvider({ endpoint: 'http://localhost:11434', visionModel: 'vision', analysisModel: 'grader' }, fetchMock);
+    const provider = createGradingProvider({ endpoint: 'http://localhost:11434', visionModel: 'vision', analysisModel: 'grader' }, completionServer(fetchMock));
     await provider.generate({
       question: 'Expliquez la mitose.',
       rubric: '{"criteria":[]}',
@@ -38,7 +39,7 @@ describe('teacher annotation separation in the grading pipeline', () => {
     expect(copyTranscriptions[0]).not.toContain('2/3');
     expect(annotationTranscriptions[0]).toContain('Bien vu');
     expect(annotationTranscriptions[0]).toContain('2/3');
-    const gradingBody = JSON.parse(String(fetchMock.mock.calls[2][1]?.body)) as { messages: Array<{ content: string }> };
+    const gradingBody = readCompletionRequest(String(fetchMock.mock.calls[2][1]?.body)) as { messages: Array<{ content: string }> };
     expect(gradingBody.messages[0].content).toContain('<transcription_etudiant>');
     expect(gradingBody.messages[0].content).toContain('La mitose produit deux cellules filles.');
     const studentSection = gradingBody.messages[0].content.split('<transcription_etudiant>')[1]?.split('</transcription_etudiant>')[0] ?? '';
@@ -57,7 +58,7 @@ describe('teacher annotation separation in the grading pipeline', () => {
         annotations: [{ text: 'Très bien', kind: 'comment', color: 'rouge', location: 'marge', confidence: 'high' }],
       })))
       .mockResolvedValueOnce(streamResponse('{"criteria":[]}'));
-    const provider = createOllamaProvider({ endpoint: 'http://localhost:11434', visionModel: 'vision', analysisModel: 'grader' }, fetchMock);
+    const provider = createGradingProvider({ endpoint: 'http://localhost:11434', visionModel: 'vision', analysisModel: 'grader' }, completionServer(fetchMock));
     await provider.generate({
       question: 'Question',
       rubric: '{"criteria":[]}',
@@ -65,7 +66,7 @@ describe('teacher annotation separation in the grading pipeline', () => {
       teacherAnnotationImages: [{ base64: 'b3JpZ2luYWw=', mimeType: 'image/png' }],
       detectTeacherAnnotations: true,
     });
-    const requestBodies = fetchMock.mock.calls.map((call) => JSON.parse(String(call[1]?.body)) as { messages: Array<{ content: string; images?: string[] }> });
+    const requestBodies = fetchMock.mock.calls.map((call) => readCompletionRequest(String(call[1]?.body)) as { messages: Array<{ content: string; images?: string[] }> });
     const readingBody = requestBodies.find((body) => body.messages[0]?.content.includes('Transcris fidèlement'));
     const annotationBody = requestBodies.find((body) => body.messages[0]?.content.includes('seconde passe de séparation éditoriale'));
     expect(readingBody?.messages[0].images).toEqual(['Y2xlYW5lZA==']);
@@ -79,7 +80,7 @@ describe('teacher annotation separation in the grading pipeline', () => {
         studentTranscription: 'Réponse de l’étudiant',
         annotations: [{ text: 'entouré', kind: 'mark', color: 'bleu', location: 'question 1', confidence: 'medium' }],
       })));
-    const provider = createOllamaProvider({ endpoint: 'http://localhost:11434', visionModel: 'vision', analysisModel: 'grader' }, fetchMock);
+    const provider = createGradingProvider({ endpoint: 'http://localhost:11434', visionModel: 'vision', analysisModel: 'grader' }, completionServer(fetchMock));
     await expect(provider.generate({
       question: 'Question',
       rubric: '{"criteria":[]}',
@@ -98,7 +99,7 @@ describe('teacher annotation separation in the grading pipeline', () => {
         annotations: [{ text: 'Très bien', kind: 'comment', color: 'rouge', location: 'marge', confidence: 'medium' }],
       })))
       .mockResolvedValueOnce(streamResponse('{"criteria":[]}'));
-    const provider = createOllamaProvider({ endpoint: 'http://localhost:11434', visionModel: 'vision', analysisModel: 'grader' }, fetchMock);
+    const provider = createGradingProvider({ endpoint: 'http://localhost:11434', visionModel: 'vision', analysisModel: 'grader' }, completionServer(fetchMock));
     let reviewed = false;
     await provider.generate({
       question: 'Question', rubric: '{"criteria":[]}',
@@ -109,7 +110,7 @@ describe('teacher annotation separation in the grading pipeline', () => {
       return [{ id: candidates[0].id, confirmed: true }];
     });
     expect(reviewed).toBe(true);
-    const gradingBody = JSON.parse(String(fetchMock.mock.calls[2][1]?.body)) as { messages: Array<{ content: string }> };
+    const gradingBody = readCompletionRequest(String(fetchMock.mock.calls[2][1]?.body)) as { messages: Array<{ content: string }> };
     const studentSection = gradingBody.messages[0].content.split('<transcription_etudiant>')[1]?.split('</transcription_etudiant>')[0] ?? '';
     expect(studentSection).not.toContain('Très bien');
     expect(gradingBody.messages[0].content).not.toContain('<annotations_professeur>');
@@ -123,12 +124,12 @@ describe('teacher annotation separation in the grading pipeline', () => {
         annotations: [{ text: 'Entouré', kind: 'mark', color: 'bleu', location: 'réponse', confidence: 'low' }],
       })))
       .mockResolvedValueOnce(streamResponse('{"criteria":[]}'));
-    const provider = createOllamaProvider({ endpoint: 'http://localhost:11434', visionModel: 'vision', analysisModel: 'grader' }, fetchMock);
+    const provider = createGradingProvider({ endpoint: 'http://localhost:11434', visionModel: 'vision', analysisModel: 'grader' }, completionServer(fetchMock));
     await provider.generate({
       question: 'Question', rubric: '{"criteria":[]}',
       images: [{ base64: 'aGVsbG8=', mimeType: 'image/png' }], detectTeacherAnnotations: true,
     }, undefined, undefined, undefined, undefined, undefined, async (candidates) => [{ id: candidates[0].id, confirmed: false }]);
-    const gradingBody = JSON.parse(String(fetchMock.mock.calls[2][1]?.body)) as { messages: Array<{ content: string }> };
+    const gradingBody = readCompletionRequest(String(fetchMock.mock.calls[2][1]?.body)) as { messages: Array<{ content: string }> };
     const studentSection = gradingBody.messages[0].content.split('<transcription_etudiant>')[1]?.split('</transcription_etudiant>')[0] ?? '';
     expect(studentSection).toContain('Entouré');
     expect(gradingBody.messages[0].content).not.toContain('<annotations_professeur>');

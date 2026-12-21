@@ -172,11 +172,11 @@ export function createGradingSession({
     setIsFinalized(false);
     try {
       // Show immediate feedback before waiting for background jobs to finish.
-      await backgroundService.pauseAndWait(strategyOverride === 'arbitrate-only' ? undefined : visionModel);
+      await backgroundService.pauseAndWait();
       if (!validation.valid) throw new Error(validation.errors.join(' '));
       if (!images.length) throw new Error('Importez au moins une photo ou un PDF de la copie.');
       if (correctionMethod === 'visual-decision') {
-        if (!supportsLocalSystemOne({ apiCompatible, endpoint })) throw new Error('Choisissez une adresse locale Ollama ou LM Studio pour la décision sur image.');
+        if (!supportsLocalSystemOne({ apiCompatible, endpoint })) throw new Error('Choisissez une adresse locale LM Studio pour la décision sur image.');
         if (!canTryVisualDecision({ apiCompatible, analysisModel, correctionMethod })) throw new Error(/^tev1(?::|$)/i.test(analysisModel)
           ? 'TEV1 ne prend pas en charge les photos via System One. Choisissez « Décisionnelle — Vision puis System One texte » ou un modèle visuel comme Clef-Flash.'
           : 'Le modèle d’analyse ne prend pas en charge l’entrée image System One. Sélectionnez un modèle compatible comme Clef-Flash.');
@@ -380,7 +380,6 @@ export function createGradingSession({
         const gradingTranscription = isFreshCorrection ? null : transcription;
         const directGradingTranscription = correctionMethod === 'visual-decision' ? null : gradingTranscription;
         let latestStudentTranscription: string | null = directGradingTranscription;
-        // Ollama model metadata was checked above without loading the models.
         setAnalysisStage('reading');
         if (!directGradingTranscription) setCriterionProgressMessage('Chargement du modèle de lecture, cela peut prendre quelques minutes…');
         const provider = service.createProvider({ ...teacherThinking, endpoint, apiCompatible, apiKey, visionModel, transcriptionTokenLimit, transcriptionPromptMode, transcriptionRepeatPenalty, transcriptionPenaltyParameter, transcriptionFrequencyPenalty, analysisModel, criterionByCriterion, correctionMethod, ...((interfaceMode === 'diagnostic' || (interfaceMode as string) === 'debug') ? { diagnosticStrategy: strategyOverride ?? diagnosticStrategy, secondAnalysisModel, arbitratorModel, ...(strategyOverride === 'arbitrate-only' ? { diagnosticFirstResult: previousModelResults[0]?.raw, diagnosticSecondResult: previousModelResults[1]?.raw } : {}) } : {}) });

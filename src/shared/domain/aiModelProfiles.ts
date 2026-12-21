@@ -105,13 +105,10 @@ export interface AiModelProfile {
 }
 
 export const defaultAiModelConfiguration: AiModelConfiguration = {
-  endpoint: 'http://localhost:11434', apiCompatible: false, apiKey: '', visionModel: '', transcriptionTokenLimit: 2048, transcriptionPromptMode: 'auto', transcriptionRepeatPenalty: 1.05, transcriptionPenaltyParameter: 'none', transcriptionFrequencyPenalty: 0, analysisModel: '', secondAnalysisModel: '', arbitratorModel: '', diagnosticStrategy: 'single', analysisThinking: false, analysisReasoningEffort: 'medium', omitReasoningParameter: false, criterionByCriterion: true, correctionMethod: DEFAULT_CORRECTION_METHOD,
+  endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true, apiKey: '', visionModel: '', transcriptionTokenLimit: 2048, transcriptionPromptMode: 'auto', transcriptionRepeatPenalty: 1.05, transcriptionPenaltyParameter: 'none', transcriptionFrequencyPenalty: 0, analysisModel: '', secondAnalysisModel: '', arbitratorModel: '', diagnosticStrategy: 'single', analysisThinking: false, analysisReasoningEffort: 'medium', omitReasoningParameter: false, criterionByCriterion: true, correctionMethod: DEFAULT_CORRECTION_METHOD,
 };
 
-// The old parser must not redirect a stored profile or its credentials.
-export const newLocalConfiguration: AiModelConfiguration = {
-  ...defaultAiModelConfiguration, endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true,
-};
+export const newLocalConfiguration = defaultAiModelConfiguration;
 
 export function readInitialConfiguration(raw: string | null): AiModelConfiguration {
   return raw ? parseAiModelConfiguration(raw) : { ...newLocalConfiguration };
@@ -125,13 +122,14 @@ export function parseAiModelConfiguration(raw: string | null): AiModelConfigurat
     const value: unknown = JSON.parse(raw);
     if (!value || typeof value !== 'object') return { ...defaultAiModelConfiguration };
     const candidate = value as Partial<AiModelConfiguration>;
+    if (candidate.apiCompatible !== true || typeof candidate.endpoint !== 'string' || !candidate.endpoint.trim()) return { ...defaultAiModelConfiguration };
     const gradingOutputTokens = parseGradingOutputTokens(candidate.gradingOutputTokens);
     const multimodalPrefixMode = parseMultimodalPrefixMode(candidate.multimodalPrefixMode);
     // Migrate the former application default (frequency_penalty=0.5) to a neutral setting.
     const migrateLegacyPenaltyDefault = candidate.transcriptionPenaltyParameter === 'frequency_penalty' && candidate.transcriptionFrequencyPenalty === 0.5;
     return {
       endpoint: typeof candidate.endpoint === 'string' && candidate.endpoint.trim() ? candidate.endpoint : defaultAiModelConfiguration.endpoint,
-      apiCompatible: candidate.apiCompatible === true,
+      apiCompatible: true,
       apiKey: typeof candidate.apiKey === 'string' ? candidate.apiKey : '',
       visionModel: typeof candidate.visionModel === 'string' ? candidate.visionModel : '',
       transcriptionTokenLimit: typeof candidate.transcriptionTokenLimit === 'number' && Number.isFinite(candidate.transcriptionTokenLimit) ? Math.min(2048, Math.max(128, Math.floor(candidate.transcriptionTokenLimit))) : 2048,
@@ -174,7 +172,7 @@ function isConfiguration(value: unknown): value is AiModelConfiguration {
   const candidate = value as Partial<AiModelConfiguration>;
   if (candidate.generativeModel !== undefined && typeof candidate.generativeModel !== 'string') return false;
   if (candidate.decisionModel !== undefined && typeof candidate.decisionModel !== 'string') return false;
-  return typeof candidate.endpoint === 'string' && (candidate.apiCompatible === undefined || typeof candidate.apiCompatible === 'boolean') && (candidate.apiKey === undefined || typeof candidate.apiKey === 'string') && typeof candidate.visionModel === 'string' && (candidate.transcriptionTokenLimit === undefined || typeof candidate.transcriptionTokenLimit === 'number') && (candidate.transcriptionPromptMode === undefined || candidate.transcriptionPromptMode === 'auto' || candidate.transcriptionPromptMode === 'ocr' || candidate.transcriptionPromptMode === 'general') && (candidate.transcriptionRepeatPenalty === undefined || typeof candidate.transcriptionRepeatPenalty === 'number') && (candidate.transcriptionPenaltyParameter === undefined || candidate.transcriptionPenaltyParameter === 'none' || candidate.transcriptionPenaltyParameter === 'frequency_penalty' || candidate.transcriptionPenaltyParameter === 'repeat_penalty') && (candidate.transcriptionFrequencyPenalty === undefined || typeof candidate.transcriptionFrequencyPenalty === 'number') && typeof candidate.analysisModel === 'string' &&
+  return typeof candidate.endpoint === 'string' && candidate.apiCompatible === true && Boolean(candidate.endpoint.trim()) && (candidate.apiKey === undefined || typeof candidate.apiKey === 'string') && typeof candidate.visionModel === 'string' && (candidate.transcriptionTokenLimit === undefined || typeof candidate.transcriptionTokenLimit === 'number') && (candidate.transcriptionPromptMode === undefined || candidate.transcriptionPromptMode === 'auto' || candidate.transcriptionPromptMode === 'ocr' || candidate.transcriptionPromptMode === 'general') && (candidate.transcriptionRepeatPenalty === undefined || typeof candidate.transcriptionRepeatPenalty === 'number') && (candidate.transcriptionPenaltyParameter === undefined || candidate.transcriptionPenaltyParameter === 'none' || candidate.transcriptionPenaltyParameter === 'frequency_penalty' || candidate.transcriptionPenaltyParameter === 'repeat_penalty') && (candidate.transcriptionFrequencyPenalty === undefined || typeof candidate.transcriptionFrequencyPenalty === 'number') && typeof candidate.analysisModel === 'string' &&
     typeof candidate.secondAnalysisModel === 'string' && typeof candidate.arbitratorModel === 'string' && isStrategy(candidate.diagnosticStrategy) && typeof candidate.analysisThinking === 'boolean' && (candidate.analysisReasoningEffort === undefined || candidate.analysisReasoningEffort === 'on' || candidate.analysisReasoningEffort === 'low' || candidate.analysisReasoningEffort === 'medium' || candidate.analysisReasoningEffort === 'high') && (candidate.omitReasoningParameter === undefined || typeof candidate.omitReasoningParameter === 'boolean') && (candidate.contextLength === undefined || parseModelContextLength(candidate.contextLength) !== undefined) && (candidate.criterionByCriterion === undefined || typeof candidate.criterionByCriterion === 'boolean') && (candidate.hybridVisualLogprobs === undefined || typeof candidate.hybridVisualLogprobs === 'boolean') && (candidate.hybridVisualChoice === undefined || typeof candidate.hybridVisualChoice === 'boolean') && (candidate.smartZoom === undefined || typeof candidate.smartZoom === 'boolean') && (candidate.correctionMethod === undefined || candidate.correctionMethod === 'generative' || candidate.correctionMethod === 'decision' || candidate.correctionMethod === 'visual-decision');
 }
 

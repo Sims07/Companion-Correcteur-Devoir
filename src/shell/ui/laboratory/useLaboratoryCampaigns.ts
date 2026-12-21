@@ -19,22 +19,22 @@ export function useLaboratoryCampaigns({
   const { busy } = correctionProgress;
   const { aiModelProfiles } = modelSettings;
   const {
-    selectedEvaluationProfileIds, evaluationAbortController, evaluationCancelledRef, pilotMemoryErrorRef,
+    selectedEvaluationProfileIds, evaluationAbortController, evaluationCancelledRef,
     reports, setEvaluationStageMode, setEvaluationVisualDirect, setEvaluationBiologyScenario, radarBatteryRef,
     methodBatchStopped, scienceMethodQueue, setMethodBatchProgress, blindGraphAbortRef, pilotStopRef,
     pilotBusy, radarAutoBusy, setRadarBattery, setEvaluationActivity, setSelectedEvaluationProfileIds,
     setRadarAutoRequest, radarAutoSequence, setEvaluationJourney, setEvaluationWorkspaceStep,
     setDiagramLabView, biologyMethodBatchRunning, setMethodBatchReturnLab,
   } = evaluationWorkspace;
-  const { releasePilotModels, service, evaluationVision } = services;
+  const { service, evaluationVision } = services;
   const { startModelEvaluation } = modelEvaluation;
   const { setError, diagramArchive } = workspaceRoute;
   const { retainDiagramObservability } = diagnosticHistory;
   const { cancelModelEvaluation, followEvaluation } = evaluationMonitor;
 
   const laboratoryProtocol = {
-    busy, aiModelProfiles, selectedEvaluationProfileIds, releasePilotModels, startModelEvaluation,
-    evaluationAbortController, evaluationCancelledRef, pilotMemoryErrorRef, reports,
+    busy, aiModelProfiles, selectedEvaluationProfileIds, startModelEvaluation,
+    evaluationAbortController, evaluationCancelledRef, reports,
   };
   const {
     pilotEnabled, pilotRuns, pilotContractRuns, pilotRepeatabilityRuns, pilotRepeatabilityPlanned,

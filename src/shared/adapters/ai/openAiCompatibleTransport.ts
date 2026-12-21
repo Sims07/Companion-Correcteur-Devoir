@@ -75,7 +75,7 @@ async function providerRejectsParameter(response: Response, parameter: string): 
 export function createOpenAiCompatibleFetch(settings: OpenAiCompatibleSettings, fetchImpl: typeof fetch = currentFetch): typeof fetch {
   return async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
     const requestUrl = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
-    if (!requestUrl.endsWith('/api/chat')) return fetchImpl(input, init);
+    if (!requestUrl.endsWith('/v1/chat/completions')) return fetchImpl(input, init);
     const source: CompletionRequest = typeof init?.body === 'string' ? JSON.parse(init.body) : {};
     return sendChatCompletion(settings, source, init, fetchImpl);
   };

@@ -112,7 +112,7 @@ it('alterne les modes et calcule les statistiques des essais valides', () => {
 
 it('importe les préférences et préserve le comportement des anciens profils', () => {
   expect(parseAiModelConfiguration(JSON.stringify({ endpoint: 'http://localhost:11434' })).callScheduling).toBeUndefined();
-  expect(parseAiModelConfiguration(JSON.stringify({ callScheduling: 'synchronized-waves', sharedResponsesCorrection: true })))
+  expect(parseAiModelConfiguration(JSON.stringify({ endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true,  callScheduling: 'synchronized-waves', sharedResponsesCorrection: true })))
     .toMatchObject({ callScheduling: 'synchronized-waves', sharedResponsesCorrection: true });
-  expect(parseAiModelConfiguration(JSON.stringify({ callScheduling: 'invalid' })).callScheduling).toBeUndefined();
+  expect(parseAiModelConfiguration(JSON.stringify({ endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true,  callScheduling: 'invalid' })).callScheduling).toBeUndefined();
 });

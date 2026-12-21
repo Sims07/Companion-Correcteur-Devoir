@@ -54,7 +54,6 @@ export function TeacherAiSettings({ methods, catalogueIssue, configuration, feed
           const provider = event.target.value as TeacherProvider;
           change({ provider, address: defaultTeacherAddress[provider], token: '' });
         }}>
-          {item.provider === 'ollama' && <option disabled value="ollama">Ancienne connexion Ollama</option>}
           <option value="lmstudio">LM Studio</option>
           <option value="compatible">Serveur compatible</option>
         </DesignSystemSelect>
@@ -62,12 +61,12 @@ export function TeacherAiSettings({ methods, catalogueIssue, configuration, feed
       <Field label="Adresse du serveur" htmlFor={endpointId} required>
         <TextInput id={endpointId} type="url" disabled={connecting} value={item.address} onChange={event => change({ ...item, address: event.target.value })} />
       </Field>
-      {item.provider !== 'ollama' && <details className="ai-config-experts">
+      <details className="ai-config-experts">
         <summary>Authentification facultative</summary>
         <Field label="Jeton d’accès" htmlFor={`ai-${id}-token`}>
           <TextInput id={`ai-${id}-token`} type="password" disabled={connecting} autoComplete="off" value={item.token} onChange={event => change({ ...item, token: event.target.value })} />
         </Field>
-      </details>}
+      </details>
       <div className="ai-config-connection-actions">
         <Button type="button" disabled={connecting || !item.address.trim()} onClick={() => onTest(id, item)}>
           {status?.status === 'running' ? <>Connexion en cours… <span aria-hidden="true">· {testSeconds} s</span></> : 'Tester la connexion'}

@@ -32,6 +32,6 @@ describe('independent AI model families', () => {
   });
 
   it('ignores malformed family fields in current settings', () => {
-    expect(aiModelRoles(parseAiModelConfiguration(JSON.stringify({ analysisModel: 'legacy', generativeModel: 42, decisionModel: [] })))).toEqual({ generativeModel: 'legacy', decisionModel: '' });
+    expect(aiModelRoles(parseAiModelConfiguration(JSON.stringify({ endpoint: 'http://localhost:1234/api/v1/chat', apiCompatible: true,  analysisModel: 'legacy', generativeModel: 42, decisionModel: [] })))).toEqual({ generativeModel: 'legacy', decisionModel: '' });
   });
 });
