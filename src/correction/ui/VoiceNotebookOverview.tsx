@@ -1,29 +1,31 @@
+import { notebookSummary, type NotebookJob } from '../domain/notebookSummary.ts';
 import type { Notebook } from '../domain/voiceNotebook.ts';
 import { readNotebookProgress, type readNotebookResults } from '../domain/voiceNotebookResults.ts';
 
 const averageNumber = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const scoreNumber = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 4 });
 
-export function VoiceNotebookOverview({ notebook, results, pendingCopies = 0, compact = false }: {
+export function VoiceNotebookOverview({ notebook, results, pendingJobs = [], compact = false }: {
   compact?: boolean;
-  pendingCopies?: number;
+  pendingJobs?: readonly NotebookJob[];
   notebook: Notebook;
   results: ReturnType<typeof readNotebookResults>;
 }) {
   const { average, completed, max, rows } = results;
   const incomplete = rows.filter(row => row.answered && row.total === null).length;
   const scale = scoreNumber.format(max);
-  const complete = completed > 0 && completed === rows.length;
+  const { count, finished: complete } = notebookSummary(notebook, results, pendingJobs);
+  const pendingCopies = pendingJobs.length;
   const summary = rows.length === 0
     ? pendingCopies ? pendingCopies + (pendingCopies === 1 ? ' copie à suivre' : ' copies à suivre') : 'Aucune copie'
-    : `${completed}/${rows.length} ${rows.length === 1 ? 'copie notée' : 'copies notées'}`;
+    : `${completed}/${count} ${count === 1 ? 'copie notée' : 'copies notées'}`;
 
   return <section className="voice-notebook-overview" aria-labelledby="voice-notebook-average">
     <div className="voice-completion">
       {compact ? <strong>
         {complete && <span aria-hidden="true">✓ </span>}{summary}
-      </strong> : <strong>{completed} {completed === 1 ? 'copie entièrement notée' : 'copies entièrement notées'} sur {rows.length}</strong>}
-      <progress value={completed} max={rows.length || 1} aria-label="Copies terminées" />
+      </strong> : <strong>{completed} {completed === 1 ? 'copie entièrement notée' : 'copies entièrement notées'} sur {count}</strong>}
+      <progress value={completed} max={count || 1} aria-label="Copies terminées" />
     </div>
     {incomplete > 0 && <strong className="voice-incomplete">{incomplete} à compléter</strong>}
     <div className="voice-average">

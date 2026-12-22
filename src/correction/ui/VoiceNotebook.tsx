@@ -43,7 +43,7 @@ type Props = ReviewServices & {
   assignment: Assignment;
   visible: boolean;
   onCorrectCopies?: () => void;
-  pendingCopies?: number;
+  pendingJobs?: readonly import('../domain/notebookSummary.ts').NotebookJob[];
   returnCorrectionId?: string;
   validatedCorrections?: readonly LocalCorrection[];
   onOpenCorrection?: (id: string) => void;
@@ -100,7 +100,7 @@ export function VoiceNotebook({ visible, ...props }: Props) {
   return visible ? <OpenNotebook key={props.assignment.id} {...props} /> : null;
 }
 
-function OpenNotebook({ loadCorrection, exportPdf, onCorrectCopies, pendingCopies, returnCorrectionId, gradebook, notebookActions, onChangeCategory, onRenameAssignment, onRubric, initialResults, initialAdjustment, assignment, voice, validatedCorrections, onOpenCorrection, onReturn, settings, onOpenSettings }: Omit<Props, 'visible'>) {
+function OpenNotebook({ loadCorrection, exportPdf, onCorrectCopies, pendingJobs = [], returnCorrectionId, gradebook, notebookActions, onChangeCategory, onRenameAssignment, onRubric, initialResults, initialAdjustment, assignment, voice, validatedCorrections, onOpenCorrection, onReturn, settings, onOpenSettings }: Omit<Props, 'visible'>) {
   const [{ notebook: initial, savedRevision, error: loadError }] = useState(() => read(voice, assignment));
   const [savedBook, setBook] = useState(initial);
   const [assignmentRename, setAssignmentRename] = useState<{ value: string; error?: string } | null>(null);
@@ -155,6 +155,7 @@ function OpenNotebook({ loadCorrection, exportPdf, onCorrectCopies, pendingCopie
   const hasModel = !!endpoint.trim() && !!model.trim();
   const micConfigured = hasModel && !!relay.trim() && !!relayToken.trim();
   const warmup = useVoiceWarmup(voice, micConfigured && validRubric && !showResults ? connection : undefined);
+  const pendingCopies = pendingJobs.length;
   const results = book ? readNotebookResults(book) : null;
   const removing = book?.copies.find(({ id }) => id === copyToRemove);
   const removingNotes = removing ? Object.keys(removing.points).length : 0;
@@ -453,7 +454,7 @@ function OpenNotebook({ loadCorrection, exportPdf, onCorrectCopies, pendingCopie
     <time dateTime={date}>{longDate.format(new Date(date))}</time>;
   const pages = <>
   {book && resultsOpened && <div data-gradebook={gradebook} className={showResults ? 'voice-notebook' : undefined} hidden={!showResults}>
-    <VoiceNotebookResults onCopies={onCorrectCopies} initialAdjustment={initialAdjustment} gradebook={gradebook} date={assessmentDate} onRubric={onRubric} onReturn={() => setShowResults(false)} excelRequest={excelRequest} onSelectCopy={locked ? undefined : id => {
+    <VoiceNotebookResults pendingJobs={pendingJobs} onCopies={onCorrectCopies} initialAdjustment={initialAdjustment} gradebook={gradebook} date={assessmentDate} onRubric={onRubric} onReturn={() => setShowResults(false)} excelRequest={excelRequest} onSelectCopy={locked ? undefined : id => {
       update(current => selectNotebookCopy(current, id), undefined, true);
       setSearch('');
       setShowResults(false);
@@ -491,7 +492,7 @@ function OpenNotebook({ loadCorrection, exportPdf, onCorrectCopies, pendingCopie
           </li>
         </ol>
       </nav>}
-      {gradebook && book && results && <VoiceNotebookOverview compact pendingCopies={pendingCopies} notebook={book} results={results} />}
+      {gradebook && book && results && <VoiceNotebookOverview compact pendingJobs={pendingJobs} notebook={book} results={results} />}
       <div className="ds-action-group">
       {book && onCorrectCopies && <Button variant="secondary" disabled={locked} onClick={onCorrectCopies}>
         {pendingCopies ? `Suivi des copies (${pendingCopies})` : 'Corriger avec l’IA'}

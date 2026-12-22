@@ -77,12 +77,12 @@ export function AssignmentsHome({ onToggleGradebook, advanced, voice, readNotebo
     for (const profile of assignments) {
       try {
         const book = readNotebook ? readNotebook(profile) : voice?.load(profile.id);
-        if (book) data.set(profile.id, { ...notebookSummary(book),
+        if (book) data.set(profile.id, { ...notebookSummary(book, undefined, backgroundJobs),
           rubricReady: validNotebookQuestions(notebookQuestions(profile.rubric.criteria, book)) });
       } catch { /* The notebook displays its own recovery message on opening. */ }
     }
     return data;
-  }, [assignments, voice, readNotebook]);
+  }, [assignments, voice, readNotebook, backgroundJobs]);
   const recent = assignments.find(profile => profile.id === (lastNotebookId ?? activeAssignmentId));
   const summary = recent && summaries.get(recent.id);
   const { cards } = getAssignmentOverview(assignments, archivedCorrections, query);
