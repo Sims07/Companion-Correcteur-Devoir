@@ -60,7 +60,7 @@ export function FilePicker({
         <strong>{title}</strong>
         <p>{description}</p>
         {displaySelectedFiles && selectedFiles.length > 0 && (
-          <ul className="file-picker-selected" aria-live="polite" aria-label="Fichiers sélectionnés">
+          <ul tabIndex={0} className="file-picker-selected" aria-live="polite" aria-label="Fichiers sélectionnés">
             {selectedFiles.map((file, index) => (
               <li key={`${file.name}-${index}`}>
                 <span className="file-picker-file-icon" aria-hidden="true">↳</span>

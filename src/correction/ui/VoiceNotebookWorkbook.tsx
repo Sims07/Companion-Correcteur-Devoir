@@ -147,7 +147,7 @@ export function VoiceNotebookWorkbook({ pendingCopies = 0, onCopies, notebook, c
 
   return <section ref={panel} tabIndex={-1} className={expanded ? 'voice-notebook-panel workbook-open' : 'workbook-closed'} aria-labelledby={title} aria-busy={Boolean(busy)}>
     <h3 id={title} className={expanded ? undefined : 'visually-hidden'}>Classeur de notes</h3>
-    {!expanded ? <Button variant="outline" onClick={() => setExpanded(true)}>Remplir mon classeur Excel</Button> : <>
+    {!expanded ? <Button variant="outline" onClick={() => setExpanded(true)}>Exporter vers Excel</Button> : <>
       {pendingCopies > 0 && <StatusNotice tone="warning">
         Export partiel · {pendingCopies} {pendingCopies === 1 ? 'copie reste' : 'copies restent'} à traiter.
         Seules les notes actuelles du carnet seront exportées.
@@ -193,7 +193,7 @@ export function VoiceNotebookWorkbook({ pendingCopies = 0, onCopies, notebook, c
         {source && !busy && (issue || status || stale) && <Button variant="secondary" onClick={() => { void run(); }}>Relancer le remplissage</Button>}
         <Button variant="quiet" disabled={Boolean(busy)} onClick={() => {
           setExpanded(false); setSource(undefined); setReady(undefined); setIssue(''); setStatus(''); setUpdateExisting(false);
-        }}>Fermer le remplissage Excel</Button>
+        }}>Fermer l’export Excel</Button>
       </div>
     </>}
   </section>;

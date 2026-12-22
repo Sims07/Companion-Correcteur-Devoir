@@ -176,7 +176,7 @@ footer { padding-top: 24px; line-height: 1.6; }
 .file-picker-icon svg { width: 23px; height: 23px; }
 .file-picker-copy { min-width: 0; }
 .file-picker-copy strong { display: block; color: #2b4633; font-size: 12px; line-height: 1.45; overflow-wrap: anywhere; }
-.file-picker-copy p { margin: 4px 0 0; color: #78867a; font-size: 10px; line-height: 1.55; overflow-wrap: anywhere; }
+.file-picker-copy p { margin: 4px 0 0; color: var(--ds-color-text-muted); font-size: 12px; line-height: 1.55; overflow-wrap: anywhere; }
 .file-picker-action {
   min-height: 38px; padding: 9px 12px; border: 1px solid #cbdac9; border-radius: 9px;
   background: #fff; color: #315c3b; font: inherit; font-size: 10px; font-weight: 750;
@@ -189,7 +189,7 @@ footer { padding-top: 24px; line-height: 1.6; }
 .file-picker-selected li { display: flex; align-items: center; gap: 7px; min-width: 0; color: #47634b; font-size: 10px; }
 .file-picker-file-icon { flex: 0 0 auto; font-size: 13px; }
 .file-picker-file-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.file-picker-file-size { flex: 0 0 auto; color: #879488; font-variant-numeric: tabular-nums; }
+.file-picker-file-size { flex: 0 0 auto; color: var(--ds-color-text-muted); font-variant-numeric: tabular-nums; }
 .file-picker-compact { grid-template-columns: 36px minmax(0, 1fr) auto; gap: 11px; padding: 12px; background: #fff; }
 .file-picker-compact .file-picker-icon { width: 36px; height: 36px; border-radius: 10px; }
 .file-picker-compact .file-picker-icon svg { width: 19px; height: 19px; }
@@ -1090,7 +1090,7 @@ footer { padding-top: 24px; line-height: 1.6; }
 .copy-review-validation-bar>div{display:grid;grid-template-columns:auto auto;align-items:center;gap:2px 10px}
 .copy-review-validation-bar>div>span{color:#718075;font-size:10px;font-weight:700}
 .copy-review-validation-bar>div>strong{font-size:16px;font-variant-numeric:tabular-nums}
-.copy-review-validation-bar>div>small{grid-column:1/-1;color:#718075;font-size:10px}
+.copy-review-validation-bar>div>small{grid-column:1/-1;color:var(--ds-color-text-muted);font-size:12px}
 .review-extra-tools .questions-field{margin:14px 0}
 .review-extra-tools .review-export{margin-top:12px}
 .review-workspace{align-items:start}

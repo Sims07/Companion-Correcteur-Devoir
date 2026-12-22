@@ -191,7 +191,7 @@ export function CorrectionOverview({ children, assignmentActions, jobs, correcti
         {pendingCount > 0 && !processingItem && <Button variant="primary" onClick={onStartCorrections} disabled={isStartingCorrections}><CopyActionIcon name="start" />{isStartingCorrections ? 'Préparation en cours…' : `Démarrer les corrections (${pendingCount})`}</Button>}
         {counts.toReview > 0 && <Button variant="primary" onClick={onReviewNextCopy}><CopyActionIcon name="review" />Vérifier la copie suivante</Button>}
         {assignmentActions}
-        <Button variant="secondary" onClick={onAddCopy} aria-expanded={addCopyExpanded} aria-controls="teacher-copy-intake"><CopyActionIcon name={addCopyExpanded ? 'close' : 'add'} />{addCopyExpanded ? 'Fermer l’ajout' : 'Ajouter des copies'}</Button>
+        {!addCopyExpanded && <Button variant="secondary" onClick={onAddCopy} aria-expanded={false}><CopyActionIcon name="add" />Ajouter des copies</Button>}
       </div>
     </header>
     {children}

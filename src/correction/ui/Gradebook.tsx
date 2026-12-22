@@ -170,7 +170,7 @@ export function Gradebook({ backgroundJobs, notebookActions, onToggleGradebook, 
         {years.filter(value => value !== year).map(value => <button key={value} type="button" aria-pressed="false"
           onClick={() => navigate({ year: value })}>{value}</button>)}
       </nav>
-      <Button variant="outline" disabled={disabled} onClick={() => setCreating(true)}>＋ Nouvelle correction</Button>
+      <Button variant="primary" disabled={disabled} onClick={() => setCreating(true)}>＋ Nouvelle correction</Button>
     </div>
     <div className="gb-book">
       <nav className="gb-levels" aria-label="Niveau">
@@ -190,7 +190,6 @@ export function Gradebook({ backgroundJobs, notebookActions, onToggleGradebook, 
           </div>}
         </div>
         <div className="gb-tools">
-          <span>Pour dicter les points, ouvrez une copie puis maintenez <kbd>Espace</kbd>.</span>
           <TextInput type="search" aria-label="Rechercher une correction" placeholder="Rechercher…" value={query} onChange={event => { setQuery(event.target.value); choose({}); }} />
           <DesignSystemSelect aria-label="Avancement" value={filter} onChange={event => { setFilter(event.target.value); choose({}); }}>
             <option value="">Tous</option>{Object.entries(filters).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
@@ -214,6 +213,8 @@ export function Gradebook({ backgroundJobs, notebookActions, onToggleGradebook, 
                 const { profile, book } = card;
                 return <tr key={profile.id}>
                   <th scope="row"><Button variant="quiet" disabled={disabled} onClick={() => openCard(card)}>{profile.title}</Button>
+                    {profile.id === 'assignment-default' && profile.rubric.title === 'Barème de biologie — exemple'
+                      && !book?.count && <small>Barème d’exemple</small>}
                   </th>
                   <td>{profile.assessmentDate ? <time dateTime={profile.assessmentDate}>{profile.assessmentDate.split('-').reverse().join('/')}</time> : 'Sans date'}</td>
                   <td>{book?.count ? <><span className="assignment-count">{book.completed}/{book.count} {book.count === 1 ? 'copie notée' : 'copies notées'}</span>
