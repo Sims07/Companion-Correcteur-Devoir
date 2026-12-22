@@ -9,7 +9,7 @@ const badFile = 'Classeur illisible ou non pris en charge. Choisissez un fichier
 const acceptedSize = 5 * 1024 * 1024;
 type Ready = { bytes: Uint8Array; filename: string; summary: string; revision: number; details: string[] };
 
-export function VoiceNotebookWorkbook({ notebook, connection, port, excelRequest, visible }: { excelRequest?: boolean; visible?: boolean; notebook: Notebook; connection?: VoiceNotebookConnection; port: VoiceNotebookWorkbookPort }) {
+export function VoiceNotebookWorkbook({ pendingCopies = 0, onCopies, notebook, connection, port, excelRequest, visible }: { pendingCopies?: number; onCopies?: () => void; excelRequest?: boolean; visible?: boolean; notebook: Notebook; connection?: VoiceNotebookConnection; port: VoiceNotebookWorkbookPort }) {
   const title = useId();
   const task = useRef<AbortController | null>(null);
   useEffect(() => () => task.current?.abort(), []);
@@ -148,6 +148,11 @@ export function VoiceNotebookWorkbook({ notebook, connection, port, excelRequest
   return <section ref={panel} tabIndex={-1} className={expanded ? 'voice-notebook-panel workbook-open' : 'workbook-closed'} aria-labelledby={title} aria-busy={Boolean(busy)}>
     <h3 id={title} className={expanded ? undefined : 'visually-hidden'}>Classeur de notes</h3>
     {!expanded ? <Button variant="outline" onClick={() => setExpanded(true)}>Remplir mon classeur Excel</Button> : <>
+      {pendingCopies > 0 && <StatusNotice tone="warning">
+        Export partiel · {pendingCopies} {pendingCopies === 1 ? 'copie reste' : 'copies restent'} à traiter.
+        Seules les notes actuelles du carnet seront exportées.
+        {onCopies && <Button variant="outline" disabled={Boolean(busy)} onClick={onCopies}>Voir le suivi des copies</Button>}
+      </StatusNotice>}
       {port.create && <div className="ds-action-group">
         <Button disabled={Boolean(busy) || !notebook.copies.length} onClick={() => {
           if (!port.create) return;

@@ -80,13 +80,13 @@ export function Gradebook({ backgroundJobs, notebookActions, onToggleGradebook, 
         const book = readNotebook ? readNotebook(profile) : voice?.load(profile.id);
         if (book) {
           const results = readNotebookResults(book);
-          result.set(profile.id, { ...results, ...notebookSummary(book, results),
+          result.set(profile.id, { ...results, ...notebookSummary(book, results, backgroundJobs),
             rubricReady: validNotebookQuestions(notebookQuestions(profile.rubric.criteria, book)) });
         }
       } catch { /* Opening the correction displays its local recovery message. */ }
     }
     return result;
-  }, [all, year, level, group, category, voice, readNotebook]);
+  }, [all, year, level, group, category, voice, readNotebook, backgroundJobs]);
   const cards = cohort.filter(item => item.category === category).map(({ profile }) => {
     const book = books.get(profile.id);
     const ready = !!onOpenVoiceNotebook && (book?.rubricReady ?? validNotebookQuestions(notebookQuestions(profile.rubric.criteria)));

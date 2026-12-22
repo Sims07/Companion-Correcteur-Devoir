@@ -8,13 +8,15 @@ import type { Notebook } from '../domain/voiceNotebook.ts';
 import { questionSuccessRates, readNotebookBoxPlot, readNotebookDistribution, readNotebookProgress, readNotebookResults, readPreviousNotebookProgress } from '../domain/voiceNotebookResults.ts';
 import { VoiceNotebookBoxPlot } from './VoiceNotebookBoxPlot.tsx';
 import { VoiceNotebookScaleEditor } from './VoiceNotebookScaleEditor.tsx';
+import { notebookSummary, type NotebookJob } from '../domain/notebookSummary.ts';
 import { VoiceNotebookWorkbook } from './VoiceNotebookWorkbook.tsx';
 import './voiceNotebookResults.css';
 
 const number = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
 const boundary = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 4 });
 
-export function VoiceNotebookResults({ gradebook, date, onCopies, onRubric, notebook, title, workbook, connection, onReweight, onSelectCopy, onOpenCorrection, openCorrectionIds, onReturn, excelRequest, initialAdjustment, visible = true }: {
+export function VoiceNotebookResults({ pendingJobs = [], gradebook, date, onCopies, onRubric, notebook, title, workbook, connection, onReweight, onSelectCopy, onOpenCorrection, openCorrectionIds, onReturn, excelRequest, initialAdjustment, visible = true }: {
+  pendingJobs?: readonly NotebookJob[];
   gradebook?: boolean;
   date?: ReactNode;
   onCopies?: () => void;
@@ -44,6 +46,7 @@ export function VoiceNotebookResults({ gradebook, date, onCopies, onRubric, note
   }, [statistics]);
   useEffect(() => { if (visible && !excelRequest) heading.current?.focus(); }, [visible, excelRequest]);
   const result = readNotebookResults(notebook);
+  const { count } = notebookSummary(notebook, result, pendingJobs);
   const [query, setQuery] = useState('');
   const matching = result.rows.filter(row => row.label.toLocaleLowerCase('fr').includes(query.trim().toLocaleLowerCase('fr')));
   const bands = readNotebookDistribution(result);
@@ -86,11 +89,11 @@ export function VoiceNotebookResults({ gradebook, date, onCopies, onRubric, note
       <div className={gradebook ? 'gb-title' : undefined}><h2 id={headingId} ref={heading} tabIndex={-1}><span>{title}</span>{!gradebook && ' · Résultats du devoir'}</h2>
         {date}</div>
       {!gradebook && onReturn && <Button variant="quiet" onClick={onReturn}>← Retour au carnet</Button>}
-      {workbook && <VoiceNotebookWorkbook excelRequest={excelRequest} visible={visible} key={notebook.scaleRevision ?? 0}
+      {workbook && <VoiceNotebookWorkbook pendingCopies={pendingJobs.length} onCopies={onCopies} excelRequest={excelRequest} visible={visible} key={notebook.scaleRevision ?? 0}
         notebook={notebook} connection={connection} port={workbook} />}
     </header>
     <dl className={gradebook ? 'voice-results-kpis gb-stat-cards' : 'voice-results-kpis'}>
-      <div><dt>{gradebook ? 'Copies corrigées' : 'Copies terminées'}</dt><dd>{result.completed} / {result.rows.length}</dd></div>
+      <div><dt>{gradebook ? 'Copies corrigées' : 'Copies terminées'}</dt><dd>{result.completed} / {count}</dd></div>
       <div><dt>{gradebook ? `Moyenne sur ${number.format(result.max)}` : 'Moyenne'}</dt>
         <dd>{result.average === null ? '—' : gradebook ? number.format(result.average) : formatScore(result.average)}</dd></div>
       {!gradebook && <div><dt>Médiane</dt><dd>{median === null ? '—' : formatScore(median)}</dd></div>}

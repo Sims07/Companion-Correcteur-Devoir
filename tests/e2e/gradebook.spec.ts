@@ -577,7 +577,12 @@ test('biologie · importer un lot depuis la saisie et revenir sans changer le mo
   expect(await page.evaluate(() => JSON.parse(localStorage.getItem('companion:workspace-visibility:v1')!).laboratory)).toBe(true);
   await expect(page.locator('#voice-point-0')).toHaveValue('3');
   await expect(page.locator('#voice-notebook-points')).toContainText('Mia');
+  await expect(page.locator('.voice-notebook-overview')).toContainText('1/2 copies notées');
+  await expect(page.locator('.voice-notebook-overview')).not.toContainText('✓');
   await button('Exporter vers Excel').click();
+  await expect(page.locator('.voice-results-kpis')).toContainText('1 / 2');
+  await expect(page.getByText(/Export partiel · 1 copie reste à traiter/)).toBeVisible();
+  await expect(button('Voir le suivi des copies')).toBeVisible();
   const downloaded = page.waitForEvent('download');
   await button('Télécharger un nouveau classeur').click();
   const file = await downloaded;

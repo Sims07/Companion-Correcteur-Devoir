@@ -55,7 +55,7 @@ export function GradebookWorkspace({
         loadCorrection={archiveService.getCorrection}
         exportPdf={service.exportCopyAnnotationPdf}
         returnCorrectionId={returnCorrectionId}
-        pendingCopies={notebookJobs.length}
+        pendingJobs={notebookJobs}
         onCorrectCopies={gradebookView && voiceNotebookProfile.kind !== 'scientific-diagram'
           && partitionScientificRubric(voiceNotebookProfile.rubric).textCriteria.length > 0 && !isAnalyzing ? () => {
           if (voiceNotebookProfile.id === activeAssignmentId) restoreCurrentAssignmentSettings();

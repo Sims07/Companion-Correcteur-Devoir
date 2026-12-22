@@ -26,3 +26,15 @@ it('tracks actual grades independently of Excel and reopens entry for a new copy
   book.copies.push({ id: '2', label: 'B', points: {} });
   expect(gradingProgress(true, notebookSummary(book))).toBe('entering');
 });
+
+it('counts pending imports once, preserves averages and distinguishes a regrade from a new copy', () => {
+  const book = createNotebook('ds', [{ id: 'a', label: 'A', maxPoints: 5 }]);
+  book.copies = [{ id: '1', label: 'Mia', points: { a: 3 },
+    archivedCorrection: { id: 'v2', rootId: 'v1', manualQuestions: [] } }];
+  const job = { assignmentId: 'ds', status: 'pending' } as const;
+  const summary = notebookSummary(book, undefined, [job, { ...job, assignmentId: 'other' }, { ...job, status: 'completed' }]);
+  expect(summary).toMatchObject({ count: 2, completed: 1, average: 3, finished: false });
+  expect(gradingProgress(true, summary)).toBe('entering');
+  expect(notebookSummary(book, undefined, [{ ...job, regradeOfCorrectionId: 'v2' }]))
+    .toMatchObject({ count: 1, finished: false });
+});
