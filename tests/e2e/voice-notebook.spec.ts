@@ -36,7 +36,7 @@ test.describe('assisted assignments without the Laboratory sidebar', () => {
     await addCopy(page, 'Anne');
     await addCopy(page, 'Noah');
     await configureVoice(page);
-    await page.getByRole('button', { name: 'Anne', exact: true }).click();
+    await page.getByRole('button', { name: /^Anne\s/ }).click();
     await page.getByRole('button', { name: /Copie suivante/ }).click();
     await expect(page.getByRole('heading', { name: 'Points · Noah' })).toBeFocused();
     await page.keyboard.down('Space');
@@ -521,7 +521,7 @@ test('numeric dictation needs no copy name when a copy is selected', async ({ pa
   await expect(shortcut.getByText('Espace')).toBeVisible();
   await expect(page.getByText(/Configurer la dictée dans/)).toHaveCount(0);
   await configureVoice(page);
-  await page.getByRole('button', { name: 'Copie B', exact: true }).click();
+  await page.getByRole('button', { name: /^Copie B\s/ }).click();
   await expect(page.locator('.voice-student h3')).toBeFocused();
   await page.keyboard.down('Space');
   await expect(page.getByText(/Relâchez Espace pour terminer/)).toBeVisible();
@@ -619,7 +619,7 @@ test('the notebook keeps manual zero, saves multi-copy dictation directly and su
   await expect(page.getByLabel(secondPoint)).toHaveValue('');
   await page.reload();
   await openNotebook(page);
-  await page.getByRole('button', { name: 'Mia', exact: true }).click();
+  await page.getByRole('button', { name: /^Mia\s/ }).click();
   await expect(page.getByLabel(firstPoint)).toHaveValue('0');
   const storage = await page.evaluate(() => JSON.stringify(localStorage));
   expect(storage).not.toContain('faux-jeton-test');
@@ -861,9 +861,9 @@ test('assignment results show saved grades and the average observed as the teach
   const copies = page.getByRole('region', { name: 'Copies du devoir' });
   const average = page.getByRole('region', { name: 'Moyenne du devoir' });
   await addCopy(page, 'Alix Bernard');
-  const alix = copies.getByRole('button', { name: 'Alix Bernard', exact: true });
+  const alix = copies.getByRole('button', { name: /^Alix Bernard\s/ });
   await expect(alix).toHaveAttribute('aria-pressed', 'true');
-  await expect(alix).toContainText('À corriger');
+  await expect(alix).toHaveAccessibleName('Alix Bernard Copie active À corriger');
   await page.getByLabel(firstPoint).fill('0');
   await page.getByLabel(firstPoint).press('Enter');
   await expect(alix).toContainText('1 / 3 questions notées');
@@ -981,7 +981,7 @@ test('changing a question maximum in Results scales saved notes and persists wit
   await openNotebook(page);
   await expect(page.getByLabel(firstPoint)).toHaveValue('0');
   await expect(page.getByLabel(secondPoint)).toHaveValue('');
-  await page.getByRole('button', { name: 'Mia', exact: true }).click();
+  await page.getByRole('button', { name: /^Mia\s/ }).click();
   await expect(page.getByLabel(firstPoint)).toHaveValue('8');
   await expect(page.getByLabel(firstPoint)).toHaveAccessibleDescription(/Sur 16 points/);
   await expect(page.getByLabel(secondPoint)).toHaveValue('3');
@@ -1013,12 +1013,12 @@ test('copies can be added directly and removed only after confirming the identif
   await page.getByRole('button', { name: 'Supprimer la copie' }).click();
   await dialog.getByRole('button', { name: 'Supprimer définitivement' }).click();
   await expect(page.getByRole('heading', { name: 'Points · Copie A' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Copie B', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Copie B\s/ })).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Moyenne du devoir' })).toContainText('0 copies entièrement notées sur 1');
   await page.reload();
   await openNotebook(page);
   await expect(page.getByRole('heading', { name: 'Points · Copie A' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Copie B', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Copie B\s/ })).toHaveCount(0);
   await expect(page.getByLabel(secondPoint)).toHaveValue('');
   await page.getByRole('button', { name: 'Supprimer la copie' }).click();
   await expect(dialog).toContainText('ne contient aucune note');
@@ -1058,7 +1058,7 @@ test('renommer un étudiant conserve les points et le nouveau nom après actuali
   await page.reload();
   await openNotebook(page);
   await expect(page.getByRole('heading', { name: 'Points · Noa Dupont' })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Noah', exact: true })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: /^Noah\s/ })).toHaveCount(0);
   await expect(page.getByLabel(firstPoint)).toHaveValue('0');
   await expect(page.getByLabel(secondPoint)).toHaveValue('2');
   await expect(page.getByLabel(/3\. /)).toHaveValue('1');
@@ -1119,7 +1119,7 @@ test('automatically fills both a roster and a blank Excel template without sendi
   await page.getByLabel(secondPoint).fill('1,5');
   await page.getByLabel(secondPoint).press('Enter');
   await page.getByRole('button', { name: 'Résultats détaillés' }).click();
-  await page.getByRole('button', { name: 'Remplir mon classeur Excel' }).click();
+  await page.getByRole('button', { name: 'Exporter vers Excel' }).click();
   const region = page.getByRole('region', { name: 'Classeur de notes' });
   const file = region.getByLabel('Classeur Excel');
   await file.setInputFiles({ name: 'illisible.xlsx', mimeType: 'application/octet-stream', buffer: Buffer.from('pas un classeur') });
@@ -1197,8 +1197,8 @@ test('resumes the active copy from home and filters the roster without hiding qu
   await addCopy(page, 'Lucie');
   await addCopy(page, 'Inès');
   await page.getByLabel('Rechercher une copie').fill('luc');
-  await expect(page.getByRole('button', { name: 'Lucie', exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Inès', exact: true })).toBeHidden();
+  await expect(page.getByRole('button', { name: /^Lucie\s/ })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Inès\s/ })).toBeHidden();
   await expect(page.locator('.voice-notebook-score')).toHaveCount(3);
   await page.getByRole('navigation', { name: 'Fil d’Ariane' }).getByText('Mes devoirs').click();
   await expect(page.locator('.recent-notebook')).toContainText('Inès');

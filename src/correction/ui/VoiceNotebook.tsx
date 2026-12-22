@@ -583,18 +583,16 @@ function OpenNotebook({ loadCorrection, exportPdf, onCorrectCopies, pendingJobs 
             <ul className="voice-notebook-copies">
               {results.rows.filter(row => row.label.toLocaleLowerCase('fr').includes(search.trim().toLocaleLowerCase('fr'))).map((row) => {
                 const selected = row.id === book.activeCopyId;
-                const nameId = `voice-copy-label-${row.id}`;
-                const noteId = `voice-copy-note-${row.id}`;
                 return <li key={row.id}>
                   <Button variant="row" onClick={() => {
                     if (update(current => selectNotebookCopy(current, row.id), undefined, true)) studentHeading.current?.focus();
                   }}
-                    disabled={locked} aria-pressed={selected} aria-labelledby={nameId} aria-describedby={noteId}>
+                    disabled={locked} aria-pressed={selected}>
                     <span className="voice-notebook-copy-label">
-                      <span id={nameId}>{row.label}</span>
-                      {selected && <small aria-hidden="true">Copie active</small>}
+                      <span>{row.label}</span>
+                      {selected && <small>Copie active</small>}
                     </span>
-                    <span id={noteId} className="voice-notebook-copy-note">
+                    <span className="voice-notebook-copy-note">
                       {row.total !== null ? `${number.format(row.total)} / ${number.format(results.max)}` : <>
                         {row.answered ? 'En cours' : 'À corriger'}
                         {!!row.answered && <small>{row.answered} / {book.questions.length} questions notées</small>}
@@ -648,7 +646,7 @@ function OpenNotebook({ loadCorrection, exportPdf, onCorrectCopies, pendingJobs 
                 </Button>
               </div>}
             </div>
-            <section className="voice-notebook-desk" data-review={!!correction && display !== 'hidden'} aria-labelledby="voice-notebook-dictation">
+            <section className="voice-notebook-desk" data-configured={micConfigured} data-review={!!correction && display !== 'hidden'} aria-labelledby="voice-notebook-dictation">
               <header className="voice-notebook-desk-heading">
                 <div className="voice-notebook-desk-title">
                   <div className="voice-notebook-title-line" data-busy={stage !== null}>
@@ -765,7 +763,7 @@ function OpenNotebook({ loadCorrection, exportPdf, onCorrectCopies, pendingJobs 
               </div>
               {selected && <div className="ds-action-group gb-question-nav">
                 {sections.map(item => <Button key={item.id} variant={selected === item ? 'primary' : 'outline'}
-                  aria-label={'Question ' + item.number + ' · ' + item.label}
+                  aria-label={'Q' + item.number + ' · ' + item.label}
                   aria-pressed={selected === item} onClick={() => {
                     setSection(item.id);
                     studentHeading.current?.focus();

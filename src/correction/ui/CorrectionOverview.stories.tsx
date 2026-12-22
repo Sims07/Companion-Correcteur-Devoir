@@ -71,6 +71,7 @@ function SuiviFictif({ mode }: { mode: Mode }) {
       onReviewNextCopy={() => signal('vérification de la prochaine copie')}
     >
       {expanded && <section id="teacher-copy-intake" className="panel" aria-label="Ajout de copies fictives">
+        <button type="button" onClick={() => setExpanded(false)}>Fermer</button>
         Le formulaire réel d’ajout est présenté dans « Parcours enseignant/Ajouter des copies ».
       </section>}
     </CorrectionOverview>

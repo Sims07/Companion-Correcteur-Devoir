@@ -500,6 +500,7 @@ test('biologie · importer un lot depuis la saisie et revenir sans changer le mo
   await page.getByRole('rowheader').getByRole('button', { name: 'Devoir de biologie' }).click();
   await button('Corriger avec l’IA').click();
   await expect(page.locator('.gb-open #teacher-copy-intake')).toBeVisible();
+  await expect(page.getByRole('button', { name: /^Fermer( l’ajout)?$/ })).toHaveCount(1);
   await expect(page.locator('.topbar')).toHaveCount(0);
   await expect(page.getByRole('navigation', { name: 'Rubriques du devoir' }).getByRole('button')).toHaveCount(4);
   await expect(button('Correction IA')).toHaveAttribute('aria-pressed', 'true');
@@ -839,7 +840,7 @@ test('carnet · vingt sous-questions alignées et accès direct aux copies depui
   await scores.first().fill('0');
   await scores.first().press('Enter');
   await expect(page.locator('.voice-total')).toContainText('0 / 20');
-  await button('Question 4 · Phase 4').click();
+  await button('Q4 · Phase 4').click();
   await expect(page.locator('#voice-point-19')).toBeVisible();
   await button('Toutes les questions').click();
   await expect(scores).toHaveCount(20);
@@ -871,4 +872,20 @@ test('carnet · la liste de 32 copies défile sans déplacer le sujet et les act
   await expect(panel.getByText('Copie-32.png', { exact: true })).toBeInViewport();
   await expect(panel.getByRole('button', { name: 'Remplacer le sujet' })).toBeInViewport();
   await expect(panel.getByRole('button', { name: 'Ajouter et corriger' })).toBeInViewport({ ratio: 1 });
+});
+
+test('carnet mobile · exemple identifiable et quatre rubriques réparties sur deux lignes', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('/');
+  await expect(page.getByText('Barème d’exemple', { exact: true })).toBeVisible();
+  await expect(page.locator('.gb-tools kbd')).toHaveCount(0);
+  await page.getByRole('rowheader').getByRole('button', { name: 'Devoir de biologie' }).click();
+  const tabs = page.getByRole('navigation', { name: 'Rubriques du devoir' }).getByRole('button');
+  await expect(tabs).toHaveCount(4);
+  const positions = await tabs.evaluateAll(items => items.map(item => item.getBoundingClientRect().top));
+  expect(positions[0]).toBe(positions[1]);
+  expect(positions[2]).toBe(positions[3]);
+  expect(positions[2]).toBeGreaterThan(positions[0]);
+  await expect(page.locator('.voice-shortcut')).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
