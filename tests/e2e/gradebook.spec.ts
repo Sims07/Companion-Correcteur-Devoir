@@ -391,10 +391,8 @@ test('l’intercalaire suit la classe de chaque année sans modifier les noms en
   }
 });
 
-test('une correction archivée remonte dans le carnet, suit le barème de travail et rouvre le PDF historique', async ({ page }) => {
-  await page.goto('/');
-  await waitForSavedDemo(page);
-  await page.evaluate(async () => {
+async function seedArchivedCopies(page: Page, count: number) {
+  await page.evaluate(async count => {
     const key = 'companion-correcteur:assignments:v1';
     const assignments = JSON.parse(localStorage.getItem(key)!);
     const [assignment] = assignments;
@@ -413,8 +411,8 @@ test('une correction archivée remonte dans le carnet, suit le barème de travai
     });
     try {
       const tx = db.transaction('local-corrections', 'readwrite');
-      tx.objectStore('local-corrections').put({
-        id: 'archive-mia', assignmentId: assignment.id, assignmentTitle: assignment.title, label: 'Mia',
+      for (let i = 0; i < count; i++) tx.objectStore('local-corrections').put({
+        id: `archive-mia-${i}`, assignmentId: assignment.id, assignmentTitle: assignment.title, label: i ? `Copie ${i}` : 'Mia',
         createdAt: '2026-12-16T08:00:00Z', updatedAt: '2026-12-16T08:00:00Z', rubricTitle: rubric.title,
         rubricFingerprint: 'synthetic', snapshot: {
           assignmentTitle: assignment.title, rubric, question: 'Question fictive',
@@ -429,7 +427,32 @@ test('une correction archivée remonte dans le carnet, suit le barème de travai
         tx.onerror = () => reject(tx.error);
       });
     } finally { db.close(); }
-  });
+  }, count);
+}
+
+test('les notes finales restent lisibles au défilement de 18 copies corrigées', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto('/');
+  await waitForSavedDemo(page);
+  await seedArchivedCopies(page, 18);
+  await page.reload();
+  await page.getByRole('rowheader').getByRole('button', { name: 'Devoir de biologie' }).click();
+  await page.getByRole('button', { name: 'Corriger avec l’IA', exact: true }).click();
+  const rows = page.locator('.gb-open .copy-overview-grid .correction-series-card');
+  await expect(rows).toHaveCount(18);
+  await rows.last().scrollIntoViewIfNeeded();
+  await expect(rows.last().getByText('Note finale')).toBeInViewport();
+  expect(await rows.evaluateAll(items => items.every(item => {
+    const row = item.getBoundingClientRect();
+    const score = item.querySelector('.correction-series-card-score strong')!.getBoundingClientRect();
+    return score.height > 0 && score.top >= row.top && score.bottom <= row.bottom;
+  }))).toBe(true);
+});
+
+test('une correction archivée remonte dans le carnet, suit le barème de travail et rouvre le PDF historique', async ({ page }) => {
+  await page.goto('/');
+  await waitForSavedDemo(page);
+  await seedArchivedCopies(page, 1);
   await page.reload();
   const assessment = page.getByRole('row', { name: /Devoir de biologie/ });
   await expect(assessment).toContainText('1/1 copie notée');

@@ -313,7 +313,7 @@
  * follows the teacher's workflow; shared Button owns every control's appearance. */
 .teacher-flow-shell .copy-overview-grid {
   grid-template-columns: minmax(0, 1fr);
-  grid-auto-rows: auto;
+  grid-auto-rows: max-content;
 }
 .teacher-flow-shell .copy-overview-grid > li.correction-series-card {
   display: grid;
