@@ -480,3 +480,19 @@
 .voice-notebook[data-gradebook=true] .voice-notebook-desk[data-review=true] h3 {
   font-size: 1rem;
 }
+
+.gb-question-start {
+  scroll-margin-block-start: var(--ds-space-3);
+}
+.voice-notebook-points .gb-question-nav {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  background: var(--ds-color-surface);
+  padding-block: var(--ds-space-2);
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  overflow-x: auto;
+  min-inline-size: 0;
+}
+.gb-question-nav > button { flex: none; }
