@@ -10,7 +10,7 @@ export function notebookSections(questions: NotebookQuestion[], points: Record<s
     items.push(question);
     groups.set(key, items);
   }
-  return Array.from(groups, ([id, items], index) => {
+  const sections = Array.from(groups, ([id, items], index) => {
     const heading = items[0].parent ?? items[0];
     const scores = items.flatMap(item => Object.hasOwn(points, item.id) ? [points[item.id]] : []);
     return {
@@ -19,5 +19,13 @@ export function notebookSections(questions: NotebookQuestion[], points: Record<s
       total: scores.length ? sumGradeScores(scores) : null,
       missing: items.length - scores.length,
     };
+  });
+  // Keep the rubric number, distinguishing repeated shortcuts in display order.
+  const seen = new Map<string, number>();
+  return sections.map(section => {
+    const number = String(section.number);
+    const occurrence = (seen.get(number) ?? 0) + 1;
+    seen.set(number, occurrence);
+    return occurrence === 1 ? section : { ...section, number: number + ' (' + occurrence + ')' };
   });
 }
