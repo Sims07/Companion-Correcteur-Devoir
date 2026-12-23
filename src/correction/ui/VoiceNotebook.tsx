@@ -392,6 +392,11 @@ function OpenNotebook({ loadCorrection, exportPdf, onCorrectCopies, pendingJobs 
     }
   }
 
+  const questionStart = useRef<HTMLDivElement>(null);
+  function navigateQuestion(id: string) {
+    setSection(id);
+    requestAnimationFrame(() => questionStart.current?.scrollIntoView?.({ block: 'start' }));
+  }
   const studentHeading = useRef<HTMLHeadingElement>(null);
   const focusedCorrection = useRef<string | undefined>(undefined);
   useEffect(() => {
@@ -555,12 +560,12 @@ function OpenNotebook({ loadCorrection, exportPdf, onCorrectCopies, pendingJobs 
           {sections.length > 1 && <nav className="gb-questions" aria-label="Questions du barème">
             <h3>Questions</h3>
             {sections.map(item => <Button key={item.id} variant={selected === item ? 'outline' : 'quiet'}
-              aria-pressed={selected === item} onClick={() => setSection(item.id)}>
+              aria-pressed={selected === item} onClick={() => navigateQuestion(item.id)}>
               <span>Q{item.number} · {item.label}</span>
               <small>{item.total === null ? '—' : number.format(item.total)} / {number.format(item.maximum)}
                 {item.missing ? ' · ' + item.missing + ' à saisir' : ' · ✓'}</small>
             </Button>)}
-            <Button variant="quiet" aria-pressed={!selected} onClick={() => setSection('all')}>Toutes les questions</Button>
+            <Button variant="quiet" aria-pressed={!selected} onClick={() => navigateQuestion('all')}>Toutes les questions</Button>
           </nav>}
           <h3 id="voice-notebook-copies" aria-label="Copies du devoir">Copies</h3>
           <form className="voice-notebook-add-copy" onSubmit={addCopy}>
@@ -708,6 +713,12 @@ function OpenNotebook({ loadCorrection, exportPdf, onCorrectCopies, pendingJobs 
                 </div>
                 {filtered && !losses.length && <p role="status">Aucun point perdu sur les questions notées.</p>}
               </>}
+              <div ref={questionStart} className="gb-question-start" />
+              {selected && <nav aria-label="Accès rapide aux questions" className="ds-action-group gb-question-nav">
+                {sections.map(item => <Button key={item.id} variant={selected === item ? 'primary' : 'outline'}
+                  aria-label={'Q' + item.number + ' · ' + item.label}
+                  aria-pressed={selected === item} onClick={() => navigateQuestion(item.id)}>Q{item.number}</Button>)}
+              </nav>}
               <div className="voice-notebook-input-grid">
                 {book.questions.map((question, index) => {
                   if (selected && !selected.items.includes(question)) return null;
@@ -761,14 +772,6 @@ function OpenNotebook({ loadCorrection, exportPdf, onCorrectCopies, pendingJobs 
                   </div></Fragment>;
                 })}
               </div>
-              {selected && <div className="ds-action-group gb-question-nav">
-                {sections.map(item => <Button key={item.id} variant={selected === item ? 'primary' : 'outline'}
-                  aria-label={'Q' + item.number + ' · ' + item.label}
-                  aria-pressed={selected === item} onClick={() => {
-                    setSection(item.id);
-                    studentHeading.current?.focus();
-                  }}>Q{item.number}</Button>)}
-              </div>}
               {gradebook && nextCopy && <Button className="gb-next" disabled={locked} onClick={() => {
                 if (update(current => selectNotebookCopy(current, nextCopy.id), undefined, true)) {
                   setSearch('');

@@ -863,7 +863,17 @@ test('carnet · vingt sous-questions alignées et accès direct aux copies depui
   await scores.first().fill('0');
   await scores.first().press('Enter');
   await expect(page.locator('.voice-total')).toContainText('0 / 20');
+  const quick = page.getByRole('navigation', { name: 'Accès rapide aux questions' });
+  await expect(quick).toBeInViewport();
+  expect(await quick.evaluate(nav => nav.getBoundingClientRect().bottom <=
+    document.querySelector('.voice-notebook-score input')!.getBoundingClientRect().top)).toBe(true);
+  await page.setViewportSize({ width: 1366, height: 420 });
+  await scores.last().evaluate(input => input.scrollIntoView({ block: 'end' }));
+  await expect(quick).toBeInViewport();
   await button('Q4 · Phase 4').click();
+  await expect(scores.first()).toBeInViewport();
+  await expect(quick).toBeInViewport();
+  await page.setViewportSize({ width: 1366, height: 768 });
   await expect(page.locator('#voice-point-19')).toBeVisible();
   await button('Toutes les questions').click();
   await expect(scores).toHaveCount(20);
