@@ -60,7 +60,7 @@ jobs:
           cargo +stable build --release --locked --target x86_64-apple-darwin
           mkdir -p package
           lipo -create target/aarch64-apple-darwin/release/companion-scan-server target/x86_64-apple-darwin/release/companion-scan-server -output package/companion-scan-server
-          lipo -verify_arch arm64 x86_64 package/companion-scan-server
+          lipo package/companion-scan-server -verify_arch arm64 x86_64
           cp macos/Demarrer-Companion-Scan.command README.md package/
           chmod +x package/companion-scan-server package/Demarrer-Companion-Scan.command
           (cd package && shasum -a 256 companion-scan-server > SHA256.txt && zip -q ../Companion-Scan-macOS.zip *)
