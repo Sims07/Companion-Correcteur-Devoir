@@ -28,7 +28,7 @@ export default defineConfig({
       testMatch: [
         '**/gradebook.spec.ts', '**/voice-notebook.spec.ts', '**/network-inspector.spec.ts',
         '**/application-theme.spec.ts', '**/teacher-navigation-accessibility.spec.ts', '**/subcriterion-review.spec.ts',
-        '**/correction-mixed-methods.spec.ts', '**/lab-configuration-promotion.spec.ts', '**/radar-promotion.spec.ts', '**/radar-saved-configuration.spec.ts',
+        '**/continuity-scan-probe.spec.ts', '**/correction-mixed-methods.spec.ts', '**/lab-configuration-promotion.spec.ts', '**/radar-promotion.spec.ts', '**/radar-saved-configuration.spec.ts',
       ],
       use: { ...devices['Desktop Safari'] },
     },
