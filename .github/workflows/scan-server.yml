@@ -1,0 +1,71 @@
+name: Scan server macOS
+on:
+  pull_request:
+    paths:
+      - 'services/scan-server/**'
+      - 'src/evaluation/adapters/scan/**'
+      - 'src/evaluation/ports/scanRelay.ts'
+      - 'src/evaluation/ui/ScanRelayContext.tsx'
+      - 'src/main.tsx'
+      - 'src/evaluation/ui/components/LocalScanProbe.tsx'
+      - 'src/shell/ui/laboratory/LaboratoryConfiguration.tsx'
+      - 'tests/e2e/continuity-scan-probe.spec.ts'
+      - '.github/workflows/scan-server.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'services/scan-server/**'
+      - 'src/evaluation/adapters/scan/**'
+      - 'src/evaluation/ports/scanRelay.ts'
+      - 'src/evaluation/ui/ScanRelayContext.tsx'
+      - 'src/main.tsx'
+      - 'src/evaluation/ui/components/LocalScanProbe.tsx'
+      - '.github/workflows/scan-server.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  transport:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
+      - working-directory: services/scan-server
+        run: |
+          cargo +stable fmt --check
+          cargo +stable clippy --locked --all-targets -- -D warnings
+          cargo +stable test --locked
+          cargo +stable build --locked
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium webkit
+      - name: Install local HTTPS proxy
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y caddy
+      - name: Real relay and two browser pages over HTTPS
+        run: bash services/scan-server/test-browser.sh
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup toolchain install stable --profile minimal --target aarch64-apple-darwin --target x86_64-apple-darwin
+      - name: Test native build and compile universal binary
+        working-directory: services/scan-server
+        run: |
+          cargo +stable test --locked
+          cargo +stable build --release --locked --target aarch64-apple-darwin
+          cargo +stable build --release --locked --target x86_64-apple-darwin
+          mkdir -p package
+          lipo -create target/aarch64-apple-darwin/release/companion-scan-server target/x86_64-apple-darwin/release/companion-scan-server -output package/companion-scan-server
+          lipo -verify_arch arm64 x86_64 package/companion-scan-server
+          cp macos/Demarrer-Companion-Scan.command README.md package/
+          chmod +x package/companion-scan-server package/Demarrer-Companion-Scan.command
+          (cd package && shasum -a 256 companion-scan-server > SHA256.txt && zip -q ../Companion-Scan-macOS.zip *)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: companion-scan-macos
+          path: services/scan-server/Companion-Scan-macOS.zip
+          retention-days: 90

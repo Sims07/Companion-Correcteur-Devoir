@@ -9,6 +9,8 @@ import { RubricAuditProvider } from './correction/ui/RubricAuditContext.tsx';
 import { auditLocalRubric } from './correction/adapters/ai/localRubricAudit.ts';
 import { ScientificDiagramDraftProvider } from './shared/ui/ScientificDiagramDraftContext.tsx';
 import { loadScientificDiagramDraft, saveScientificDiagramDraft, clearScientificDiagramDraft } from './shared/adapters/storage/scientificDiagramDraft.ts';
+import { ScanRelayProvider } from './evaluation/ui/ScanRelayContext.tsx';
+import { scanRelayClient } from './evaluation/adapters/scan/scanRelayClient.ts';
 import { ExperimentTransportsProvider } from './evaluation/ui/ExperimentTransportsContext.tsx';
 import { sendLmStudioDiagramTurn } from './shared/adapters/ai/lmStudioDiagramChat.ts';
 import { sendLmStudioZoomDiagramTurn } from './shared/adapters/ai/lmStudioDiagramZoom.ts';
@@ -138,10 +140,12 @@ createRoot(document.getElementById('root')!).render(
     <BrowserOperationsProvider operations={browserOperations}>
     <RubricAuditProvider auditor={auditLocalRubric}>
     <ScientificDiagramDraftProvider repository={{ loadScientificDiagramDraft, saveScientificDiagramDraft, clearScientificDiagramDraft }}>
+    <ScanRelayProvider relay={scanRelayClient}>
     <ExperimentTransportsProvider transports={{ sendChat: sendLmStudioDiagramTurn, sendZoom: sendLmStudioZoomDiagramTurn, probeLogprobs: probeVisualLogprobs, readArrowPixels }}>
     <App voiceNotebook={voiceNotebook} experimentalLab={laboratory} publishedExecutionProfiles={publications} radarPromotions={radarPromotions} operationalStorage={operationalStorage} workspacePreferencesStorage={workspacePreferencesStorage} evaluationVision={evaluationVision} service={correctionWorkspaceService} archiveService={localCorrectionService} evaluationService={modelEvaluationService} diagramLabArchive={diagramLabArchive} storageDiagnosticsService={storageDiagnosticsService} backgroundCorrectionService={backgroundCorrectionService} diagramAnalysisService={scientificDiagramAnalysisService} />
     <LocalMemoryCompanion service={localCorrectionService} />
     </ExperimentTransportsProvider>
+    </ScanRelayProvider>
     </ScientificDiagramDraftProvider>
     </RubricAuditProvider>
     </BrowserOperationsProvider>
