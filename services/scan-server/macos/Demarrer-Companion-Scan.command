@@ -16,6 +16,11 @@ if [[ ! -x ./companion-scan-server ]]; then
   echo "Exécutable companion-scan-server absent ou non exécutable."
   exit 1
 fi
+if ! codesign --verify --strict ./companion-scan-server; then
+  echo "Signature du binaire Companion Scan invalide. Téléchargez le dernier ZIP vérifié."
+  echo "Ne désactivez pas les protections macOS."
+  exit 1
+fi
 host="${SCAN_HOST:-$(scutil --get LocalHostName).local}"
 if [[ ! "$host" =~ ^[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]; then
   echo "Nom d'hôte invalide."
@@ -49,6 +54,28 @@ CADDY
 caddy validate --config "$conf" --adapter caddyfile
 ./companion-scan-server &
 rust_pid=$!
+# Only start the public HTTPS endpoint after the local backend responds.
+ready=false
+for attempt in {1..15}; do
+  if ! kill -0 "$rust_pid" 2>/dev/null; then
+    rust_exit=0
+    wait "$rust_pid" || rust_exit=$?
+    echo "Le backend Rust s'est arrêté au démarrage (code $rust_exit)."
+    if [[ "$rust_exit" == 137 ]]; then
+      echo "macOS a interrompu le processus (SIGKILL). Vérifiez la signature ou les journaux système."
+    fi
+    exit 1
+  fi
+  if curl --silent --fail --max-time 1 http://127.0.0.1:8766/health >/dev/null; then
+    ready=true
+    break
+  fi
+  sleep 1
+done
+if [[ "$ready" != true ]]; then
+  echo "Le backend Rust ne répond pas sur le port local 8766."
+  exit 1
+fi
 caddy run --config "$conf" --adapter caddyfile &
 caddy_pid=$!
 echo "Relais : $SCAN_PUBLIC_URL"
