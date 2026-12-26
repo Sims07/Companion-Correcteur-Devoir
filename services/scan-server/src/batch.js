@@ -35,7 +35,7 @@ send.addEventListener("click", async () => {
         try{await post(`finish/${files.length}`,{},undefined);}finally{clearTimeout(timeout);}
         done=true;
         tone("success");
-        status.textContent=`${files.length} copie(s) envoyée(s). Attendez la confirmation d'import dans Companion avant de supprimer les PDF locaux.`;
+        status.textContent=`${files.length} copie(s) envoyée(s). Attendez la confirmation d'import dans Compagnon avant de supprimer les PDF locaux.`;
         input.value="";files=[];
     } catch (error) {
         tone("error");
