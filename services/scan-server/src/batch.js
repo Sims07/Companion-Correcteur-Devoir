@@ -3,12 +3,14 @@ const input = document.getElementById("files"), send = document.getElementById("
 const [id, token] = location.hash.slice(1).split(".");
 const valid = /^[0-9a-f]{64}$/.test(id || "") && /^[0-9a-f]{64}$/.test(token || "");
 let files = [], index = 0, controller, done = false;
+function tone(value) { status.className = "ds-status-notice ds-status-notice--" + value; }
 if (!valid) status.textContent = "Lien invalide. Scannez un nouveau QR code.";
 input.addEventListener("change", () => {
     files = Array.from(input.files);
     selection.textContent = `${files.length} PDF sélectionné(s)`;
     const validSelection = files.length > 0 && files.length <= 100 && files.every(file => /\.pdf$/i.test(file.name) && file.size > 0 && file.size <= 20 * 1024 * 1024) && files.reduce((total,file)=>total+file.size,0)<=128*1024*1024;
     send.disabled = !valid || !validSelection;
+    tone(validSelection ? "info" : "error");
     status.textContent = validSelection ? "Prêt à envoyer." : "Sélectionnez 1 à 100 PDF (20 Mio chacun, 128 Mio au total).";
 });
 stop.addEventListener("click", () => controller?.abort());
@@ -21,6 +23,7 @@ send.addEventListener("click", async () => {
     input.disabled = send.disabled = true;
     stop.hidden = false;
     controller = new AbortController();
+    tone("info");
     try {
         for (;index<files.length;index++) {
             const file=files[index];
@@ -31,9 +34,11 @@ send.addEventListener("click", async () => {
         const timeout=setTimeout(()=>controller?.abort(),10000);
         try{await post(`finish/${files.length}`,{},undefined);}finally{clearTimeout(timeout);}
         done=true;
+        tone("success");
         status.textContent=`${files.length} copie(s) envoyée(s). Attendez la confirmation d'import dans Companion avant de supprimer les PDF locaux.`;
         input.value="";files=[];
     } catch (error) {
+        tone("error");
         status.textContent=(error.name==="AbortError"?"Envoi interrompu.":`Envoi impossible : ${error.message}`)+" Appuyez sur Reprendre pour continuer sans renvoyer les fichiers confirmés.";
         send.textContent="Reprendre l’envoi";
     } finally {controller=undefined;stop.hidden=true;send.disabled=done;}

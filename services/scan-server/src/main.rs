@@ -257,9 +257,37 @@ async fn phone_script() -> impl IntoResponse {
         include_str!("phone.js"),
     )
 }
+async fn design_tokens() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
+        include_str!("../../../src/shared/ui/design-system/tokens.css"),
+    )
+}
+async fn design_controls() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
+        include_str!("../../../src/shared/ui/design-system/controls.css"),
+    )
+}
+async fn scan_layout() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
+        include_str!("scan-layout.css"),
+    )
+}
+async fn design_icon() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "image/png")],
+        include_bytes!("../../../public/icons/icon-192.png").as_slice(),
+    )
+}
 fn router(app: App, origin: HeaderValue) -> Router {
     Router::new()
         .route("/health", get(health))
+        .route("/design-tokens.css", get(design_tokens))
+        .route("/design-controls.css", get(design_controls))
+        .route("/scan-layout.css", get(scan_layout))
+        .route("/design-icon.png", get(design_icon))
         .route("/batch", get(batch::page))
         .route("/batch.js", get(batch::script))
         .route("/v2/batches", post(batch::pair))
@@ -276,7 +304,7 @@ fn router(app: App, origin: HeaderValue) -> Router {
         .layer(SetResponseHeaderLayer::overriding(header::CACHE_CONTROL, HeaderValue::from_static("no-store")))
         .layer(SetResponseHeaderLayer::overriding(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer")))
         .layer(SetResponseHeaderLayer::overriding(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff")))
-        .layer(SetResponseHeaderLayer::overriding(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; frame-ancestors 'none'")))
+        .layer(SetResponseHeaderLayer::overriding(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'none'; frame-ancestors 'none'")))
         .layer(CorsLayer::new()
             .allow_origin(origin)
             .allow_methods([Method::GET, Method::POST, Method::DELETE])

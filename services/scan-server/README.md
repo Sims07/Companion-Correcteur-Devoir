@@ -33,6 +33,8 @@ Si le certificat est acceptable mais Safari/PWA refuse encore l'accès local, te
 | GET /v2/batches/{id}/files/{index} | jeton du relais | octets, seulement après confirmation de fin |
 | DELETE /v2/batches/{id} | jeton du relais | libère le lot après import ou annulation |
 
+Les deux écrans mobiles embarquent directement les feuilles de tokens et de contrôles, ainsi que l’icône du Design System Companion : aucun appel externe n’est nécessaire.
+
 La santé du serveur annonce `batchApi: 2` sans casser `api: 1`. Aucun transfert de copie sur Internet ni correction IA déclenchée par le relais. Les PDF sont temporairement conservés en RAM ; le navigateur réutilise le service existant d'import et de stockage local des copies. Les métadonnées et les jetons ne figurent pas dans le diagnostic réseau.
 
 ## API v1

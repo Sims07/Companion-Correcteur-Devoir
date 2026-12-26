@@ -98,6 +98,10 @@ test.describe('Import de copies depuis un téléphone', () => {
     try {
       const phone = await context.newPage();
       await phone.goto(phoneUrl!);
+      const brand = await phone.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--ds-color-brand-700').trim());
+      expect(brand).toBe(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--ds-color-brand-700').trim()));
+      await expect(phone.getByRole('button',{name:'Envoyer les copies'})).toHaveCSS('background-color', 'rgb(161, 77, 55)');
+      await expect.poll(() => phone.locator('.scan-brand img').evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
       const pdf = new jsPDF(); pdf.text('Copie fictive A', 15, 20); pdf.addPage(); pdf.text('Deuxieme page',15,20);
       const pdf2 = new jsPDF(); pdf2.text('Copie fictive B',15,20);
       await phone.getByLabel('Copies (PDF)').setInputFiles([
