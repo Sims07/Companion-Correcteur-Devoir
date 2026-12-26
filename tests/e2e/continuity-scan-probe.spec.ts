@@ -50,6 +50,8 @@ test.describe('Relais Rust HTTPS réel', () => {
     const phoneContext = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width:390, height:844 }, isMobile:true, hasTouch:true });
     const phone = await phoneContext.newPage();
     await phone.goto(url!);
+    await expect(phone.getByRole('heading', { name: 'Envoyer un fichier à Compagnon' })).toBeVisible();
+    await expect(phone.locator('.scan-brand')).toHaveText('Compagnon');
     const bytes = Buffer.from('%PDF-1.7\n%Document fictif pour le test de transport\n');
     await phone.getByLabel('Fichier', { exact: true }).setInputFiles({ name:'essai.pdf', mimeType:'application/pdf', buffer:bytes });
     await phone.getByRole('button', { name:'Envoyer', exact:true }).click();
@@ -98,6 +100,8 @@ test.describe('Import de copies depuis un téléphone', () => {
     try {
       const phone = await context.newPage();
       await phone.goto(phoneUrl!);
+      await expect(phone.getByRole('heading', { name: 'Envoyer les copies à Compagnon' })).toBeVisible();
+      await expect(phone.locator('.scan-brand')).toHaveText('Compagnon');
       const brand = await phone.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--ds-color-brand-700').trim());
       expect(brand).toBe(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--ds-color-brand-700').trim()));
       await expect(phone.getByRole('button',{name:'Envoyer les copies'})).toHaveCSS('background-color', 'rgb(161, 77, 55)');
