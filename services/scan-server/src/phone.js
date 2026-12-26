@@ -7,7 +7,7 @@ const [id, token] = location.hash.slice(1).split(".");
 const validPair = /^[0-9a-f]{64}$/.test(id || "") && /^[0-9a-f]{64}$/.test(token || "");
 let controller;
 let sent = false;
-if (!validPair) status.textContent = "Lien invalide. Scannez un nouveau QR code dans Companion.";
+if (!validPair) status.textContent = "Lien invalide. Scannez un nouveau QR code dans Compagnon.";
 input.addEventListener("change", () => {
     send.disabled = !validPair || sent || !input.files.length;
     document.getElementById("selection").textContent = input.files[0]?.name || "";
@@ -38,7 +38,7 @@ send.addEventListener("click", async () => {
         if (!response.ok) throw new Error(await response.text());
         sent = true;
         status.className = "ds-status-notice ds-status-notice--success";
-        status.textContent = "Fichier envoyé. Vérifiez la réception sur Companion.";
+        status.textContent = "Fichier envoyé. Vérifiez la réception sur Compagnon.";
         input.value = "";
     } catch (error) {
         status.className = "ds-status-notice ds-status-notice--error";
