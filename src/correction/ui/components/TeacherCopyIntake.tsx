@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import type { ImageInput } from '../../ports/aiProvider.ts';
 import { CopyPageViewer } from './CopyPageViewer.tsx';
 import { CopyActionIcon } from './CopyActionIcon.tsx';
@@ -26,13 +26,15 @@ type Props = {
   onOpenDetailedCopy?: () => void;
   busy: boolean;
   rubricReady: boolean;
+  phoneBusy?: boolean;
+  renderPhoneImport?: (disabled: boolean, subjectFiles: File[]) => ReactNode;
 };
 
 /** One teacher entry point for importing one copy or a whole set. */
 export function TeacherCopyIntake({
   grouping, onGroupingChange, studentLabel, onStudentLabelChange,
   hasTeacherAnnotations, onTeacherAnnotationsChange, onImport, canStart,
-  onClose, onOpenDetailedCopy, busy, rubricReady, subject,
+  onClose, onOpenDetailedCopy, busy, rubricReady, subject, phoneBusy, renderPhoneImport,
 }: Props) {
   const [files, setFiles] = useState<File[]>([]);
   const [preview, setPreview] = useState<number | null>(null);
@@ -121,12 +123,13 @@ export function TeacherCopyIntake({
           accept="image/jpeg,image/png,image/webp,application/pdf,.pdf"
           multiple
           displaySelectedFiles={grouping !== 'group-files'}
-          disabled={busy}
+          disabled={busy || phoneBusy}
           onFilesSelected={selected => setFiles(selected ? Array.from(selected) : [])}
           title={grouping === 'group-files' ? 'Choisir les pages de cette copie' : 'Choisir les copies'}
           description={grouping === 'group-files' ? 'Les fichiers sélectionnés formeront une seule copie.' : 'Chaque fichier est une copie. Les PDF multipages restent regroupés.'}
           actionLabel={files.length ? 'Modifier la sélection' : grouping === 'group-files' ? 'Choisir les pages' : 'Ajouter des copies'}
         />}
+        {rubricReady && renderPhoneImport?.(busy || missingSubject || files.length > 0, separate ? subjectFiles : [])}
         {rubricReady && files.length > 0 && <div>
           <p className="teacher-copy-intake-footer" role="status">{files.length} fichier{files.length > 1 ? 's' : ''} → {copies} copie{copies > 1 ? 's' : ''}</p>
           {grouping === 'group-files' && <ol className="teacher-copy-intake-order" aria-label="Ordre des fichiers de la copie">
@@ -142,8 +145,8 @@ export function TeacherCopyIntake({
           </ol>}
           <p className="teacher-copy-intake-footer">Pour vérifier l’ordre et l’orientation des pages d’abord, ajoutez les copies sans lancer l’IA.</p>
           <div className="teacher-copy-intake-actions">
-            <Button type="button" variant="secondary" disabled={busy || missingSubject} onClick={() => { void submit(false); }}>Ajouter sans corriger</Button>
-            <Button type="button" disabled={busy || missingSubject || !canStart} onClick={() => { void submit(true); }}>{busy ? 'Ajout en cours…' : 'Ajouter et corriger'}</Button>
+            <Button type="button" variant="secondary" disabled={busy || phoneBusy || missingSubject} onClick={() => { void submit(false); }}>Ajouter sans corriger</Button>
+            <Button type="button" disabled={busy || phoneBusy || missingSubject || !canStart} onClick={() => { void submit(true); }}>{busy ? 'Ajout en cours…' : 'Ajouter et corriger'}</Button>
           </div>
           {!canStart && <p className="teacher-copy-intake-footer">Configurez l’IA pour lancer la correction.</p>}
         </div>}

@@ -1,4 +1,5 @@
 import { annotateSessionNetworkRequest, completeSessionNetworkRequest } from '../../../shared/ports/networkRequestMetadata.ts';
+import type { ScanBatchRelay } from '../../ports/scanBatch.ts';
 import type { Pairing, ScanFile, ScanConnection, ScanRelay } from '../../ports/scanRelay.ts';
 
 async function request(connection: ScanConnection, path: string, method: string, signal?: AbortSignal): Promise<Response> {
@@ -52,4 +53,39 @@ export async function closeScan(connection: ScanConnection, id: string, ack: boo
   await request(connection, '/v1/sessions/' + id + (ack ? '/ack' : ''), 'DELETE', signal);
 }
 
-export const scanRelayClient: ScanRelay = { verify: verifyScan, pair: pairScan, status: statusScan, receive: receiveScan, close: closeScan };
+const batch: ScanBatchRelay = {
+  async pair(connection, signal) {
+    const health = await (await request(connection, '/health', 'GET', signal)).json();
+    if (health.service !== 'companion-scan-server' || health.batchApi !== 2) throw new Error('Installez la nouvelle version du relais Companion Scan (import en série).');
+    const result = await (await request(connection, '/v2/batches', 'POST', signal)).json() as Pairing;
+    const phone = new URL(result.phoneUrl);
+    if (!/^[a-f0-9]{64}$/.test(result.id) || phone.origin !== connection.origin || phone.pathname !== '/batch'
+      || phone.search || phone.username || phone.password || !phone.hash.startsWith('#' + result.id + '.')
+      || !/^[a-f0-9]{64}$/.test(phone.hash.split('.')[1] ?? '') || !Number.isInteger(result.expiresInSeconds)
+      || result.expiresInSeconds <= 0 || result.expiresInSeconds > 900 || typeof result.qrSvg !== 'string' || result.qrSvg.length > 200_000) {
+      throw new Error('Réponse d’appairage du relais invalide.');
+    }
+    return result;
+  },
+  async status(connection, id, signal) {
+    const result = await (await request(connection, '/v2/batches/' + id, 'GET', signal)).json();
+    if (!Array.isArray(result.files) || result.files.length > 100 || typeof result.finished !== 'boolean') throw new Error('Lot invalide.');
+    let total = 0;
+    const files = result.files.map((file: ScanFile) => {
+      if (!file || typeof file.name !== 'string' || !file.name.length || file.name.length > 768 || !Number.isInteger(file.size)
+        || file.size < 1 || file.size > 20 * 1024 * 1024 || file.mime !== 'application/pdf') throw new Error('Métadonnées PDF invalides.');
+      total += file.size;
+      return { ...file, name: decodeURIComponent(file.name).replace(/[\\/\u0000-\u001f]/g, '_') };
+    });
+    if (total > 128 * 1024 * 1024 || (result.finished && !files.length)) throw new Error('Lot invalide.');
+    return { files, finished: result.finished };
+  },
+  async receive(connection, id, index, file, signal) {
+    const blob = await (await request(connection, '/v2/batches/' + id + '/files/' + index, 'GET', signal)).blob();
+    if (blob.size !== file.size || blob.type !== file.mime) throw new Error('PDF reçu incomplet.');
+    return blob;
+  },
+  async close(connection, id, signal) { await request(connection, '/v2/batches/' + id, 'DELETE', signal); },
+};
+
+export const scanRelayClient: ScanRelay = { batch, verify: verifyScan, pair: pairScan, status: statusScan, receive: receiveScan, close: closeScan };

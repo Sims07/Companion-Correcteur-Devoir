@@ -39,7 +39,7 @@ export function createSeriesIntake({
   const { backgroundService } = correctionQueueService;
   const { setReviewMessage } = copyReview;
 
-  async function enqueueBackgroundCopy(files: FileList | readonly File[] | null, start?: boolean, subjectFiles?: File[]): Promise<boolean> {
+  async function enqueueBackgroundCopy(files: FileList | readonly File[] | null, start?: boolean, subjectFiles?: File[], groupingOverride?: 'each-file' | 'group-files'): Promise<boolean> {
     const activeSettings = isScientificDiagramAssignment ? teacherDiagramSettings : teacherSettings;
     const { endpoint, apiCompatible, apiKey, visionModel = '', analysisModel = '', thinking: analysisThinking = false,
       correctionMethod = 'generative' } = activeSettings;
@@ -59,16 +59,17 @@ export function createSeriesIntake({
       const reference = replacement ?? (separateSubject || isScientificDiagramAssignment ? subjectImages : []);
       const referenceText = !replacement && (separateSubject || isScientificDiagramAssignment) ? subjectTranscription : null;
       const selectedFiles = Array.from(files);
-      const fileGroups = seriesGroupingMode === 'group-files' ? [selectedFiles] : selectedFiles.map((file) => [file]);
+      const effectiveGrouping = groupingOverride ?? seriesGroupingMode;
+      const fileGroups = effectiveGrouping === 'group-files' ? [selectedFiles] : selectedFiles.map((file) => [file]);
       const now = new Date().toISOString();
       const firstCopyNumber = backgroundJobs.length + 1;
       const jobs = streamBatchCopies(
         fileGroups,
         (selected) => service.prepareFiles(selected),
         (group, prepared, index) => {
-          const label = backgroundCopyLabel.trim() && (seriesGroupingMode === 'group-files' || group.length === 1 && selectedFiles.length === 1)
+          const label = backgroundCopyLabel.trim() && (!groupingOverride && (effectiveGrouping === 'group-files' || group.length === 1 && selectedFiles.length === 1))
             ? backgroundCopyLabel.trim()
-            : seriesGroupingMode === 'group-files'
+            : effectiveGrouping === 'group-files'
               ? `Copie ${firstCopyNumber + index}`
               : group[0].name || `Copie ${firstCopyNumber + index}`;
           return createBackgroundCorrection({

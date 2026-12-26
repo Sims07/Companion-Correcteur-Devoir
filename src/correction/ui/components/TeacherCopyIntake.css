@@ -65,3 +65,5 @@
 .gb-open .teacher-copy-intake-header .ds-button { display:none; }
 .gb-open .copy-overview-grid { max-height:55vh; overflow:auto; }
 .gb-open .copy-overview { padding-top:var(--ds-space-2); gap:var(--ds-space-2); }
+.teacher-copy-intake-phone { display: grid; gap: var(--ds-space-2); align-content: start; }
+.teacher-copy-intake-phone img { max-width: 100%; height: auto; }

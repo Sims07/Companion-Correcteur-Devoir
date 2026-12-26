@@ -1,3 +1,5 @@
+import { PhoneCopyImport, useScanBatchState } from '../scan/PhoneCopyImport.tsx';
+import { isScanBusy } from '../scan/scanBatchTask.ts';
 import { NotebookCopyFrame } from '../../../correction/ui/NotebookTabs.tsx';
 import { locationOf } from '../../../correction/domain/gradebook.ts';
 import { backgroundCorrectionStatusLabel } from '../../../correction/domain/backgroundCorrection.ts';
@@ -17,6 +19,7 @@ export function AssignmentOverview({
   'copyNavigator' | 'operationStop' | 'seriesRetries' | 'queueViewer' | 'archiveEditor' | 'reviewReadiness' |
   'seriesIntake' | 'teacherModels'
 >) {
+  const scanBatch = useScanBatchState();
   const { interfaceMode } = workspaceRoute;
   const {
     teacherStep, assessmentDate, classLabel, educationLevel, assessmentType, assignmentTitle,
@@ -63,6 +66,7 @@ export function AssignmentOverview({
         onStats={() => { returnToNotebook(); setStartWithResults(true); }}
         onRubric={() => { restoreCurrentAssignmentSettings(); setShowCopyIntake(false); setTeacherStep('rubric'); }}
         onSettings={() => setShowAiSettings(true)}>
+      {scanBatch.assignmentId === activeAssignmentId && !showCopyIntake && scanBatch.message && <StatusNotice tone={scanBatch.phase === 'failed' ? 'error' : scanBatch.phase === 'success' ? 'success' : 'info'}>{scanBatch.message}{isScanBusy(scanBatch) && <Button variant="quiet" onClick={() => setShowCopyIntake(true)}>Voir le transfert</Button>}</StatusNotice>}
       {notebookOverview && writtenRubric.criteria.length < rubric.criteria.length && <StatusNotice tone="info">
         Seules les réponses écrites sont proposées par l’IA. Complétez les schémas dans le carnet.
       </StatusNotice>}
@@ -145,6 +149,9 @@ export function AssignmentOverview({
           label: subjectImages[0]?.fileName, pages: subjectImages,
         }}
         onImport={enqueueBackgroundCopy}
+        phoneBusy={scanBatch.assignmentId === activeAssignmentId && isScanBusy(scanBatch)}
+        renderPhoneImport={(disabled, referenceFiles) => <PhoneCopyImport assignmentId={activeAssignmentId} title={assignmentTitle}
+          disabled={disabled} onImport={files => enqueueBackgroundCopy(files, false, referenceFiles, 'each-file')} />}
         canStart={Boolean(teacherExecution) && !diagramIssue}
         onClose={() => setShowCopyIntake(false)}
         onOpenDetailedCopy={fromNotebook ? undefined : () => { setShowCopyIntake(false); void startNextCopy({ forceNew: true }); }}
