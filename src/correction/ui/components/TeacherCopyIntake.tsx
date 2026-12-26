@@ -129,7 +129,7 @@ export function TeacherCopyIntake({
           description={grouping === 'group-files' ? 'Les fichiers sélectionnés formeront une seule copie.' : 'Chaque fichier est une copie. Les PDF multipages restent regroupés.'}
           actionLabel={files.length ? 'Modifier la sélection' : grouping === 'group-files' ? 'Choisir les pages' : 'Ajouter des copies'}
         />}
-        {rubricReady && renderPhoneImport?.(busy || missingSubject || files.length > 0, separate ? subjectFiles : [])}
+        {rubricReady && (files.length === 0 || phoneBusy) && renderPhoneImport?.(busy || missingSubject || files.length > 0, separate ? subjectFiles : [])}
         {rubricReady && files.length > 0 && <div>
           <p className="teacher-copy-intake-footer" role="status">{files.length} fichier{files.length > 1 ? 's' : ''} → {copies} copie{copies > 1 ? 's' : ''}</p>
           {grouping === 'group-files' && <ol className="teacher-copy-intake-order" aria-label="Ordre des fichiers de la copie">
