@@ -8,7 +8,7 @@
 - [CONTRIBUTING_AI_AND_TESTING](guides/CONTRIBUTING_AI_AND_TESTING.md)
 - [pwa](guides/pwa.md)
 - [Carnet vocal de correction](guides/voice-notebook.md)
-- [Relais de numérisation local (pilote)](../services/scan-server/README.md)
+- [Relais de numérisation local (transfert et import groupé)](../services/scan-server/README.md)
 
 ## Références techniques
 

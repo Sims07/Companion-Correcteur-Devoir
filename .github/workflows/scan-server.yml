@@ -3,6 +3,12 @@ on:
   pull_request:
     paths:
       - 'services/scan-server/**'
+      - 'src/shared/ui/design-system/tokens.css'
+      - 'src/shared/ui/design-system/controls.css'
+      - 'public/icons/icon-192.png'
+      - 'src/evaluation/ports/scanBatch.ts'
+      - 'src/shell/ui/scan/**'
+      - 'src/shell/ui/assignments/AssignmentOverview.tsx'
       - 'src/evaluation/adapters/scan/**'
       - 'src/evaluation/ports/scanRelay.ts'
       - 'src/evaluation/ui/ScanRelayContext.tsx'
@@ -15,6 +21,12 @@ on:
     branches: [main]
     paths:
       - 'services/scan-server/**'
+      - 'src/shared/ui/design-system/tokens.css'
+      - 'src/shared/ui/design-system/controls.css'
+      - 'public/icons/icon-192.png'
+      - 'src/evaluation/ports/scanBatch.ts'
+      - 'src/shell/ui/scan/**'
+      - 'src/shell/ui/assignments/AssignmentOverview.tsx'
       - 'src/evaluation/adapters/scan/**'
       - 'src/evaluation/ports/scanRelay.ts'
       - 'src/evaluation/ui/ScanRelayContext.tsx'

@@ -1,6 +1,6 @@
-# Relais de numérisation Companion — lot 1 (expérimental)
+# Relais de numérisation Companion — import local (lots 1 et 2)
 
-Le relais transfère **un fichier fictif** d'un smartphone sur le réseau local vers le laboratoire Companion. Le lot 1 ne numérise pas encore plusieurs pages et n'ajoute pas de copie au carnet. Aucun fichier ne transite par GitHub Pages ou un service tiers.
+Le laboratoire (lot 1) transfère **un fichier fictif** d’un smartphone. Le lot 2 ajoute un import groupé de PDF locaux directement dans le suivi des copies du devoir. Aucun fichier ne transite par GitHub Pages ou un service tiers.
 
 ## Utilisation sur macOS
 
@@ -13,6 +13,29 @@ Le relais transfère **un fichier fictif** d'un smartphone sur le réseau local 
 7. Arrêter avec Ctrl+C dans le terminal. Aucune redirection de port sur la box ; ne pas exposer ce service à Internet.
 
 Si le certificat est acceptable mais Safari/PWA refuse encore l'accès local, tester la page dans Safari et l'import natif existant en repli. La compatibilité iPhone + PWA installée reste une recette matérielle ; Chrome/WebKit automatisés ne la démontrent pas.
+
+## Import groupé (lot 2)
+
+1. Dans Fichiers sur l’iPhone, sélectionner « Sur mon iPhone », créer un dossier et scanner un PDF par étudiant, avec toutes ses pages. Éviter la synchronisation iCloud ; vérifier aussi les sauvegardes de l’appareil.
+2. Dans le devoir, ouvrir le suivi des copies → Ajouter des copies → Importer depuis mon téléphone. Fournir l’adresse et le jeton du nouveau relais. Le certificat local existant reste utilisable si son autorité n’a pas changé.
+3. Créer un QR, le scanner, sélectionner plusieurs PDF dans Fichiers et toucher Envoyer les copies. Le relais accepte 100 PDF maximum, 20 Mio par PDF, 128 Mio par lot. Une session expire après 15 minutes.
+4. Companion importe les fichiers dans **le devoir de départ**, un PDF par copie, toutes les pages ensemble. Les corrections restent en attente. En cas de navigation revenir au devoir pour suivre ou terminer le transfert. Le téléphone peut reprendre un envoi interrompu tant que la session est active ; aucune copie n’est supprimée sur le téléphone.
+5. Vérifier la confirmation d'import et la liste des copies avant d'effacer manuellement les PDF locaux. Pour les premières recettes, utiliser uniquement des PDF fictifs. L'import local classique reste disponible.
+
+## API v2 — import groupé
+
+| Requête | Autorisation | Résultat |
+|---|---|---|
+| POST /v2/batches | jeton du relais | QR et URL /batch avec jeton d'envoi dans le fragment |
+| POST /v2/batches/{id}/files/{index} | jeton d'envoi | PDF binaire ; index de 0 à n-1 ; même fichier réessayé sans duplication |
+| POST /v2/batches/{id}/finish/{count} | jeton d'envoi | confirme le nombre attendu de PDF |
+| GET /v2/batches/{id} | jeton du relais | liste ordonnée des métadonnées et état de fin |
+| GET /v2/batches/{id}/files/{index} | jeton du relais | octets, seulement après confirmation de fin |
+| DELETE /v2/batches/{id} | jeton du relais | libère le lot après import ou annulation |
+
+Les deux écrans mobiles embarquent directement les feuilles de tokens et de contrôles, ainsi que l’icône du Design System Companion : aucun appel externe n’est nécessaire.
+
+La santé du serveur annonce `batchApi: 2` sans casser `api: 1`. Aucun transfert de copie sur Internet ni correction IA déclenchée par le relais. Les PDF sont temporairement conservés en RAM ; le navigateur réutilise le service existant d'import et de stockage local des copies. Les métadonnées et les jetons ne figurent pas dans le diagnostic réseau.
 
 ## API v1
 

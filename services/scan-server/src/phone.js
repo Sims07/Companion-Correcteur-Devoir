@@ -8,7 +8,10 @@ const validPair = /^[0-9a-f]{64}$/.test(id || "") && /^[0-9a-f]{64}$/.test(token
 let controller;
 let sent = false;
 if (!validPair) status.textContent = "Lien invalide. Scannez un nouveau QR code dans Companion.";
-input.addEventListener("change", () => { send.disabled = !validPair || sent || !input.files.length; });
+input.addEventListener("change", () => {
+    send.disabled = !validPair || sent || !input.files.length;
+    document.getElementById("selection").textContent = input.files[0]?.name || "";
+});
 stop.addEventListener("click", () => controller?.abort());
 send.addEventListener("click", async () => {
     const file = input.files[0];
@@ -24,6 +27,7 @@ send.addEventListener("click", async () => {
     const timeout = setTimeout(() => controller?.abort(), 65000);
     input.disabled = send.disabled = true;
     stop.hidden = false;
+    status.className = "ds-status-notice ds-status-notice--info";
     status.textContent = "Envoi en cours…";
     try {
         const response = await fetch("/v1/sessions/" + id + "/file", {
@@ -33,9 +37,11 @@ send.addEventListener("click", async () => {
         });
         if (!response.ok) throw new Error(await response.text());
         sent = true;
+        status.className = "ds-status-notice ds-status-notice--success";
         status.textContent = "Fichier envoyé. Vérifiez la réception sur Companion.";
         input.value = "";
     } catch (error) {
+        status.className = "ds-status-notice ds-status-notice--error";
         status.textContent = error.name === "AbortError" ? "Envoi interrompu." : "Envoi impossible : " + error.message;
     } finally {
         clearTimeout(timeout);

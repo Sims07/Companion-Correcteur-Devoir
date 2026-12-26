@@ -20,6 +20,8 @@ use tower::limit::ConcurrencyLimitLayer;
 use tower_http::{cors::CorsLayer, set_header::SetResponseHeaderLayer};
 use url::Url;
 
+mod batch;
+
 const TTL: Duration = Duration::from_secs(300);
 const MAX_FILE: usize = 20 * 1024 * 1024;
 const MAX_SESSIONS: usize = 4;
@@ -30,6 +32,7 @@ type ApiResult<T> = Result<T, ApiError>;
 #[derive(Clone)]
 struct App {
     sessions: Arc<Mutex<HashMap<String, Session>>>,
+    batches: Arc<Mutex<HashMap<String, batch::Batch>>>,
     admin: Arc<String>,
     public_url: Arc<String>,
     ttl: Duration,
@@ -94,7 +97,7 @@ fn find_session<'a>(
         .ok_or((StatusCode::GONE, "Session expirée ou fermée."))
 }
 async fn health() -> Json<serde_json::Value> {
-    Json(serde_json::json!({"service":"companion-scan-server","api":1}))
+    Json(serde_json::json!({"service":"companion-scan-server","api":1,"batchApi":2}))
 }
 async fn create_session(State(app): State<App>, headers: HeaderMap) -> ApiResult<Json<Pairing>> {
     authorize(&headers, &app.admin)?;
@@ -254,9 +257,43 @@ async fn phone_script() -> impl IntoResponse {
         include_str!("phone.js"),
     )
 }
+async fn design_tokens() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
+        include_str!("../../../src/shared/ui/design-system/tokens.css"),
+    )
+}
+async fn design_controls() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
+        include_str!("../../../src/shared/ui/design-system/controls.css"),
+    )
+}
+async fn scan_layout() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "text/css; charset=utf-8")],
+        include_str!("scan-layout.css"),
+    )
+}
+async fn design_icon() -> impl IntoResponse {
+    (
+        [(header::CONTENT_TYPE, "image/png")],
+        include_bytes!("../../../public/icons/icon-192.png").as_slice(),
+    )
+}
 fn router(app: App, origin: HeaderValue) -> Router {
     Router::new()
         .route("/health", get(health))
+        .route("/design-tokens.css", get(design_tokens))
+        .route("/design-controls.css", get(design_controls))
+        .route("/scan-layout.css", get(scan_layout))
+        .route("/design-icon.png", get(design_icon))
+        .route("/batch", get(batch::page))
+        .route("/batch.js", get(batch::script))
+        .route("/v2/batches", post(batch::pair))
+        .route("/v2/batches/{id}", get(batch::status).delete(batch::close))
+        .route("/v2/batches/{id}/files/{index}", get(batch::receive).post(batch::upload))
+        .route("/v2/batches/{id}/finish/{count}", post(batch::finish))
         .route("/phone", get(phone))
         .route("/phone.js", get(phone_script))
         .route("/v1/sessions", post(create_session))
@@ -267,7 +304,7 @@ fn router(app: App, origin: HeaderValue) -> Router {
         .layer(SetResponseHeaderLayer::overriding(header::CACHE_CONTROL, HeaderValue::from_static("no-store")))
         .layer(SetResponseHeaderLayer::overriding(header::REFERRER_POLICY, HeaderValue::from_static("no-referrer")))
         .layer(SetResponseHeaderLayer::overriding(header::X_CONTENT_TYPE_OPTIONS, HeaderValue::from_static("nosniff")))
-        .layer(SetResponseHeaderLayer::overriding(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; connect-src 'self'; form-action 'none'; frame-ancestors 'none'")))
+        .layer(SetResponseHeaderLayer::overriding(header::CONTENT_SECURITY_POLICY, HeaderValue::from_static("default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'self'; form-action 'none'; frame-ancestors 'none'")))
         .layer(CorsLayer::new()
             .allow_origin(origin)
             .allow_methods([Method::GET, Method::POST, Method::DELETE])
@@ -319,23 +356,26 @@ async fn main() {
     );
     let app = App {
         sessions: Arc::new(Mutex::new(HashMap::new())),
+        batches: Arc::new(Mutex::new(HashMap::new())),
         admin: Arc::new(admin),
         public_url: Arc::new(public_url),
         ttl: TTL,
     };
     let sessions = app.sessions.clone();
+    let batches = app.batches.clone();
     tokio::spawn(async move {
         let mut interval = tokio::time::interval(Duration::from_secs(5));
         loop {
             interval.tick().await;
             prune(&mut sessions.lock().unwrap());
+            batch::prune_batches(&mut batches.lock().unwrap());
         }
     });
     let listener = tokio::net::TcpListener::bind(addr)
         .await
         .expect("Port local occupé.");
     println!(
-        "Companion Scan 0.1 — URL HTTPS : {}\nJeton à copier dans le laboratoire : {}",
+        "Companion Scan 0.1 — URL HTTPS : {}\nJeton à copier dans Companion : {}",
         app.public_url, app.admin
     );
     axum::serve(listener, router(app, origin))
@@ -355,6 +395,7 @@ mod tests {
     fn test_app(ttl: Duration) -> (App, Router) {
         let app = App {
             sessions: Arc::new(Mutex::new(HashMap::new())),
+            batches: Arc::new(Mutex::new(HashMap::new())),
             admin: Arc::new(token()),
             public_url: Arc::new("https://mac-mini.local:8443".into()),
             ttl,
@@ -401,6 +442,114 @@ mod tests {
             .to_string();
         (id, phone)
     }
+    #[tokio::test]
+    async fn batch_is_ordered_retry_safe_and_admin_only() {
+        let (app, router) = test_app(TTL);
+        let result = call(&router, Method::POST, "/v2/batches", &app.admin, b"").await;
+        assert_eq!(result.status(), StatusCode::OK);
+        let pairing: serde_json::Value =
+            serde_json::from_slice(&to_bytes(result.into_body(), 100_000).await.unwrap()).unwrap();
+        let id = pairing["id"].as_str().unwrap();
+        let phone = pairing["phoneUrl"]
+            .as_str()
+            .unwrap()
+            .rsplit('.')
+            .next()
+            .unwrap();
+        let base = format!("/v2/batches/{id}");
+        let first = format!("{base}/files/0");
+        let second = format!("{base}/files/1");
+        assert_eq!(
+            call(&router, Method::POST, &second, phone, b"%PDF-two")
+                .await
+                .status(),
+            StatusCode::CONFLICT
+        );
+        assert_eq!(
+            call(&router, Method::POST, &first, phone, b"%PDF-one")
+                .await
+                .status(),
+            StatusCode::CREATED
+        );
+        assert_eq!(
+            call(&router, Method::POST, &first, phone, b"%PDF-one")
+                .await
+                .status(),
+            StatusCode::NO_CONTENT
+        );
+        assert_eq!(
+            call(&router, Method::POST, &first, phone, b"%PDF-other")
+                .await
+                .status(),
+            StatusCode::CONFLICT
+        );
+        assert_eq!(
+            call(
+                &router,
+                Method::POST,
+                &format!("{base}/finish/2"),
+                phone,
+                b""
+            )
+            .await
+            .status(),
+            StatusCode::CONFLICT
+        );
+        assert_eq!(
+            call(&router, Method::GET, &first, &app.admin, b"")
+                .await
+                .status(),
+            StatusCode::CONFLICT
+        );
+        assert_eq!(
+            call(&router, Method::POST, &second, phone, b"%PDF-two")
+                .await
+                .status(),
+            StatusCode::CREATED
+        );
+        assert_eq!(
+            call(
+                &router,
+                Method::POST,
+                &format!("{base}/finish/2"),
+                phone,
+                b""
+            )
+            .await
+            .status(),
+            StatusCode::NO_CONTENT
+        );
+        assert_eq!(
+            call(&router, Method::GET, &first, phone, b"")
+                .await
+                .status(),
+            StatusCode::UNAUTHORIZED
+        );
+        let result = call(&router, Method::GET, &base, &app.admin, b"").await;
+        let status: serde_json::Value =
+            serde_json::from_slice(&to_bytes(result.into_body(), 100_000).await.unwrap()).unwrap();
+        assert_eq!(status["finished"], true);
+        assert_eq!(status["files"].as_array().unwrap().len(), 2);
+        let result = call(&router, Method::GET, &second, &app.admin, b"").await;
+        assert_eq!(
+            to_bytes(result.into_body(), 100).await.unwrap(),
+            Bytes::from_static(b"%PDF-two")
+        );
+        assert_eq!(
+            call(&router, Method::DELETE, &base, phone, b"")
+                .await
+                .status(),
+            StatusCode::UNAUTHORIZED
+        );
+        assert_eq!(
+            call(&router, Method::DELETE, &base, &app.admin, b"")
+                .await
+                .status(),
+            StatusCode::NO_CONTENT
+        );
+        assert!(app.batches.lock().unwrap().is_empty());
+    }
+
     #[tokio::test]
     async fn round_trip_and_cleanup() {
         let (app, router) = test_app(TTL);

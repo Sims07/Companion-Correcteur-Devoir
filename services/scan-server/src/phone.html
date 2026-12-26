@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Companion · Envoyer un fichier</title>
-<style>body{font:16px system-ui,sans-serif;max-width:34rem;margin:2rem auto;padding:0 1.25rem;color:#17233c;background:#f6f7fa}main{background:white;border:1px solid #dce1ea;border-radius:1rem;padding:1.5rem}h1{font-size:1.5rem}label,input,button{display:block;margin:1rem 0}input{max-width:100%}button{font:inherit;background:#234b85;color:white;padding:.75rem 1rem;border:0;border-radius:.5rem}button:disabled{opacity:.55}[hidden]{display:none}</style>
-<script src="/phone.js" defer></script></head><body><main><h1>Envoyer un fichier à Companion</h1>
-<p>Test de transfert local. Choisissez un PDF ou une photo fictive (20 Mio maximum).</p>
-<label for="file">Fichier</label><input id="file" type="file" accept="application/pdf,image/jpeg,image/png,image/webp">
-<button id="send" disabled>Envoyer</button><button id="stop" hidden>Annuler l’envoi</button><p id="status" role="status">Choisissez un fichier.</p>
-</main></body></html>
+<html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="color-scheme" content="only light">
+<title>Companion · Envoyer un fichier à Companion</title><link rel="stylesheet" href="/design-tokens.css"><link rel="stylesheet" href="/design-controls.css"><link rel="stylesheet" href="/scan-layout.css">
+<script src="/phone.js" defer></script></head><body>
+<header class="scan-brand"><img src="/design-icon.png" alt=""><strong>Companion</strong></header>
+<main class="scan-card"><h1>Envoyer un fichier à Companion</h1><p class="scan-description">Test de transfert local. Choisissez un PDF ou une photo fictive (20 Mio maximum).</p>
+<div class="scan-picker"><label for="file" class="ds-button ds-button--secondary">Fichier</label><input id="file" type="file" accept="application/pdf,image/jpeg,image/png,image/webp"></div><p id="selection" class="scan-description"></p>
+<div class="scan-actions"><button id="send" class="ds-button ds-button--primary" disabled>Envoyer</button><button id="stop" class="ds-button ds-button--secondary" hidden>Annuler l’envoi</button></div>
+<p id="status" class="ds-status-notice ds-status-notice--info" role="status">Choisissez un fichier.</p></main></body></html>

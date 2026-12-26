@@ -1,8 +1,11 @@
+import type { ScanBatchRelay } from './scanBatch.ts';
+
 export type Pairing = { id: string; phoneUrl: string; qrSvg: string; expiresInSeconds: number };
 export type ScanFile = { name: string; mime: string; size: number };
 export type ScanConnection = { origin: string; token: string };
 
 export interface ScanRelay {
+  batch?: ScanBatchRelay;
   verify(connection: ScanConnection, signal?: AbortSignal): Promise<void>;
   pair(connection: ScanConnection, signal?: AbortSignal): Promise<Pairing>;
   status(connection: ScanConnection, id: string, signal?: AbortSignal): Promise<ScanFile | null>;
