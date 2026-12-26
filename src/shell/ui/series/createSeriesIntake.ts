@@ -39,7 +39,15 @@ export function createSeriesIntake({
   const { backgroundService } = correctionQueueService;
   const { setReviewMessage } = copyReview;
 
-  async function enqueueBackgroundCopy(files: FileList | readonly File[] | null, start?: boolean, subjectFiles?: File[], groupingOverride?: 'each-file' | 'group-files'): Promise<boolean> {
+  function enqueueBackgroundCopy(files: FileList | readonly File[] | null, start?: boolean, subjectFiles?: File[]): Promise<boolean> {
+    return enqueueCopyFiles(files, start, subjectFiles);
+  }
+
+  function enqueuePhoneBatch(files: readonly File[], subjectFiles?: File[]): Promise<boolean> {
+    return enqueueCopyFiles(files, false, subjectFiles, 'each-file');
+  }
+
+  async function enqueueCopyFiles(files: FileList | readonly File[] | null, start?: boolean, subjectFiles?: File[], groupingOverride?: 'each-file' | 'group-files'): Promise<boolean> {
     const activeSettings = isScientificDiagramAssignment ? teacherDiagramSettings : teacherSettings;
     const { endpoint, apiCompatible, apiKey, visionModel = '', analysisModel = '', thinking: analysisThinking = false,
       correctionMethod = 'generative' } = activeSettings;
@@ -166,5 +174,6 @@ export function createSeriesIntake({
 
   return {
     enqueueBackgroundCopy,
+    enqueuePhoneBatch,
   };
 }

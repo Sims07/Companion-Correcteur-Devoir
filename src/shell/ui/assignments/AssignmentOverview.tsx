@@ -53,7 +53,7 @@ export function AssignmentOverview({
   const { requestRemoveSeriesCopy, openQueuedCopyViewer, rotateQueuedCopyPage } = queueViewer;
   const { openArchivedCorrection } = archiveEditor;
   const { subjectReady } = reviewReadiness;
-  const { enqueueBackgroundCopy } = seriesIntake;
+  const { enqueueBackgroundCopy, enqueuePhoneBatch } = seriesIntake;
   const { teacherExecution } = teacherModels;
 
   return <>
@@ -151,7 +151,7 @@ export function AssignmentOverview({
         onImport={enqueueBackgroundCopy}
         phoneBusy={scanBatch.assignmentId === activeAssignmentId && isScanBusy(scanBatch)}
         renderPhoneImport={(disabled, referenceFiles) => <PhoneCopyImport assignmentId={activeAssignmentId} title={assignmentTitle}
-          disabled={disabled} onImport={files => enqueueBackgroundCopy(files, false, referenceFiles, 'each-file')} />}
+          disabled={disabled} onImport={files => enqueuePhoneBatch(files, referenceFiles)} />}
         canStart={Boolean(teacherExecution) && !diagramIssue}
         onClose={() => setShowCopyIntake(false)}
         onOpenDetailedCopy={fromNotebook ? undefined : () => { setShowCopyIntake(false); void startNextCopy({ forceNew: true }); }}
