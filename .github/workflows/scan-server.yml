@@ -61,9 +61,44 @@ jobs:
           mkdir -p package
           lipo -create target/aarch64-apple-darwin/release/companion-scan-server target/x86_64-apple-darwin/release/companion-scan-server -output package/companion-scan-server
           lipo package/companion-scan-server -verify_arch arm64 x86_64
+          # Sign the final Mach-O (both slices) before computing the distribution hash.
+          codesign --force --sign - package/companion-scan-server
+          codesign --verify --strict --all-architectures --verbose=2 package/companion-scan-server
           cp macos/Demarrer-Companion-Scan.command README.md package/
           chmod +x package/companion-scan-server package/Demarrer-Companion-Scan.command
           (cd package && shasum -a 256 companion-scan-server > SHA256.txt && zip -q ../Companion-Scan-macOS.zip *)
+      - name: Install Caddy for distribution smoke test
+        run: brew install caddy
+      - name: Verify the shipped archive launches over HTTPS on macOS
+        working-directory: services/scan-server
+        run: |
+          set -euo pipefail
+          test_dir="$(mktemp -d)"
+          mkdir -p "$test_dir/home" "$test_dir/package"
+          unzip -q Companion-Scan-macOS.zip -d "$test_dir/package"
+          cd "$test_dir/package"
+          shasum -a 256 -c SHA256.txt
+          codesign --verify --strict --all-architectures --verbose=2 companion-scan-server
+          bash -n Demarrer-Companion-Scan.command
+          HOME="$test_dir/home" SCAN_HOST=localhost ./Demarrer-Companion-Scan.command > "$test_dir/launcher.log" 2>&1 &
+          launcher_pid=$!
+          cleanup() {
+            kill "$launcher_pid" 2>/dev/null || true
+            wait "$launcher_pid" 2>/dev/null || true
+            rm -rf "$test_dir"
+          }
+          trap cleanup EXIT
+          ca="$test_dir/home/Library/Application Support/Companion Scan/data/caddy/pki/authorities/local/root.crt"
+          for attempt in {1..30}; do
+            kill -0 "$launcher_pid" 2>/dev/null || { echo "Packaged launcher exited prematurely"; exit 1; }
+            if [[ -f "$ca" ]] && curl --silent --fail --max-time 2 --cacert "$ca" https://localhost:9443/health > "$test_dir/health.json"; then
+              python3 -c 'import json,sys; data=json.load(open(sys.argv[1])); assert data["service"] == "companion-scan-server" and data["api"] == 1' "$test_dir/health.json"
+              exit 0
+            fi
+            sleep 1
+          done
+          echo "Packaged relay did not become ready over HTTPS"
+          exit 1
       - uses: actions/upload-artifact@v4
         with:
           name: companion-scan-macos
