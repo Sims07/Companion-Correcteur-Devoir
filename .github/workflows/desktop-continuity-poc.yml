@@ -1,0 +1,40 @@
+name: Desktop Continuity POC (macOS)
+on:
+  pull_request:
+    paths:
+      - 'tools/companion-desktop-poc/**'
+      - '.github/workflows/desktop-continuity-poc.yml'
+      - 'src/shared/ui/design-system/tokens.css'
+      - 'src/shared/ui/design-system/controls.css'
+      - 'public/icons/icon-192.png'
+      - 'package.json'
+      - 'package-lock.json'
+  push:
+    branches: [main]
+    paths:
+      - 'tools/companion-desktop-poc/**'
+      - '.github/workflows/desktop-continuity-poc.yml'
+      - 'src/shared/ui/design-system/tokens.css'
+      - 'src/shared/ui/design-system/controls.css'
+      - 'public/icons/icon-192.png'
+      - 'package.json'
+      - 'package-lock.json'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  macos:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - name: Build signed universal app and test PDF transfer and persistent IndexedDB
+        run: bash tools/companion-desktop-poc/build-macos.sh "$RUNNER_TEMP/continuity"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: compagnon-continuite-poc-macos
+          path: ${{ runner.temp }}/continuity/Compagnon-Continuite-POC-macOS.zip
+          retention-days: 90

@@ -10,6 +10,7 @@
 - [Carnet vocal de correction](guides/voice-notebook.md)
 - [Relais de numérisation local (transfert et import groupé)](../services/scan-server/README.md)
 - [Panneau macOS des services locaux](../tools/companion-local-mac/README.md)
+- [POC Continuité macOS (recette isolée)](../tools/companion-desktop-poc/README.md)
 
 ## Références techniques
 
