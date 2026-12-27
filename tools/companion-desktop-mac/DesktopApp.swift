@@ -179,9 +179,10 @@ final class DesktopApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
             smokeStage = 1
             Task { @MainActor in
                 do {
-                    try await clickWhenReady("Mes devoirs")
-                    try await clickWhenReady("Reprendre le devoir", exact: false)
-                    try await clickWhenReady("Copies")
+                    // A clean native installation starts in the default teacher notebook,
+                    // unlike the advanced-browser fixtures that enable Laboratory.
+                    try await clickWhenReady("Devoir de biologie")
+                    try await clickWhenReady("Corriger avec l’IA")
                     try await clickWhenReady("Ajouter des copies", exact: false)
                     try await clickWhenReady("Scanner depuis l’iPhone")
                     try await waitForCopy()
@@ -214,6 +215,12 @@ final class DesktopApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
             if result as? Bool == true { return }
             try await Task.sleep(nanoseconds: 200_000_000)
         }
+        let diagnostic = try? await web.callAsyncJavaScript("""
+            return { url: location.href, ready: document.readyState,
+                     buttons: [...document.querySelectorAll('button,[role=tab]')].map(e => ({ text: (e.textContent || '').trim(), aria: e.getAttribute('aria-label') })),
+                     visibleText: document.body?.innerText.slice(0, 1500) };
+            """, contentWorld: .page)
+        fputs("Synthetic UI diagnostic: " + String(describing: diagnostic) + "\n", stderr)
         throw ScanError.message("Missing UI action: " + label)
     }
     private func waitForCopy() async throws {
