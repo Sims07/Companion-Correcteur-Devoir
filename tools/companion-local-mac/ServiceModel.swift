@@ -251,6 +251,17 @@ final class LocalServiceModel: ObservableObject {
         } catch { updateMessage = "Vérification indisponible. Vous pouvez réessayer." }
     }
 
+    private func waitForScanStopped() async -> Bool {
+        for _ in 0..<20 {
+            if processes[.scan] == nil {
+                await refresh()
+                if !rust && !scanHTTPS && !scan.externallyRunning { return true }
+            }
+            try? await Task.sleep(nanoseconds: 500_000_000)
+        }
+        return false
+    }
+
     func update() async {
         guard let release, availableUpdate, !updateBusy, !updateBlocked else { return }
         updateBusy = true; defer { updateBusy = false }
@@ -264,11 +275,7 @@ final class LocalServiceModel: ObservableObject {
             if updateBlocked { throw LocalError.message("Un transfert est actif. Réessayez une fois terminé.") }
             if wasRunning {
                 stop(.scan)
-                for _ in 0..<20 {
-                    if processes[.scan] == nil { break }
-                    try await Task.sleep(nanoseconds: 500_000_000)
-                }
-                guard processes[.scan] == nil else { throw LocalError.message("Le relais ne s’est pas arrêté.") }
+                guard await waitForScanStopped() else { throw LocalError.message("Le relais ne s’est pas arrêté. Réessayez après sa fermeture.") }
             }
             installedTag = release.tag_name
             // Smoke-test even if previously stopped, then restore the stopped state.
@@ -293,13 +300,10 @@ final class LocalServiceModel: ObservableObject {
             if installedTag != previous {
                 if processes[.scan] != nil {
                     stop(.scan)
-                    for _ in 0..<20 {
-                        if processes[.scan] == nil { break }
-                        try? await Task.sleep(nanoseconds: 500_000_000)
-                    }
                 }
+                let stopped = await waitForScanStopped()
                 installedTag = previous
-                if wasRunning, processes[.scan] == nil { start(.scan) }
+                if wasRunning && stopped { start(.scan) }
                 updateMessage = error.localizedDescription + " Version précédente conservée."
             } else {
                 updateMessage = error.localizedDescription
