@@ -9,7 +9,12 @@ build="${3:?Numéro de build requis}"
 mkdir -p "$output"
 output="$(cd "$output" && pwd)"
 temp="$(mktemp -d)"
-trap 'rm -rf "$temp"' EXIT
+smoke_pid=""
+cleanup() {
+  if [[ -n "$smoke_pid" ]]; then kill "$smoke_pid" 2>/dev/null || true; wait "$smoke_pid" 2>/dev/null || true; fi
+  rm -rf "$temp"
+}
+trap cleanup EXIT
 app="$temp/Compagnon Services.app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/Scan" "$app/Contents/Resources/Voice"
 swiftc -swift-version 5 -parse-as-library "$here/ServiceCore.swift" "$here/CoreTests.swift" -o "$temp/core-tests"
@@ -48,6 +53,12 @@ cat > "$app/Contents/Info.plist" <<PLIST
 <key>ScanBuildNumber</key><string>$build</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSFileQuarantineEnabled</key><true/>
+<key>NSLocalNetworkUsageDescription</key><string>Vérifier et piloter les services du Compagnon sur ce Mac et son réseau local.</string>
+<key>NSAppTransportSecurity</key><dict>
+  <key>NSExceptionDomains</key><dict>
+    <key>127.0.0.1</key><dict><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict>
+  </dict>
+</dict>
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 PLIST
@@ -64,3 +75,41 @@ codesign --verify --deep --strict --all-architectures "$temp/roundtrip/Compagnon
 # Validate the contained launcher's syntax and bundled bits.
 bash -n "$temp/roundtrip/Compagnon Services.app/Contents/Resources/Scan/Demarrer-Companion-Scan.command"
 bash -n "$temp/roundtrip/Compagnon Services.app/Contents/Resources/Voice/Demarrer-Companion-LMStudio-HTTPS-Avec-Whisper.command"
+
+# Exercise the exact executable and launcher embedded in the signed .app,
+# with isolated data and the SCAN_BINARY override used by SwiftUI.
+bundle="$temp/roundtrip/Compagnon Services.app"
+plutil -lint "$bundle/Contents/Info.plist"
+mkdir -p "$temp/smoke-home"
+token="$(openssl rand -hex 32)"
+HOME="$temp/smoke-home" SCAN_HOST=localhost SCAN_ADMIN_TOKEN="$token" \
+  SCAN_BINARY="$bundle/Contents/Resources/Scan/companion-scan-server" \
+  bash "$bundle/Contents/Resources/Scan/Demarrer-Companion-Scan.command" > "$temp/scan.log" 2>&1 &
+smoke_pid=$!
+ca="$temp/smoke-home/Library/Application Support/Companion Scan/data/caddy/pki/authorities/local/root.crt"
+ready=false
+for attempt in {1..30}; do
+  kill -0 "$smoke_pid" 2>/dev/null || { echo "Packaged Scan stopped"; exit 1; }
+  if [[ -f "$ca" ]] && curl --noproxy '*' --silent --fail --max-time 2 --cacert "$ca" https://localhost:9443/health > "$temp/health.json"; then
+    ready=true
+    break
+  fi
+  sleep 1
+done
+[[ "$ready" == true ]]
+python3 -c 'import json,sys; v=json.load(open(sys.argv[1])); assert v["service"]=="companion-scan-server" and v["batchApi"]==2' "$temp/health.json"
+test "$(curl --noproxy '*' --silent --max-time 2 -o /dev/null -w '%{http_code}' http://127.0.0.1:8766/v2/metrics)" = "401"
+printf 'header = "Authorization: Bearer %s"\n' "$token" | curl --config - --noproxy '*' --silent --fail --max-time 2 http://127.0.0.1:8766/v2/metrics > "$temp/metrics.json"
+python3 -c 'import json,sys; v=json.load(open(sys.argv[1])); assert v=={"filesReceived":0,"pdfsReceived":0,"bytesReceived":0,"activeBatches":0,"activeSessions":0}' "$temp/metrics.json"
+kill "$smoke_pid"
+wait "$smoke_pid" || true
+smoke_pid=""
+for attempt in {1..10}; do
+  if ! curl --noproxy '*' --silent --fail --max-time 1 http://127.0.0.1:8766/health >/dev/null && ! curl --noproxy '*' --silent --fail --max-time 1 --cacert "$ca" https://localhost:9443/health >/dev/null; then
+    echo "Embedded relay startup, private metrics and shutdown verified"
+    exit 0
+  fi
+  sleep 1
+done
+echo "Packaged relay did not stop"
+exit 1
