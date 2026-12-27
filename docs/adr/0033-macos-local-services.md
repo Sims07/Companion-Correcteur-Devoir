@@ -37,3 +37,8 @@ Tests Rust d'authentification, comptage et idempotence ; tests navigateur des im
 ## Références
 
 [Guide du relais local](../../services/scan-server/README.md) et [guide de l’application](../../tools/companion-local-mac/README.md).
+
+
+### Mode serveur
+
+L'assertion de veille explicite est supervisée indépendamment des deux groupes, avec `caffeinate -i -s -w <pid>` lié à l'application plutôt qu'un changement global des réglages énergie. Le plafond GPU expérimental `iogpu.wired_limit_mb=28000` est une action administrateur explicite, bornée par la mémoire physique et disponible uniquement sur Apple Silicon si le sysctl est accessible ; elle ne doit pas être déclenchée pendant une correction. Le choix de réappliquer au démarrage est opt-in, vérifié par relecture et réversible. L'application ne modifie aucune politique de sécurité ni ne conserve de mot de passe.

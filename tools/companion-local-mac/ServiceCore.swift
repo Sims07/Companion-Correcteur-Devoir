@@ -265,3 +265,41 @@ enum ScanUpdater {
         try fm.moveItem(at: staging, to: destination)
     }
 }
+
+// The GPU wired limit is a ceiling, not an allocation or a synthetic amount of RAM.
+struct GpuLimitSnapshot: Equatable {
+    let appleSilicon: Bool
+    let physicalMiB: UInt64
+    let currentMiB: Int?
+    var supported: Bool { appleSilicon && currentMiB != nil }
+    var canApplyPreset: Bool { GpuMemoryPolicy.allows(GpuMemoryPolicy.presetMiB, on: self) }
+}
+
+enum GpuMemoryPolicy {
+    static let presetMiB = 28_000
+    static let minimumReserveMiB: UInt64 = 4_096
+
+    static func allows(_ target: Int, on snapshot: GpuLimitSnapshot) -> Bool {
+        guard snapshot.supported, target >= 0 else { return false }
+        if target == 0 { return true } // macOS default policy.
+        return UInt64(target) <= snapshot.physicalMiB &&
+            snapshot.physicalMiB - UInt64(target) >= minimumReserveMiB
+    }
+
+    static func read() -> GpuLimitSnapshot {
+        let arch = command("/usr/sbin/sysctl", ["-n", "hw.optional.arm64"])
+        let isArm = arch.status == 0 && arch.output.trimmingCharacters(in: .whitespacesAndNewlines) == "1"
+        let current = command("/usr/sbin/sysctl", ["-n", "iogpu.wired_limit_mb"])
+        let raw = current.status == 0 ? Int(current.output.trimmingCharacters(in: .whitespacesAndNewlines)) : nil
+        return GpuLimitSnapshot(appleSilicon: isArm,
+                                physicalMiB: ProcessInfo.processInfo.physicalMemory / 1_048_576,
+                                currentMiB: raw.flatMap { $0 >= 0 ? $0 : nil })
+    }
+
+    // Only numeric, validated arguments can reach the privileged system prompt.
+    // No password is collected by the app and no persistent privilege is installed.
+    static func administratorScript(target: Int, on snapshot: GpuLimitSnapshot) -> String? {
+        guard allows(target, on: snapshot) else { return nil }
+        return "do shell script \"/usr/sbin/sysctl -w iogpu.wired_limit_mb=\(target)\" with administrator privileges"
+    }
+}
