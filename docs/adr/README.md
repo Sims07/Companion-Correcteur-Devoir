@@ -39,3 +39,4 @@ Les ADR documentent le pourquoi des décisions durables. La date de formalisatio
 | [ADR-0031](0031-local-scan-relay.md) | Relais REST de numérisation local | Proposé |
 | [ADR-0032](0032-local-batch-scan.md) | Import groupé de copies numérisées sur smartphone | Proposé |
 | [ADR-0033](0033-macos-local-services.md) | Panneau macOS des services locaux | Proposé |
+| [ADR-0034](0034-continuity-native-shell-poc.md) | Prototype Continuité et enveloppe macOS | Proposé |

@@ -1,0 +1,15 @@
+:root{color-scheme:light;font-family:system-ui,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#f7f5ef;color:#263437}
+*{box-sizing:border-box}
+body{margin:0}button{font:inherit}
+.poc-shell{max-width:920px;margin:0 auto;padding:32px}
+.poc-title,.poc-row,.poc-actions{display:flex;align-items:center;gap:14px}
+.poc-title{margin-bottom:24px}.poc-title>div{flex:1}
+.poc-title h1{font-family:Georgia,serif;font-size:30px;margin:0;color:#163e49}.poc-title p{margin:4px 0;color:#646b66}
+.poc-icon{display:grid;place-items:center;background:#163e49;color:#fff;border-radius:12px;width:50px;height:50px;font-weight:800;font-size:32px}
+.poc-pill{display:inline-flex;font-size:13px;font-weight:650;border-radius:999px;background:#eeeae1;color:#676054;padding:7px 12px;white-space:nowrap}.poc-pill.ok{background:#e2eee5;color:#226244}
+.poc-card{background:#fffefa;border:1px solid #dcd7ca;border-radius:16px;padding:22px;margin-bottom:16px;box-shadow:0 1px 3px #00000008}
+.poc-card h2{margin:0 0 8px;font-size:20px}.poc-card p{color:#5d645e;line-height:1.55;margin:8px 0 14px}
+.poc-actions{flex-wrap:wrap}.poc-sub{font-size:13px;color:#686b64}.poc-state{border-left:3px solid #317455;background:#eff4ed;padding:12px;margin-top:18px;border-radius:5px;font-weight:550}
+.poc-row{justify-content:space-between}.poc-stats{display:grid;grid-template-columns:repeat(3,1fr);margin:15px 0;gap:16px}.poc-stats>div{display:flex;flex-direction:column;gap:5px;border-right:1px solid #ddd8cb}.poc-stats>div:last-child{border:0}.poc-stats strong{font-size:28px}.poc-stats span{font-size:13px;color:#6b6d64}
+.poc-hash{font-family:ui-monospace,Menlo,monospace;font-size:12px;overflow-wrap:anywhere}
+.poc-storage p{margin-bottom:4px}
