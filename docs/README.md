@@ -9,6 +9,7 @@
 - [pwa](guides/pwa.md)
 - [Carnet vocal de correction](guides/voice-notebook.md)
 - [Relais de numérisation local (transfert et import groupé)](../services/scan-server/README.md)
+- [Panneau macOS des services locaux](../tools/companion-local-mac/README.md)
 
 ## Références techniques
 

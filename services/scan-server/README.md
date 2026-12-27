@@ -61,3 +61,7 @@ npm run test -- tests/ui/LocalScanProbe.test.tsx tests/ui/ContinuityScanProbe.te
 ```
 
 Le workflow dédié teste un aller-retour via HTTPS et le vrai backend avec Playwright, compile et signe le binaire macOS universel, vérifie les signatures des deux architectures et teste l'archive décompressée via le lanceur macOS et HTTPS avec le certificat local approuvé par le client de test. Le CI normal reste indépendant. L'ADR du pilote est [ADR-0031](../../docs/adr/0031-local-scan-relay.md).
+
+### Supervision locale
+
+`GET /v2/metrics` exige le jeton administrateur. Les compteurs de fichiers, PDF et octets reçus (hors réessais idempotents) vivent en mémoire depuis le démarrage, ainsi que le nombre de lots et sessions non expirés. Ils ne contiennent ni fichier, ni nom, ni jeton et ne signifient pas que les copies ont été importées dans le carnet.

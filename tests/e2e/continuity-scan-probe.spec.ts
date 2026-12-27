@@ -121,6 +121,13 @@ test.describe('Import de copies depuis un téléphone', () => {
       await expect(page.getByText('2 copie(s) importée(s). Vous pouvez supprimer', {exact:false})).toBeVisible();
       const remaining = await request.get(url + '/v2/batches/' + id, {headers:{Authorization:'Bearer '+secret},ignoreHTTPSErrors:true});
       expect(remaining.status()).toBe(410);
+      const metricsResponse = await request.get(url + '/v2/metrics', { headers: { Authorization: 'Bearer ' + secret }, ignoreHTTPSErrors: true });
+      expect(metricsResponse.status()).toBe(200);
+      const metrics = await metricsResponse.json();
+      expect(metrics.pdfsReceived).toBeGreaterThanOrEqual(2);
+      expect(metrics.filesReceived).toBeGreaterThanOrEqual(2);
+      expect(metrics.bytesReceived).toBeGreaterThanOrEqual(pdf.output('arraybuffer').byteLength + pdf2.output('arraybuffer').byteLength);
+      expect(metrics).not.toHaveProperty('files');
       await page.reload();
       await expect(cards).toHaveCount(2);
     } finally { await context.close(); }

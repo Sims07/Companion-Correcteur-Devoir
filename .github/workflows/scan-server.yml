@@ -3,6 +3,8 @@ on:
   pull_request:
     paths:
       - 'services/scan-server/**'
+      - 'tools/companion-local-mac/**'
+      - 'tools/voice-relay/**'
       - 'src/shared/ui/design-system/tokens.css'
       - 'src/shared/ui/design-system/controls.css'
       - 'public/icons/icon-192.png'
@@ -21,6 +23,8 @@ on:
     branches: [main]
     paths:
       - 'services/scan-server/**'
+      - 'tools/companion-local-mac/**'
+      - 'tools/voice-relay/**'
       - 'src/shared/ui/design-system/tokens.css'
       - 'src/shared/ui/design-system/controls.css'
       - 'public/icons/icon-192.png'
@@ -116,3 +120,44 @@ jobs:
           name: companion-scan-macos
           path: services/scan-server/Companion-Scan-macOS.zip
           retention-days: 90
+
+      - name: Build and verify the native control center
+        run: bash tools/companion-local-mac/build-macos.sh "$PWD/services/scan-server/package/companion-scan-server" "$PWD/services/scan-server" "$GITHUB_RUN_NUMBER"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: compagnon-services-macos
+          path: services/scan-server/Compagnon-Services-macOS.zip
+          retention-days: 90
+  publish:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: [transport, macos]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: companion-scan-macos
+          path: release
+      - uses: actions/download-artifact@v4
+        with:
+          name: compagnon-services-macos
+          path: release
+      - name: Publish versioned relay and control center
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd release
+          unzip -p Companion-Scan-macOS.zip companion-scan-server > companion-scan-server
+          unzip -p Companion-Scan-macOS.zip SHA256.txt > SHA256.txt
+          sha256sum -c SHA256.txt
+          tag="scan-auto-${GITHUB_RUN_NUMBER}-${GITHUB_SHA}"
+          if gh release view "$tag" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            echo "Version already published"
+          else
+            gh release create "$tag" companion-scan-server SHA256.txt Companion-Scan-macOS.zip Compagnon-Services-macOS.zip \
+              --target "$GITHUB_SHA" --repo "$GITHUB_REPOSITORY" --latest=false \
+              --title "Compagnon Services · relais build #${GITHUB_RUN_NUMBER}" \
+              --notes "Relais local et panneau macOS. Artefacts signés ad hoc, non notariés. Binaires vérifiés par la CI."
+          fi
