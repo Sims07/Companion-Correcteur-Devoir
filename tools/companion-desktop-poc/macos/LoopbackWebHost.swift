@@ -1,132 +1,127 @@
 import Foundation
-import Network
+import Darwin
 
-// A stable WebKit origin (only loopback) for IndexedDB. This host serves one
-// immutable, bundled HTML page, never files, PDF bytes, API calls or credentials.
+// Stable WebKit origin; strictly IPv4 loopback, one immutable HTML page.
 final class LoopbackWebHost {
-    static let port: UInt16 = 49153
+    static let port: UInt16 = 18764
     static let hostHeader = "127.0.0.1:\(port)"
     let url: URL
     private let path: String
     private let html: Data
     private let queue = DispatchQueue(label: "fr.compagnon.continuity.poc.loopback")
-    private let listener: NWListener
-    private var connections: [ObjectIdentifier: NWConnection] = [:]
-    private var startupCompleted = false
+    private let workers = DispatchQueue(label: "fr.compagnon.continuity.poc.connections", attributes: .concurrent)
+    private let slots = DispatchSemaphore(value: 8)
+    private let listener: DispatchSourceRead
+    private let fd: Int32
 
     init(html: Data) throws {
         self.html = html
         let route = "/poc-\(UUID().uuidString.lowercased())/index.html"
         path = route
         url = URL(string: "http://\(Self.hostHeader)\(route)")!
-        let parameters = NWParameters.tcp
-        // Explicit IPv4 loopback endpoint and interface: cannot listen on LAN.
-        let port = NWEndpoint.Port(rawValue: Self.port)!
-        parameters.requiredLocalEndpoint = .hostPort(host: .ipv4(IPv4Address("127.0.0.1")!), port: port)
-        parameters.requiredInterfaceType = .loopback
-        parameters.includePeerToPeer = false
-        // Never allow another app to share the port or provide our page.
-        listener = try NWListener(using: parameters)
+        // POSIX bind makes the precise address/port explicit. SO_REUSEADDR
+        // allows restart after TIME_WAIT; never enable SO_REUSEPORT.
+        let socketFD = Darwin.socket(AF_INET, SOCK_STREAM, 0)
+        guard socketFD >= 0 else { throw Self.socketError() }
+        var keep: Int32 = 1
+        var address = sockaddr_in()
+        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = Self.port.bigEndian
+        address.sin_addr.s_addr = inet_addr("127.0.0.1")
+        do {
+            guard setsockopt(socketFD, SOL_SOCKET, SO_REUSEADDR, &keep, socklen_t(MemoryLayout<Int32>.size)) == 0 else {
+                throw Self.socketError()
+            }
+            let bound = withUnsafePointer(to: &address) { pointer in
+                pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                    Darwin.bind(socketFD, $0, socklen_t(MemoryLayout<sockaddr_in>.size))
+                }
+            }
+            guard bound == 0, Darwin.listen(socketFD, 8) == 0 else { throw Self.socketError() }
+            guard fcntl(socketFD, F_SETFL, O_NONBLOCK) == 0 else { throw Self.socketError() }
+        } catch {
+            Darwin.close(socketFD)
+            throw error
+        }
+        fd = socketFD
+        listener = DispatchSource.makeReadSource(fileDescriptor: socketFD, queue: queue)
+        listener.setCancelHandler { Darwin.close(socketFD) }
+        listener.setEventHandler { [weak self] in self?.accept() }
+        listener.activate()
+    }
+
+    private static func socketError() -> Error {
+        NSError(domain: NSPOSIXErrorDomain, code: Int(errno), userInfo: nil)
     }
 
     func start(completion: @escaping (Result<Void, Error>) -> Void) {
-        listener.newConnectionHandler = { [weak self] connection in
-            guard let self else { connection.cancel(); return }
-            self.accept(connection)
+        // Binding already succeeded before the WebView can load anything.
+        completion(.success(()))
+    }
+
+    func stop() { listener.cancel() }
+    deinit { listener.cancel() }
+
+    private func accept() {
+        var address = sockaddr_in()
+        var length = socklen_t(MemoryLayout<sockaddr_in>.size)
+        let client = withUnsafeMutablePointer(to: &address) { pointer in
+            pointer.withMemoryRebound(to: sockaddr.self, capacity: 1) {
+                Darwin.accept(fd, $0, &length)
+            }
         }
-        listener.stateUpdateHandler = { [weak self] state in
-            guard let self else { return }
-            if self.startupCompleted { return }
-            switch state {
-            case .ready:
-                self.startupCompleted = true
-                guard self.listener.port?.rawValue == Self.port else {
-                    self.listener.cancel()
-                    completion(.failure(ScanError.message("Port local incorrect ; le POC n’a pas démarré.")))
+        guard client >= 0 else { return }
+        guard address.sin_family == sa_family_t(AF_INET),
+              address.sin_addr.s_addr == inet_addr("127.0.0.1"),
+              slots.wait(timeout: .now()) == .success else {
+            Darwin.close(client); return
+        }
+        let html = self.html
+        let path = self.path
+        let slots = self.slots
+        workers.async {
+            defer { Darwin.close(client); slots.signal() }
+            var timeout = timeval(tv_sec: 3, tv_usec: 0)
+            var noSignal: Int32 = 1
+            guard fcntl(client, F_SETFL, 0) == 0,
+                  setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size)) == 0,
+                  setsockopt(client, SOL_SOCKET, SO_SNDTIMEO, &timeout, socklen_t(MemoryLayout<timeval>.size)) == 0,
+                  setsockopt(client, SOL_SOCKET, SO_NOSIGPIPE, &noSignal, socklen_t(MemoryLayout<Int32>.size)) == 0 else { return }
+            var buffer = Data()
+            var chunk = [UInt8](repeating: 0, count: 4096)
+            let deadline = Date().addingTimeInterval(5)
+            let delimiter = Data("\r\n\r\n".utf8)
+            while buffer.count <= 16_384, Date() < deadline {
+                let read = chunk.withUnsafeMutableBytes { Darwin.recv(client, $0.baseAddress, $0.count, 0) }
+                guard read > 0 else { return }
+                buffer.append(contentsOf: chunk.prefix(read))
+                if buffer.count > 16_384 { return }
+                if let range = buffer.range(of: delimiter) {
+                    Self.respond(client, html: html, allowed: Self.accepts(headers: Data(buffer[..<range.upperBound]), path: path))
                     return
                 }
-                completion(.success(()))
-            case .failed(let error):
-                self.startupCompleted = true
-                completion(.failure(error))
-            case .cancelled:
-                self.startupCompleted = true
-                completion(.failure(ScanError.message("Origine locale annulée.")))
-            default: break
             }
         }
-        listener.start(queue: queue)
-        queue.asyncAfter(deadline: .now() + 5) { [weak self] in
-            guard let self, !self.startupCompleted else { return }
-            self.startupCompleted = true
-            self.listener.cancel()
-            completion(.failure(ScanError.message("Origine locale indisponible sur le port \(Self.port).")))
-        }
     }
 
-    func stop() {
-        listener.cancel()
-        queue.async { [weak self] in
-            guard let self else { return }
-            for connection in self.connections.values { connection.cancel() }
-            self.connections.removeAll()
-        }
-    }
-
-    private func accept(_ connection: NWConnection) {
-        guard connections.count < 8,
-              case let .hostPort(host, _) = connection.endpoint,
-              case let .ipv4(address) = host,
-              address == IPv4Address("127.0.0.1")! else {
-            connection.cancel()
-            return
-        }
-        let id = ObjectIdentifier(connection)
-        connections[id] = connection
-        connection.stateUpdateHandler = { [weak self, weak connection] state in
-            guard let self, let connection else { return }
-            switch state {
-            case .ready: self.read(connection, prior: Data())
-            case .failed, .cancelled: self.close(connection)
-            default: break
-            }
-        }
-        connection.start(queue: queue)
-        queue.asyncAfter(deadline: .now() + 5) { [weak self, weak connection] in
-            if let connection { self?.close(connection) }
-        }
-    }
-
-    private func close(_ connection: NWConnection) {
-        connections.removeValue(forKey: ObjectIdentifier(connection))
-        connection.stateUpdateHandler = nil
-        connection.cancel()
-    }
-
-    private func read(_ connection: NWConnection, prior: Data) {
-        connection.receive(minimumIncompleteLength: 1, maximumLength: 4_096) { [weak self, weak connection] chunk, _, complete, error in
-            guard let self, let connection else { return }
-            guard error == nil, !complete || chunk != nil else { self.close(connection); return }
-            var buffer = prior
-            if let chunk { buffer.append(chunk) }
-            guard buffer.count <= 16_384 else { self.respond(connection, allowed: false); return }
-            if let range = buffer.range(of: Data("\r\n\r\n".utf8)) {
-                let headers = Data(buffer[..<range.upperBound])
-                self.respond(connection, allowed: Self.accepts(headers: headers, path: self.path))
-            } else if complete { self.close(connection) }
-            else { self.read(connection, prior: buffer) }
-        }
-    }
-
-    private func respond(_ connection: NWConnection, allowed: Bool) {
+    private static func respond(_ client: Int32, html: Data, allowed: Bool) {
         let body = allowed ? html : Data("Not found".utf8)
         let status = allowed ? "200 OK" : "404 Not Found"
         let contentType = allowed ? "text/html; charset=utf-8" : "text/plain; charset=utf-8"
         let headers = "HTTP/1.1 \(status)\r\nContent-Type: \(contentType)\r\nContent-Length: \(body.count)\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nX-Frame-Options: DENY\r\nReferrer-Policy: no-referrer\r\nConnection: close\r\n\r\n"
-        connection.send(content: Data(headers.utf8) + body,
-                        completion: .contentProcessed { [weak self, weak connection] _ in
-            if let connection { self?.close(connection) }
-        })
+        let response = Data(headers.utf8) + body
+        response.withUnsafeBytes { bytes in
+            guard let base = bytes.baseAddress else { return }
+            var sent = 0
+            let deadline = Date().addingTimeInterval(5)
+            while sent < bytes.count, Date() < deadline {
+                let count = Darwin.send(client, base.advanced(by: sent), bytes.count - sent, 0)
+                guard count > 0 else { return }
+                sent += count
+            }
+        }
+        _ = Darwin.shutdown(client, SHUT_WR)
     }
 
     static func accepts(headers: Data, path: String) -> Bool {

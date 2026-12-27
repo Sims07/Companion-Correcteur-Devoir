@@ -1,6 +1,6 @@
 # Compagnon · POC Continuité macOS
 
-Prototype séparé du produit : bundle `fr.compagnon.continuity.poc`, interface React embarquée et pont AppKit/WebKit. Le carnet de production, le site GitHub Pages et le relais Scan ne sont pas modifiés. Le PDF ne quitte pas les appareils locaux dans ce prototype ; aucun appel LLM ni API externe n'est effectué. Un hôte HTTP embarqué et limité à 127.0.0.1:49153 sert exclusivement le HTML signé de l'interface, pas les documents. Les métadonnées de Continuité relèvent des mécanismes Apple.
+Prototype séparé du produit : bundle `fr.compagnon.continuity.poc`, interface React embarquée et pont AppKit/WebKit. Le carnet de production, le site GitHub Pages et le relais Scan ne sont pas modifiés. Le PDF ne quitte pas les appareils locaux dans ce prototype ; aucun appel LLM ni API externe n'est effectué. Un hôte HTTP embarqué et limité à 127.0.0.1:18764 sert exclusivement le HTML signé de l'interface, pas les documents. Les métadonnées de Continuité relèvent des mécanismes Apple.
 
 ## Recette sur MacBook/iPhone
 
@@ -8,7 +8,7 @@ Prototype séparé du produit : bundle `fr.compagnon.continuity.poc`, interface 
 2. Télécharger le ZIP construit par la CI, décompresser, déplacer Compagnon Continuite POC.app dans Applications. Autoriser ce programme précis dans Confidentialité et sécurité si Gatekeeper le bloque : signature ad hoc, non notariée.
 3. Cliquer **Préparer le scanner iPhone**, puis dans la barre de menus native du Mac **Fichier → Importer depuis l'iPhone → Scanner des documents**. La sélection du périphérique est fournie par macOS. Sur l'iPhone scanner deux pages dans le même lot et toucher Enregistrer.
 4. Le Mac doit recevoir un PDF de deux pages, confirmer son empreinte SHA-256 dans React, puis permettre l'aperçu natif de toutes les pages. S'il reçoit un autre format, le diagnostic liste les types de pasteboard ; aucun aplatissement des pages n'est réalisé.
-5. Le test IndexedDB tente une écriture et une relecture dans une base de recette isolée. Fermer puis rouvrir l'application pour vérifier la réapparition du document. L’origine WebKit stable http://127.0.0.1:49153 est indépendante du chemin d’installation et du chemin de page unique à chaque lancement. En cas d’indisponibilité, le diagnostic l’indique ; la CI exige toutefois que la copie de synthèse soit conservée et relue après un nouveau processus. Effacer le test ensuite.
+5. Le test IndexedDB tente une écriture et une relecture dans une base de recette isolée. Fermer puis rouvrir l'application pour vérifier la réapparition du document. L’origine WebKit stable http://127.0.0.1:18764 est indépendante du chemin d’installation et du chemin de page unique à chaque lancement. En cas d’indisponibilité, le diagnostic l’indique ; la CI exige toutefois que la copie de synthèse soit conservée et relue après un nouveau processus. Effacer le test ensuite.
 
 ## Architecture
 

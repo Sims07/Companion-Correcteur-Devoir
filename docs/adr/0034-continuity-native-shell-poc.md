@@ -16,7 +16,7 @@ Réécriture de toute l'interface et du métier en SwiftUI (risque important, pe
 
 ## Décision
 
-Réaliser un premier POC isolé installé comme application macOS universelle. Le scénario Apple déclenche le menu de Continuité public d'AppKit. Le PDF multipage arrive via le pasteboard, PDFKit mesure les pages, le pont WebKit transmet les octets par blocs et React confirme leur empreinte. Une base IndexedDB de recette vérifie écriture et relecture. Après le premier test de file:// qui n’a pas donné de stockage exploitable, l’application sert son HTML immuable via une origine HTTP stable et strictement boucle locale (127.0.0.1:49153), sans exposer de PDF ni API. Aucune connexion au Compagnon réel ni écriture de son stockage.
+Réaliser un premier POC isolé installé comme application macOS universelle. Le scénario Apple déclenche le menu de Continuité public d'AppKit. Le PDF multipage arrive via le pasteboard, PDFKit mesure les pages, le pont WebKit transmet les octets par blocs et React confirme leur empreinte. Une base IndexedDB de recette vérifie écriture et relecture. Après le premier test de file:// qui n’a pas donné de stockage exploitable, l’application sert son HTML immuable via une origine HTTP stable et strictement boucle locale (127.0.0.1:18764), sans exposer de PDF ni API. Aucune connexion au Compagnon réel ni écriture de son stockage.
 
 ## Conséquences positives
 

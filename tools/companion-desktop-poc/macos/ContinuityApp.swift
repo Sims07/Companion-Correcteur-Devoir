@@ -190,6 +190,12 @@ final class ContinuityApp: NSObject, NSApplicationDelegate, WKScriptMessageHandl
                           !LoopbackWebHost.accepts(headers: ok, path: "/other") else {
                         throw ScanError.message("Loopback request validation failed")
                     }
+                    var rejectedSecondBind = false
+                    do {
+                        let conflicting = try LoopbackWebHost(html: Data())
+                        conflicting.stop()
+                    } catch { rejectedSecondBind = true }
+                    guard rejectedSecondBind else { throw ScanError.message("Loopback port unexpectedly shared") }
                     let sample = try ScanPayload.fixture()
                     let pasteboard = NSPasteboard.withUniqueName()
                     pasteboard.declareTypes([.pdf], owner: nil)
