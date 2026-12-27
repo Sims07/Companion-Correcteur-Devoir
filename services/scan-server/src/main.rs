@@ -36,6 +36,49 @@ struct App {
     admin: Arc<String>,
     public_url: Arc<String>,
     ttl: Duration,
+    metrics: Arc<Mutex<TransferMetrics>>,
+}
+#[derive(Default, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+struct TransferMetrics {
+    files_received: u64,
+    pdfs_received: u64,
+    bytes_received: u64,
+}
+impl TransferMetrics {
+    fn record(&mut self, mime: &str, size: usize) {
+        self.files_received += 1;
+        if mime == "application/pdf" {
+            self.pdfs_received += 1;
+        }
+        self.bytes_received += size as u64;
+    }
+}
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct MetricsSnapshot {
+    #[serde(flatten)]
+    transfers: TransferMetrics,
+    active_batches: usize,
+    active_sessions: usize,
+}
+async fn metrics(State(app): State<App>, headers: HeaderMap) -> ApiResult<Json<MetricsSnapshot>> {
+    authorize(&headers, &app.admin)?;
+    let active_sessions = {
+        let mut sessions = app.sessions.lock().unwrap();
+        prune(&mut sessions);
+        sessions.len()
+    };
+    let active_batches = {
+        let mut batches = app.batches.lock().unwrap();
+        batch::prune_batches(&mut batches);
+        batches.len()
+    };
+    Ok(Json(MetricsSnapshot {
+        transfers: app.metrics.lock().unwrap().clone(),
+        active_batches,
+        active_sessions,
+    }))
 }
 struct Session {
     phone_token: String,
@@ -211,6 +254,7 @@ async fn upload(
     if session.file.is_some() {
         return Err((StatusCode::CONFLICT, "Fichier déjà reçu."));
     }
+    app.metrics.lock().unwrap().record(&mime, size);
     session.file = Some(Received {
         bytes,
         info: FileInfo { name, mime, size },
@@ -284,6 +328,7 @@ async fn design_icon() -> impl IntoResponse {
 fn router(app: App, origin: HeaderValue) -> Router {
     Router::new()
         .route("/health", get(health))
+        .route("/v2/metrics", get(metrics))
         .route("/design-tokens.css", get(design_tokens))
         .route("/design-controls.css", get(design_controls))
         .route("/scan-layout.css", get(scan_layout))
@@ -360,6 +405,7 @@ async fn main() {
         admin: Arc::new(admin),
         public_url: Arc::new(public_url),
         ttl: TTL,
+        metrics: Arc::new(Mutex::new(TransferMetrics::default())),
     };
     let sessions = app.sessions.clone();
     let batches = app.batches.clone();
@@ -399,6 +445,7 @@ mod tests {
             admin: Arc::new(token()),
             public_url: Arc::new("https://mac-mini.local:8443".into()),
             ttl,
+            metrics: Arc::new(Mutex::new(TransferMetrics::default())),
         };
         (
             app.clone(),
@@ -548,6 +595,21 @@ mod tests {
             StatusCode::NO_CONTENT
         );
         assert!(app.batches.lock().unwrap().is_empty());
+        assert_eq!(
+            call(&router, Method::GET, "/v2/metrics", phone, b"")
+                .await
+                .status(),
+            StatusCode::UNAUTHORIZED
+        );
+        let report = call(&router, Method::GET, "/v2/metrics", &app.admin, b"").await;
+        assert_eq!(report.status(), StatusCode::OK);
+        let report: serde_json::Value =
+            serde_json::from_slice(&to_bytes(report.into_body(), 4096).await.unwrap()).unwrap();
+        assert_eq!(report["filesReceived"], 2);
+        assert_eq!(report["pdfsReceived"], 2);
+        assert_eq!(report["bytesReceived"], 16);
+        assert_eq!(report["activeBatches"], 0);
+        assert_eq!(report["activeSessions"], 0);
     }
 
     #[tokio::test]

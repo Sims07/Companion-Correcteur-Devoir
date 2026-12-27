@@ -12,11 +12,12 @@ if ! command -v caddy >/dev/null; then
   echo "Installez-le ou ajoutez-le au PATH, puis relancez."
   exit 1
 fi
-if [[ ! -x ./companion-scan-server ]]; then
+scan_binary="${SCAN_BINARY:-$PWD/companion-scan-server}"
+if [[ ! -x "$scan_binary" ]]; then
   echo "Exécutable companion-scan-server absent ou non exécutable."
   exit 1
 fi
-if ! codesign --verify --strict ./companion-scan-server; then
+if ! codesign --verify --strict "$scan_binary"; then
   echo "Signature du binaire Companion Scan invalide. Téléchargez le dernier ZIP vérifié."
   echo "Ne désactivez pas les protections macOS."
   exit 1
@@ -52,7 +53,7 @@ https://$host:9443 {
 }
 CADDY
 caddy validate --config "$conf" --adapter caddyfile
-./companion-scan-server &
+"$scan_binary" &
 rust_pid=$!
 # Only start the public HTTPS endpoint after the local backend responds.
 ready=false

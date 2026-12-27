@@ -152,6 +152,7 @@ pub(super) async fn upload(
             "Lot trop volumineux (128 Mio maximum).",
         ));
     }
+    app.metrics.lock().unwrap().record("application/pdf", size);
     batch.bytes += size;
     batch.files.push(Received {
         bytes,
