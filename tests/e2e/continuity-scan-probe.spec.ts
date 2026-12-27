@@ -133,3 +133,49 @@ test.describe('Import de copies depuis un téléphone', () => {
     } finally { await context.close(); }
   });
 });
+
+test('native shell import creates a multipage copy and persists it without AI', async ({ page }) => {
+  await page.addInitScript(() => {
+    const native = window as unknown as { webkit: unknown; scanRequests: Array<{ action: string; requestId: string }> };
+    native.scanRequests = [];
+    Object.defineProperty(native, 'webkit', {configurable: true, value: {
+      messageHandlers: { compagnonScanV1: { postMessage: (request: { action: string; requestId: string }) => native.scanRequests.push(request) } }
+    }});
+  });
+  await page.goto('/');
+  await openActiveAssignment(page);
+  await page.getByRole('tab', { name: 'Copies', exact: true }).click();
+  await page.locator('.copy-overview-heading').getByRole('button', { name: /Ajouter des copies/ }).click();
+  const panel = page.locator('#teacher-copy-intake');
+  const scan = panel.getByRole('button', { name: 'Scanner depuis l’iPhone' });
+  await scan.click();
+  await expect(scan).toBeDisabled();
+  await expect(panel.getByRole('button', { name: 'Importer depuis mon téléphone' })).toBeDisabled();
+  await panel.getByRole('button', { name: 'Annuler', exact:true }).click();
+  await expect(scan).toBeEnabled();
+  await scan.click();
+  const pdf = new jsPDF(); pdf.text('Page 1',15,20); pdf.addPage(); pdf.text('Page 2',15,20);
+  const bytes = Buffer.from(pdf.output('arraybuffer'));
+  await page.evaluate(async (encoded) => {
+    const native = window as unknown as {
+      scanRequests: Array<{action:string;requestId:string}>;
+      compagnonNativeScanV1: {
+        begin(meta: {requestId:string;size:number;pages:number;sha256:string}):boolean;
+        push(id:string,index:number,encoded:string):boolean;
+        finish(id:string):Promise<unknown>;
+      };
+    };
+    const requestId = native.scanRequests.filter(item => item.action === 'prepare').at(-1)!.requestId;
+    const data = Uint8Array.from(atob(encoded), c=>c.charCodeAt(0));
+    const sha256 = Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', data)), n=>n.toString(16).padStart(2,'0')).join('');
+    native.compagnonNativeScanV1.begin({requestId, size:data.length, pages:2, sha256});
+    native.compagnonNativeScanV1.push(requestId,0,encoded);
+    await native.compagnonNativeScanV1.finish(requestId);
+  }, bytes.toString('base64'));
+  const cards = page.locator('.copy-overview-grid .correction-series-card');
+  await expect(cards).toHaveCount(1, {timeout:30000});
+  await expect(cards.first()).toContainText('2 pages');
+  await page.reload();
+  await expect(cards).toHaveCount(1);
+  await expect(cards.first()).toContainText('2 pages');
+});

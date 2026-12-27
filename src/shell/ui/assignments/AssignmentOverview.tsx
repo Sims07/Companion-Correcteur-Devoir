@@ -1,4 +1,5 @@
-import { PhoneCopyImport, useScanBatchState } from '../scan/PhoneCopyImport.tsx';
+import { PhoneImportChoices } from '../scan/PhoneImportChoices.tsx';
+import { useScanBatchState } from '../scan/PhoneCopyImport.tsx';
 import { isScanBusy } from '../scan/scanBatchTask.ts';
 import { NotebookCopyFrame } from '../../../correction/ui/NotebookTabs.tsx';
 import { locationOf } from '../../../correction/domain/gradebook.ts';
@@ -150,7 +151,7 @@ export function AssignmentOverview({
         }}
         onImport={enqueueBackgroundCopy}
         phoneBusy={scanBatch.assignmentId === activeAssignmentId && isScanBusy(scanBatch)}
-        renderPhoneImport={(disabled, referenceFiles) => <PhoneCopyImport assignmentId={activeAssignmentId} title={assignmentTitle}
+        renderPhoneImport={(disabled, referenceFiles) => <PhoneImportChoices assignmentId={activeAssignmentId} title={assignmentTitle}
           disabled={disabled} onImport={files => enqueuePhoneBatch(files, referenceFiles)} />}
         canStart={Boolean(teacherExecution) && !diagramIssue}
         onClose={() => setShowCopyIntake(false)}

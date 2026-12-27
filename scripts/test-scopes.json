@@ -570,6 +570,7 @@
     "tests/e2e/workspace-modes.spec.ts",
     "tests/gradingObservability.test.ts",
     "tests/native/continuityBridge.test.ts",
+    "tests/native/productionScanBridge.test.ts",
     "tests/networkErrorExport.test.ts",
     "tests/networkRequestMetadata.test.ts",
     "tests/notificationCenter.test.ts",
