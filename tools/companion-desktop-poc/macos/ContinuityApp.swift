@@ -6,7 +6,7 @@ import Darwin
 
 // Public AppKit Services responder: macOS owns discovery, scanner UI and pasteboard return.
 @MainActor
-final class ScanReceiver: NSView, NSServicesMenuRequestor {
+final class ScanReceiver: NSView, @preconcurrency NSServicesMenuRequestor {
     var received: ((ScanPayload) -> Void)?
     var rejected: ((String) -> Void)?
     var receivingEnabled: () -> Bool = { false }
@@ -50,11 +50,19 @@ final class ContinuityApp: NSObject, NSApplicationDelegate, WKScriptMessageHandl
     private var receiver: ScanReceiver!
     private var web: WKWebView!
     private var allowedPage: URL!
+    private var localHost: LoopbackWebHost?
     private var ready = false
     private var transferring = false
     private var current: ScanPayload?
     private var preview: NSWindow?
-    private let selfTest = CommandLine.arguments.contains("--self-test")
+    private let testWrite = CommandLine.arguments.contains("--self-test-write")
+    private let testRead = CommandLine.arguments.contains("--self-test-read")
+    private var selfTest: Bool { testWrite || testRead }
+    private var expectedPath: URL? {
+        guard selfTest, let argument = CommandLine.arguments.last,
+              argument.hasPrefix("/") else { return nil }
+        return URL(fileURLWithPath: argument)
+    }
     private var fixtureStarted = false
 
     func applicationWillFinishLaunching(_ notification: Notification) {
@@ -76,9 +84,19 @@ final class ContinuityApp: NSObject, NSApplicationDelegate, WKScriptMessageHandl
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         let resources = Bundle.main.resourceURL!.appendingPathComponent("Web")
-        allowedPage = resources.appendingPathComponent("index.html").standardizedFileURL.resolvingSymlinksInPath()
+        do {
+            let html = try Data(contentsOf: resources.appendingPathComponent("index.html"))
+            let localHost = try LoopbackWebHost(html: html)
+            self.localHost = localHost
+            allowedPage = localHost.url
+        } catch {
+            failStartup("Impossible de préparer la page locale : " + error.localizedDescription)
+            return
+        }
         let config = WKWebViewConfiguration()
-        config.websiteDataStore = selfTest ? .nonPersistent() : .default()
+        // The isolated app uses the durable WebKit store. The smoke test
+        // restarts the very same signed bundle and verifies IndexedDB.
+        config.websiteDataStore = .default()
         config.userContentController.add(self, name: "compagnonPOC")
         web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = self
@@ -103,7 +121,17 @@ final class ContinuityApp: NSObject, NSApplicationDelegate, WKScriptMessageHandl
         window.makeKeyAndOrderFront(nil)
         window.makeFirstResponder(receiver)
         NSApplication.shared.activate(ignoringOtherApps: true)
-        web.loadFileURL(allowedPage, allowingReadAccessTo: resources)
+        localHost?.start { [weak self] result in
+            Task { @MainActor in
+                guard let self else { return }
+                switch result {
+                case .success:
+                    self.web.load(URLRequest(url: self.allowedPage, cachePolicy: .reloadIgnoringLocalCacheData))
+                case .failure(let error):
+                    self.failStartup("Impossible d’ouvrir l’origine locale du POC : " + error.localizedDescription)
+                }
+            }
+        }
         if selfTest {
             DispatchQueue.main.asyncAfter(deadline: .now() + 40) {
                 fputs("POC WebView smoke test timed out\n", stderr)
@@ -112,15 +140,27 @@ final class ContinuityApp: NSObject, NSApplicationDelegate, WKScriptMessageHandl
         }
     }
 
+    private func failStartup(_ error: String) {
+        if selfTest {
+            fputs(error + "\n", stderr); exit(1)
+        }
+        let alert = NSAlert()
+        alert.messageText = "Compagnon Continuité"
+        alert.informativeText = error
+        alert.runModal()
+        NSApplication.shared.terminate(nil)
+    }
+
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
     func applicationWillTerminate(_ notification: Notification) {
         web?.configuration.userContentController.removeScriptMessageHandler(forName: "compagnonPOC")
+        localHost?.stop()
     }
 
     func webView(_ webView: WKWebView, decidePolicyFor navigationAction: WKNavigationAction,
                  decisionHandler: @escaping (WKNavigationActionPolicy) -> Void) {
         guard let url = navigationAction.request.url,
-              url.isFileURL, url.standardizedFileURL.resolvingSymlinksInPath() == allowedPage,
+              url.absoluteString == allowedPage.absoluteString,
               navigationAction.targetFrame?.isMainFrame == true else {
             decisionHandler(.cancel); return
         }
@@ -129,16 +169,27 @@ final class ContinuityApp: NSObject, NSApplicationDelegate, WKScriptMessageHandl
 
     func userContentController(_ userContentController: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.name == "compagnonPOC", message.frameInfo.isMainFrame,
-              let url = message.frameInfo.request.url, url.isFileURL,
-              url.standardizedFileURL.resolvingSymlinksInPath() == allowedPage,
+              let url = message.frameInfo.request.url,
+              url.absoluteString == allowedPage.absoluteString,
               let action = message.body as? String else { return }
         switch action {
         case "ready":
             ready = true
             window.makeFirstResponder(receiver)
-            if selfTest && !fixtureStarted {
+            if testRead && !fixtureStarted {
+                fixtureStarted = true
+                verifyRestored()
+            } else if testWrite && !fixtureStarted {
                 fixtureStarted = true
                 do {
+                    // Security check of the minimal local host request policy.
+                    let ok = Data("GET /test HTTP/1.1\r\nHost: \(LoopbackWebHost.hostHeader)\r\n\r\n".utf8)
+                    let bad = Data("GET /test HTTP/1.1\r\nHost: bad.example\r\n\r\n".utf8)
+                    guard LoopbackWebHost.accepts(headers: ok, path: "/test"),
+                          !LoopbackWebHost.accepts(headers: bad, path: "/test"),
+                          !LoopbackWebHost.accepts(headers: ok, path: "/other") else {
+                        throw ScanError.message("Loopback request validation failed")
+                    }
                     let sample = try ScanPayload.fixture()
                     let pasteboard = NSPasteboard.withUniqueName()
                     pasteboard.declareTypes([.pdf], owner: nil)
@@ -200,14 +251,45 @@ final class ContinuityApp: NSObject, NSApplicationDelegate, WKScriptMessageHandl
                 }
                 current = payload
                 if selfTest {
-                    print("Native pasteboard → WKWebView → React: \(payload.pages) pages, SHA-256 verified; storage: \(report["storage"] ?? "unknown")")
+                    guard report["storage"] as? String == "Écriture et relecture IndexedDB vérifiées",
+                          let expectedPath else { throw ScanError.message("IndexedDB write/read failed") }
+                    let expected = ["id": payload.id, "size": payload.bytes.count, "pages": payload.pages, "sha256": payload.sha256] as [String: Any]
+                    try JSONSerialization.data(withJSONObject: expected).write(to: expectedPath, options: [.atomic])
+                    print("Native pasteboard → WKWebView → React: \(payload.pages) pages, SHA-256 and IndexedDB write/read verified")
                     fflush(stdout)
-                    exit(0)
+                    NSApplication.shared.terminate(nil)
                 }
             } catch {
                 _ = try? await web.callAsyncJavaScript("window.compagnonPOC.abort()", contentWorld: .page)
                 notice("Transfert échoué : " + error.localizedDescription)
                 if selfTest { fputs("Bridge failed: \(error.localizedDescription)\n", stderr); exit(1) }
+            }
+        }
+    }
+
+    private func verifyRestored() {
+        Task { @MainActor in
+            do {
+                guard let expectedPath,
+                      let expected = try JSONSerialization.jsonObject(with: Data(contentsOf: expectedPath)) as? [String: Any] else {
+                    throw ScanError.message("Missing expected fixture")
+                }
+                let result = try await web.callAsyncJavaScript("return await window.compagnonPOC.reportRestored()",
+                                                               contentWorld: .page)
+                guard let report = result as? [String: Any],
+                      report["id"] as? String == expected["id"] as? String,
+                      report["size"] as? Int == expected["size"] as? Int,
+                      report["pages"] as? Int == expected["pages"] as? Int,
+                      report["sha256"] as? String == expected["sha256"] as? String,
+                      report["storage"] as? String == "Copie retrouvée dans IndexedDB" else {
+                    throw ScanError.message("IndexedDB restore failed after full app restart")
+                }
+                print("Independent app restart: same two-page PDF restored from IndexedDB with exact SHA-256")
+                fflush(stdout)
+                NSApplication.shared.terminate(nil)
+            } catch {
+                fputs(error.localizedDescription + "\n", stderr)
+                exit(1)
             }
         }
     }

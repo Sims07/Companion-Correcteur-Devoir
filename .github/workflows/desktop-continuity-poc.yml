@@ -31,7 +31,7 @@ jobs:
         with:
           node-version: 22
       - run: npm ci
-      - name: Build signed universal app and test two-page PDF in real WKWebView
+      - name: Build signed universal app and test PDF transfer and persistent IndexedDB
         run: bash tools/companion-desktop-poc/build-macos.sh "$RUNNER_TEMP/continuity"
       - uses: actions/upload-artifact@v4
         with:

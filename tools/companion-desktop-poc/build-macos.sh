@@ -17,7 +17,7 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources/Web"
 cp "$here/dist/index.html" "$app/Contents/Resources/Web/"
 for arch in arm64 x86_64; do
   swiftc -swift-version 5 -parse-as-library -O -target "$arch-apple-macosx13.0" \
-    "$here/macos/ScanPayload.swift" "$here/macos/ContinuityApp.swift" -o "$temp/continuity-$arch"
+    "$here/macos/ScanPayload.swift" "$here/macos/LoopbackWebHost.swift" "$here/macos/ContinuityApp.swift" -o "$temp/continuity-$arch"
 done
 lipo -create "$temp/continuity-arm64" "$temp/continuity-x86_64" -output "$app/Contents/MacOS/CompagnonContinuite"
 lipo "$app/Contents/MacOS/CompagnonContinuite" -verify_arch arm64 x86_64
@@ -42,6 +42,11 @@ cat > "$app/Contents/Info.plist" <<'PLIST'
 <key>CFBundleVersion</key><string>1</string>
 <key>LSMinimumSystemVersion</key><string>13.0</string>
 <key>LSFileQuarantineEnabled</key><true/>
+<key>NSAppTransportSecurity</key><dict>
+  <key>NSExceptionDomains</key><dict>
+    <key>127.0.0.1</key><dict><key>NSExceptionAllowsInsecureHTTPLoads</key><true/></dict>
+  </dict>
+</dict>
 <key>NSHighResolutionCapable</key><true/>
 </dict></plist>
 PLIST
@@ -55,4 +60,7 @@ ditto -x -k "$output/Compagnon-Continuite-POC-macOS.zip" "$temp/roundtrip"
 codesign --verify --deep --strict --all-architectures "$temp/roundtrip/Compagnon Continuite POC.app"
 # Exercises the same public pasteboard receiver and real WKWebView code with
 # a synthetic two-page PDF. Does not claim an iPhone or discovery was tested.
-"$temp/roundtrip/Compagnon Continuite POC.app/Contents/MacOS/CompagnonContinuite" --self-test
+executable="$temp/roundtrip/Compagnon Continuite POC.app/Contents/MacOS/CompagnonContinuite"
+"$executable" --self-test-write "$temp/expected.json"
+# An independent process and new WebView, stable origin despite a new path.
+"$executable" --self-test-read "$temp/expected.json"

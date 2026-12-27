@@ -5,10 +5,19 @@ const store = 'samples';
 function openDB(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
     const request = indexedDB.open(database, 1);
+    let expired = false;
+    const timeout = setTimeout(() => {
+      expired = true;
+      reject(new Error('IndexedDB ne répond pas.'));
+    }, 4000);
     request.onupgradeneeded = () => request.result.createObjectStore(store);
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error ?? new Error('IndexedDB indisponible.'));
-    request.onblocked = () => reject(new Error('IndexedDB bloqué.'));
+    request.onsuccess = () => {
+      clearTimeout(timeout);
+      if (expired) request.result.close();
+      else resolve(request.result);
+    };
+    request.onerror = () => { clearTimeout(timeout); reject(request.error ?? new Error('IndexedDB indisponible.')); };
+    request.onblocked = () => { clearTimeout(timeout); expired = true; reject(new Error('IndexedDB bloqué.')); };
   });
 }
 async function transaction<T>(mode: IDBTransactionMode, operation: (objects: IDBObjectStore) => IDBRequest<T>): Promise<T> {

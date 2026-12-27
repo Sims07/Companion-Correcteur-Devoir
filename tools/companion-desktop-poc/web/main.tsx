@@ -15,6 +15,7 @@ declare global {
       finish: (id: string) => Promise<BridgeReport>;
       notice: (message: string) => void;
       abort: () => void;
+      reportRestored: () => Promise<BridgeReport | null>;
     };
   }
 }
@@ -57,7 +58,7 @@ window.compagnonPOC = {
         }
         storage = 'Écriture et relecture IndexedDB vérifiées';
       } catch {
-        storage = 'IndexedDB indisponible pour cette origine';
+        storage = 'IndexedDB indisponible';
       }
       return { id: pdf.id, size: pdf.size, pages: pdf.pages, sha256: pdf.sha256, storage };
     } catch (error) {
@@ -66,7 +67,13 @@ window.compagnonPOC = {
     } finally { receiving = false; update(); }
   },
   notice(text) { message = text; update(); },
-  abort() { assembler.clear(); receiving = false; update(); }
+  abort() { assembler.clear(); receiving = false; update(); },
+  async reportRestored() {
+    if (!restored || !current) return null;
+    const digest = await sha256(await current.file.arrayBuffer());
+    if (digest !== current.sha256 || current.file.size !== current.size) return null;
+    return { id: current.id, pages: current.pages, size: current.size, sha256: digest, storage };
+  }
 };
 
 async function restoreSample() {
@@ -79,7 +86,7 @@ async function restoreSample() {
     } else {
       storage = 'Base de recette prête';
     }
-  } catch { storage = 'IndexedDB indisponible pour cette origine'; }
+  } catch { storage = 'IndexedDB indisponible'; }
 }
 function App() {
   const [, render] = useState(0);
