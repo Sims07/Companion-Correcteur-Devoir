@@ -21,7 +21,7 @@ swiftc -swift-version 5 -parse-as-library "$here/ServiceCore.swift" "$here/CoreT
 "$temp/core-tests"
 for arch in arm64 x86_64; do
   swiftc -swift-version 5 -parse-as-library -O -target "$arch-apple-macosx13.0" \
-    "$here/ServiceCore.swift" "$here/ServiceModel.swift" "$here/CompagnonServices.swift" \
+    "$here/ServiceCore.swift" "$here/ServiceModel.swift" "$here/ServerMode.swift" "$here/CompagnonServices.swift" \
     -o "$temp/CompagnonServices-$arch"
 done
 lipo -create "$temp/CompagnonServices-arm64" "$temp/CompagnonServices-x86_64" -output "$app/Contents/MacOS/CompagnonServices"

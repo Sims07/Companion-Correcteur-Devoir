@@ -31,7 +31,6 @@ final class LocalServiceModel: ObservableObject {
     private var scanToken: String?
     private var started = false
     private var pollTask: Task<Void, Never>?
-    private var activity: NSObjectProtocol?
     private var stdoutRemainder: [LocalService: String] = [:]
     private let bundledBuild = (Bundle.main.object(forInfoDictionaryKey: "ScanBuildNumber") as? String).flatMap(Int.init) ?? 0
 
@@ -139,7 +138,6 @@ final class LocalServiceModel: ObservableObject {
                 let previous = self.status(kind)
                 let message = expected ? "" : (previous.message.isEmpty ? "Le service s’est arrêté (code \(code)). Consultez les journaux." : previous.message)
                 self.set(kind, ServiceStatus(phase: expected ? .stopped : .failed, message: message))
-                self.updateSleep()
             }
         }
         set(kind, ServiceStatus(phase: .starting, started: Date(), message: "Vérification des services…"))
@@ -150,7 +148,6 @@ final class LocalServiceModel: ObservableObject {
             pipe.fileHandleForReading.readabilityHandler = nil
             set(kind, ServiceStatus(phase: .failed, message: error.localizedDescription))
         }
-        updateSleep()
     }
 
     func stop(_ kind: LocalService) {
@@ -164,16 +161,6 @@ final class LocalServiceModel: ObservableObject {
     func stopAll() {
         pollTask?.cancel()
         for kind in LocalService.allCases { stop(kind) }
-        if let activity { ProcessInfo.processInfo.endActivity(activity); self.activity = nil }
-    }
-
-    private func updateSleep() {
-        if !processes.isEmpty, activity == nil {
-            activity = ProcessInfo.processInfo.beginActivity(options: [.idleSystemSleepDisabled], reason: "Services Compagnon actifs")
-        } else if processes.isEmpty, let activity {
-            ProcessInfo.processInfo.endActivity(activity)
-            self.activity = nil
-        }
     }
 
     private func consume(_ chunk: String, kind: LocalService) {

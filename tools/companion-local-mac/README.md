@@ -19,3 +19,10 @@ Le bouton Mettre à jour récupère la version publique Scan publiée sur le dé
 ## Développement
 
 `build-macos.sh <binaire-scan-universel> <sortie> <build>` compile l'application native et les tests Swift, rassemble les lanceurs et le relais vocal canonique, signe l'archive et vérifie son contenu. Le workflow Scan server macOS effectue cette construction et publie le binaire seul et l'application dans les releases Scan dédiées.
+
+
+## Mode serveur et mémoire GPU
+
+Le maintien éveillé démarre par défaut avec l'application : `caffeinate -i -s -w <pid>` protège de la veille système pendant l'usage, sans maintenir l'écran allumé. Le switch libère cette assertion ; quitter l'application la libère aussi. Il ne modifie pas les préférences macOS globales.
+
+Sur Apple Silicon, l'application lit `iogpu.wired_limit_mb`. Le bouton **Appliquer 28 000 Mio** propose la commande fixe `/usr/sbin/sysctl -w iogpu.wired_limit_mb=28000` via l'autorisation administrateur standard de macOS. Ce réglage non garanti sur toutes les versions est un plafond de mémoire GPU câblée, pas de RAM allouée. Sur 32 Gio il laisse environ 4,7 Gio en dehors du plafond. Le preset est désactivé si le paramètre n'est pas disponible ou s'il laisserait moins de 4 Gio de mémoire physique au système. L'appliquer et le rétablir avant de lancer les corrections ; selon le moteur, recharger le modèle pour qu'il voie la nouvelle limite. On n'enregistre aucun mot de passe et aucun service privilégié persistant n'est installé. **Réappliquer à l'ouverture** est optionnel, désactivé par défaut ; inutile de demander une autorisation si la valeur est déjà appliquée. La lecture après modification est la preuve affichée. Restaurer la valeur précédente (ou le réglage macOS 0) désactive cette réapplication ; quitter l'application ne modifie pas la limite en cours. Les tests CI vérifient les garde-fous sans écrire de sysctl.

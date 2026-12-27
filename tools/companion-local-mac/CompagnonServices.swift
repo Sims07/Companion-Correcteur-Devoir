@@ -12,13 +12,18 @@ private let terracotta = Color(red: 0.631, green: 0.302, blue: 0.216)
 @MainActor
 struct CompagnonServicesApp: App {
     @StateObject private var model = LocalServiceModel()
+    @StateObject private var serverMode = ServerModeModel()
     @AppStorage("autoStart") private var autoStart = true
     var body: some Scene {
         Window("Compagnon · Services locaux", id: "services") {
-            ControlView(model: model, autoStart: $autoStart)
-                .onAppear { model.activate(autoStart: autoStart) }
+            ControlView(model: model, serverMode: serverMode, autoStart: $autoStart)
+                .onAppear {
+                    model.activate(autoStart: autoStart)
+                    serverMode.activate()
+                }
                 .onReceive(NotificationCenter.default.publisher(for: NSApplication.willTerminateNotification)) { _ in
                     model.stopAll()
+                    serverMode.shutdown()
                 }
                 .preferredColorScheme(.light)
         }
@@ -30,6 +35,7 @@ struct CompagnonServicesApp: App {
 @MainActor
 struct ControlView: View {
     @ObservedObject var model: LocalServiceModel
+    @ObservedObject var serverMode: ServerModeModel
     @Binding var autoStart: Bool
     @State private var showLogs = false
 
@@ -52,6 +58,7 @@ struct ControlView: View {
                     serviceCard(.voice)
                     serviceCard(.scan)
                 }
+                serverModeCard
                 updateCard
                 HStack {
                     DisclosureGroup("Journaux techniques", isExpanded: $showLogs) {
@@ -180,6 +187,63 @@ struct ControlView: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
+    private var serverModeCard: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Label("Mode serveur", systemImage: "desktopcomputer")
+                .font(.system(size: 19, weight: .semibold))
+            HStack(alignment: .top, spacing: 20) {
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("Maintenir le Mac éveillé").fontWeight(.semibold)
+                        Spacer()
+                        Toggle("", isOn: Binding(get: { serverMode.keepAwake }, set: serverMode.setKeepAwake))
+                            .labelsHidden().toggleStyle(.switch).tint(green)
+                            .accessibilityLabel("Maintenir le Mac éveillé")
+                    }
+                    Label(serverMode.awakeRunning ? "Actif · l’écran peut s’éteindre" : "Inactif",
+                          systemImage: serverMode.awakeRunning ? "circle.fill" : "circle")
+                        .foregroundStyle(serverMode.awakeRunning ? green : secondary)
+                        .font(.subheadline)
+                    if !serverMode.awakeMessage.isEmpty {
+                        Text(serverMode.awakeMessage).font(.caption).foregroundStyle(secondary)
+                    }
+                    Text("Tant que le Compagnon Services est ouvert.")
+                        .font(.caption).foregroundStyle(secondary)
+                }.frame(maxWidth: .infinity, alignment: .leading)
+                Divider()
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text("Plafond mémoire GPU").fontWeight(.semibold)
+                        Spacer()
+                        Text(serverMode.currentLabel).foregroundStyle(secondary).monospacedDigit()
+                    }
+                    HStack(spacing: 8) {
+                        Button("Appliquer 28 000 Mio") { Task { await serverMode.applyPreset() } }
+                            .buttonStyle(.borderedProminent).tint(terracotta)
+                            .disabled(!serverMode.canApply)
+                        Button(serverMode.restoreTarget == 0 ? "Réglage macOS" : "Rétablir") { Task { await serverMode.restore() } }
+                            .buttonStyle(.bordered)
+                            .disabled(!serverMode.canRestore)
+                        if serverMode.gpuBusy { ProgressView().controlSize(.small) }
+                    }
+                    Toggle("Réappliquer à l’ouverture", isOn: Binding(get: { serverMode.reapply }, set: serverMode.setReapply))
+                        .toggleStyle(.checkbox)
+                        .disabled(serverMode.gpuBusy || serverMode.gpu?.canApplyPreset != true)
+                    Text(serverMode.reserveLabel)
+                        .font(.caption).foregroundStyle(secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                    if !serverMode.gpuMessage.isEmpty {
+                        Text(serverMode.gpuMessage).font(.caption).foregroundStyle(secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                }.frame(maxWidth: .infinity, alignment: .leading)
+            }
+        }
+        .padding(18)
+        .background(card, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.black.opacity(0.11), lineWidth: 1))
+    }
+
     private var updateCard: some View {
         HStack(alignment: .center, spacing: 16) {
             VStack(alignment: .leading, spacing: 6) {
