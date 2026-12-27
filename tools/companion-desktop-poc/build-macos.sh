@@ -8,7 +8,7 @@ output="$(cd "$output" && pwd)"
 temp="$(mktemp -d)"
 trap 'rm -rf "$temp"' EXIT
 cd "$root"
-node --experimental-strip-types --test "$here/web/bridge.test.ts"
+node node_modules/vitest/vitest.mjs run tests/native/continuityBridge.test.ts
 node node_modules/typescript-compiler/bin/tsc --noEmit -p "$here/tsconfig.json"
 npx --no-install vite build --config "$here/vite.config.ts"
 node "$here/pack-web.mjs"

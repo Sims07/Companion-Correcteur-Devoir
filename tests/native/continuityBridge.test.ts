@@ -1,6 +1,7 @@
-import { test } from 'node:test';
+// @vitest-environment node
+import { test } from 'vitest';
 import assert from 'node:assert/strict';
-import { PDFAssembler, sha256, MAX_CHUNK_BYTES, validateMetadata } from './bridge.ts';
+import { PDFAssembler, sha256, MAX_CHUNK_BYTES, validateMetadata } from '../../tools/companion-desktop-poc/web/bridge.ts';
 
 const id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
 test('bridge preserves a larger PDF byte-for-byte over several chunks', async () => {
