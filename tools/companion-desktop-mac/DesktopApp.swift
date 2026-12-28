@@ -43,6 +43,7 @@ final class DesktopApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
     private var web: WKWebView!
     private var request: String?
     private var transferring = false
+    private let fileMenu = NSMenu(title: "Fichier")
     private var downloads: [WKDownload] = []
 
     func applicationWillFinishLaunching(_ notification: Notification) {
@@ -52,7 +53,6 @@ final class DesktopApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
         appMenu.addItem(NSMenuItem(title: "Quitter Compagnon", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
         appItem.submenu = appMenu; bar.addItem(appItem)
         let fileItem = NSMenuItem(title: "Fichier", action: nil, keyEquivalent: "")
-        let fileMenu = NSMenu(title: "Fichier")
         let camera = NSMenuItem(title: "Importer depuis l’iPhone", action: nil, keyEquivalent: "")
         camera.identifier = NSMenuItem.importFromDeviceIdentifier
         fileMenu.addItem(camera)
@@ -69,6 +69,7 @@ final class DesktopApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
         let config = WKWebViewConfiguration()
         config.websiteDataStore = .default()
         config.userContentController.add(self, name: "compagnonScanV1")
+        config.userContentController.add(self, name: "compagnonScanMenuV1")
         web = WKWebView(frame: .zero, configuration: config)
         web.navigationDelegate = self; web.uiDelegate = self
         receiver = DesktopScanReceiver(frame: .zero)
@@ -96,6 +97,7 @@ final class DesktopApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
     func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
     func applicationWillTerminate(_ notification: Notification) {
         request = nil
+        web?.configuration.userContentController.removeScriptMessageHandler(forName: "compagnonScanMenuV1")
         web?.configuration.userContentController.removeScriptMessageHandler(forName: "compagnonScanV1")
     }
     private func allowed(_ url: URL?) -> Bool {
@@ -144,17 +146,60 @@ final class DesktopApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
         let alert = NSAlert(); alert.messageText = "Téléchargement impossible"; alert.informativeText = error.localizedDescription
         alert.beginSheetModal(for: window)
     }
+    // Reuse AppKit's own actions and targets, including the device selection.
+    // The File menu contains only Continuity and is the fallback for a lazy submenu.
+    private func scanMenu(in parent: NSMenu) -> NSMenu {
+        parent.update()
+        guard let actions = parent.items.first(where: {
+            $0.identifier == NSMenuItem.importFromDeviceIdentifier && !$0.isHidden
+        })?.submenu else { return parent }
+        actions.update()
+        return actions.items.contains(where: { !$0.isHidden && !$0.isSeparatorItem }) ? actions : parent
+    }
+
+    private func menuPoint(_ body: [String: String]) -> NSPoint? {
+        guard let x = Double(body["x"] ?? ""), let y = Double(body["y"] ?? ""),
+              (0.0...1.0).contains(x), (0.0...1.0).contains(y) else { return nil }
+        let bounds = web.bounds
+        return NSPoint(x: bounds.minX + x * bounds.width,
+                       y: bounds.minY + (web.isFlipped ? y : 1 - y) * bounds.height)
+    }
+
+    private func showScanMenu(at point: NSPoint, id: String) {
+        guard request == id, !transferring, allowed(web.url) else { return }
+        let menu = scanMenu(in: fileMenu)
+        let selected = menu.popUp(positioning: nil, at: point, in: web)
+        if !selected, request == id, !transferring {
+            request = nil
+            fail(id, "Menu fermé sans numérisation. Vous pouvez réessayer.")
+        }
+    }
+
     func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
-        guard message.name == "compagnonScanV1", message.frameInfo.isMainFrame,
+        let wantsMenu = message.name == "compagnonScanMenuV1"
+        guard wantsMenu || message.name == "compagnonScanV1", message.frameInfo.isMainFrame,
               allowed(message.frameInfo.request.url), allowed(web.url),
-              let body = message.body as? [String: String], body.count == 2,
+              let body = message.body as? [String: String], body.count == (wantsMenu ? 4 : 2),
               let id = body["requestId"], UUID(uuidString: id) != nil else { return }
         switch body["action"] {
         case "prepare":
             guard request == nil, !transferring else { fail(id, "Le scanner est occupé, réessayez."); return }
+            let point = menuPoint(body)
+            guard !wantsMenu || point != nil else { fail(id, "Position du bouton invalide."); return }
             request = id; window.makeFirstResponder(receiver)
             #if DESKTOP_SMOKE
             do {
+                // Exercise the real React click, then substitute only the device UI.
+                guard let point, web.bounds.contains(point), menuPoint(["x":"2", "y":"0"]) == nil
+                else { throw ScanError.message("Invalid scan anchor") }
+                let parent = NSMenu()
+                let entry = parent.addItem(withTitle: "Device", action: nil, keyEquivalent: "")
+                entry.identifier = NSMenuItem.importFromDeviceIdentifier
+                let actions = NSMenu()
+                entry.submenu = actions
+                guard scanMenu(in: parent) === parent else { throw ScanError.message("Missing fallback") }
+                actions.addItem(withTitle: "Scan", action: nil, keyEquivalent: "")
+                guard scanMenu(in: parent) === actions else { throw ScanError.message("Nested scan menu") }
                 let fixture = try ScanPayload.fixture()
                 let board = NSPasteboard.withUniqueName()
                 board.declareTypes([.pdf], owner: nil)
@@ -162,6 +207,10 @@ final class DesktopApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
                 guard receiver.readSelection(from: board) else { throw ScanError.message("Native fixture refused") }
                 board.releaseGlobally()
             } catch { fputs(error.localizedDescription + "\n", stderr); exit(1) }
+            #else
+            if let point {
+                DispatchQueue.main.async { [weak self] in self?.showScanMenu(at: point, id: id) }
+            }
             #endif
             DispatchQueue.main.asyncAfter(deadline: .now() + 15 * 60) { [weak self] in
                 guard let self, self.request == id else { return }
@@ -210,7 +259,10 @@ final class DesktopApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
                 const aria = e.getAttribute('aria-label') || '';
                 return !e.disabled && e.getClientRects().length && (exact ? text === label || aria === label : text.includes(label) || aria.includes(label));
               });
-              if (!b) return false; b.click(); return true;
+              if (!b) return false;
+              b.scrollIntoView({ block: 'center', behavior: 'instant' });
+              b.click();
+              return true;
               """, arguments: ["label":label,"exact":exact], contentWorld: .page)
             if result as? Bool == true { return }
             try await Task.sleep(nanoseconds: 200_000_000)
