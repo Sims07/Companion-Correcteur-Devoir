@@ -1,16 +1,19 @@
+import { readNotebookDistribution, readNotebookResults } from '../domain/voiceNotebookResults.ts';
 import { useState } from 'react';
 import { Button } from '../../shared/ui/design-system/index.ts';
 import type { Notebook } from '../domain/voiceNotebook.ts';
-import { scaleImpact } from '../domain/scaleImpact.ts';
+import { compareScales, scaleImpact } from '../domain/scaleImpact.ts';
 
 const fmt = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format;
 
 const fine = new Intl.NumberFormat('fr-FR',{minimumFractionDigits:3,maximumFractionDigits:3}).format;
 
-export function ScaleImpact({ notebook, changes }: { notebook: Notebook; changes: ReadonlyMap<string, number> }) {
-  const { before, after, rows, losses, gains, stable } = scaleImpact(notebook, changes);
+export function ScaleImpact({ notebook, changes, preview }: { preview?: Notebook; notebook: Notebook; changes: ReadonlyMap<string, number> }) {
+  const { before, after, rows, losses, gains, stable } = preview ? compareScales(notebook, preview) : scaleImpact(notebook, changes);
   const [filter,setFilter] = useState<'all'|'down'|'up'|'same'>('all');
   const filtered = { all:rows, down:losses, up:gains, same:rows.filter(r => !r.delta) }[filter];
+  const previous = preview && readNotebookDistribution(readNotebookResults(notebook));
+  const distribution = preview && readNotebookDistribution(readNotebookResults(preview));
   const delta = after.average - before.average;
   if (!rows.length) return <p>La comparaison nécessite une copie terminée et un barème initial positif.</p>;
   return <><section className="scale-impact">
@@ -24,6 +27,10 @@ export function ScaleImpact({ notebook, changes }: { notebook: Notebook; changes
         <tr><th>Écart-type</th><td>{before.deviation === null ? '—' : fmt(before.deviation)}</td>
           <td>{after.deviation === null ? '—' : fmt(after.deviation)}</td></tr>
         <tr><th>Notes ≥ 10</th><td>{before.passed}</td><td>{after.passed}</td></tr>
+        {previous && distribution?.map((band,i) => <tr key={i}>
+          <th>{i === 3 ? '15 et plus' : (5*i) + ' à moins de ' + (5*i+5)}</th>
+          <td>{previous[i].count}</td><td>{band.count}</td>
+        </tr>)}
       </tbody>
     </table>
     <div className="scale-bar" aria-hidden="true">

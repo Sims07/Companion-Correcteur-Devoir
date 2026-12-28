@@ -4,7 +4,8 @@ import { sumGradeScores } from '../../shared/domain/scorePrecision.ts';
 import { copyPdfRubricRows, restoreCopyAnnotations } from '../domain/copyAnnotationFeature.ts';
 import type { LocalCorrection, ArchivedImage } from '../domain/localCorrection.ts';
 import { lostPoints, notebookReview } from '../domain/notebookReview.ts';
-import type { NotebookCopy, NotebookQuestion } from '../domain/voiceNotebook.ts';
+import { bonusPdfSummary } from '../domain/notebookBonus.ts';
+import type { Notebook, NotebookCopy, NotebookQuestion } from '../domain/voiceNotebook.ts';
 import type { CopyAnnotationPdfInput } from '../ports/correctionWorkspace.ts';
 
 export interface ReviewServices {
@@ -20,7 +21,9 @@ async function readPages({ correction, loadCorrection }: Archive) {
   return full.snapshot;
 }
 
-export function NotebookPdf(props: Archive & { changed: boolean; label: string }) {
+export function NotebookPdf(props: Archive & { changed: boolean; label: string; book?: Notebook; copy?: NotebookCopy }) {
+  const summary = props.book && props.copy && bonusPdfSummary(props.book,props.copy);
+  const archived = props.changed && !summary;
   const [status, setStatus] = useState<'idle' | 'loading' | 'done' | 'error'>('idle');
   const pending = useRef<AbortController | null>(null);
   useEffect(() => () => pending.current?.abort(), []);
@@ -37,7 +40,7 @@ export function NotebookPdf(props: Archive & { changed: boolean; label: string }
         assignmentTitle: snapshot.assignmentTitle, studentLabel: props.label, finalized: true,
         appreciation: '', images: snapshot.images, annotations, annotationCriterionPages: snapshot.proposal.criteria,
         rubricRows: copyPdfRubricRows(snapshot.rubric, snapshot.review, annotations),
-        score: sumGradeScores(snapshot.review.map(row => row.teacherPoints)), maximum: snapshot.maximumPoints,
+        score: sumGradeScores(snapshot.review.map(row => row.teacherPoints)), maximum: snapshot.maximumPoints, ...summary,
       });
       if (task.signal.aborted) return;
       const link = document.createElement('a');
@@ -58,9 +61,10 @@ export function NotebookPdf(props: Archive & { changed: boolean; label: string }
   if (!props.exportPdf) return null;
   return <div className="notebook-review-tools">
     <Button variant="secondary" disabled={props.disabled || status === 'loading'} onClick={() => void download()}>
-      {props.changed ? 'Exporter le PDF archivé' : 'Exporter le PDF'}
+      {archived ? 'Exporter le PDF archivé' : 'Exporter le PDF'}
     </Button>
-    {props.changed && <small>Le PDF reprend la correction validée avant les modifications du carnet.</small>}
+    {summary && <small>Note du carnet avec bonus et correction initiale.</small>}
+    {archived && <small>Le PDF reprend la correction validée avant les modifications du carnet.</small>}
     {status === 'loading' && <><span role="status">Préparation du PDF…</span>
       <Button variant="quiet" onClick={() => { pending.current?.abort(); pending.current = null; setStatus('idle'); }}>Annuler</Button></>}
     {status === 'error' && <span role="alert">PDF indisponible. Vérifiez les pages puis réessayez.</span>}

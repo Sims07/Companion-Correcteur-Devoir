@@ -1,3 +1,4 @@
+import { isBonus, bonusMaximum } from '../domain/notebookBonus.ts';
 import { NotebookTabs } from './NotebookTabs.tsx';
 import { QuestionInsights } from './QuestionInsights.tsx';
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
@@ -32,7 +33,7 @@ export function VoiceNotebookResults({ pendingJobs = [], gradebook, date, onCopi
   title: string;
   workbook?: VoiceNotebookWorkbookPort;
   connection?: VoiceNotebookConnection;
-  onReweight?: (maximums: ReadonlyMap<string, number>) => void;
+  onReweight?: (maximums: ReadonlyMap<string, number>, preview?: Notebook) => void;
 }) {
   const heading = useRef<HTMLHeadingElement>(null);
   const headingId = useId();
@@ -75,12 +76,12 @@ export function VoiceNotebookResults({ pendingJobs = [], gradebook, date, onCopi
       </div>
       <section className="voice-notebook-panel">
         <h2 tabIndex={-1} ref={statsHeading}>Statistiques détaillées · {title}</h2>
-        <p>{result.completed} copies terminées · Barème sur {boundary.format(result.max)} points</p>
-        {boxPlot ? <VoiceNotebookBoxPlot summary={boxPlot} max={result.max} /> :
+        <p>{result.completed} copies terminées · Barème sur {boundary.format(result.max)} points{notebook.bonus && " + " + number.format(bonusMaximum(notebook)) + " pts bonus"}</p>
+        {boxPlot ? <VoiceNotebookBoxPlot summary={boxPlot} max={Math.max(result.max,boxPlot.maximum)} /> :
           <p>La boîte à moustaches nécessite deux copies terminées et un barème positif.</p>}
       </section>
       {onReweight ? <VoiceNotebookScaleEditor key={notebook.assignmentId} notebook={notebook} onApply={onReweight} initiallyOpen={openAdjustment}
-        renderLauncher={simulate => <QuestionInsights notebook={notebook} simulate={simulate} />} /> :
+        renderLauncher={(simulate,bonus) => <QuestionInsights bonus={bonus} notebook={notebook} simulate={simulate} />} /> :
         <QuestionInsights notebook={notebook} />}
     </section>}
     <div hidden={statistics}>
@@ -168,7 +169,7 @@ export function VoiceNotebookResults({ pendingJobs = [], gradebook, date, onCopi
         <table className="voice-results-table" aria-labelledby="voice-results-copies">
           <thead><tr><th scope="col">Copie</th>
             {notebook.questions.map((question, index) => <th key={question.id} scope="col" title={question.label}
-              aria-label={`${question.label} sur ${question.maxPoints}`}>{question.numero ?? `Q${index + 1}`} / {boundary.format(question.maxPoints)}</th>)}
+              aria-label={`${question.label} sur ${question.maxPoints}${isBonus(notebook,question.id) ? " bonus" : ""}`}>{isBonus(notebook,question.id) && "Bonus "}{question.numero ?? `Q${index + 1}`} / {boundary.format(question.maxPoints)}</th>)}
             <th scope="col">Questions notées</th><th scope="col">Note finale</th></tr></thead>
           <tbody>{matching.map(row => {
             const copy = notebook.copies.find(item => item.id === row.id)!;
