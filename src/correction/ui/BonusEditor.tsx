@@ -6,7 +6,7 @@ import { readNotebookResults } from '../domain/voiceNotebookResults.ts';
 import type { Notebook } from '../domain/voiceNotebook.ts';
 import { ScaleImpact } from './ScaleImpact.tsx';
 
-const fmt = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 }).format;
+const fmt = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2, useGrouping: false }).format;
 
 export function BonusEditor({ book, initial, apply, close }: {
   book: Notebook; initial: string; apply: (next: Notebook) => void; close: () => void;
@@ -16,7 +16,7 @@ export function BonusEditor({ book, initial, apply, close }: {
   const [capped, cap] = useState(book.bonus?.capped ?? true);
   const [error, fail] = useState('');
   function proposal(key: string) {
-    return Object.fromEntries([...suggestBonus(book,key)].map(([k,v]) => [k,fmt(v).replaceAll(' ','')]));
+    return Object.fromEntries([...suggestBonus(book,key)].map(([k,v]) => [k,fmt(v)]));
   }
   const [values, edit] = useState(() => proposal(id));
   function choose(key: string, remove = false) {
@@ -41,7 +41,7 @@ export function BonusEditor({ book, initial, apply, close }: {
   }
   const last = book.bonus?.steps.at(-1);
   return <Dialog size="wide" title="Questions bonus" className="notebook-scale-dialog" onClose={close}
-    subtitle="Les points obtenus restent acquis. Le maximum de la question est redistribué aux autres questions."
+    subtitle="Chaque étudiant garde ses points. Répartissez le maximum de la question sur les autres questions."
     actions={<>
       <Button variant="secondary" onClick={close}>Annuler</Button>
       <Button disabled={!next || next === book} onClick={() => {
@@ -50,7 +50,7 @@ export function BonusEditor({ book, initial, apply, close }: {
       }}>{undo ? 'Confirmer le retrait' : 'Appliquer les bonus'}</Button>
     </>}>
     <div className="scale-columns">
-      <section className="voice-results-scale-editor">
+      <section className="voice-results-scale-editor bonus-editor">
         <h3>Choisir la question</h3>
         <div className="ds-action-group">
           {book.questions.map((q,i) => <Button key={q.id} variant={id === q.id ? 'primary' : 'secondary'}
@@ -65,7 +65,7 @@ export function BonusEditor({ book, initial, apply, close }: {
         {undo && <p>Le barème précédant ce bonus sera rétabli, y compris les pondérations modifiées depuis.</p>}
         {source && <>
           <h3>{fmt(source.maxPoints)} pts à répartir · {source.label}</h3>
-          <p>{results.completed ? 'Proposition sur les deux meilleures moyennes en pourcentage des copies terminées.' :
+          <p>{results.completed ? 'La proposition privilégie les deux questions les mieux réussies sur les copies terminées.' :
             'Aucune copie terminée. Partage égal proposé.'} Modifiez les ajouts si besoin.</p>
           <div className="scale-line scale-head"><span>Question</span><span>Après</span><span>Ajout</span></div>
           {recipients.map(q => <div className="scale-line" key={q.id}>

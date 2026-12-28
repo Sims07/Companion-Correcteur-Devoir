@@ -2,7 +2,7 @@ import type { Notebook } from './voiceNotebook.ts';
 import { readNotebookResults } from './voiceNotebookResults.ts';
 
 export function questionInsights(book: Notebook) {
-  const { rows } = readNotebookResults(book);
+  const { rows } = readNotebookResults(book.bonus?.capped ? { ...book, bonus: { ...book.bonus, capped: false } } : book);
   return book.questions.map((question, index) => {
     const { id, maxPoints } = question;
     const scores = rows.flatMap(({ total }, i) => {

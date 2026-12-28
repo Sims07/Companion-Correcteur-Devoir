@@ -361,3 +361,12 @@ dialog.notebook-scale-dialog.ds-dialog--wide { width:min(94vw, 68rem); }
   .notebook-scale-dialog .ds-dialog__header, .notebook-scale-dialog .ds-dialog__footer { padding-block:var(--ds-space-3); }
   .notebook-scale-dialog .scale-modes { margin-bottom:var(--ds-space-2); }
 }
+
+.bonus-editor {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--ds-space-2);
+}
+.bonus-editor > :is(h3, p) { margin: 0; }
+.bonus-editor > .ds-button { justify-self: start; }
+.bonus-editor .ds-action-group .ds-button { white-space: normal; overflow-wrap: anywhere; }

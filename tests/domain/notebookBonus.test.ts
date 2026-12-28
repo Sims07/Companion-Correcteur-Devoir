@@ -1,3 +1,4 @@
+import { questionInsights } from '../../src/correction/domain/questionInsights.ts';
 import { expect, it } from 'vitest';
 import { strFromU8, unzipSync } from 'fflate';
 import { createGradebook } from '../../src/correction/adapters/workbook/createGradebook.ts';
@@ -16,6 +17,7 @@ const totals = (b: typeof book) => readNotebookResults(b).rows.map(r => r.total)
 it('keeps partial credit and incomplete copies, splits the full maximum across the best rates', () => {
   expect(Object.fromEntries(proposed)).toEqual({ 3:1, 1:1, 2:0, 4:0 });
   expect(totals(first)).toEqual([20,17.75,10,4.5,null]);
+  expect(questionInsights(first)).toEqual(questionInsights(setBonusCap(first,false)));
   expect(totals(setBonusCap(first,false))).toEqual([22,17.75,10,4.5,null]);
   expect(totals(book)).toEqual([20,16,9,4,null]);
   expect(first.copies.map(c => c.points[0])).toEqual([2,1,0,0,1]);
@@ -54,4 +56,13 @@ it('exports capped scores, original scale and bonus labels', () => {
     score:20,maximum:20,bonusSummary:expect.stringContaining('plafonné à 20'),
   });
   expect(bonusPdfSummary(first,first.copies[4])).toBeUndefined();
+});
+
+it('protects every acquired point across repeated transfers and restores the current scale', () => {
+  const prior = reweightNotebook(book,new Map([['1',4.99],['2',5.01]]));
+  const one = addBonus(prior,'0',new Map([['1',1],['2',1]]),false);
+  const two = addBonus(one,'1',suggestBonus(one,'1'));
+  expect(two.copies.map(c => c.points[1])).toEqual(one.copies.map(c => c.points[1]));
+  expect(totals(two).every((score,i) => score === null || score >= totals(one)[i]!)).toBe(true);
+  expect(undoBonus(undoBonus(two)).copies.map(c => c.points)).toEqual(prior.copies.map(c => c.points));
 });
