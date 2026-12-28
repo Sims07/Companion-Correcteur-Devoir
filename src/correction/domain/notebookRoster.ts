@@ -46,6 +46,9 @@ export function alignNotebookQuestions(book: Notebook, questions: NotebookQuesti
   const revision = book.revision + 1;
   return withNotebookProgress(book, {
     ...book, questions: [...book.questions, ...appended],
+    ...(book.bonus && { bonus: { ...book.bonus, steps: book.bonus.steps.map(step => ({
+      ...step, before: [...step.before, ...appended.map(q => q.maxPoints)],
+    })) } }),
     revision, scaleRevision: revision, sourceQuestions: questions,
   });
 }

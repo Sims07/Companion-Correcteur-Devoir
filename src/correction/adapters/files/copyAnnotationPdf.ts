@@ -67,6 +67,10 @@ export function createCopyAnnotationPdf(input: CopyAnnotationPdfInput): Blob {
   pdf.text(`${input.finalized ? 'Note validée' : 'Note provisoire'} : ${format(input.score)} / ${format(input.maximum)}`, margin + 4, y + 8);
   y += 22;
   pdf.setTextColor(...navy);
+  if (input.bonusSummary) {
+    section("Barème du carnet avec bonus");
+    paragraph(input.bonusSummary);
+  }
   if (input.appreciation.trim()) {
     section('Appréciation générale');
     paragraph(input.appreciation.trim());

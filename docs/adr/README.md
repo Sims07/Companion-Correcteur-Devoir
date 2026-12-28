@@ -41,3 +41,4 @@ Les ADR documentent le pourquoi des décisions durables. La date de formalisatio
 | [ADR-0033](0033-macos-local-services.md) | Panneau macOS des services locaux | Proposé |
 | [ADR-0034](0034-continuity-native-shell-poc.md) | Prototype Continuité et enveloppe macOS | Proposé |
 | [ADR-0035](0035-macos-desktop-wrapper.md) | Enveloppe macOS du Compagnon | Proposé |
+| [ADR-0036](0036-notebook-bonus.md) | Questions bonus du carnet | Proposé |

@@ -7,17 +7,18 @@ export interface NotebookAverageObservation {
   total: number;
   max?: number;
   scaleRevision?: number;
+  available?: number;
 }
 
 export const notebookHistoryLimit = 200;
 
 export function readNotebookResults(notebook: Notebook) {
-  const max = sumGradeScores(notebook.questions.map(question => question.maxPoints));
+  const max = sumGradeScores(notebook.bonus?.steps[0].before ?? notebook.questions.map(question => question.maxPoints));
   const rows = notebook.copies.map(copy => {
     const scores = notebook.questions.flatMap(question =>
       Object.hasOwn(copy.points, question.id) ? [copy.points[question.id]] : []);
     const complete = scores.length === notebook.questions.length;
-    return { id: copy.id, label: copy.label, answered: scores.length, total: complete ? sumGradeScores(scores) : null };
+    return { id: copy.id, label: copy.label, answered: scores.length, total: complete ? Math.min(notebook.bonus?.capped ? max : Infinity, sumGradeScores(scores)) : null };
   });
   const scores = rows.flatMap(row => row.total === null ? [] : [row.total]);
   const total = sumGradeScores(scores);
@@ -42,6 +43,7 @@ export function readNotebookDistribution({ max, rows }: Pick<ReturnType<typeof r
     const index = Math.min(3, Math.floor(Math.round(total * 100) * 4 / maxHundredths));
     bands[index].count += 1;
   }
+  bands[3].to = Math.max(max, ...rows.map(row => row.total ?? 0));
   return bands;
 }
 
@@ -63,7 +65,7 @@ export function readNotebookBoxPlot({ max, rows }: Pick<ReturnType<typeof readNo
 function observe(notebook: Notebook): NotebookAverageObservation {
   const { completed, total, max } = readNotebookResults(notebook);
   const { scaleRevision } = notebook;
-  return { revision: notebook.revision, completed, total, ...(scaleRevision === undefined ? {} : { max, scaleRevision }) };
+  return { revision: notebook.revision, completed, total, ...(!notebook.bonus || notebook.bonus.capped ? {} : { available: sumGradeScores(notebook.questions.map(q => q.maxPoints)) }), ...(scaleRevision === undefined ? {} : { max, scaleRevision }) };
 }
 
 export function readNotebookProgress(notebook: Notebook): NotebookAverageObservation[] {
@@ -93,12 +95,12 @@ export function withNotebookProgress(before: Notebook | null, next: Notebook): N
   return { ...next, averageHistory: [...prior, entry].slice(-notebookHistoryLimit) };
 }
 
-export function parseNotebookProgress(raw: unknown, revision: number, max: number, scaleRevision?: number): NotebookAverageObservation[] | undefined {
+export function parseNotebookProgress(raw: unknown, revision: number, max: number, scaleRevision?: number, availableMax = max): NotebookAverageObservation[] | undefined {
   if (!Array.isArray(raw) || !raw.length || raw.length > notebookHistoryLimit) return undefined;
   const observations: NotebookAverageObservation[] = [];
   for (const value of raw) {
     if (!value || typeof value !== 'object') return undefined;
-    const { revision: at, completed, total, max: observationMax, scaleRevision: epoch } = value as Partial<NotebookAverageObservation>;
+    const { revision: at, completed, total, available, max: observationMax, scaleRevision: epoch } = value as Partial<NotebookAverageObservation>;
     const denominator = observationMax ?? max;
     if (typeof at !== 'number' || !Number.isSafeInteger(at) || at < 0 || at > revision ||
         (observations.at(-1)?.revision ?? -1) >= at ||
@@ -109,8 +111,10 @@ export function parseNotebookProgress(raw: unknown, revision: number, max: numbe
         (epoch === scaleRevision && denominator !== max) ||
         (scaleRevision !== undefined && (at >= scaleRevision) !== (epoch === scaleRevision)) ||
         (scaleRevision !== undefined && observationMax === undefined) ||
-        typeof total !== 'number' || !Number.isFinite(total) || total < 0 || total > completed * denominator + 1e-8) return undefined;
-    observations.push({ revision: at, completed, total, ...(observationMax !== undefined && { max: observationMax }),
+        (available !== undefined && (epoch === undefined || !Number.isFinite(available) || available < denominator ||
+          available > 1000000 || (epoch === scaleRevision && available !== availableMax))) ||
+        typeof total !== 'number' || !Number.isFinite(total) || total < 0 || total > completed * (available ?? denominator) + 1e-8) return undefined;
+    observations.push({ revision: at, completed, total, ...(available !== undefined && { available }), ...(observationMax !== undefined && { max: observationMax }),
       ...(epoch !== undefined && { scaleRevision: epoch }) });
   }
   return observations;
