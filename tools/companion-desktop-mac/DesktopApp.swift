@@ -259,7 +259,10 @@ final class DesktopApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
                 const aria = e.getAttribute('aria-label') || '';
                 return !e.disabled && e.getClientRects().length && (exact ? text === label || aria === label : text.includes(label) || aria.includes(label));
               });
-              if (!b) return false; b.click(); return true;
+              if (!b) return false;
+              b.scrollIntoView({ block: 'center', behavior: 'instant' });
+              b.click();
+              return true;
               """, arguments: ["label":label,"exact":exact], contentWorld: .page)
             if result as? Bool == true { return }
             try await Task.sleep(nanoseconds: 200_000_000)
