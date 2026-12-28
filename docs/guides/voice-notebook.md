@@ -298,3 +298,24 @@ En mode professeur, choisir l’année universitaire (septembre à août), le ni
 Les listes d’étudiants sont locales à chaque correction. Utiliser le même libellé distinct pour chaque étudiant dans les différentes évaluations du groupe. Les libellés différents restent séparés. En cas d’homonymie, ajouter un identifiant distinctif. Les données restent dans le stockage local existant.
 
 Si le Laboratoire est activé, ouvrir « Mon carnet de notes » depuis « Mes devoirs ». Le bouton « Retour à la liste avancée » redonne accès au suivi des corrections automatiques.
+
+## Passer une question en bonus
+
+Dans **Statistiques détaillées → Analyse par question**, choisissez **Passer en bonus**.
+Depuis **Ajuster le barème**, ouvrez **Questions bonus** pour choisir la question,
+modifier le plafond ou retirer le dernier bonus.
+
+Chaque étudiant garde ses points, y compris les points partiels. Pour une question
+sur 2 dans un devoir sur 20, le carnet propose de répartir 2 points entre les
+deux autres questions les mieux réussies en proportion sur les copies terminées.
+En cas d’égalité, l’ordre du barème départage les questions. Sans copie terminée,
+le partage est égal entre toutes les autres questions actives. Les ajouts sont
+modifiables au centième et leur somme doit correspondre au maximum redistribué.
+
+Contrôlez les notes et la répartition avant de valider. Par défaut le carnet
+plafonne les notes à 20. Décochez cette option pour autoriser 22/20.
+Répétez la procédure pour cumuler les bonus. Le retrait rétablit les pondérations
+précédant le dernier bonus et annule les changements de poids intervenus depuis.
+La recherche de moyenne conserve les bonus et le total hors bonus.
+Le PDF depuis le carnet distingue la note ajustée et la correction initiale pour
+les copies complètes. Les corrections archivées restent intactes.

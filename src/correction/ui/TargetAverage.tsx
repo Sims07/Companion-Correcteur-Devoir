@@ -9,7 +9,7 @@ const fmt = new Intl.NumberFormat('fr-FR',{minimumFractionDigits:2,maximumFracti
 
 export function TargetAverage({ notebook, onSelection, visible = true }: { visible?:boolean; notebook:Notebook; onSelection:(values:number[] | null) => void }) {
   const before = normalizedResults(notebook);
-  const total = sumGradeScores(notebook.questions.map(q => q.maxPoints));
+  const total = sumGradeScores(notebook.bonus?.steps[0].before ?? notebook.questions.map(q => q.maxPoints));
   const points = (v:number) => v.toLocaleString('fr-FR',{maximumFractionDigits:2});
   const field = useId();
   const [target,setTarget] = useState(() => fmt(before.average < 10.995 ? 11 : Math.min(20,before.average+0.5)));
@@ -97,7 +97,7 @@ export function TargetAverage({ notebook, onSelection, visible = true }: { visib
       <h4>Contraintes</h4>
       {([['keepTotal','Garder le devoir sur '+points(total)+' points'],
         ['noLoss','Ne diminuer aucune note'],['keepRank','Préserver le classement et les ex æquo']] as const).map(([key,label]) =>
-        <Checkbox key={key} checked={constraints[key]} disabled={busy}
+        <Checkbox key={key} checked={constraints[key]} disabled={busy || (key === "keepTotal" && !!notebook.bonus)}
           onChange={() => { reset(); setConstraints({ ...constraints,[key]:!constraints[key] }); }}>{label}
             {key === 'keepTotal' && <small className="target-help">{constraints.keepTotal ?
               'Les points ajoutés à une question sont retirés à une autre.' :

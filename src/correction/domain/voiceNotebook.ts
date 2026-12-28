@@ -20,6 +20,7 @@ export interface NotebookCopy {
   archivedCorrection?: { rootId: string; id: string; manualQuestions: string[] };
 }
 export interface Notebook {
+  bonus?: import('./notebookBonus.ts').Bonus;
   assignmentId: string;
   questions: NotebookQuestion[];
   copies: NotebookCopy[];
@@ -237,6 +238,10 @@ export function reweightNotebook(notebook: Notebook, maximums: ReadonlyMap<strin
       throw new Error('Indiquez un maximum positif par question, avec deux décimales au plus.');
     }
   }
+  if (notebook.bonus && (!balanced || notebook.bonus.steps.some(({ id }) =>
+    maximums.has(id) && maximums.get(id) !== notebook.questions.find(q => q.id === id)?.maxPoints))) {
+    throw new Error('Conservez le total du devoir et les points bonus.');
+  }
   const changed = notebook.questions.filter(question => maximums.has(question.id) && maximums.get(question.id) !== question.maxPoints);
   if (!changed.length) return notebook;
   const revision = notebook.revision + 1;
@@ -342,7 +347,31 @@ export function parseStoredNotebook(raw: unknown, assignmentId: string): Noteboo
   });
   const active = raw.activeCopyId;
   if (active !== null && (typeof active !== 'string' || !ids.has(active))) throw new Error('La copie active du Carnet est introuvable.');
-  const averageHistory = parseNotebookProgress(raw.averageHistory, raw.revision, sumGradeScores(notebook.questions.map(q => q.maxPoints)), scaleRevision);
+  if (raw.bonus !== undefined) {
+    const bonus = raw.bonus;
+    const invalid = new Error('La répartition des bonus est invalide.');
+    if (!scaleRevision || !object(bonus) || typeof bonus.capped !== 'boolean' || !Array.isArray(bonus.steps) ||
+        !bonus.steps.length || bonus.steps.length >= notebook.questions.length) throw invalid;
+    const used = new Set<string>();
+    const steps = bonus.steps.map(step => {
+      if (!object(step) || typeof step.id !== 'string' || used.has(step.id) || !questions.get(step.id)?.maxPoints ||
+          !Array.isArray(step.before) || step.before.length !== questions.size ||
+          !step.before.every(v => finiteNumber(v) && v >= 0 && v <= 10000 && normalizeGradeScore(v) === v)) throw invalid;
+      used.add(step.id);
+      return { id: step.id, before: [...step.before] as number[] };
+    });
+    let total = sumGradeScores(steps[0].before);
+    const frozen = new Set<string>();
+    for (const step of steps) {
+      frozen.add(step.id);
+      if (sumGradeScores(step.before) !== total || notebook.questions.some((q,i) =>
+          frozen.has(q.id) && step.before[i] !== q.maxPoints)) throw invalid;
+      total = sumGradeScores([total, questions.get(step.id)!.maxPoints]);
+    }
+    if (!sumGradeScores(steps[0].before) || total !== sumGradeScores(notebook.questions.map(q => q.maxPoints))) throw invalid;
+    notebook.bonus = { capped: bonus.capped, steps };
+  }
+  const averageHistory = parseNotebookProgress(raw.averageHistory, raw.revision, sumGradeScores(notebook.bonus?.steps[0].before ?? notebook.questions.map(q => q.maxPoints)), scaleRevision, sumGradeScores(notebook.questions.map(q => q.maxPoints)));
   const hidden = raw.hiddenCorrectionRoots;
   if (hidden !== undefined && (!Array.isArray(hidden) || !hidden.every(id => boundedText(id, 240)))) {
     throw new Error('La liste des corrections retirées est illisible.');

@@ -26,6 +26,7 @@ export interface CopyAnnotationPdfInput {
   maximum: number;
   finalized: boolean;
   appreciation: string;
+  bonusSummary?: string;
   images: readonly ImageInput[];
   annotations: readonly CopyAnnotation[];
   rubricRows?: readonly CopyPdfRubricRow[];

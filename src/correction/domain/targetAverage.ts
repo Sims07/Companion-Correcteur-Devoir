@@ -1,3 +1,5 @@
+import { isBonus } from './notebookBonus.ts';
+import { readNotebookResults } from './voiceNotebookResults.ts';
 import { normalizedResults, scaleImpact } from './scaleImpact.ts';
 import type { Notebook } from './voiceNotebook.ts';
 
@@ -36,13 +38,14 @@ export function findScenarios(book: Notebook, options: TargetOptions): Scenario[
   const complete = book.copies.filter(c => book.questions.every(q => Object.hasOwn(c.points,q.id)));
   const cents = book.questions.map(q => Math.round(q.maxPoints * 100));
   const unit = Math.round(step * 100);
-  const total = cents.reduce((a,b) => a+b,0) / 100;
+  const total = readNotebookResults(book).max;
   const slopes = book.questions.map(({ id,maxPoints }) => maxPoints ?
     complete.reduce((sum,c) => sum + c.points[id],0) / complete.length / maxPoints * 20 - target : 0);
   const moves: Move[] = [];
-  const start = keepTotal ? 0 : -1;
+  const start = book.bonus || keepTotal ? 0 : -1;
   for (let from=start; from<cents.length; from++) {
     for (let to=start; to<cents.length; to++) {
+      if (isBonus(book, book.questions[from]?.id) || isBonus(book, book.questions[to]?.id)) continue;
       if (from === to || cents[from] === 0 || cents[to] === 0) continue;
       const slope = (slopes[to] ?? 0) - (slopes[from] ?? 0);
       const limit = Math.floor(Math.min(from < 0 ? Infinity : cents[from]-1,

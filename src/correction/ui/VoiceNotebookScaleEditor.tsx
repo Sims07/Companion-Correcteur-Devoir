@@ -1,3 +1,5 @@
+import { isBonus, bonusMaximum } from '../domain/notebookBonus.ts';
+import { BonusEditor } from './BonusEditor.tsx';
 import { TargetAverage } from './TargetAverage.tsx';
 import { ScaleImpact } from './ScaleImpact.tsx';
 import { useId, useRef, useState, type ReactNode, type FormEvent } from 'react';
@@ -14,10 +16,11 @@ function readMaximum(text: string) {
 
 export function VoiceNotebookScaleEditor({ notebook, onApply, renderLauncher, initiallyOpen }: {
   initiallyOpen?: boolean;
-  renderLauncher?: (simulate:(values:number[]) => void) => ReactNode;
+  renderLauncher?: (simulate:(values:number[]) => void, bonus:(id:string) => void) => ReactNode;
   notebook: Notebook;
-  onApply: (maximums: ReadonlyMap<string, number>) => void;
+  onApply: (maximums: ReadonlyMap<string, number>, preview?: Notebook) => void;
 }) {
+  const [bonus, openBonus] = useState<string | null>(null);
   const { questions } = notebook;
   const [assisted, setAssisted] = useState(false);
   const ids = useId();
@@ -30,7 +33,7 @@ export function VoiceNotebookScaleEditor({ notebook, onApply, renderLauncher, in
     ? questions[i].maxPoints : readMaximum(value)) ?? [];
   const originalTotal = sumGradeScores(questions.map(q => q.maxPoints));
   const balanced = sumGradeScores(maximums) === originalTotal;
-  const valid = maximums.every((maximum, i) => Number.isFinite(maximum) && maximum <= 10000 &&
+  const valid = (!notebook.bonus || (balanced && questions.every((q,i) => !isBonus(notebook,q.id) || maximums[i] === q.maxPoints))) && maximums.every((maximum, i) => Number.isFinite(maximum) && maximum <= 10000 &&
     (maximum > 0 || (balanced && maximum === 0) || maximum === questions[i].maxPoints));
   const change = maximums.flatMap((maximum, i): [string, number][] =>
     maximum === questions[i].maxPoints ? [] : [[questions[i].id, maximum]]);
@@ -68,7 +71,13 @@ export function VoiceNotebookScaleEditor({ notebook, onApply, renderLauncher, in
     {renderLauncher?.(next => {
       setValues(next.map(value => String(value).replace('.', ',')));
       setMessage(null);
-    })}
+    },openBonus)}
+    {bonus !== null && <BonusEditor key={notebook.revision} book={notebook} initial={bonus}
+      close={() => openBonus(null)} apply={next => {
+        onApply(new Map(),next);
+        openBonus(null);
+        setMessage({ tone:'success', text:'Barème et notes mis à jour.' });
+      }} />}
     {values && <Dialog title="Ajuster le barème" size="wide" className="notebook-scale-dialog"
       subtitle={assisted ? "Simulez un ajustement du barème pour atteindre une moyenne cible." : "Modifiez les points par question pour voir les effets sur les notes avant de valider."}
       onClose={() => { setMessage(null); close(); }}
@@ -97,7 +106,9 @@ export function VoiceNotebookScaleEditor({ notebook, onApply, renderLauncher, in
       <div className="ds-action-group scale-modes">
         <Button ref={manual} variant="quiet" aria-pressed={!assisted} onClick={() => setAssisted(false)}>Manuel</Button>
         <Button variant="quiet" aria-pressed={assisted} onClick={() => setAssisted(true)}>Objectif de moyenne</Button>
+        {questions.length > 1 && <Button variant="quiet" onClick={() => { close(); openBonus(''); }}>Questions bonus</Button>}
       </div>
+      {notebook.bonus && <p>Les {number.format(bonusMaximum(notebook))} points bonus sont conservés. Le total hors bonus reste fixe.</p>}
       <div hidden={!assisted}>
         <TargetAverage visible={assisted} key={notebook.revision} notebook={notebook} onSelection={setSelection} />
       </div>
@@ -107,7 +118,7 @@ export function VoiceNotebookScaleEditor({ notebook, onApply, renderLauncher, in
         {questions.map((question, i) => <div key={question.id} className="scale-line" data-changed={maximums[i] !== question.maxPoints}>
           <label htmlFor={ids + '-' + i}>{question.numero ?? i + 1} · {question.label}<span className="visually-hidden"> : maximum</span></label>
           <span>{number.format(question.maxPoints)}</span>
-          <TextInput id={ids + '-' + i} inputMode="decimal" value={values[i]}
+          <TextInput disabled={isBonus(notebook,question.id)} id={ids + '-' + i} inputMode="decimal" value={values[i]}
             aria-invalid={!Number.isFinite(maximums[i]) || maximums[i] > 10000 || (!balanced && maximums[i] <= 0 && maximums[i] !== question.maxPoints)}
             onChange={event => {
               const value = event.currentTarget.value;
@@ -117,8 +128,8 @@ export function VoiceNotebookScaleEditor({ notebook, onApply, renderLauncher, in
         </div>)}
         {maximums.some((v,i) => v === 0 && questions[i].maxPoints > 0) &&
           <p>Une question à 0 point ne compte plus dans la note. Le total du barème doit rester identique.</p>}
-        {!valid ? <StatusNotice tone="error">Saisissez un maximum positif jusqu’à 10 000, avec deux décimales au plus.</StatusNotice> :
-          <strong className="scale-total" aria-live="polite">Barème total : {number.format(originalTotal)}{change.length > 0 && ` → ${number.format(sumGradeScores(maximums))}`} points.</strong>}
+        {!valid ? <StatusNotice tone="error">{notebook.bonus ? 'Conservez le total hors bonus.' : 'Saisissez un maximum positif jusqu’à 10 000, avec deux décimales au plus.'}</StatusNotice> :
+          <strong className="scale-total" aria-live="polite">Barème {notebook.bonus ? "bonus inclus" : "total"} : {number.format(originalTotal)}{change.length > 0 && ` → ${number.format(sumGradeScores(maximums))}`} points.</strong>}
         {message && <StatusNotice tone={message.tone}>{message.text}</StatusNotice>}
       </form>
       {valid && <ScaleImpact notebook={notebook} changes={new Map(change)} />}

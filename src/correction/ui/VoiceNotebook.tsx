@@ -1,4 +1,5 @@
 import { notebookSections } from '../domain/notebookSections.ts';
+import { isBonus } from '../domain/notebookBonus.ts';
 import { NotebookExplanation, NotebookPdf, type ReviewServices } from './NotebookReview.tsx';
 import { lostPoints, notebookReview } from '../domain/notebookReview.ts';
 import { useVoiceWarmup } from './useVoiceWarmup.ts';
@@ -463,9 +464,9 @@ function OpenNotebook({ loadCorrection, exportPdf, onCorrectCopies, pendingJobs 
       update(current => selectNotebookCopy(current, id), undefined, true);
       setSearch('');
       setShowResults(false);
-    }} onOpenCorrection={!locked ? onOpenCorrection : undefined} openCorrectionIds={openCorrectionIds} visible={showResults} notebook={book} title={assignment.title} workbook={voice.workbook} connection={hasModel ? connection : undefined} onReweight={!locked ? maximums => {
+    }} onOpenCorrection={!locked ? onOpenCorrection : undefined} openCorrectionIds={openCorrectionIds} visible={showResults} notebook={book} title={assignment.title} workbook={voice.workbook} connection={hasModel ? connection : undefined} onReweight={!locked ? (maximums, preview) => {
       if (pendingRef.current) throw new Error('Terminez la dictée avant de modifier le barème.');
-      const next = reweightNotebook(book, maximums);
+      const next = preview ?? reweightNotebook(book, maximums);
       if (next === book) return;
       store(next);
       setUndo(null);
@@ -629,7 +630,7 @@ function OpenNotebook({ loadCorrection, exportPdf, onCorrectCopies, pendingJobs 
               </div>
               {active && <div className="voice-notebook-copy-actions">
                 <div className="voice-total">
-                  <strong>{Object.keys(active.points).length ? number.format(notebookTotal(active)) : '—'} / {number.format(results.max)}</strong>
+                  <strong>{Object.keys(active.points).length ? number.format(Math.min(book.bonus?.capped ? results.max : Infinity, notebookTotal(active))) : '—'} / {number.format(results.max)}</strong>
                   <small>{Object.keys(active.points).length < book.questions.length ? 'Total provisoire' : 'Note finale'}</small>
                 </div>
                 {active.archivedCorrection && onOpenCorrection && openCorrectionIds.has(active.archivedCorrection.id) &&
@@ -706,7 +707,7 @@ function OpenNotebook({ loadCorrection, exportPdf, onCorrectCopies, pendingJobs 
                       onClick={() => setDisplay(mode)}>
                       {mode === 'all' ? 'Toutes' : mode === 'hidden' ? 'Masquer' : 'Points perdus (' + losses.length + ')'}
                     </Button>)}
-                  <NotebookPdf key={correction.id} correction={correction} label={active.label} disabled={locked}
+                  <NotebookPdf book={book} copy={active} key={correction.id} correction={correction} label={active.label} disabled={locked}
                     loadCorrection={loadCorrection} exportPdf={exportPdf}
                     changed={!!active.archivedCorrection?.manualQuestions.length || !!book.scaleRevision ||
                       book.questions.some(q => !correction.snapshot?.rubric.criteria.some(c => c.id === (q.parent?.id ?? q.id)))} />
@@ -754,7 +755,7 @@ function OpenNotebook({ loadCorrection, exportPdf, onCorrectCopies, pendingJobs 
                       </div>}
                     </div>}
                     <div key={`${active.id}/${index}/${value}`} className="voice-notebook-score" data-voice-score={state}>
-                    <Field label={`${question.numero ?? index + 1}. ${question.label}`} htmlFor={inputId} hint={`Sur ${number.format(question.maxPoints)} ${question.maxPoints === 1 ? 'point' : 'points'}`}>
+                    <Field label={`${question.numero ?? index + 1}. ${question.label}`} htmlFor={inputId} hint={`${isBonus(book,question.id) ? "Bonus · " : ""}Sur ${number.format(question.maxPoints)} ${question.maxPoints === 1 ? 'point' : 'points'}`}>
                       <TextInput id={inputId} inputMode="decimal" defaultValue={value} maxLength={14} disabled={locked} aria-describedby={statusId}
                         onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); studentHeading.current?.focus({ preventScroll: true }); } }}
                         onBlur={(event) => {

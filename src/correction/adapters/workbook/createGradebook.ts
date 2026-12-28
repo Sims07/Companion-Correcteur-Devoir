@@ -1,4 +1,5 @@
 import { strToU8, zipSync } from 'fflate';
+import { isBonus } from '../../domain/notebookBonus.ts';
 import type { Notebook } from '../../domain/voiceNotebook.ts';
 import { readNotebookResults } from '../../domain/voiceNotebookResults.ts';
 import { workbookColumn } from './workbookColumn.ts';
@@ -23,7 +24,7 @@ function row(index: number, values: (number | string | null)[]) {
 
 export function createGradebook(notebook: Notebook): Uint8Array {
   const { rows, max } = readNotebookResults(notebook);
-  const headers = ['Étudiant', ...notebook.questions.map(q => q.label + ' / ' + q.maxPoints), 'Total / ' + max];
+  const headers = ['Étudiant', ...notebook.questions.map(q => (isBonus(notebook, q.id) ? 'Bonus · ' : '') + q.label + ' / ' + q.maxPoints), 'Total / ' + max];
   const data = notebook.copies.map((copy, i) => row(i + 2, [copy.label, ...notebook.questions.map(q =>
     Object.hasOwn(copy.points, q.id) ? copy.points[q.id] : null), rows[i].total]));
   return zipSync({

@@ -147,6 +147,7 @@
     "tests/domain/evaluation/scientificDiagramSensitivity.test.ts",
     "tests/domain/evaluation/visualDecisionEvaluation.test.ts",
     "tests/domain/gradingJudgeShape.test.ts",
+    "tests/domain/notebookBonus.test.ts",
     "tests/domain/notebookReview.test.ts",
     "tests/domain/notebookRoster.test.ts",
     "tests/domain/notebookSummary.test.ts",

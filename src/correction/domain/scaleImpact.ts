@@ -17,8 +17,12 @@ export function normalizedResults(notebook: Notebook) {
 }
 
 export function scaleImpact(notebook: Notebook, changes: ReadonlyMap<string, number>) {
+  return compareScales(notebook, reweightNotebook(notebook, changes));
+}
+
+export function compareScales(notebook: Notebook, next: Notebook) {
   const before = normalizedResults(notebook);
-  const after = normalizedResults(reweightNotebook(notebook, changes));
+  const after = normalizedResults(next);
   const rows = before.scores.map(({ id, label, score }, i) => {
     const next = after.scores[i].score;
     return { id, label, score, next, delta: Math.abs(next - score) < 1e-9 ? 0 : next - score };

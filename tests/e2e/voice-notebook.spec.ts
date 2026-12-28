@@ -1546,3 +1546,32 @@ test.describe('Barème dans le carnet de notes', () => {
     await expect(page.getByRole('button', { name: 'Saisir les notes', exact: true })).toBeEnabled();
   });
 });
+
+test('bonus questions preview, reject an incomplete transfer, save and undo', async ({page}) => {
+  await page.goto('/');
+  await openNotebook(page);
+  await addCopy(page,'Mia');
+  for (const [label,value] of [[firstPoint,'8'],[secondPoint,'0'],[/3\. /,'2']] as const) {
+    await page.getByLabel(label).fill(value);
+    await page.getByLabel(label).press('Enter');
+  }
+  await page.getByRole('button',{name:'Résultats détaillés'}).click();
+  async function bonuses() {
+    await page.getByRole('button',{name:'Ajuster le barème'}).click();
+    await page.getByRole('button',{name:'Questions bonus'}).click();
+    return page.getByRole('dialog',{name:'Questions bonus'});
+  }
+  const dialog = await bonuses();
+  await dialog.getByRole('button',{name:/Raisonnement/}).click();
+  const apply = dialog.getByRole('button',{name:'Appliquer les bonus'});
+  await dialog.getByLabel(/Ajout pour/).first().fill('0');
+  await expect(apply).toBeDisabled();
+  await dialog.getByRole('button',{name:'Rétablir la proposition'}).click();
+  await expect(dialog.getByText('Impact sur 1 copie terminée')).toBeVisible();
+  await apply.click();
+  await expect(page.getByText('Barème et notes mis à jour.')).toBeVisible();
+  await bonuses();
+  await dialog.getByRole('button',{name:/Retirer le dernier bonus/}).click();
+  await dialog.getByRole('button',{name:'Confirmer le retrait'}).click();
+  await expect(page.getByRole('region',{name:'Détail des notes'})).toContainText('10 / 20');
+});

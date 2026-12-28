@@ -1,3 +1,4 @@
+import { isBonus, eligible } from '../domain/notebookBonus.ts';
 import { sumGradeScores } from '../../shared/domain/scorePrecision.ts';
 import { Button } from '../../shared/ui/design-system/index.ts';
 import type { Notebook, NotebookQuestion } from '../domain/voiceNotebook.ts';
@@ -14,7 +15,7 @@ function Rate({ value }: { value: number | null }) {
   </div>;
 }
 
-export function QuestionInsights({ notebook, simulate }: { notebook: Notebook; simulate?: (values:number[]) => void }) {
+export function QuestionInsights({ notebook, simulate, bonus }: { bonus?: (id:string) => void; notebook: Notebook; simulate?: (values:number[]) => void }) {
   const total = sumGradeScores(notebook.questions.map(q => q.maxPoints)).toLocaleString('fr-FR');
   const rows = questionInsights(notebook);
   const flagged = rows.filter(r => r.flagged);
@@ -26,7 +27,9 @@ export function QuestionInsights({ notebook, simulate }: { notebook: Notebook; s
       </tr></thead><tbody>
         {rows.map(({ question:q, index, average, upper, flagged }) =>
           <tr key={q.id} data-flagged={flagged}>
-            <th scope="row">{questionTitle(q, index)}</th><td>{q.maxPoints.toLocaleString('fr-FR')} pts</td>
+            <th scope="row">{questionTitle(q, index)}
+              {isBonus(notebook,q.id) ? ' · Bonus' : bonus && q.maxPoints > 0 && eligible(notebook,q.id).length > 0 &&
+                <Button variant="quiet" aria-label={'Passer en bonus · ' + q.label} onClick={() => bonus(q.id)}>Passer en bonus</Button>}</th><td>{q.maxPoints.toLocaleString('fr-FR')} pts</td>
             <td><Rate value={average} /></td><td><Rate value={upper} /></td>
           </tr>)}
       </tbody></table>
@@ -48,9 +51,9 @@ export function QuestionInsights({ notebook, simulate }: { notebook: Notebook; s
       return <div key={question.id} className="question-alert">
         <h4>{questionTitle(question, index)}</h4>
         <p>Sur cette question, la classe a obtenu en moyenne {average} % des points, contre {upper} % pour les {count} meilleures copies.</p>
-        {simulate && <p>Vous pouvez tester un autre barème. Les points retirés seront répartis entre les autres questions
+        {simulate && !notebook.bonus && <p>Vous pouvez tester un autre barème. Les points retirés seront répartis entre les autres questions
           pour garder le devoir sur {total} points.</p>}
-        {simulate && <div className="ds-action-group">
+        {simulate && !notebook.bonus && <div className="ds-action-group">
           <Button variant="secondary" disabled={!zero} onClick={() => zero && simulate(zero)}>Simuler sans cette question</Button>
           <Button disabled={!half} onClick={() => half && simulate(half)}>{half ? "Simuler cette question sur "+half[index].toLocaleString("fr-FR")+" pts" : "Réduire de moitié"}</Button>
         </div>}
