@@ -1,6 +1,8 @@
 # Compagnon macOS
 
-Application native pour Intel et Apple Silicon, mêmes interfaces React que la PWA HTTPS. Le navigateur classique demeure disponible. Le PDF reçu via Continuité ne passe pas par le relais QR : il va au devoir sélectionné, une copie par scan, sans lancer l'IA. Le menu Apple reste Fichier → Importer depuis l'iPhone → Scanner des documents après avoir cliqué sur Scanner depuis l'iPhone.
+Application native pour Intel et Apple Silicon, mêmes interfaces React que la PWA HTTPS. Le navigateur classique demeure disponible. Le PDF reçu via Continuité ne passe pas par le relais QR : il va au devoir sélectionné, une copie par scan, sans lancer l'IA. Cliquez sur « Scanner depuis l’iPhone » puis choisissez « Scanner des documents » dans le menu qui apparaît sous le bouton. Si macOS ne fournit pas encore la liste des actions, ouvrez la rubrique d’import dans ce même menu. Les versions précédentes de l’application utilisent toujours Fichier → Importer depuis l’iPhone.
+
+Pour vérifier sur Mac avec un iPhone, ouvrez un devoir, faites défiler la page et cliquez sur le bouton. Vérifiez la position du menu et la présence directe de « Scanner des documents ». Fermez avec Échap, recommencez et scannez deux pages. Vérifiez qu’une seule copie en attente apparaît et qu’elle reste disponible après réouverture.
 
 ## Transfert de données
 

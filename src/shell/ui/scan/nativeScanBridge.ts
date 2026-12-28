@@ -4,12 +4,16 @@ const MAX_CHUNK = 256 * 1024;
 type Meta = { requestId: string; size: number; pages: number; sha256: string };
 type Pending = { id: string; meta?: Meta; parts: Uint8Array<ArrayBuffer>[]; size: number; resolve: (file: File) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> };
 type NativeWindow = Window & {
-  webkit?: { messageHandlers?: { compagnonScanV1?: { postMessage: (body: { action: string; requestId: string }) => void } } };
+  webkit?: { messageHandlers?: {
+    compagnonScanMenuV1?: { postMessage: (body: { action: 'prepare'; requestId: string; x: string; y: string }) => void };
+    compagnonScanV1?: { postMessage: (body: { action: string; requestId: string }) => void } } };
   compagnonNativeScanV1?: typeof nativeScanReceiver;
 };
 let pending: Pending | undefined;
 const host = () => (window as NativeWindow).webkit?.messageHandlers?.compagnonScanV1;
 export const supportsNativeScan = () => Boolean(host());
+const menuHost = () => (window as NativeWindow).webkit?.messageHandlers?.compagnonScanMenuV1;
+export const supportsScanMenu = () => Boolean(host() && menuHost());
 function finishError(error: Error) {
   const request = pending;
   pending = undefined;
@@ -28,12 +32,20 @@ export function abortNativeScan(id?: string) {
   finishError(new Error('Numérisation annulée.'));
   host()?.postMessage({ action: 'cancel', requestId });
 }
-export function requestNativeScan(id: string): Promise<File> {
+export function requestNativeScan(id: string, button?: Pick<DOMRect, 'left' | 'bottom'>): Promise<File> {
   if (!host() || pending) return Promise.reject(new Error('Scanner indisponible ou déjà occupé.'));
   (window as NativeWindow).compagnonNativeScanV1 = nativeScanReceiver;
   return new Promise((resolve, reject) => {
     pending = { id, parts: [], size: 0, resolve, reject, timer: setTimeout(() => abortNativeScan(id), 15 * 60_000) };
-    try { host()?.postMessage({ action: 'prepare', requestId: id }); }
+    try {
+      const menu = menuHost();
+      if (menu && button) {
+        // Viewport fractions are independent of page zoom and Retina pixel density.
+        const fraction = (value: number, extent: number) => String(Math.max(0, Math.min(1, value / extent)));
+        menu.postMessage({ action: 'prepare', requestId: id,
+          x: fraction(button.left, window.innerWidth), y: fraction(button.bottom, window.innerHeight) });
+      } else host()?.postMessage({ action: 'prepare', requestId: id });
+    }
     catch { finishError(new Error('Impossible de préparer le scanner natif.')); }
   });
 }

@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { abortNativeScan, nativeScanReceiver, requestNativeScan, supportsNativeScan } from '../../src/shell/ui/scan/nativeScanBridge';
+import { abortNativeScan, nativeScanReceiver, requestNativeScan, supportsNativeScan, supportsScanMenu } from '../../src/shell/ui/scan/nativeScanBridge';
 import { createHash, randomUUID } from 'node:crypto';
 
 const postMessage = vi.fn();
@@ -16,9 +16,27 @@ describe('native production scan', () => {
     vi.stubGlobal('window', {});
     expect(supportsNativeScan()).toBe(false);
   });
+  it('anchors the system menu to the visible button and frees the session on dismissal', async () => {
+    const open = vi.fn();
+    vi.stubGlobal('window', { innerWidth: 800, innerHeight: 600, webkit: { messageHandlers: {
+      compagnonScanV1: { postMessage }, compagnonScanMenuV1: { postMessage: open },
+    } } });
+    expect(supportsScanMenu()).toBe(true);
+    const id = randomUUID();
+    const scan = requestNativeScan(id, { left: 200, bottom: 450 });
+    expect(open).toHaveBeenCalledWith({ action: 'prepare', requestId: id, x: '0.25', y: '0.75' });
+    expect(postMessage).not.toHaveBeenCalled();
+    nativeScanReceiver.fail(id, 'Menu fermé');
+    await expect(scan).rejects.toThrow('Menu fermé');
+    const retry = requestNativeScan(randomUUID(), { left: -5, bottom: 601 });
+    expect(open).toHaveBeenLastCalledWith(expect.objectContaining({ x: '0', y: '1' }));
+    abortNativeScan();
+    await expect(retry).rejects.toThrow('annulée');
+  });
   it('returns the exact file; rejects concurrent and stale sessions', async () => {
     const id = randomUUID();
-    const promise = requestNativeScan(id);
+    expect(supportsScanMenu()).toBe(false);
+    const promise = requestNativeScan(id, { left: 20, bottom: 80 });
     expect(postMessage).toHaveBeenCalledWith({ action: 'prepare', requestId: id });
     await expect(requestNativeScan(randomUUID())).rejects.toThrow('occupé');
     expect(() => nativeScanReceiver.begin({ requestId: randomUUID(), size: bytes.length, pages: 2, sha256 })).toThrow('expirée');

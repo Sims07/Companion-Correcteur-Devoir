@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button, StatusNotice } from '../../../shared/ui/design-system/index.ts';
-import { abortNativeScan, requestNativeScan, supportsNativeScan } from './nativeScanBridge.ts';
+import { abortNativeScan, requestNativeScan, supportsNativeScan, supportsScanMenu } from './nativeScanBridge.ts';
 
 /** One native scan = one student PDF. Import through the same existing queue. */
 export function NativeCopyImport({ disabled, onImport, onBusyChange }: { disabled: boolean; onBusyChange: (busy: boolean) => void; onImport: (files: File[]) => Promise<boolean> }) {
@@ -14,15 +14,17 @@ export function NativeCopyImport({ disabled, onImport, onBusyChange }: { disable
   }, []);
   if (!supportsNativeScan()) return null;
   const busy = phase === 'waiting' || phase === 'importing';
-  async function start() {
+  async function start(button: DOMRect) {
     if (disabled || active.current) return;
     const id = crypto.randomUUID();
     active.current = id;
     onBusyChange(true);
     setPhase('waiting');
-    setMessage('Dans Fichier → Importer depuis l’iPhone, choisissez Scanner des documents, puis Enregistrer sur l’iPhone.');
+    setMessage(supportsScanMenu()
+      ? 'Choisissez « Scanner des documents », puis enregistrez la copie sur l’iPhone.'
+      : 'Dans Fichier → Importer depuis l’iPhone, choisissez Scanner des documents, puis Enregistrer sur l’iPhone.');
     try {
-      const file = await requestNativeScan(id);
+      const file = await requestNativeScan(id, button);
       if (!mounted.current || active.current !== id) return;
       setPhase('importing'); setMessage('Import de la copie en cours…');
       const imported = await onImport([file]);
@@ -35,7 +37,7 @@ export function NativeCopyImport({ disabled, onImport, onBusyChange }: { disable
     } finally { if (active.current === id) { active.current = null; if (mounted.current) onBusyChange(false); } }
   }
   return <section className="teacher-copy-intake-phone" aria-label="Scanner depuis l’iPhone">
-    <Button variant="secondary" disabled={disabled || busy} onClick={() => void start()}>Scanner depuis l’iPhone</Button>
+    <Button variant="secondary" disabled={disabled || busy} aria-haspopup={supportsScanMenu() ? 'menu' : undefined} onClick={event => void start(event.currentTarget.getBoundingClientRect())}>Scanner depuis l’iPhone</Button>
     {phase === 'waiting' && <Button variant="quiet" onClick={() => abortNativeScan(active.current ?? undefined)}>Annuler</Button>}
     {message && <StatusNotice tone={phase === 'failed' ? 'error' : phase === 'success' ? 'success' : 'info'}>{message}</StatusNotice>}
   </section>;
