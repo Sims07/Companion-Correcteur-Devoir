@@ -179,3 +179,45 @@ test('native shell import creates a multipage copy and persists it without AI', 
   await expect(cards).toHaveCount(1);
   await expect(cards.first()).toContainText('2 pages');
 });
+
+test('local Whisper probe prepares a chosen backend, cancels and retries in the Laboratory', async ({ page }) => {
+  await page.addInitScript(() => {
+    const OriginalWorker = window.Worker;
+    class FakeWhisperWorker {
+      onmessage?: (event: { data: unknown }) => void;
+      onerror?: (event: ErrorEvent) => void;
+      private stopped = false;
+      postMessage(request: {kind: string; offline: boolean}) {
+        if (request.kind !== 'prepare') throw new Error('Unexpected mocked request');
+        setTimeout(() => {
+          if (!this.stopped) this.onmessage?.({data: request.offline
+            ? {kind: 'error', message: 'Fichier absent du cache local'}
+            : {kind: 'prepared', elapsed: 420}});
+        }, 400);
+      }
+      terminate() { this.stopped = true; }
+    }
+    window.Worker = new Proxy(OriginalWorker, {
+      construct(target, args) {
+        return String(args[0]).includes('localWhisper.worker') ? new FakeWhisperWorker() : Reflect.construct(target, args);
+      },
+    });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
+  await openCustomTests(page);
+  const probe = page.locator('details').filter({ has: page.getByText('POC : dictée Whisper sur le téléphone', { exact: true }) });
+  await probe.locator('summary').click();
+  await probe.getByLabel('Moteur').selectOption('wasm');
+  await probe.getByRole('button', {name:'Préparer en ligne'}).click();
+  await expect(probe.getByRole('button', {name:'Préparer en ligne'})).toBeDisabled();
+  await probe.getByRole('button', {name:'Annuler le test'}).click();
+  await expect(probe.getByRole('status')).toContainText('Test arrêté');
+  await probe.getByRole('button', {name:'Tester depuis le cache'}).click();
+  await expect(probe.getByRole('status')).toContainText('Fichier absent du cache local');
+  await probe.getByRole('button', {name:'Préparer en ligne'}).click();
+  await expect(probe.getByRole('button', {name:'Enregistrer une dictée'})).toBeEnabled();
+  await expect(probe.getByText('moteur demandé wasm', {exact:false})).toBeVisible();
+  await probe.getByRole('button', {name:'Effacer le test et libérer le modèle'}).click();
+  await expect(probe.getByRole('button', {name:'Enregistrer une dictée'})).toBeDisabled();
+});

@@ -18,10 +18,13 @@ async function listStaticAssets(directory) {
   return paths;
 }
 
-precache.push(...(await listStaticAssets(join(root, 'assets'))).sort());
+const allAssets = (await listStaticAssets(join(root, 'assets'))).sort();
+// The experimental ASR runtime must not cost every teacher ~29 MB on install.
+const optionalRuntime = allAssets.filter(path => /\/ort-wasm-.*\.(?:mjs|wasm)$/.test(path));
+precache.push(...allAssets.filter(path => !optionalRuntime.includes(path)));
 await Promise.all(precache.filter(Boolean).map(path => access(join(root, path))));
 const revisionHash = createHash('sha256');
-for (const path of precache.filter(Boolean)) {
+for (const path of [...precache.filter(Boolean), ...optionalRuntime]) {
   revisionHash.update(path);
   revisionHash.update(await readFile(join(root, path)));
 }
@@ -32,6 +35,7 @@ const CACHE_NAME = CACHE_PREFIX + ${JSON.stringify(revision)};
 const APP_SCOPE = self.registration.scope;
 const PRECACHE_URLS = ${JSON.stringify(precache)}.map(path => new URL(path, APP_SCOPE).href);
 const PRECACHE_SET = new Set(PRECACHE_URLS);
+const OPTIONAL_RUNTIME_SET = new Set(${JSON.stringify(optionalRuntime)}.map(path => new URL(path, APP_SCOPE).href));
 
 self.addEventListener('install', event => {
   event.waitUntil(
@@ -69,6 +73,16 @@ self.addEventListener('fetch', event => {
   // Explicit allowlist. In particular, don't intercept AI/API calls or user data.
   const resourceUrl = new URL(request.url);
   resourceUrl.search = '';
+  if (OPTIONAL_RUNTIME_SET.has(resourceUrl.href)) {
+    event.respondWith(caches.open(CACHE_NAME).then(async cache => {
+      const existing = await cache.match(resourceUrl.href);
+      if (existing) return existing;
+      const response = await fetch(request);
+      if (response.ok) await cache.put(resourceUrl.href, response.clone());
+      return response;
+    }));
+    return;
+  }
   if (!PRECACHE_SET.has(resourceUrl.href)) return;
   event.respondWith(
     caches.match(resourceUrl.href).then(cached => cached || fetch(request))
