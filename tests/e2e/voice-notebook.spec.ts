@@ -994,7 +994,9 @@ test('changing a question maximum in Results scales saved notes and persists wit
   const common = page.waitForEvent('download');
   await docs.getByRole('button', { name: 'Télécharger le barème (PDF)' }).click();
   expect((await common).suggestedFilename()).toBe('modification-bareme.pdf');
-  await docs.getByLabel('Copie', { exact: true }).selectOption({ label: 'Mia' });
+  const copySelector = docs.getByRole('combobox', { name: 'Copie', exact: true });
+  await copySelector.selectOption({ label: 'Mia' });
+  await expect(copySelector.locator('option:checked')).toHaveText('Mia');
   const individual = page.waitForEvent('download');
   await docs.getByRole('button', { name: 'Télécharger la fiche élève (PDF)' }).click();
   expect((await individual).suggestedFilename()).toBe('justificatif-note.pdf');
