@@ -11,6 +11,7 @@ import { ScientificDiagramTeacherPanel } from '../../src/correction/ui/component
 const browserOperations: BrowserOperations = {
   network: { loadNetworkHistory: () => [], loadGradingHistory: () => [], loadAiWaveHistory: () => [], getNetworkInspectorStatus: () => ({ storageWarning: null, storageBytes: 0 }), clearNetworkHistory: vi.fn(), subscribe: () => () => {} },
   backup: { createLocalBackup: vi.fn(), parseLocalBackup: vi.fn(), summarizeLocalBackup: vi.fn(), restoreLocalBackup: vi.fn(), restoreInspectedBackupSettings: vi.fn(), inspectLargeBackupInWorker: vi.fn(), restoreLargeBackupInWorker: vi.fn(), migrateOperationalBackupSettings: settings => settings, describeLargeBackupFailure: String },
+  configuration: { exportConfiguration: vi.fn(), parseConfiguration: vi.fn(), importConfiguration: vi.fn() },
   requestPersistentStorage: async () => 'unsupported',
 };
 

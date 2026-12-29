@@ -17,6 +17,7 @@ import { sendLmStudioZoomDiagramTurn } from './shared/adapters/ai/lmStudioDiagra
 import { readArrowPixels } from './shared/adapters/image/arrowContext.ts';
 import { BrowserOperationsProvider } from './shell/ui/BrowserOperationsContext.tsx';
 import type { BrowserOperations } from './shell/ports/browserOperations.ts';
+import { createConfigurationTransfer } from './shell/adapters/storage/configurationTransfer.ts';
 import { clearNetworkHistory, getNetworkInspectorStatus, isNetworkCaptureEnabled, loadAiWaveHistory, loadNetworkHistory, networkInspectorEvent, setNetworkCaptureEnabled } from './shared/adapters/network/networkInspector.ts';
 import { loadGradingHistory } from './shared/adapters/network/gradingHistory.ts';
 import { createLocalBackup, parseLocalBackup, restoreLocalBackup, summarizeLocalBackup } from './shared/adapters/storage/localBackup.ts';
@@ -137,6 +138,7 @@ const browserOperations: BrowserOperations = {
   backup: { createLocalBackup, parseLocalBackup, restoreLocalBackup, summarizeLocalBackup,
     restoreInspectedBackupSettings, inspectLargeBackupInWorker, restoreLargeBackupInWorker,
     migrateOperationalBackupSettings, describeLargeBackupFailure },
+  configuration: createConfigurationTransfer(window.localStorage),
   requestPersistentStorage,
 };
 

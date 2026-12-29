@@ -419,3 +419,44 @@ test('restoring a pre-DDD backup updates the global AI connection after reload',
   await settings.getByText('Authentification facultative').click();
   await expect(settings.getByLabel('Jeton d’accès')).toHaveValue('jeton-local');
 });
+
+test('transfers technical configuration between installations without restoring any notebook data', async ({ browser, baseURL }) => {
+  const origin = new URL(baseURL!).origin;
+  const source = await browser.newContext({ storageState: { cookies: [], origins: [{ origin, localStorage: [
+    { name: 'companion:correction-ai:v1', value: JSON.stringify({ primary: { provider: 'lmstudio', address: 'https://mini.example.invalid:8443/v1/responses', token: 'fictional-token', model: 'Qwen-test' }, adopted: [] }) },
+    { name: 'sims07/companion-correcteur-devoir/voice-preferences/v1', value: JSON.stringify({ relay: 'https://mini.example.invalid:8443/whisper/v1/audio/transcriptions', lmEndpoint: 'https://mini.example.invalid:8443/v1/responses', model: 'Qwen-dictee' }) },
+    { name: 'companion-correcteur:assignment-title:v1', value: 'Devoir source confidentiel fictif' },
+  ] }] } });
+  const destination = await browser.newContext();
+  try {
+    const sourcePage = await source.newPage();
+    await sourcePage.goto(baseURL!);
+    await sourcePage.getByRole('button', { name: 'Paramètres généraux' }).click();
+    const config = sourcePage.getByRole('region', { name: 'Configuration technique' });
+    await expect(config.getByRole('checkbox', { name: 'Inclure les jetons d’accès mémorisés' })).not.toBeChecked();
+    const [download] = await Promise.all([sourcePage.waitForEvent('download'), config.getByRole('button', { name: 'Exporter la configuration' }).click()]);
+    const path = await download.path();
+    const content = await readFile(path!, 'utf8');
+    expect(content).not.toMatch(/fictional-token|Devoir source confidentiel fictif|indexedDb/);
+    const page = await destination.newPage();
+    await page.goto(baseURL!);
+    await page.evaluate(() => localStorage.setItem('test-unrelated-marker', 'unchanged'));
+    await page.getByRole('button', { name: 'Paramètres généraux' }).click();
+    const target = page.getByRole('region', { name: 'Configuration technique' });
+    await target.getByLabel('Importer une configuration').setInputFiles({ name: 'invalid.json', mimeType: 'application/json', buffer: Buffer.from('{"format":"companion-correcteur-local-backup"}') });
+    await expect(target.getByRole('alert')).toBeVisible();
+    await target.getByLabel('Importer une configuration').setInputFiles({ name: 'configuration.json', mimeType: 'application/json', buffer: Buffer.from(content) });
+    await expect(target.getByText('Configuration reconnue')).toBeVisible();
+    await target.getByRole('button', { name: 'Annuler', exact: true }).click();
+    await expect(target.getByText('Configuration reconnue')).toHaveCount(0);
+    await target.getByLabel('Importer une configuration').setInputFiles({ name: 'configuration.json', mimeType: 'application/json', buffer: Buffer.from(content) });
+    await expect(target.getByText('Configuration reconnue')).toBeVisible();
+    await Promise.all([page.waitForNavigation(), target.getByRole('button', { name: 'Importer et recharger' }).click()]);
+    await page.getByRole('button', { name: 'Paramètres généraux' }).click();
+    await expect(target.getByText('Configuration importée. Les réglages sont maintenant actifs.')).toBeVisible();
+    const persisted = await page.evaluate(() => ({ ai: JSON.parse(localStorage.getItem('companion:correction-ai:v1') ?? '{}').primary, voice: JSON.parse(localStorage.getItem('sims07/companion-correcteur-devoir/voice-preferences/v1') ?? '{}'), marker: localStorage.getItem('test-unrelated-marker') }));
+    expect(persisted.ai).toMatchObject({ address: 'https://mini.example.invalid:8443/v1/responses', model: 'Qwen-test', token: '' });
+    expect(persisted.voice).toMatchObject({ model: 'Qwen-dictee' });
+    expect(persisted.marker).toBe('unchanged');
+  } finally { await source.close(); await destination.close(); }
+});

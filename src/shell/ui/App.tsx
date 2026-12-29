@@ -392,7 +392,7 @@ export function App(props: AppServices) {
         modelSettings={modelSettings} services={services} teacherModels={teacherModels}
         evaluationWorkspace={evaluationWorkspace} correctionProgress={correctionProgress}
         modelProfiles={modelProfiles} connectionForm={connectionForm} profileEditor={profileEditor}
-        assignmentLifecycle={assignmentLifecycle} queueViewer={queueViewer}
+        assignmentLifecycle={assignmentLifecycle} queueViewer={queueViewer} operationStop={operationStop}
       />
     </main>
   );

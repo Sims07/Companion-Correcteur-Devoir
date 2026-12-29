@@ -1,5 +1,6 @@
 import type { ScanBatchRelay } from '../../../evaluation/ports/scanBatch.ts';
-import type { Pairing, ScanConnection } from '../../../evaluation/ports/scanRelay.ts';
+import { scanOrigin, type Pairing, type ScanConnection } from '../../../evaluation/ports/scanRelay.ts';
+import { SCAN_RELAY_ORIGIN_KEY } from '../../ports/configurationTransfer.ts';
 
 type Phase = 'idle' | 'pairing' | 'waiting' | 'receiving' | 'ready' | 'importing' | 'success' | 'failed';
 type State = { phase: Phase; assignmentId?: string; title?: string; message: string; pairing?: Pairing; count?: number };
@@ -8,7 +9,11 @@ const listeners = new Set<() => void>();
 type Task = { assignmentId: string; relay: ScanBatchRelay; connection: ScanConnection; controller: AbortController; pairing?: Pairing; files: File[]; expires?: ReturnType<typeof setTimeout> };
 let active: Task | undefined;
 let lastConnection: ScanConnection = { origin: '', token: '' };
-export const getScanConnection = () => lastConnection;
+export function getScanConnection(): ScanConnection {
+  if (lastConnection.origin) return lastConnection;
+  try { return { origin: scanOrigin(window.localStorage.getItem(SCAN_RELAY_ORIGIN_KEY) ?? ''), token: '' }; }
+  catch { return lastConnection; }
+}
 export const getScanBatchState = () => state;
 export function subscribeScanBatch(listener: () => void) { listeners.add(listener); return () => { listeners.delete(listener); }; }
 function set(next: State) { state = next; listeners.forEach(listener => listener()); }
@@ -38,6 +43,8 @@ export async function beginScanBatch(relay: ScanBatchRelay, connection: ScanConn
     const pairing = await relay.pair(connection, callSignal());
     task.pairing = pairing;
     if (!alive()) { void close(task).catch(() => undefined); return; }
+    // Only the verified relay address is portable; the live token stays in memory.
+    try { window.localStorage.setItem(SCAN_RELAY_ORIGIN_KEY, scanOrigin(connection.origin)); } catch { /* Session address still works. */ }
     const deadline = Date.now() + pairing.expiresInSeconds * 1000;
     while (alive() && Date.now() < deadline) {
       const status = await relay.status(connection, pairing.id, callSignal());

@@ -5,12 +5,14 @@ import { Button, Dialog } from '../../shared/ui/design-system/index.ts';
 import { AppVersionBadge } from '../../shared/ui/components/AppVersionBadge.tsx';
 import { useNetworkCaptureSettings } from './BrowserOperationsContext.tsx';
 import { BackupRestorePanel } from './BackupRestorePanel.tsx';
+import { ConfigurationTransferPanel } from './ConfigurationTransferPanel.tsx';
 
-export function WorkspaceSettings({ preferences, onChange, onClose, onOpenAiSettings }: {
+export function WorkspaceSettings({ preferences, onChange, onClose, onOpenAiSettings, importDisabled }: {
   preferences: WorkspacePreferences;
   onChange: (preferences: WorkspacePreferences) => boolean;
   onClose: () => void;
   onOpenAiSettings?: () => void;
+  importDisabled?: boolean;
 }) {
   const networkCapture = useNetworkCaptureSettings();
   const [saved, setSaved] = useState(true);
@@ -51,6 +53,7 @@ export function WorkspaceSettings({ preferences, onChange, onClose, onOpenAiSett
         {!saved && <p role="alert">Le réglage est actif pour cette session. Le stockage local est indisponible.</p>}
       </section>
     </div>
+    <ConfigurationTransferPanel importDisabled={importDisabled} />
     <BackupRestorePanel idPrefix="general-backup-restore" />
     {onOpenAiSettings && <section className="ai-config-section" aria-labelledby="app-about-title">
       <h3 id="app-about-title">À propos</h3>
