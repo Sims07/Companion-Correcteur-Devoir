@@ -54,7 +54,7 @@ export function createCopyAnnotationPdf(input: CopyAnnotationPdfInput): Blob {
   pdf.text('Correction détaillée', margin, y);
   y += 8;
   paragraph([input.assignmentTitle, input.studentLabel].filter(Boolean).join(' · '));
-  const format = (value: number) => value.toLocaleString('fr-FR', { maximumFractionDigits: 2, useGrouping: false });
+  const format = (value: number) => value.toLocaleString('fr-FR', { maximumFractionDigits: 3, useGrouping: false });
   if (y + 15 > pageHeight - margin) {
     pdf.addPage();
     y = margin;

@@ -1,3 +1,4 @@
+import { sumGradeScores } from '../../../shared/domain/scorePrecision.ts';
 import { buildArbitrationPrompt, buildArbitrationRepairPrompt } from './prompts/repairPrompts.ts';
 import type { DiagnosticModelResult, GradingProvider, GradingRequest } from '../../ports/aiProvider.ts';
 import { parseGradingProposal } from '../../domain/grading.ts';
@@ -31,7 +32,7 @@ export async function arbitrateGrades(firstResult: string, secondResult: string,
       summary: 'Accord des deux évaluateurs ; aucune intervention du juge nécessaire.',
       criteria: resolution.automaticCriteria,
       questionsForTeacher: [],
-      finalScore: Math.round(resolution.automaticCriteria.reduce((sum, criterion) => sum + criterion.points, 0) * 100) / 100,
+      finalScore: sumGradeScores(resolution.automaticCriteria.map(criterion => criterion.points)),
     };
     const raw = JSON.stringify(automatic);
     onDiagnosticResult?.({ kind: 'arbitrator', stage: 'arbitration', model: arbitratorModel, raw, elapsedMs: 0 });
@@ -87,7 +88,7 @@ export async function arbitrateGrades(firstResult: string, secondResult: string,
     summary: 'Correction fusionnée : accords/moyennes automatiques et décisions du juge sur les seuls critères litigieux.',
     criteria: mergedCriteria,
     questionsForTeacher: [],
-    finalScore: Math.round(mergedCriteria.reduce((sum, criterion) => sum + criterion.points, 0) * 100) / 100,
+    finalScore: sumGradeScores(mergedCriteria.map(criterion => criterion.points)),
   };
   const mergedRaw = JSON.stringify(merged);
   const lastDiagnosticMetrics = getMetrics();

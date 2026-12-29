@@ -25,7 +25,7 @@ describe('teacher notes are atomic and independent from AI correction', () => {
   });
 
   it.each([
-    score('mia', 'q1', 4), score('mia', 'q1', -1), score('mia', 'q1', 1.234), score('mia', 'q1', Infinity),
+    score('mia', 'q1', 4), score('mia', 'q1', -1), score('mia', 'q1', 1.2345), score('mia', 'q1', Infinity),
     score('noah', 'q1', 2), score('unknown', 'q1', 2), score('mia', 'unknown', 1), { type: 'delete', copyId: 'mia' },
     { type: 'score', copyId: 'mia', questionId: 'q1', points: '2' }, null,
   ])('does not partially commit before an invalid command: %j', invalid => {

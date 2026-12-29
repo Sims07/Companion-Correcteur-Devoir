@@ -12,5 +12,5 @@ export function reviewPointBalance(points: number, maximum: number): { awarded: 
 }
 
 export function formatReviewPoints(points: number): string {
-  return normalizeGradeScore(points).toLocaleString('fr-FR', { maximumFractionDigits: 2 });
+  return normalizeGradeScore(points).toLocaleString('fr-FR', { maximumFractionDigits: 3 });
 }

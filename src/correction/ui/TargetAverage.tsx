@@ -12,7 +12,7 @@ const fmt = new Intl.NumberFormat('fr-FR',{minimumFractionDigits:2,maximumFracti
 export function TargetAverage({ notebook, onSelection, onRunning, visible = true }: { onRunning?: (running:boolean) => void; visible?:boolean; notebook:Notebook; onSelection:(values:number[] | null) => void }) {
   const before = normalizedResults(notebook);
   const total = sumGradeScores(notebook.bonus?.steps[0].before ?? notebook.questions.map(q => q.maxPoints));
-  const points = (v:number) => v.toLocaleString('fr-FR',{maximumFractionDigits:2});
+  const points = (v:number) => v.toLocaleString('fr-FR',{maximumFractionDigits:3});
   const field = useId();
   const [target,setTarget] = useState(() => fmt(before.average < 10.995 ? 11 : Math.min(20,before.average+0.5)));
   const [constraints,setConstraints] = useState({ keepTotal:true, noLoss:true, keepRank:false, step:0.25 });
@@ -133,7 +133,7 @@ export function TargetAverage({ notebook, onSelection, onRunning, visible = true
       {results && ready && <>
         {deep.phase === 'ready' && <small>Recherche rapide · Optimalité non vérifiée</small>}
         <DeepSearch search={deep} target={goal} variables={activeQuestions.length} copies={before.scores.length}
-          units={activeQuestions.reduce((sum,q) => sum + Math.floor((Math.round(q.maxPoints*100)-1)/Math.round(constraints.step*100)),0)}
+          units={activeQuestions.reduce((sum,q) => sum + Math.floor((Math.round(q.maxPoints*1000)-1)/Math.round(constraints.step*1000)),0)}
           fixed={constraints.keepTotal || !!notebook.bonus} step={constraints.step} launch={() => {
           deep.start({ mode:'average', book:notebook, options:{ ...constraints,target:goal } }, scenario => {
             setResults(scenario.count ? [scenario] : []);

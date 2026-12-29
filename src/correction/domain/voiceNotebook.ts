@@ -203,7 +203,7 @@ export function applyNotebookCommands(notebook: Notebook, input: unknown, collec
           break;
         }
         if (!validScore(command.points, question)) {
-          throw new NotebookDictationError(`Note invalide pour « ${question.label} » (max. ${question.maxPoints} points, deux décimales).`);
+          throw new NotebookDictationError(`Note invalide pour « ${question.label} » (max. ${question.maxPoints} points, trois décimales).`);
         }
         if (copy.scoreAnchors && copy.points[question.id] !== command.points) delete copy.scoreAnchors[question.id];
         markManual();
@@ -228,7 +228,13 @@ export function matchesNotebookSource(notebook: Notebook, questions: readonly No
 }
 
 export function rescale(anchor: ScoreAnchor, newMax: number): number {
-  return Math.min(newMax, normalizeGradeScore(anchor.points * newMax / anchor.maxPoints));
+  if (anchor.points === anchor.maxPoints) return newMax;
+  const value = anchor.points * newMax / anchor.maxPoints;
+  // Retain the historic precision of existing cent-grade ratios, including on subsequent increases.
+  const usesThousandths = [anchor.points, anchor.maxPoints].some(n => Math.round(n * 100) / 100 !== n);
+  const rounded = usesThousandths ? normalizeGradeScore(value) :
+    Math.round((value + Number.EPSILON * Math.max(1, value)) * 100) / 100;
+  return Math.min(newMax, rounded);
 }
 
 /** Applies customization to this notebook only, as one revision, using the last awarded ratio. */
@@ -238,7 +244,7 @@ export function reweightNotebook(notebook: Notebook, maximums: ReadonlyMap<strin
     sumGradeScores(notebook.questions.map(q => maximums.get(q.id) ?? q.maxPoints));
   for (const [id, value] of maximums) {
     if (!known.has(id) || !finiteNumber(value) || value < 0 || (value === 0 && !balanced) || value > 10000 || normalizeGradeScore(value) !== value) {
-      throw new Error('Indiquez un maximum positif par question, avec deux décimales au plus.');
+      throw new Error('Indiquez un maximum positif par question, avec trois décimales au plus.');
     }
   }
   if (notebook.bonus && (!balanced || notebook.bonus.steps.some(({ id }) =>
@@ -329,7 +335,11 @@ export function parseStoredNotebook(raw: unknown, assignmentId: string): Noteboo
             !finiteNumber(value.maxPoints) || value.maxPoints <= 0 || value.maxPoints > 10000 ||
             !finiteNumber(value.points) || value.points < 0 || value.points > value.maxPoints ||
             normalizeGradeScore(value.points) !== value.points ||
-            rescale({ points: value.points, maxPoints: value.maxPoints }, question.maxPoints) !== scores[id]) {
+            (rescale({ points: value.points, maxPoints: value.maxPoints }, question.maxPoints) !== scores[id] &&
+              // Before the precision upgrade, anchored grades were stored to two decimal places.
+              (Math.round(value.points * 100) / 100 !== value.points ||
+                Math.min(question.maxPoints, Math.round((value.points * question.maxPoints / value.maxPoints +
+                  Number.EPSILON * Math.max(1, value.points * question.maxPoints / value.maxPoints)) * 100) / 100) !== scores[id]))) {
           throw new Error('Une proportion de note enregistrée est invalide.');
         }
         return [id, { points: value.points, maxPoints: value.maxPoints }];

@@ -133,7 +133,7 @@ Ouvrez **Statistiques détaillées** pour consulter la boîte à moustaches sur 
 les quartiles (rangs arrondis à l’entier supérieur) et les notes minimale et
 maximale. Elle utilise l’échelle entière du barème et complète l’écart-type,
 qui reste affiché en points. **Retour aux résultats** permet de retrouver la recherche en cours.
-Une question sans note ne compte jamais comme zéro. La courbe dans le carnet
+La saisie manuelle et la dictée acceptent jusqu’à trois décimales (par exemple 1,125). Les totaux et les exports conservent les millièmes. Une quatrième décimale est refusée dans le carnet. Une question sans note ne compte jamais comme zéro. La courbe dans le carnet
 conserve les 200 derniers relevés où le nombre
 de copies terminées ou la moyenne a changé, après enregistrement des notes. Pour un
 carnet existant, le premier relevé reflète l’état actuel sans inventer d’historique.
@@ -141,7 +141,7 @@ carnet existant, le premier relevé reflète l’état actuel sans inventer d’
 Dans **Résultats détaillés → Ajuster le barème**, modifiez le maximum d’une
 question dans la fenêtre dédiée. Vérifiez le nouveau total, puis cliquez sur **Appliquer et recalculer**. **Annuler** ferme la fenêtre sans modifier les notes. Par exemple, passer de
 4 à 8 transforme 2/4 en 4/8 sur chaque copie concernée. Les points sont
-arrondis au centième sans dérive au fil des ajustements. Un zéro reste zéro et
+calculés sans dérive au fil des ajustements : une note ou un maximum initial au millième conserve trois décimales ; les proportions historiques au centième gardent leur arrondi. Un zéro reste zéro et
 une case non notée reste vide. La moyenne et les totaux se mettent à jour.
 La courbe du carnet repart avec le nouveau barème ; les anciens relevés restent
 consultables dans **Historique des moyennes**. Ce réglage ne transforme ni le barème source ni les notes
@@ -279,7 +279,7 @@ Dans les résultats, « Ajuster le barème » compare les copies terminées sur 
 
 Dans « Analyse par question », la colonne « Classe entière » regroupe les copies terminées. La colonne « Meilleures copies » regroupe les 25 % des copies les mieux notées sur les autres questions, ex æquo inclus. « Comment lire ce tableau ? » explique les pourcentages et, si une question est surlignée, les seuils utilisés. Il faut quatre copies complètes et un groupe distinct. Dès huit copies, les taux arrondis ≤ 40 % pour la classe et ≤ 50 % pour ce groupe signalent une question à examiner. Ces seuils sont des repères pédagogiques proposés, sans diagnostic automatique de la cause.
 
-Les simulations répartissent les points libérés au prorata des autres maxima positifs, au centième près. « Simuler sans cette question » met son maximum à zéro en conservant le total initial. Les notes déjà saisies gardent leur proportion d’origine pour un éventuel rétablissement du maximum.
+Les simulations répartissent les points libérés au prorata des autres maxima positifs, au centième près (au millième si le barème en contient). « Simuler sans cette question » met son maximum à zéro en conservant le total initial. Les notes déjà saisies gardent leur proportion d’origine pour un éventuel rétablissement du maximum.
 
 ### Rechercher une moyenne sur 20
 
@@ -322,7 +322,7 @@ sur 2 dans un devoir sur 20, le carnet propose de répartir 2 points entre les
 deux autres questions les mieux réussies en proportion sur les copies terminées.
 En cas d’égalité, l’ordre du barème départage les questions. Sans copie terminée,
 le partage est égal entre toutes les autres questions actives. Les ajouts sont
-modifiables au centième et leur somme doit correspondre au maximum redistribué.
+modifiables jusqu’au millième et leur somme doit correspondre au maximum redistribué.
 
 Contrôlez les notes et la répartition avant de valider. Par défaut le carnet
 plafonne les notes à 20. Décochez cette option pour autoriser 22/20.
@@ -342,12 +342,12 @@ minutes, voire beaucoup plus sur un grand devoir ou avec un total variable.
 
 - **Moyenne**. Companion cherche la moyenne la plus proche de la cible sur 20,
   avant arrondi de la moyenne affichée. Les notes de chaque question sont arrondies
-  au centième comme dans le carnet. Les poids positifs évoluent par multiples du
+  selon la précision de la proportion initiale, jusqu’au millième comme dans le carnet. Les poids positifs évoluent par multiples du
   pas choisi en restant strictement positifs, jusqu’à 10 000 points par question.
   Les questions à zéro et les bonus sont fixes. À écart égal, Companion minimise
   successivement le nombre de baisses, le nombre de questions modifiées, la somme
   des changements de poids en valeur absolue et le plus grand gain individuel.
-- **Bonus**. Companion répartit le maximum de la question au centième entre les
+- **Bonus**. Companion répartit le maximum de la question au centième (ou au millième selon le maximum ou les ajouts saisis) entre les
   autres questions actives, de manière à maximiser la moyenne après application
   du plafond choisi. Tous les points peuvent aller à une seule question.
   La répartition saisie sert de point de départ. Le professeur peut la modifier

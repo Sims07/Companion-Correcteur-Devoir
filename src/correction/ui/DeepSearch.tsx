@@ -83,7 +83,7 @@ export function DeepSearch({ search, launch, target, variables, copies, units, f
   return <section className="target-controls">
     <h4>Recherche approfondie</h4>
     <small className="target-help">{target === undefined ?
-      'Maximiser la moyenne finale avec le plafond choisi, par centième de point.' :
+      'Maximiser la moyenne finale avec le plafond choisi, au pas indiqué.' :
       'Approcher la moyenne souhaitée au plus près. À égalité, limiter les baisses, puis les changements de barème et le gain maximal.'}
       </small>
     <small className="target-help">{variables} questions à ajuster · {copies} copies terminées · Pas de {step.toLocaleString('fr-FR')} pt</small>

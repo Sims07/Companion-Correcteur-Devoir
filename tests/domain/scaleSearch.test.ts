@@ -72,3 +72,15 @@ it('respects saturated copies and shared headroom across three bonus recipients'
   const answer = searchScale({mode:'bonus',book:small,id:'0',capped:true});
   expect(answer.best!.average).toBeCloseTo(maximum*20/3.07);
 });
+
+it('preserves thousandth maxima, grades and the exact bonus budget', () => {
+  const fine = createNotebook('ds',[0.007,1,1].map((maxPoints,i) => ({id:String(i),label:String(i),maxPoints})));
+  fine.copies = [{id:'a',label:'A',points:{0:0.005,1:0.125,2:0.875}},
+    {id:'b',label:'B',points:{0:0.007,1:0.375,2:0.625}}];
+  const expected = Array.from({length:8},(_,k) => readNotebookResults(addBonus(fine,'0',
+    new Map([['1',k/1000],['2',(7-k)/1000]]),false)).average!);
+  const {best,done} = searchScale({mode:'bonus', book:fine, id:'0', capped:false});
+  expect(done).toBe(true);
+  expect(best!.average).toBeCloseTo(Math.max(...expected)*20/2.007);
+  expect(best!.values[1]+best!.values[2]).toBeCloseTo(2.007);
+});

@@ -64,7 +64,7 @@ function assessmentDate(date?: string) {
 function copyProgress({ completed, count }: ReturnType<typeof notebookSummary>) {
   return `${completed}/${count} ${count === 1 ? 'copie notée' : 'copies notées'}`;
 }
-const format = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
+const format = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 3 });
 const pageSize = 5;
 
 export function AssignmentsHome({ onToggleGradebook, advanced, voice, readNotebook, lastNotebookId, assignments, activeAssignmentId, archivedCorrections, backgroundJobs, currentCopy, onCreate, onDuplicate, onOpen, onOpenVoiceNotebook, onDelete, onReturn, disabled }: AssignmentHomeProps) {

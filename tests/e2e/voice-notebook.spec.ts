@@ -49,6 +49,27 @@ test.describe('assisted assignments without the Laboratory sidebar', () => {
     await expect(page.getByRole('heading', { name: 'Points · Noah' })).toBeVisible();
   });
 
+  test('manual grade entry saves three decimal places and survives reopening the notebook', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Saisir les notes' }).click();
+    await addCopy(page, 'Mia');
+    const score = page.getByLabel(firstPoint);
+    await score.fill('1,125');
+    await score.press('Enter');
+    await expect(score).toHaveValue('1,125');
+    await page.getByLabel(secondPoint).fill('0.375');
+    await page.getByLabel(secondPoint).press('Enter');
+    await expect(page.getByLabel(secondPoint)).toHaveValue('0,375');
+    await score.fill('1,1255');
+    await score.press('Enter');
+    await expect(score).toHaveValue('1,125');
+    await expect(page.getByText(/trois décimales/)).toBeVisible();
+    await page.reload();
+    await page.getByRole('button', { name: /Saisir les notes|Voir les notes/ }).click();
+    await expect(page.getByLabel(firstPoint)).toHaveValue('1,125');
+    await expect(page.getByLabel(secondPoint)).toHaveValue('0,375');
+  });
+
   test('assignment filters reflect recorded marks and the assessment date', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: /Nouvelle correction/ }).click();

@@ -47,7 +47,7 @@ export function SimpleRubricPanel({ notebook, dictation, roster, onResults, onAd
   const [append, setAppend] = useState<{ title: string; description: string; points: string }>();
   const [appendError, setAppendError] = useState('');
   const appendPoints = Number(append?.points.trim().replace(',', '.'));
-  const readyToAppend = Boolean(append?.title.trim() && /^\d+(?:[,.]\d{1,2})?$/.test(append.points.trim())
+  const readyToAppend = Boolean(append?.title.trim() && /^\d+(?:[,.]\d{1,3})?$/.test(append.points.trim())
     && appendPoints > 0 && appendPoints <= 10000);
   function confirmAppend() {
     if (!append || !onAppendQuestion || !readyToAppend || disabled) return;
@@ -110,7 +110,7 @@ export function SimpleRubricPanel({ notebook, dictation, roster, onResults, onAd
   const maximumField = (criterion: RubricCriterion, index: number) => locked
     ? <LockedMaximum value={criterion.maxPoints} pending={criterion.pointsPending} />
     : <TextInput
-    aria-label={`Points max. question ${index + 1}`} type="number" min={0} max={10000} step="0.01"
+    aria-label={`Points max. question ${index + 1}`} type="number" min={0} max={10000} step="0.001"
     disabled={disabled || locked} aria-invalid={criterion.pointsPending} value={!criterion.pointsPending && Number.isFinite(criterion.maxPoints) ? criterion.maxPoints : ''}
     onChange={event => onEdit(criterion.id, { maxPoints: event.currentTarget.value === '' ? 0 : event.currentTarget.valueAsNumber })} />;
   const addChild = (criterion: RubricCriterion, index: number) => <Button variant="quiet"
@@ -195,7 +195,7 @@ export function SimpleRubricPanel({ notebook, dictation, roster, onResults, onAd
                     onKeyDown={event => { if (event.key === 'Enter' && !event.nativeEvent.isComposing) event.preventDefault(); }}
                     onChange={event => updateChild({ title: event.currentTarget.value.replace(/\r?\n/g, ' ') })} /></td>
                   <td>{locked ? <LockedMaximum value={child.maxPoints} /> : <TextInput aria-label={`Points max. sous-question ${index + 1}.${childIndex + 1}`}
-                    type="number" min={0} max={10000} step="0.01" value={child.maxPoints} disabled={disabled || locked}
+                    type="number" min={0} max={10000} step="0.001" value={child.maxPoints} disabled={disabled || locked}
                     onChange={event => {
                       const value = event.currentTarget.value === '' ? 0 : event.currentTarget.valueAsNumber;
                       if (Number.isFinite(value) && value >= 0 && value <= 10000) updateChild({ maxPoints: value });
@@ -247,7 +247,7 @@ export function SimpleRubricPanel({ notebook, dictation, roster, onResults, onAd
         <TextInput id={appendId + '-title'} autoFocus maxLength={320} value={append.title}
           onChange={event => setAppend({ ...append, title: event.currentTarget.value })} />
       </Field>
-      <Field label="Points maximum" htmlFor={appendId + '-points'} hint="Un maximum positif, avec deux décimales au plus.">
+      <Field label="Points maximum" htmlFor={appendId + '-points'} hint="Un maximum positif, avec trois décimales au plus.">
         <TextInput id={appendId + '-points'} inputMode="decimal" maxLength={8} value={append.points}
           onChange={event => setAppend({ ...append, points: event.currentTarget.value })} />
       </Field>

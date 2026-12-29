@@ -72,7 +72,7 @@ const statusLabels: Record<CopyOverviewStatus, string> = {
   'to-retry': 'À reprendre',
   completed: 'Corrigée',
 };
-const number = (value: number) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 }).format(value);
+const number = (value: number) => new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 3 }).format(value);
 
 function scoreForCorrection(correction: LocalCorrection): { score: number; maximum: number } | null {
   if (!correction.snapshot || (correction.snapshot.notebookTextOnly

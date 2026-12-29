@@ -76,7 +76,7 @@ export function applyRubricDictation(current: readonly RubricCriterion[], text: 
     }
     if (points !== null) {
       if (typeof points !== 'number' || !Number.isFinite(points) || points < 0 || points > 10000 ||
-        Math.abs(Math.round(points * 100) - points * 100) > 1e-7 || !values.includes(points)) refuse();
+        Math.abs(Math.round(points * 1000) - points * 1000) > 1e-7 || !values.includes(points)) refuse();
       values.splice(values.indexOf(points), 1);
       if (getRubricSubcriteria(before).length && before.maxPoints !== points) {
         throw new Error('Barème inchangé. Modifiez les points de cette question dans ses sous-critères.');

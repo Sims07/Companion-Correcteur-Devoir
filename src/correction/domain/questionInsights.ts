@@ -8,7 +8,7 @@ export function questionInsights(book: Notebook) {
     const scores = rows.flatMap(({ total }, i) => {
       if (total === null || maxPoints <= 0) return [];
       const points = book.copies[i].points[id];
-      return [{ points, rest: Math.round((total - points) * 100) }];
+      return [{ points, rest: Math.round((total - points) * 1000) }];
     }).sort((a,b) => b.rest - a.rest);
     const cutoff = scores[Math.ceil(scores.length / 4) - 1]?.rest;
     const top = scores.length < 4 ? [] : scores.filter(s => s.rest >= cutoff);
@@ -23,7 +23,8 @@ export function questionInsights(book: Notebook) {
 
 // Distribute integer cents by largest remainder. Keep zero-weight questions out.
 export function redistribute(book: Notebook, index: number, neutralize: boolean) {
-  const cents = book.questions.map(q => Math.round(q.maxPoints * 100));
+  const scale = book.questions.some(q => Math.round(q.maxPoints * 100) / 100 !== q.maxPoints) ? 1000 : 100;
+  const cents = book.questions.map(q => Math.round(q.maxPoints * scale));
   const others = cents.flatMap((weight,i) => weight && i !== index ? [{ i, weight }] : []);
   const total = others.reduce((sum,o) => sum + o.weight, 0);
   const freed = neutralize ? cents[index] : Math.floor(cents[index] / 2);
@@ -37,5 +38,5 @@ export function redistribute(book: Notebook, index: number, neutralize: boolean)
   }
   others.sort((a,b) => (b.weight * freed % total) - (a.weight * freed % total));
   for (const { i } of others.slice(0,left)) cents[i]++;
-  return cents.some(value => value > 1000000) ? null : cents.map(value => value / 100);
+  return cents.some(value => value > 10000 * scale) ? null : cents.map(value => value / scale);
 }

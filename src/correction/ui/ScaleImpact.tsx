@@ -51,7 +51,7 @@ export function ScaleImpact({ notebook, changes, preview }: { preview?: Notebook
     <table aria-label="Comparaison des notes sur 20">
       <thead><tr><th>Copie</th><th>Avant</th><th>Après</th><th>Écart</th></tr></thead>
       <tbody>{filtered.map(({id,label,score,next,delta}) => {
-        const precise = delta !== 0 && (fmt(score) === fmt(next) || Math.abs(delta) < 0.005);
+        const precise = Math.round(score*1000) !== Math.round(score*100)*10 || Math.round(next*1000) !== Math.round(next*100)*10 || delta !== 0 && (fmt(score) === fmt(next) || Math.abs(delta) < 0.005);
         const format = precise ? fine : fmt;
         return <tr key={id}>
           <th scope="row">{label}{score >= 10 && next < 10 && <small className="scale-warning">Passe sous 10/20</small>}</th>
