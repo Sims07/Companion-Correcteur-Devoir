@@ -1,0 +1,122 @@
+import { expect, test } from '@playwright/test';
+import { jsPDF } from 'jspdf';
+import { openActiveAssignment } from './helpers/teacher-workspace.ts';
+import { openCustomTests } from './helpers/evaluation-models.ts';
+
+// This smoke test also runs in ordinary shared browser CI with no Rust server.
+test('the laboratory exposes the local relay probe without a running relay', async ({ page }) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
+  await openCustomTests(page);
+  const probe = page.locator('details').filter({ has: page.getByText('Transfert depuis un smartphone (relais local)', { exact: true }) });
+  await expect(probe.locator('summary')).toBeVisible();
+  await probe.locator('summary').click();
+  await expect(probe.getByLabel('Adresse HTTPS du relais')).toBeVisible();
+});
+
+test.describe('Relais Rust HTTPS réel', () => {
+  test.use({ ignoreHTTPSErrors: true });
+  test('appaire deux navigateurs, transfère les octets et nettoie la session', async ({ page, browser, request }) => {
+    const relay = process.env.SCAN_RELAY_TEST_URL;
+    const secret = process.env.SCAN_RELAY_TEST_TOKEN;
+    test.skip(!relay || !secret, 'Relais HTTPS disponible dans le workflow dédié');
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Laboratoire' }).click();
+    await openCustomTests(page);
+    const probe = page.locator('details').filter({ has: page.getByText('Transfert depuis un smartphone (relais local)', { exact: true }) });
+    await probe.locator('summary').click();
+    await probe.getByLabel('Adresse HTTPS du relais').fill(relay!);
+    await probe.getByLabel('Jeton du relais').fill(secret!);
+    await probe.getByRole('button', { name: 'Vérifier le relais' }).click();
+    await expect(probe.getByRole('status')).toContainText('Relais accessible');
+    await probe.getByRole('button', { name: 'Créer un QR code' }).click();
+    await expect(probe.getByRole('img', { name: 'QR code d’appairage du smartphone' })).toBeVisible();
+    const url = await probe.getByRole('link', { name: 'Ouvrir la page d’envoi' }).getAttribute('href');
+    expect(url).toBeTruthy();
+    const id = new URL(url!).hash.slice(1).split('.')[0];
+    const phoneContext = await browser.newContext({ ignoreHTTPSErrors: true, viewport: { width:390, height:844 }, isMobile:true, hasTouch:true });
+    const phone = await phoneContext.newPage();
+    await phone.goto(url!);
+    await expect(phone.getByRole('heading', { name: 'Envoyer un fichier à Compagnon' })).toBeVisible();
+    await expect(phone.locator('.scan-brand')).toHaveText('Compagnon');
+    const bytes = Buffer.from('%PDF-1.7\n%Document fictif pour le test de transport\n');
+    await phone.getByLabel('Fichier', { exact: true }).setInputFiles({ name:'essai.pdf', mimeType:'application/pdf', buffer:bytes });
+    await phone.getByRole('button', { name:'Envoyer', exact:true }).click();
+    await expect(phone.getByRole('status')).toContainText('Fichier envoyé');
+    await expect(probe.getByRole('status')).toContainText('Le relais a été vidé');
+    await expect(probe.getByText('essai.pdf', { exact: false })).toBeVisible();
+    const downloadPromise = page.waitForEvent('download');
+    await probe.getByRole('link', { name: 'Télécharger le fichier reçu' }).click();
+    const download = await downloadPromise;
+    const stream = await download.createReadStream();
+    const chunks: Buffer[] = [];
+    for await (const chunk of stream!) chunks.push(Buffer.from(chunk));
+    expect(Buffer.concat(chunks)).toEqual(bytes);
+    const remaining = await request.get(relay + '/v1/sessions/' + id, { headers:{ Authorization: 'Bearer ' + secret }, ignoreHTTPSErrors: true });
+    expect(remaining.status()).toBe(410);
+    await probe.getByRole('button', { name:'Effacer le résultat' }).click();
+    await expect(probe.getByRole('link', { name:'Télécharger le fichier reçu' })).toHaveCount(0);
+    // The persistent inspector is enabled by the ordinary E2E configuration.
+    expect(await page.evaluate(token => JSON.stringify(localStorage).includes(token), new URL(url!).hash.split('.')[1])).toBe(false);
+    await phoneContext.close();
+  });
+});
+
+
+test.describe('Import de copies depuis un téléphone', () => {
+  test.use({ ignoreHTTPSErrors: true });
+  test('un QR pour deux PDF, pages conservées et import sans IA', async ({ page, browser, request }) => {
+    const url = process.env.SCAN_RELAY_TEST_URL;
+    const secret = process.env.SCAN_RELAY_TEST_TOKEN;
+    test.skip(!url || !secret, 'Relais HTTPS disponible dans le workflow dédié');
+    await page.goto('/');
+    await openActiveAssignment(page);
+    await page.getByRole('tab', { name: 'Copies', exact: true }).click();
+    await page.locator('.copy-overview-heading').getByRole('button', { name: /Ajouter des copies/ }).click();
+    const intake = page.locator('#teacher-copy-intake');
+    // Phone batches always use one file per copy, irrespective of the local picker grouping.
+    await intake.getByRole('radio', { name: /Plusieurs fichiers pour une copie/ }).check();
+    await intake.getByRole('button', { name: 'Importer depuis mon téléphone' }).click();
+    await intake.getByLabel('Adresse HTTPS du relais').fill(url!);
+    await intake.getByLabel('Jeton du relais').fill(secret!);
+    await intake.getByRole('button', { name: 'Créer le QR code' }).click();
+    await expect(intake.getByRole('img', { name:'QR code d’import des copies' })).toBeVisible();
+    const phoneUrl = await intake.getByRole('link',{name:'Ouvrir la page d’envoi'}).getAttribute('href');
+    const id = new URL(phoneUrl!).hash.slice(1).split('.')[0];
+    const context = await browser.newContext({ignoreHTTPSErrors:true,viewport:{width:390,height:844},hasTouch:true});
+    try {
+      const phone = await context.newPage();
+      await phone.goto(phoneUrl!);
+      await expect(phone.getByRole('heading', { name: 'Envoyer les copies à Compagnon' })).toBeVisible();
+      await expect(phone.locator('.scan-brand')).toHaveText('Compagnon');
+      const brand = await phone.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--ds-color-brand-700').trim());
+      expect(brand).toBe(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--ds-color-brand-700').trim()));
+      await expect(phone.getByRole('button',{name:'Envoyer les copies'})).toHaveCSS('background-color', 'rgb(161, 77, 55)');
+      await expect.poll(() => phone.locator('.scan-brand img').evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+      const pdf = new jsPDF(); pdf.text('Copie fictive A', 15, 20); pdf.addPage(); pdf.text('Deuxieme page',15,20);
+      const pdf2 = new jsPDF(); pdf2.text('Copie fictive B',15,20);
+      await phone.getByLabel('Copies (PDF)').setInputFiles([
+        {name:'etudiant-a.pdf',mimeType:'application/pdf',buffer:Buffer.from(pdf.output('arraybuffer'))},
+        {name:'etudiant-b.pdf',mimeType:'application/pdf',buffer:Buffer.from(pdf2.output('arraybuffer'))},
+      ]);
+      await phone.getByRole('button',{name:'Envoyer les copies'}).click();
+      await expect(phone.getByRole('status')).toContainText('2 copie(s) envoyée(s)');
+      const cards = page.locator('.copy-overview-grid .correction-series-card');
+      await expect(cards).toHaveCount(2,{timeout:30000});
+      await expect(cards.filter({hasText:'etudiant-a.pdf'})).toContainText('2 pages');
+      await expect(cards.filter({hasText:'etudiant-b.pdf'})).toContainText('1 page');
+      await expect(page.getByText('2 copie(s) importée(s). Vous pouvez supprimer', {exact:false})).toBeVisible();
+      const remaining = await request.get(url + '/v2/batches/' + id, {headers:{Authorization:'Bearer '+secret},ignoreHTTPSErrors:true});
+      expect(remaining.status()).toBe(410);
+      const metricsResponse = await request.get(url + '/v2/metrics', { headers: { Authorization: 'Bearer ' + secret }, ignoreHTTPSErrors: true });
+      expect(metricsResponse.status()).toBe(200);
+      const metrics = await metricsResponse.json();
+      expect(metrics.pdfsReceived).toBeGreaterThanOrEqual(2);
+      expect(metrics.filesReceived).toBeGreaterThanOrEqual(2);
+      expect(metrics.bytesReceived).toBeGreaterThanOrEqual(pdf.output('arraybuffer').byteLength + pdf2.output('arraybuffer').byteLength);
+      expect(metrics).not.toHaveProperty('files');
+      await page.reload();
+      await expect(cards).toHaveCount(2);
+    } finally { await context.close(); }
+  });
+});

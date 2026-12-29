@@ -54,6 +54,16 @@ class TestScope(unittest.TestCase):
         self.assertEqual(plan['files']['e2e'], [self.shared, self.contract, self.radar])
         self.assertEqual(plan['files']['unit'], [self.engine])
 
+    def test_native_service_changes_are_shared_not_all_frontend_contexts(self):
+        for path in ("services/scan-server/src/main.rs",
+                     "tools/companion-local-mac/ServiceCore.swift",
+                     "tools/companion-desktop-mac/DesktopApp.swift",
+                     "tools/companion-desktop-poc/macos/ScanPayload.swift"):
+            with self.subTest(path=path):
+                plan = scope.build_plan([path], self.owners)
+                self.assertEqual(plan["contexts"], ["shared"])
+                self.assertFalse(plan["full"])
+
     def test_changed_test_counts_as_its_context(self):
         plan = scope.build_plan([self.radar], self.owners)
         self.assertEqual(plan['contexts'], ['evaluation', 'shared'])

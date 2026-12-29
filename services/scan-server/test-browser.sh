@@ -37,4 +37,4 @@ done
 if ! curl --silent --fail --insecure --max-time 3 "$SCAN_RELAY_TEST_URL/health"; then
   cat "$work/caddy.log"; exit 1
 fi
-npx playwright test tests/e2e/continuity-scan-probe.spec.ts "$@"
+npx playwright test tests/e2e/scan-relay.spec.ts "$@"

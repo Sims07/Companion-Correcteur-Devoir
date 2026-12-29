@@ -12,6 +12,18 @@ Ce document définit les règles à respecter pour toute évolution de Companion
 - Ne pas fusionner une PR sans instruction explicite du responsable du projet.
 - Dans les comptes rendus, distinguer clairement ce qui est modifié, ce qui a été testé, ce qui reste en cours et ce qui est effectivement validé.
 
+### Périmètre des contrôles natifs
+
+Les tests métier sélectionnent les contextes touchés et le socle commun.
+Les workflows natifs utilisent en plus le [planificateur de dépendances](../../scripts/native_ci_scope.py)
+(voir [ADR-0041](../adr/0041-native-ci-scope.md)). Un changement web sans
+dépendance du scan/bridge ne démarre ni compilation Rust, ni runner macOS.
+Les recettes HTTPS réelles, les tests Rust et les contrôles des deux
+applications macOS restent activés pour leurs propres dépendances. Les
+modifications de la CI et le lancement manuel conservent une validation
+complète des contrôles concernés ; une comparaison Git impossible déclenche
+la suite de secours.
+
 ## 2. Chaque changement doit être couvert par des tests
 
 - Toute modification fonctionnelle ou structurelle doit inclure les tests qui la couvrent dans la même PR.
