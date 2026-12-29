@@ -2,6 +2,7 @@ import { scienceMethods } from '../../../evaluation/domain/radarTimeline.ts';
 import { describeRadarBattery } from '../../../evaluation/domain/radarBatteryExecution.ts';
 import { pushAppNotification } from '../../../shared/domain/appNotifications.ts';
 import { LocalScanProbe } from '../../../evaluation/ui/components/LocalScanProbe.tsx';
+import { LocalJsonProbe } from '../../../evaluation/ui/components/LocalJsonProbe.tsx';
 import { LocalWhisperProbe } from '../../../evaluation/ui/components/LocalWhisperProbe.tsx';
 import { ContinuityScanProbe } from '../../../evaluation/ui/components/ContinuityScanProbe.tsx';
 import { EvaluationJourneyPicker } from '../../../evaluation/ui/components/EvaluationJourneyPicker.tsx';
@@ -63,7 +64,7 @@ export function LaboratoryConfiguration({
           <Button variant="secondary" className="evaluation-model-brief-manage" onClick={() => setManagingEvaluationProfiles(true)}>Gérer les configurations</Button>
         </div>
         </div>}
-        {showingLabConfiguration && !showingBiologyRunMonitor && <><LocalScanProbe /><ContinuityScanProbe /><LocalWhisperProbe /></>}
+        {showingLabConfiguration && !showingBiologyRunMonitor && <><LocalScanProbe /><ContinuityScanProbe /><LocalWhisperProbe /><LocalJsonProbe /></>}
         <div id="evaluation-diagram-workspace" hidden={evaluationJourney !== 'diagrams'}>
         <a href="#diagram-multimodal-cache" onClick={event => {
           event.preventDefault();

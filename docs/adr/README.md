@@ -44,3 +44,4 @@ Les ADR documentent le pourquoi des décisions durables. La date de formalisatio
 | [ADR-0036](0036-notebook-bonus.md) | Questions bonus du carnet | Proposé |
 | [ADR-0037](0037-scale-search.md) | Vérification locale des propositions de barème | Proposé |
 | [ADR-0039](0039-local-whisper-poc.md) | Expérimentation Whisper dans la PWA | Proposé |
+| [ADR-0040](0040-local-json-probe.md) | Interprétation JSON locale du texte dicté | Proposé |
