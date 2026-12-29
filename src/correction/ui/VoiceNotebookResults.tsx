@@ -1,3 +1,4 @@
+import type { ScalePdfPort } from '../ports/scaleJustification.ts';
 import { isBonus, bonusMaximum } from '../domain/notebookBonus.ts';
 import { NotebookTabs } from './NotebookTabs.tsx';
 import { QuestionInsights } from './QuestionInsights.tsx';
@@ -16,7 +17,7 @@ import './voiceNotebookResults.css';
 const number = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
 const boundary = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 4 });
 
-export function VoiceNotebookResults({ pendingJobs = [], gradebook, date, onCopies, onRubric, notebook, title, workbook, connection, onReweight, onSelectCopy, onOpenCorrection, openCorrectionIds, onReturn, excelRequest, initialAdjustment, visible = true }: {
+export function VoiceNotebookResults({ pendingJobs = [], gradebook, date, onCopies, onRubric, notebook, title, workbook, scalePdf, connection, onReweight, onSelectCopy, onOpenCorrection, openCorrectionIds, onReturn, excelRequest, initialAdjustment, visible = true }: {
   pendingJobs?: readonly NotebookJob[];
   gradebook?: boolean;
   date?: ReactNode;
@@ -32,6 +33,7 @@ export function VoiceNotebookResults({ pendingJobs = [], gradebook, date, onCopi
   initialAdjustment?: boolean;
   title: string;
   workbook?: VoiceNotebookWorkbookPort;
+  scalePdf?: ScalePdfPort;
   connection?: VoiceNotebookConnection;
   onReweight?: (maximums: ReadonlyMap<string, number>, preview?: Notebook) => void;
 }) {
@@ -80,7 +82,7 @@ export function VoiceNotebookResults({ pendingJobs = [], gradebook, date, onCopi
         {boxPlot ? <VoiceNotebookBoxPlot summary={boxPlot} max={Math.max(result.max,boxPlot.maximum)} /> :
           <p>La boîte à moustaches nécessite deux copies terminées et un barème positif.</p>}
       </section>
-      {onReweight ? <VoiceNotebookScaleEditor key={notebook.assignmentId} notebook={notebook} onApply={onReweight} initiallyOpen={openAdjustment}
+      {onReweight ? <VoiceNotebookScaleEditor key={notebook.assignmentId} notebook={notebook} title={title} scalePdf={scalePdf} onApply={onReweight} initiallyOpen={openAdjustment}
         renderLauncher={(simulate,bonus) => <QuestionInsights bonus={bonus} notebook={notebook} simulate={simulate} />} /> :
         <QuestionInsights notebook={notebook} />}
     </section>}
@@ -105,7 +107,7 @@ export function VoiceNotebookResults({ pendingJobs = [], gradebook, date, onCopi
     {gradebook && <section className="voice-notebook-panel" aria-labelledby="voice-question-rates">
       <div className="voice-chart-heading">
         <h3 id="voice-question-rates">Résultats par question</h3>
-        {onReweight && <VoiceNotebookScaleEditor key={notebook.assignmentId} notebook={notebook} onApply={onReweight} />}
+        {onReweight && <VoiceNotebookScaleEditor key={notebook.assignmentId} notebook={notebook} title={title} scalePdf={scalePdf} onApply={onReweight} />}
       </div>
       <p>{result.completed ? `Calculés sur ${result.completed} ${result.completed === 1 ? 'copie entièrement corrigée' : 'copies entièrement corrigées'}.`
         : 'Les résultats apparaîtront dès qu’une copie sera entièrement corrigée.'}</p>
@@ -145,7 +147,7 @@ export function VoiceNotebookResults({ pendingJobs = [], gradebook, date, onCopi
     {!gradebook && <section className="voice-notebook-panel" aria-labelledby="voice-question-rates">
       <div className="voice-chart-heading">
         <h3 id="voice-question-rates">Réussite par question</h3>
-        {onReweight && <VoiceNotebookScaleEditor key={notebook.assignmentId} notebook={notebook} onApply={onReweight} />}
+        {onReweight && <VoiceNotebookScaleEditor key={notebook.assignmentId} notebook={notebook} title={title} scalePdf={scalePdf} onApply={onReweight} />}
       </div>
       <p className="visually-hidden">Part moyenne des points obtenus sur les copies terminées.</p>
       <ul className="voice-results-distribution">

@@ -1,5 +1,6 @@
 import { normalizeGradeScore, sumGradeScores } from '../../shared/domain/scorePrecision.ts';
 import { NotebookDictationError, notebookClarificationError } from './voiceNotebookFeedback.ts';
+import { parseScaleJustifications, type ScaleJustification } from './scaleJustification.ts';
 import { parseNotebookProgress, type NotebookAverageObservation } from './voiceNotebookResults.ts';
 
 export interface NotebookQuestion {
@@ -29,6 +30,7 @@ export interface Notebook {
   averageHistory?: NotebookAverageObservation[];
   sourceQuestions?: NotebookQuestion[];
   scaleRevision?: number;
+  scaleJustifications?: ScaleJustification[];
   hiddenCorrectionRoots?: string[];
 }
 
@@ -143,6 +145,7 @@ export function removeNotebookCopy(notebook: Notebook, id: string): Notebook {
     : notebook.activeCopyId;
   const rootId = notebook.copies[index].archivedCorrection?.rootId;
   return { ...notebook, copies, activeCopyId, revision: notebook.revision + 1,
+    ...(notebook.scaleJustifications ? { scaleJustifications: notebook.scaleJustifications.map(snapshot => ({ ...snapshot, copies: snapshot.copies.filter(copy => copy.id !== id) })) } : {}),
     ...(rootId ? { hiddenCorrectionRoots: [...new Set([...(notebook.hiddenCorrectionRoots ?? []), rootId])] } : {}) };
 }
 
@@ -376,6 +379,7 @@ export function parseStoredNotebook(raw: unknown, assignmentId: string): Noteboo
   if (hidden !== undefined && (!Array.isArray(hidden) || !hidden.every(id => boundedText(id, 240)))) {
     throw new Error('La liste des corrections retirées est illisible.');
   }
-  return { ...notebook, copies, activeCopyId: active, ...(hidden ? { hiddenCorrectionRoots: [...new Set(hidden)] } : {}), revision: raw.revision, ...(averageHistory ? { averageHistory } : {}),
+  const scaleJustifications = parseScaleJustifications(raw.scaleJustifications, ids);
+  return { ...notebook, copies, activeCopyId: active, ...(scaleJustifications ? { scaleJustifications } : {}), ...(hidden ? { hiddenCorrectionRoots: [...new Set(hidden)] } : {}), revision: raw.revision, ...(averageHistory ? { averageHistory } : {}),
     ...(sourceQuestions ? { sourceQuestions, scaleRevision } : {}) };
 }

@@ -1,0 +1,99 @@
+import { jsPDF } from 'jspdf';
+import { justificationTotal } from '../../domain/scaleJustification.ts';
+import type { ScalePdfInput } from '../../ports/scaleJustification.ts';
+
+const fmt = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 4, useGrouping: false }).format;
+
+export function createScaleJustificationPdf({ title, snapshot, copies, mode }: ScalePdfInput): Blob {
+  const pdf = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
+  const margin = 15, width = 180, bottom = 278, line = 5;
+  const navy = [24, 50, 77] as const;
+  const teal = [10, 106, 103] as const;
+  const date = new Date(snapshot.date).toLocaleString('fr-FR');
+  let y = margin, started = false, student = '';
+  const column = [margin, 119, 157];
+  const text = (value: string, x: number, at: number) => pdf.text(value, x, at);
+  function paragraph(value: string) {
+    pdf.setFont('helvetica', 'normal');
+    pdf.setFontSize(10);
+    for (const part of pdf.splitTextToSize(value, width) as string[]) {
+      text(part, margin, y);
+      y += line;
+    }
+  }
+  function tableHeader() {
+    pdf.setFillColor(...navy);
+    pdf.rect(margin, y, width, 9, 'F');
+    pdf.setTextColor(255);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(10);
+    ['Question / sous-question', 'Avant', 'Après'].forEach((value,i) => text(value, column[i] + 3, y + 6));
+    y += 9;
+    pdf.setTextColor(...navy);
+  }
+  function page(continuation = false) {
+    if (started) pdf.addPage();
+    started = true;
+    y = margin;
+    pdf.setTextColor(...teal);
+    pdf.setFont('helvetica', 'bold');
+    pdf.setFontSize(18);
+    text(mode === 'rubric' ? 'Modification du barème' : 'Justificatif de note', margin, y + 5);
+    y += 13;
+    pdf.setTextColor(...navy);
+    paragraph(title);
+    if (student) paragraph('Copie : ' + student);
+    paragraph('Ajustement validé le ' + date + (continuation ? ' · suite' : ''));
+    if (!continuation) {
+      paragraph('Barème avant : ' + fmt(snapshot.before.maximum) + ' pts · après : ' + fmt(snapshot.after.maximum) + ' pts.');
+      const bonus = (side: 'before' | 'after') => snapshot.questions.some(q => side === 'before' ? q.bonusBefore : q.bonusAfter)
+        ? (snapshot[side].capped ? 'bonus, note plafonnée au barème' : 'bonus, dépassement du barème autorisé') : 'sans bonus';
+      paragraph('Avant : ' + bonus('before') + ' ; après : ' + bonus('after') + '.');
+      paragraph(mode === 'rubric' ? 'Le tableau compare les maximums et les éventuels bonus.'
+        : 'Les points ci-dessous sont ceux enregistrés au moment de la validation. Les notes non saisies sont indiquées par un tiret.');
+    }
+    y += 3;
+    tableHeader();
+  }
+  function row(label: string, before: string, after: string, emphasize = false) {
+    pdf.setFont('helvetica', emphasize ? 'bold' : 'normal');
+    pdf.setFontSize(10);
+    const lines = [label, before, after].map((value, i) => pdf.splitTextToSize(value, (i === 0 ? 104 : 38) - 6) as string[]);
+    const height = Math.max(...lines.map(parts => parts.length)) * line + 4;
+    if (y + height > bottom) page(true);
+    pdf.setFont('helvetica', emphasize ? 'bold' : 'normal');
+    pdf.setFontSize(10);
+    if (emphasize) { pdf.setFillColor(224, 245, 240); pdf.rect(margin, y, width, height, 'F'); }
+    lines.forEach((parts,i) => parts.forEach((part,j) => text(part, column[i] + 3, y + 5 + j * line)));
+    y += height;
+    pdf.setDrawColor(215, 222, 229);
+    pdf.line(margin, y, margin + width, y);
+  }
+  const max = (value: number, bonus: boolean) => fmt(value) + (bonus ? ' bonus' : '');
+  if (mode === 'rubric') {
+    page();
+    snapshot.questions.forEach(q => row(q.label, max(q.before, q.bonusBefore), max(q.after, q.bonusAfter),
+      q.before !== q.after || q.bonusBefore !== q.bonusAfter));
+    row('Barème hors bonus', fmt(snapshot.before.maximum), fmt(snapshot.after.maximum), true);
+  } else {
+    const byId = new Map(snapshot.copies.map(copy => [copy.id, copy]));
+    for (const copy of copies) {
+      const record = byId.get(copy.id);
+      if (!record) continue;
+      student = copy.label;
+      page();
+      const mark = (value: number | null, maximum: number, bonus: boolean) =>
+        (value === null ? '—' : fmt(value)) + ' / ' + max(maximum, bonus);
+      snapshot.questions.forEach((q,i) => row(q.label, mark(record.before[i],q.before,q.bonusBefore), mark(record.after[i],q.after,q.bonusAfter)));
+      const before = justificationTotal(record.before, snapshot.before);
+      const after = justificationTotal(record.after, snapshot.after);
+      row('Note à la validation', before ? fmt(before.final) + ' / ' + fmt(snapshot.before.maximum) : 'Incomplète',
+        after ? fmt(after.final) + ' / ' + fmt(snapshot.after.maximum) : 'Incomplète', true);
+      if ((before && before.raw !== before.final) || (after && after.raw !== after.final)) {
+        row('Total avant plafonnement', before ? fmt(before.raw) : '—', after ? fmt(after.raw) : '—');
+      }
+    }
+    if (!started) throw new Error('Aucune copie notée pour cet ajustement.');
+  }
+  return pdf.output('blob');
+}

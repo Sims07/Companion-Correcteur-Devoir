@@ -147,6 +147,18 @@ La courbe du carnet repart avec le nouveau barème ; les anciens relevés resten
 consultables dans **Historique des moyennes**. Ce réglage ne transforme ni le barème source ni les notes
 des corrections assistées.
 
+Après validation, **Justificatifs du barème** apparaît à côté d’**Ajuster le barème**.
+Téléchargez le barème commun (aucune donnée nominative) ou les fiches par copie,
+individuellement ou dans un PDF groupé réservé à l’enseignant. Chaque fiche
+indique les points et maximums avant/après, les questions bonus, le plafond et
+la note au moment de la validation. Une copie incomplète n’a pas de note finale.
+Les cinq derniers ajustements validés restent disponibles localement après
+redémarrage ; imprimez ou archivez les éditions anciennes avant qu’elles ne soient
+remplacées. Une simulation annulée ne crée aucun justificatif. Les notes saisies
+après une validation ne sont pas incluses dans son justificatif historique ;
+aucun ancien relevé n’est reconstitué si les données n’existaient pas.
+Les copies supprimées sont retirées des justificatifs conservés.
+
 ## Ce qui circule
 
 L'extrait audio, la langue et un exemple de notation sans données de copies sont

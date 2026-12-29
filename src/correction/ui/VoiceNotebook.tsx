@@ -23,6 +23,7 @@ import {
 } from '../domain/voiceNotebook.ts';
 import { NotebookDictationError } from '../domain/voiceNotebookFeedback.ts';
 import { resolveNotebookDictation, type DictatedPoint } from '../domain/voiceNotebookAutoApply.ts';
+import { recordScaleJustification } from '../domain/scaleJustification.ts';
 import { readNotebookResults, withNotebookProgress } from '../domain/voiceNotebookResults.ts';
 import type { LocalCorrection } from '../domain/localCorrection.ts';
 import { projectNotebookCorrections } from '../domain/notebookArchivedCorrections.ts';
@@ -464,11 +465,11 @@ function OpenNotebook({ loadCorrection, exportPdf, onCorrectCopies, pendingJobs 
       update(current => selectNotebookCopy(current, id), undefined, true);
       setSearch('');
       setShowResults(false);
-    }} onOpenCorrection={!locked ? onOpenCorrection : undefined} openCorrectionIds={openCorrectionIds} visible={showResults} notebook={book} title={assignment.title} workbook={voice.workbook} connection={hasModel ? connection : undefined} onReweight={!locked ? (maximums, preview) => {
+    }} onOpenCorrection={!locked ? onOpenCorrection : undefined} openCorrectionIds={openCorrectionIds} visible={showResults} notebook={book} title={assignment.title} scalePdf={voice.scalePdf} workbook={voice.workbook} connection={hasModel ? connection : undefined} onReweight={!locked ? (maximums, preview) => {
       if (pendingRef.current) throw new Error('Terminez la dictée avant de modifier le barème.');
       const next = preview ?? reweightNotebook(book, maximums);
       if (next === book) return;
-      store(next);
+      store(recordScaleJustification(book, next, new Date().toISOString()));
       setUndo(null);
       setMessage(null);
       setWrittenPoints([]);

@@ -1,3 +1,5 @@
+import type { ScalePdfPort } from '../ports/scaleJustification.ts';
+import { ScaleJustificationExport } from './ScaleJustificationExport.tsx';
 import { isBonus, bonusMaximum } from '../domain/notebookBonus.ts';
 import { BonusEditor } from './BonusEditor.tsx';
 import { TargetAverage } from './TargetAverage.tsx';
@@ -14,8 +16,10 @@ function readMaximum(text: string) {
   return /^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(clean) ? Number(clean) : NaN;
 }
 
-export function VoiceNotebookScaleEditor({ notebook, onApply, renderLauncher, initiallyOpen }: {
+export function VoiceNotebookScaleEditor({ notebook, onApply, renderLauncher, initiallyOpen, title, scalePdf }: {
   initiallyOpen?: boolean;
+  title?: string;
+  scalePdf?: ScalePdfPort;
   renderLauncher?: (simulate:(values:number[]) => void, bonus:(id:string) => void) => ReactNode;
   notebook: Notebook;
   onApply: (maximums: ReadonlyMap<string, number>, preview?: Notebook) => void;
@@ -69,6 +73,7 @@ export function VoiceNotebookScaleEditor({ notebook, onApply, renderLauncher, in
         if (values) close();
         else setValues(questions.map(q => String(q.maxPoints).replace('.', ',')));
       }}>Ajuster le barème</Button>
+    {scalePdf && <ScaleJustificationExport notebook={notebook} title={title ?? "Devoir"} exportPdf={scalePdf} />}
     {renderLauncher?.(next => {
       setValues(next.map(value => String(value).replace('.', ',')));
       setMessage(null);
