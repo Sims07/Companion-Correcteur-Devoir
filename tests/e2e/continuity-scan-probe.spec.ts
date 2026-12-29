@@ -217,7 +217,7 @@ test('local Whisper probe prepares a chosen backend, cancels and retries in the 
   await probe.getByRole('button', {name:'Annuler le test'}).click();
   await expect(probe.getByRole('status')).toContainText('Test arrêté');
   await probe.getByRole('button', {name:'Tester depuis le cache'}).click();
-  await expect(probe.getByRole('status')).toContainText('Fichier absent du cache local');
+  await expect(probe.getByRole('alert')).toContainText('Fichier absent du cache local');
   await probe.getByRole('button', {name:'Préparer en ligne'}).click();
   await expect(probe.getByRole('button', {name:'Enregistrer une dictée'})).toBeEnabled();
   await expect(probe.getByText('moteur demandé wasm', {exact:false})).toBeVisible();
@@ -229,7 +229,7 @@ test('local Whisper probe prepares a chosen backend, cancels and retries in the 
   pcm.writeUInt16LE(16, 34); pcm.write('data', 36); pcm.writeUInt32LE(16000, 40);
   await probe.getByLabel('Réutiliser un audio fictif').setInputFiles({name:'fixture.wav', mimeType:'audio/wav', buffer:pcm});
   await expect(probe.getByRole('status')).toContainText('Transcription locale terminée');
-  await expect(probe.getByText('Transcription : Deux points à la première.', {exact:false})).toBeVisible();
+  await expect(probe.locator('p').filter({ hasText: 'Transcription : Deux points à la première.' })).toBeVisible();
   await probe.getByRole('button', {name:'Effacer le test et libérer le modèle'}).click();
   await expect(probe.getByRole('button', {name:'Enregistrer une dictée'})).toBeDisabled();
 });
