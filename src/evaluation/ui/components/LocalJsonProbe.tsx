@@ -1,4 +1,5 @@
 import { useId, useEffect, useState, useSyncExternalStore } from 'react';
+import { AppleAudioNotesProbe } from './AppleAudioNotesProbe.tsx';
 import { AppleNotesProbe } from './AppleNotesProbe.tsx';
 import { Button, Field, StatusNotice } from '../../../shared/ui/design-system/index.ts';
 import { compareGradeFixture, localJsonExamples, validateGradeJson, type JsonRequest, type JsonResponse } from '../../domain/localJsonProbe.ts';
@@ -77,5 +78,5 @@ export function LocalJsonProbe(){
       {benchmark===undefined&&<p>Pour ce texte libre, comparez les notes proposées avec la dictée d’origine. Un JSON valide ne prouve pas une interprétation correcte.</p>}
     </div>}
     <p>Test hors ligne : préparez le modèle en ligne, fermez la PWA, passez en mode avion (Wi-Fi coupé), rouvrez puis cliquez « Tester depuis le cache ». Les poids peuvent être évincés. Aucun texte ni note n’est enregistré.</p>
-  </details><AppleNotesProbe onBeforeLaunch={()=>release('Modèle Qwen libéré pour le test Apple.')}/></>;
+  </details><AppleNotesProbe onBeforeLaunch={()=>release('Modèle Qwen libéré pour le test Apple.')}/><AppleAudioNotesProbe onBeforeLaunch={()=>release('Modèle Qwen libéré pour le test audio Apple.')}/></>;
 }

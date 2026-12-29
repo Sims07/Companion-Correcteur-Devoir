@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { APPLE_NOTES_PREFIX, APPLE_NOTES_SHORTCUT_URL, buildAppleNotesPrompt, validateAppleNotesJson } from '../src/evaluation/domain/appleNotesProbe.ts';
+import { APPLE_AUDIO_PREFIX, APPLE_AUDIO_SESSION_TTL_MS, buildAppleAudioShortcutUrl, createAppleAudioMarker, parseAppleAudioSession, validateAppleAudioResult } from '../src/evaluation/domain/appleAudioProbe.ts';
 import { compareGradeFixture, localJsonExamples, validateGradeJson } from '../src/evaluation/domain/localJsonProbe.ts';
 describe('POC JSON local',()=>{
   it('validates exact pairs, decimal points and zero without interpreting locally',()=>{
@@ -59,5 +60,40 @@ describe('Apple Notes POC',()=>{
     expect(APPLE_NOTES_SHORTCUT_URL).not.toContain('Q1');
     expect(()=>buildAppleNotesPrompt('  ')).toThrow();
     expect(()=>buildAppleNotesPrompt('x'.repeat(501))).toThrow();
+  });
+});
+
+describe('Apple audio shortcut POC',()=>{
+  const marker=APPLE_AUDIO_PREFIX+'a'.repeat(32);
+  const old=APPLE_AUDIO_PREFIX+'b'.repeat(32);
+  const now=1000000;
+  it('uses only a fresh opaque marker in the URL, not a clipboard or grades',()=>{
+    const first=createAppleAudioMarker();
+    expect(first).not.toBe(createAppleAudioMarker());
+    const url=new URL(buildAppleAudioShortcutUrl(marker));
+    expect(url.protocol).toBe('shortcuts:');
+    expect(url.searchParams.get('name')).toBe('Compagnon Notes Audio');
+    expect(url.searchParams.get('input')).toBe('text');
+    expect(url.searchParams.get('text')).toBe(marker);
+    expect([...url.searchParams.keys()]).toEqual(['name','input','text']);
+    expect(()=>buildAppleAudioShortcutUrl('Q1 : 2')).toThrow();
+  });
+  it('validates exact session and delegates flat score verification',()=>{
+    for(const json of ['{"Q1":1.75,"Q2":0,"Q3":2.5}','{"clarification":"Q1 hors barème"}']){
+      expect(validateAppleAudioResult(marker+'\n'+json,marker).valid).toBe(true);
+      expect(validateAppleAudioResult(marker+'\r\n'+json,marker).valid).toBe(true);
+    }
+    for(const raw of ['{"Q1":1}',old+'\n{"Q1":1}',marker+'\n{"Q1":5}',marker+'\n{"Q1":1,"Q1":2}',marker+'\n{"Q2":"1"}',marker+'\n'+ 'x'.repeat(5000)]){
+      expect(validateAppleAudioResult(raw,marker).valid).toBe(false);
+    }
+  });
+  it('restores a pending session with only known fixture and a limited duration',()=>{
+    const session={marker,fixture:1,startedAt:now};
+    expect(parseAppleAudioSession(JSON.stringify(session),now+1000)).toEqual(session);
+    for(const invalid of [{...session,fixture:9},{...session,fixture:1.5},{...session,marker:'Q1:1'},{...session,startedAt:now+1}]){
+      expect(parseAppleAudioSession(JSON.stringify(invalid),now)).toBeUndefined();
+    }
+    expect(parseAppleAudioSession(JSON.stringify(session),now+APPLE_AUDIO_SESSION_TTL_MS)).toBeUndefined();
+    expect(parseAppleAudioSession('oops',now)).toBeUndefined();
   });
 });
