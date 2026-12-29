@@ -54,6 +54,13 @@ encore dans la file et sans ligne au carnet ne figurent pas dans ce fichier.
    Les préférences et le jeton mémorisé ne sont ni synchronisés ni inclus dans les sauvegardes.
    Le jeton LM Studio reste en mémoire ; un changement d’adresse retire le jeton correspondant.
 5. Cliquez sur le micro, annoncez les points, puis cliquez sur le carré pour terminer.
+   Chaque ligne notée possède automatiquement une lettre vocale dans l’ordre du barème
+   (A, B, C… Z, AA, AB…). Les titres de parties et les sous-totaux n’en ont pas.
+   Dites par exemple « Ligne A, 1,125 point. Ligne B, deux points. Ligne C, zéro virgule soixante-quinze point ».
+   Les lettres ne changent pas en filtrant les questions ou en changeant de copie.
+   Elles sont recalculées si l’ordre ou le contenu du barème est modifié, sans changer l’identité des notes.
+   Une lettre inconnue, une note ambiguë ou une ligne citée deux fois refuse la dictée entière : redictez les lignes concernées.
+   Les numéros officiels restent utilisables. Les lettres ne figurent pas dans les exports.
    L’onde indique le niveau sonore pendant l’enregistrement.
    Les notes reconnues et validées par le barème sont enregistrées directement.
    Une coche signale les notes saisies par dictée ; un point d’exclamation indique les champs
@@ -163,7 +170,7 @@ Les copies supprimées sont retirées des justificatifs conservés.
 
 L'extrait audio, la langue et un exemple de notation sans données de copies sont
 envoyés au relais Whisper configuré, pas à LM Studio. Une liste
-de points chiffrés et de numéros de questions peut être interprétée directement
+de lettres vocales et de points est interprétée directement et strictement, sans demander au modèle de deviner. Une liste de points chiffrés et de numéros de questions peut aussi être interprétée directement
 sur la copie sélectionnée, sans redire son nom ni envoyer la transcription à LM Studio. Pour les autres formulations, LM Studio reçoit la transcription, les
 libellés et identifiants des copies et des questions ainsi que les limites du barème. N'utilisez que des serveurs locaux que
 vous contrôlez. Il n'y a pas de fournisseur de secours automatique. Une sauvegarde de
@@ -256,7 +263,7 @@ Dans **Résultats détaillés**, la moyenne, la médiane et la réussite par que
 
 ## Préparer une classe
 
-En mode Professeur, dépliez **Créer un devoir** sur l’accueil. Les numéros du barème sont modifiables (par exemple 1.1 et 1.2) et doivent être uniques. La dictée et les en-têtes Excel utilisent ces numéros. Dans **Ajouter des élèves**, collez une colonne de noms, un par ligne. Deux homonymes doivent être distingués. Pour corriger le nom d’un étudiant, sélectionnez sa copie et utilisez le crayon **Modifier le nom de l’étudiant** à côté de la note. Les points restent attachés à la même copie. Le carnet garde les notes des élèves déjà saisis quand la liste est réordonnée. Pour supprimer une copie notée, utilisez la confirmation individuelle dans le carnet.
+En mode Professeur, dépliez **Créer un devoir** sur l’accueil. Les numéros du barème sont modifiables (par exemple 1.1 et 1.2) et doivent être uniques. Les en-têtes Excel utilisent ces numéros ; la dictée accepte aussi les lettres vocales affichées dans la saisie des notes. Dans **Ajouter des élèves**, collez une colonne de noms, un par ligne. Deux homonymes doivent être distingués. Pour corriger le nom d’un étudiant, sélectionnez sa copie et utilisez le crayon **Modifier le nom de l’étudiant** à côté de la note. Les points restent attachés à la même copie. Le carnet garde les notes des élèves déjà saisis quand la liste est réordonnée. Pour supprimer une copie notée, utilisez la confirmation individuelle dans le carnet.
 
 ## Lire la progression dans Mes devoirs
 

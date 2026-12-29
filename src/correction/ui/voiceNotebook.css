@@ -408,6 +408,7 @@
 }
 .voice-notebook-score .ds-field > * { min-width:0; }
 .voice-notebook-score .ds-field__label { font-weight:400; }
+.voice-line-reference { display:inline-block; margin-inline-start:var(--ds-space-2); white-space:nowrap; font-size:.75rem; font-weight:600; color:var(--ds-color-text-muted); }
 .voice-score-state { text-align:end; font-size:.875rem; color:var(--ds-color-success); font-weight:600; }
 .voice-notebook-score[data-voice-score='missing'] .voice-score-state { color:var(--ds-color-warning); }
 .voice-notebook-score[data-voice-score='missing'] input { border-color:var(--ds-color-warning); }

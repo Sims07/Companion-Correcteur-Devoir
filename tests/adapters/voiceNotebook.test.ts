@@ -45,6 +45,7 @@ describe('local-only pilot', () => {
     expect((body.get('file') as File).name).toBe('dictation.webm');
     expect(body.get('language')).toBe('fr');
     expect(body.get('prompt')).toContain('1 point, 2 points, 0,25 point');
+    expect(body.get('prompt')).toContain('Ligne A');
     expect([...body.keys()]).toEqual(['file', 'language', 'prompt']);
   });
 

@@ -97,7 +97,7 @@ describe('teacher notes are atomic and independent from AI correction', () => {
     const prompt = JSON.parse(notebookPrompt(apply([score('mia', 'q1', 2)]), 'question une, deux points'));
     expect(prompt).toEqual({
       copieActive: 'mia', copies: [{ id: 'mia', label: 'Mia' }, { id: 'noah', label: 'Noah' }],
-      questions: questions.map((question, i) => ({ ...question, ordre: i + 1 })),
+      questions: questions.map((question, i) => ({ ...question, ordre: i + 1, ligneVocale: String.fromCharCode(65+i) })),
       dictee: 'question une, deux points',
     });
   });

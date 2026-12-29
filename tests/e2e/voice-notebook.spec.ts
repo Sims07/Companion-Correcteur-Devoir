@@ -64,8 +64,9 @@ test.describe('assisted assignments without the Laboratory sidebar', () => {
     await score.press('Enter');
     await expect(score).toHaveValue('1,125');
     await expect(page.getByText(/trois décimales/)).toBeVisible();
+    await page.getByRole('navigation', { name: 'Fil d’Ariane' }).getByText('Mon carnet de notes').click();
     await page.reload();
-    await page.getByRole('button', { name: /Saisir les notes|Voir les notes/ }).click();
+    await page.getByRole('button', { name: /Saisir les notes|Reprendre la saisie|Voir les notes/ }).click();
     await expect(page.getByLabel(firstPoint)).toHaveValue('1,125');
     await expect(page.getByLabel(secondPoint)).toHaveValue('0,375');
   });
@@ -261,7 +262,8 @@ test('a new devoir opens the simple rubric and the same questions feed the noteb
 test('a PDF with a merged question cell reaches dictation as separately scored subquestions', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await mockMicrophone(page);
-  const spoken = 'Un point pour 1a, deux points pour 1b.';
+  let spoken = 'Un point pour 1a, deux points pour 1b.';
+  let letterModelCalls = 0;
   const children = [
     { questionNumber: '1a', title: 'Observation', description: 'Relever le changement.', maxPoints: 2.25 },
     { questionNumber: '1b', title: 'Justification', description: 'Relier au document.', maxPoints: 2.75 },
@@ -288,8 +290,10 @@ test('a PDF with a merged question cell reaches dictation as separately scored s
   });
   await page.route(requestOrigin + '/v1/audio/transcriptions', route => route.fulfill({ json: { text: spoken } }));
   await page.route(requestOrigin + '/v1/chat/completions', async route => {
+    letterModelCalls++;
     const { copieActive, questions } = JSON.parse(route.request().postDataJSON().messages[1].content);
     expect(questions).toHaveLength(2);
+    expect(questions.map((q: { ligneVocale: string }) => q.ligneVocale)).toEqual(['A','B']);
     return route.fulfill({ json: { choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({
       needsClarification: false,
       commands: children.map((child, index) => ({
@@ -330,6 +334,8 @@ test('a PDF with a merged question cell reaches dictation as separately scored s
   const group = page.locator('.voice-notebook-question-group');
   const title = group.getByText(groupTitle, { exact: false });
   const subtotal = group.getByLabel('Sous-total question 1');
+  await expect(group.locator('.voice-line-reference')).toHaveCount(0);
+  await expect(page.locator('.voice-line-reference')).toHaveText(['Ligne A','Ligne B']);
   await expect(title).toHaveCSS('font-weight', '700');
   const leaf = page.locator('label').filter({ hasText: '1a. Observation' });
   await expect(leaf).toHaveCSS('font-weight', '400');
@@ -351,6 +357,18 @@ test('a PDF with a merged question cell reaches dictation as separately scored s
   await expect(page.getByLabel(`1. ${groupTitle}`)).toHaveCount(0);
   await expect(page.getByLabel('Sous-total question 1')).toContainText('3 / 5');
   await expect(page.locator('.voice-total')).toContainText('3 / 5');
+  const priorCalls = letterModelCalls;
+  spoken = 'Ligne A, 1,125 point. Ligne B, 0,375 point.';
+  await speak(page);
+  await expect(page.getByLabel(/1a\. Observation/)).toHaveValue('1,125');
+  await expect(page.getByLabel(/1b\. Justification/)).toHaveValue('0,375');
+  await expect(subtotal).toContainText('1,5 / 5');
+  spoken = 'Ligne A, deux points. Ligne Z, un point.';
+  await speak(page);
+  await expect(page.getByRole('alert')).toContainText('Aucun point modifié');
+  await expect(page.getByLabel(/1a\. Observation/)).toHaveValue('1,125');
+  await expect(page.getByLabel(/1b\. Justification/)).toHaveValue('0,375');
+  expect(letterModelCalls).toBe(priorCalls);
   await page.getByRole('button', { name: 'Mes devoirs', exact: true }).last().click();
   await page.locator('.assignment-overview-card').filter({ hasText: 'Exercice avec sous-questions' })
     .getByRole('button', { name: /Reprendre le devoir|Ouvrir le devoir/ }).click();
@@ -717,7 +735,7 @@ test('leaving during interpretation ignores late results and an ambiguous order 
   spoken = 'Deux points à la question, enfin peut-être.';
   await speak(page);
   await expect(page.getByRole('alert').filter({ hasText: 'Aucun point modifié' })).toBeVisible();
-  await expect(page.getByRole('alert')).toContainText('La question n’a pas été identifiée. Dictez son numéro ou son intitulé.');
+  await expect(page.getByRole('alert')).toContainText('La question n’a pas été identifiée. Dictez sa lettre de ligne, son numéro ou son intitulé.');
   await expect(page.getByLabel(firstPoint)).toHaveValue('');
   await expect(page.getByRole('button', { name: 'Appliquer la dictée' })).toHaveCount(0);
   await expect(page.getByLabel(firstPoint)).toHaveAccessibleDescription(/À compléter/);

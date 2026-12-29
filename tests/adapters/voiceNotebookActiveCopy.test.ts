@@ -83,3 +83,12 @@ describe('dictation on the selected copy', () => {
     expect(JSON.parse(request.messages[1].content)).toMatchObject({ copieActive: 'id-b', dictee: text });
   });
 });
+
+it('reads line letters locally and refuses an ambiguous letter without invoking LM Studio', async () => {
+  const fetcher = vi.fn<typeof fetch>();
+  const port = createVoiceNotebookTransport(fetcher);
+  const result = await port.interpret(notebook,'Ligne A, 1,125 point, ligne C, zéro virgule vingt-cinq point.',connection,signal);
+  expect(applyNotebookCommands(notebook,result).copies[1].points).toEqual({'rubric-a':1.125,'rubric-c':0.25});
+  await expect(port.interpret(notebook,'Ligne A, 1 point, ligne Z, 2 points',connection,signal)).rejects.toThrow(/Aucun point modifié/);
+  expect(fetcher).not.toHaveBeenCalled();
+});

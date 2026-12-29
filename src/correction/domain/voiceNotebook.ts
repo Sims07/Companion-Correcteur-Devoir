@@ -1,3 +1,4 @@
+import { notebookVoiceReference } from './notebookVoiceReference.ts';
 import { normalizeGradeScore, sumGradeScores } from '../../shared/domain/scorePrecision.ts';
 import { NotebookDictationError, notebookClarificationError } from './voiceNotebookFeedback.ts';
 import { parseScaleJustifications, type ScaleJustification } from './scaleJustification.ts';
@@ -282,7 +283,7 @@ export function notebookPrompt(notebook: Notebook, text: string): string {
   return JSON.stringify({
     copieActive: notebook.activeCopyId,
     copies: notebook.copies.map(({ id, label }) => ({ id, label })),
-    questions: notebook.questions.map((question, index) => ({ ...question, ordre: index + 1 })),
+    questions: notebook.questions.map((question, index) => ({ ...question, ordre: index + 1, ligneVocale: notebookVoiceReference(index) })),
     dictee: text,
   });
 }

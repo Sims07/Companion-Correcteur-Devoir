@@ -1,3 +1,4 @@
+import { notebookVoiceReference } from '../domain/notebookVoiceReference.ts';
 import { notebookSections } from '../domain/notebookSections.ts';
 import { isBonus } from '../domain/notebookBonus.ts';
 import { NotebookExplanation, NotebookPdf, type ReviewServices } from './NotebookReview.tsx';
@@ -669,7 +670,7 @@ function OpenNotebook({ loadCorrection, exportPdf, onCorrectCopies, pendingJobs 
                       </span>}
                   </div>
                   {!stage && <p className="voice-shortcut">
-                    Maintenez <kbd>Espace</kbd> pour dicter, relâchez pour terminer.
+                    Maintenez <kbd>Espace</kbd> pour dicter, relâchez pour terminer. Ex. « Ligne A, 1,125 point ».
                   </p>}
                   {stage === 'recording' && held.current && <p>Relâchez Espace pour terminer</p>}
                 </div>
@@ -756,8 +757,8 @@ function OpenNotebook({ loadCorrection, exportPdf, onCorrectCopies, pendingJobs 
                       </div>}
                     </div>}
                     <div key={`${active.id}/${index}/${value}`} className="voice-notebook-score" data-voice-score={state}>
-                    <Field label={`${question.numero ?? index + 1}. ${question.label}`} htmlFor={inputId} hint={`${isBonus(book,question.id) ? "Bonus · " : ""}Sur ${number.format(question.maxPoints)} ${question.maxPoints === 1 ? 'point' : 'points'}`}>
-                      <TextInput id={inputId} inputMode="decimal" defaultValue={value} maxLength={14} disabled={locked} aria-describedby={statusId}
+                    <Field label={`${question.numero ?? index + 1}. ${question.label}`} labelAdornment={<span className="voice-line-reference" id={inputId + "-voice-reference"} aria-hidden="true">Ligne {notebookVoiceReference(index)}</span>} htmlFor={inputId} hint={`${isBonus(book,question.id) ? "Bonus · " : ""}Sur ${number.format(question.maxPoints)} ${question.maxPoints === 1 ? 'point' : 'points'}`}>
+                      <TextInput id={inputId} inputMode="decimal" defaultValue={value} maxLength={14} disabled={locked} aria-describedby={[inputId + "-voice-reference", statusId].filter(Boolean).join(" ")}
                         onKeyDown={(event) => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); studentHeading.current?.focus({ preventScroll: true }); } }}
                         onBlur={(event) => {
                           if (event.currentTarget.value === value) return;

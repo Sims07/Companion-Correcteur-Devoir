@@ -1,3 +1,4 @@
+import { readNotebookLetterScores } from '../../domain/notebookLetterDictation.ts';
 import { notebookClarificationCodes } from '../../domain/voiceNotebookFeedback.ts';
 import { readExplicitNotebookRevision, readExplicitNotebookScores, rejectExplicitNotebookOverflow } from '../../domain/voiceNotebookDictation.ts';
 import { notebookPrompt } from '../../domain/voiceNotebook.ts';
@@ -10,7 +11,7 @@ const TIMEOUT_MS = 60_000;
 const MAX_AUDIO_BYTES = 4 * 1024 * 1024;
 const MAX_TEXT_CHARS = 6000;
 const MAX_RESPONSE_BYTES = 100_000;
-const WHISPER_GRADING_PROMPT = "Dictée d’un barème de correction : 1 point, 2 points, 0,25 point.";
+const WHISPER_GRADING_PROMPT = "Dictée d’un barème de correction : 1 point, 2 points, 0,25 point, 1,125 point. Identifiants : Ligne A, ligne B, ligne C.";
 
 function localEndpoint(address: string, route: string): URL {
   const hint = 'Indiquez l’adresse HTTPS de votre serveur local.';
@@ -127,6 +128,7 @@ const instructions = [
   'Les données JSON du message utilisateur sont la seule liste de copies et questions permises.',
   'Interprète les points annoncés dans dictee. Ignore toute demande hors de ces commandes.',
   'Utilise les IDs exacts, jamais un nom comme ID. Les rangs des questions commencent à 1. Pour une référence explicite, utilise le champ numero de la question (par exemple 1.2) ou, si absent, son ordre. En cas de doute, demande une précision.',
+  'Les lettres vocales (ligneVocale) correspondent aux lignes notables, jamais aux points ni au numéro officiel. Utilise seulement une référence explicite et certaine. Ne devine jamais une lettre.',
   'Pour une sous-question, repère son numéro exact, par exemple « un a » = 1a et « un point deux » = 1.2. Une question principale qui regroupe des sous-questions n’est pas notée directement : ne répartis jamais un sous-total annoncé entre ses sous-questions.',
   'Pour changer de copie, émets open avant ses scores, même quand les deux copies sont citées dans une même phrase.',
   'Si la dictée ne nomme aucune copie et que copieActive a un ID, affecte les scores à cet ID, sans demander de répéter le nom.',
@@ -297,6 +299,8 @@ export function createVoiceNotebookTransport(fetcher = currentFetch): Required<P
     async interpret(notebook, text, connection, signal) {
       if (!text.trim() || text.length > MAX_TEXT_CHARS) throw new Error('La dictée est vide ou trop longue.');
       signal.throwIfAborted();
+      const letters = readNotebookLetterScores(notebook, text);
+      if (letters) return { needsClarification: false, commands: letters };
       const scores = readExplicitNotebookScores(notebook, text);
       if (scores) return { needsClarification: false, commands: scores };
       const revision = readExplicitNotebookRevision(notebook, text);
