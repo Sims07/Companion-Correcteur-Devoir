@@ -1,47 +1,40 @@
 name: Scan server macOS
 on:
   pull_request:
-    paths:
-      - 'services/scan-server/**'
-      - 'tools/companion-local-mac/**'
-      - 'tools/voice-relay/**'
-      - 'src/shared/ui/design-system/tokens.css'
-      - 'src/shared/ui/design-system/controls.css'
-      - 'public/icons/icon-192.png'
-      - 'src/evaluation/ports/scanBatch.ts'
-      - 'src/shell/ui/scan/**'
-      - 'src/shell/ui/assignments/AssignmentOverview.tsx'
-      - 'src/evaluation/adapters/scan/**'
-      - 'src/evaluation/ports/scanRelay.ts'
-      - 'src/evaluation/ui/ScanRelayContext.tsx'
-      - 'src/main.tsx'
-      - 'src/evaluation/ui/components/LocalScanProbe.tsx'
-      - 'src/shell/ui/laboratory/LaboratoryConfiguration.tsx'
-      - 'tests/e2e/continuity-scan-probe.spec.ts'
-      - '.github/workflows/scan-server.yml'
   push:
     branches: [main]
-    paths:
-      - 'services/scan-server/**'
-      - 'tools/companion-local-mac/**'
-      - 'tools/voice-relay/**'
-      - 'src/shared/ui/design-system/tokens.css'
-      - 'src/shared/ui/design-system/controls.css'
-      - 'public/icons/icon-192.png'
-      - 'src/evaluation/ports/scanBatch.ts'
-      - 'src/shell/ui/scan/**'
-      - 'src/shell/ui/assignments/AssignmentOverview.tsx'
-      - 'src/evaluation/adapters/scan/**'
-      - 'src/evaluation/ports/scanRelay.ts'
-      - 'src/evaluation/ui/ScanRelayContext.tsx'
-      - 'src/main.tsx'
-      - 'src/evaluation/ui/components/LocalScanProbe.tsx'
-      - '.github/workflows/scan-server.yml'
+    paths-ignore:
+      - 'badges/coverage.json'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
+  scope:
+    runs-on: ubuntu-latest
+    outputs:
+      rust: ${{ steps.plan.outputs.rust }}
+      scan_native: ${{ steps.plan.outputs.scan_native }}
+      scan_transport: ${{ steps.plan.outputs.scan_transport }}
+      desktop: ${{ steps.plan.outputs.desktop }}
+      scan_release: ${{ steps.plan.outputs.scan_release }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Determine native test scope
+        id: plan
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            python3 scripts/native_ci_scope.py --full
+          else
+            python3 scripts/native_ci_scope.py --base "$BASE_SHA"
+          fi
   transport:
+    needs: scope
+    if: needs.scope.outputs.scan_transport == 'true'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -49,12 +42,16 @@ jobs:
         with:
           node-version: 22
       - run: rustup toolchain install stable --profile minimal --component rustfmt --component clippy
-      - working-directory: services/scan-server
+      - name: Rust unit tests and static checks
+        if: needs.scope.outputs.rust == 'true'
+        working-directory: services/scan-server
         run: |
           cargo +stable fmt --check
           cargo +stable clippy --locked --all-targets -- -D warnings
           cargo +stable test --locked
-          cargo +stable build --locked
+      - name: Build relay for HTTPS integration
+        working-directory: services/scan-server
+        run: cargo +stable build --locked
       - run: npm ci
       - run: npx playwright install --with-deps chromium webkit
       - name: Install local HTTPS proxy
@@ -64,14 +61,19 @@ jobs:
       - name: Real relay and two browser pages over HTTPS
         run: bash services/scan-server/test-browser.sh
   macos:
+    needs: scope
+    if: needs.scope.outputs.scan_native == 'true'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
       - run: rustup toolchain install stable --profile minimal --target aarch64-apple-darwin --target x86_64-apple-darwin
-      - name: Test native build and compile universal binary
+      - name: Rust tests on macOS
+        if: needs.scope.outputs.rust == 'true'
+        working-directory: services/scan-server
+        run: cargo +stable test --locked
+      - name: Compile and sign universal binary
         working-directory: services/scan-server
         run: |
-          cargo +stable test --locked
           cargo +stable build --release --locked --target aarch64-apple-darwin
           cargo +stable build --release --locked --target x86_64-apple-darwin
           mkdir -p package
@@ -129,8 +131,16 @@ jobs:
           path: services/scan-server/Compagnon-Services-macOS.zip
           retention-days: 90
   publish:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-    needs: [transport, macos]
+    # A UI-only transport check must never publish a new native package.
+    # A relevant transport failure or cancellation always blocks publication.
+    if: >-
+      always() && !cancelled() &&
+      github.event_name == 'push' && github.ref == 'refs/heads/main' &&
+      needs.scope.result == 'success' && needs.scope.outputs.scan_release == 'true' &&
+      needs.macos.result == 'success' &&
+      (needs.transport.result == 'success' ||
+       (needs.scope.outputs.scan_transport == 'false' && needs.transport.result == 'skipped'))
+    needs: [scope, transport, macos]
     runs-on: ubuntu-latest
     permissions:
       contents: write

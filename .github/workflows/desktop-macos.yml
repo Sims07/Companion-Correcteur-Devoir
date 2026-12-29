@@ -1,15 +1,39 @@
 name: Compagnon Desktop macOS
 on:
   pull_request:
-    paths: ['src/**', 'tools/companion-desktop-mac/**', 'tools/companion-desktop-poc/macos/ScanPayload.swift', '.github/workflows/desktop-macos.yml', 'package.json', 'package-lock.json']
   push:
     branches: [main]
-    paths: ['src/**', 'tools/companion-desktop-mac/**', 'tools/companion-desktop-poc/macos/ScanPayload.swift', '.github/workflows/desktop-macos.yml', 'package.json', 'package-lock.json']
+    paths-ignore:
+      - 'badges/coverage.json'
   workflow_dispatch:
 permissions:
   contents: read
 jobs:
+  scope:
+    runs-on: ubuntu-latest
+    outputs:
+      rust: ${{ steps.plan.outputs.rust }}
+      scan_native: ${{ steps.plan.outputs.scan_native }}
+      scan_transport: ${{ steps.plan.outputs.scan_transport }}
+      desktop: ${{ steps.plan.outputs.desktop }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Determine native test scope
+        id: plan
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
+            python3 scripts/native_ci_scope.py --full
+          else
+            python3 scripts/native_ci_scope.py --base "$BASE_SHA"
+          fi
   macos:
+    needs: scope
+    if: needs.scope.outputs.desktop == 'true'
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4

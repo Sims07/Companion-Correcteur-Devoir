@@ -55,7 +55,9 @@ def path_context(path, owners):
         if path.startswith(f'src/{name}/'):
             return {name}
     if path.startswith(('src/shell/', 'src/pwa/', 'public/', '.storybook/', 'docs/',
-                        'tools/lmstudio-https-mac/')) or path in {
+                        'tools/lmstudio-https-mac/', 'services/scan-server/',
+                        'tools/companion-local-mac/', 'tools/companion-desktop-mac/',
+                        'tools/companion-desktop-poc/')) or path in {
         MANIFEST_PATH, 'src/main.tsx', 'src/instrumentation.ts', 'index.html', 'README.md',
         'AGENTS.md', 'badges/coverage.json',
     }:

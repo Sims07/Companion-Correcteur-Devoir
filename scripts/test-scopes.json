@@ -408,6 +408,8 @@
     "tests/e2e/evaluation-focused-workspace.spec.ts",
     "tests/e2e/evaluation-full-width-subtabs.spec.ts",
     "tests/e2e/continuity-scan-probe.spec.ts",
+    "tests/e2e/scan-relay.spec.ts",
+    "tests/e2e/local-whisper-probe.spec.ts",
     "tests/e2e/local-json-probe.spec.ts",
     "tests/e2e/evaluation-journey.spec.ts",
     "tests/e2e/evaluation-method-illustrated-laboratory.spec.ts",
@@ -524,6 +526,9 @@
     "tests/python/test_benchmark_prompt_cache.py"
   ],
   "shared": [
+    "tests/e2e/continuity-scan-probe.spec.ts",
+    "tests/e2e/scan-relay.spec.ts",
+    "tests/python/test_native_ci_scope.py",
     "tests/adapters/ai/compatibleModelDiscovery.test.ts",
     "tests/adapters/ai/prompts/promptRegistry.test.ts",
     "tests/adapters/image/resizeVisionImage.test.ts",
