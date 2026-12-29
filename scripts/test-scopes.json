@@ -295,6 +295,7 @@
   ],
   "evaluation": [
     "tests/localWhisperProbe.test.ts",
+    "tests/localJsonProbe.test.ts",
     "tests/adapters/ai/blindDiagramGraphClient.test.ts",
     "tests/adapters/ai/decisionQuestionAlignment.integration.test.ts",
     "tests/adapters/ai/decisionStressProtocol.integration.test.ts",
@@ -407,6 +408,7 @@
     "tests/e2e/evaluation-focused-workspace.spec.ts",
     "tests/e2e/evaluation-full-width-subtabs.spec.ts",
     "tests/e2e/continuity-scan-probe.spec.ts",
+    "tests/e2e/local-json-probe.spec.ts",
     "tests/e2e/evaluation-journey.spec.ts",
     "tests/e2e/evaluation-method-illustrated-laboratory.spec.ts",
     "tests/e2e/evaluation-model-manager.spec.ts",
