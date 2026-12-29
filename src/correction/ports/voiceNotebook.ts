@@ -1,5 +1,6 @@
 import type { RubricCriterion } from '../domain/rubric.ts';
 import type { VoiceNotebookWorkbookPort } from './voiceNotebookWorkbook.ts';
+import type { ScalePdfPort } from './scaleJustification.ts';
 import type { Notebook } from '../domain/voiceNotebook.ts';
 
 export interface VoiceNotebookConnection { endpoint: string; model: string; token: string }
@@ -20,6 +21,7 @@ export interface VoiceDictationPreferences {
 
 export interface VoiceNotebookPort {
   workbook?: VoiceNotebookWorkbookPort;
+  scalePdf?: ScalePdfPort;
   preferences?: VoiceDictationPreferences;
   load(assignmentId: string): Notebook | null;
   save(next: Notebook, expectedRevision: number | null): void;

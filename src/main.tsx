@@ -91,7 +91,12 @@ const voiceNotebookWorkbook: import('./correction/ports/voiceNotebookWorkbook.ts
   suggest: suggestVoiceWorkbookColumns,
 };
 
-const voiceNotebook = { workbook: voiceNotebookWorkbook, ...createVoiceNotebookStorage(window.localStorage), ...createVoiceNotebookTransport(), preferences: createVoiceDictationPreferences(window.localStorage) };
+const scalePdf: import('./correction/ports/scaleJustification.ts').ScalePdfPort = async (input, signal) => {
+  const { createScaleJustificationPdf } = await import('./correction/adapters/files/scaleJustificationPdf.ts');
+  signal.throwIfAborted();
+  return createScaleJustificationPdf(input);
+};
+const voiceNotebook = { scalePdf, workbook: voiceNotebookWorkbook, ...createVoiceNotebookStorage(window.localStorage), ...createVoiceNotebookTransport(), preferences: createVoiceDictationPreferences(window.localStorage) };
 const operationalStorage = operationalConfigurationStorage(window.localStorage);
 const laboratory = experimentalLabRepository(publishedExecutionProfileStorage(window.localStorage));
 const radarPromotions = radarPromotionStorage(window.localStorage,laboratory);

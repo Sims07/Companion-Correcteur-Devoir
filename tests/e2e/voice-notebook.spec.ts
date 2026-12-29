@@ -963,6 +963,7 @@ test('changing a question maximum in Results scales saved notes and persists wit
   await maximum.fill('16');
   await dialog.getByRole('button', { name: 'Annuler' }).click();
   await expect(page.getByRole('row', { name: /Mia/ })).toContainText('9 / 20');
+  await expect(page.getByRole('button', { name: 'Justificatifs du barème' })).toHaveCount(0);
   await page.getByRole('button', { name: 'Ajuster le barème' }).click();
   await expect(maximum).toHaveValue('8');
   await maximum.fill('16');
@@ -986,6 +987,20 @@ test('changing a question maximum in Results scales saved notes and persists wit
   await expect(page.getByLabel(firstPoint)).toHaveAccessibleDescription(/Sur 16 points/);
   await expect(page.getByLabel(secondPoint)).toHaveValue('3');
   await expect(page.getByLabel(firstPoint)).toBeEnabled();
+  await page.getByRole('button', { name: 'Résultats détaillés' }).click();
+  await page.getByRole('button', { name: 'Justificatifs du barème' }).click();
+  const docs = page.getByRole('dialog', { name: 'Justificatifs du barème' });
+  await expect(docs.getByLabel('Ajustement validé')).toContainText('Dernier ajustement');
+  const common = page.waitForEvent('download');
+  await docs.getByRole('button', { name: 'Télécharger le barème (PDF)' }).click();
+  expect((await common).suggestedFilename()).toBe('modification-bareme.pdf');
+  const copySelector = docs.getByRole('combobox', { name: 'Copie', exact: true });
+  await copySelector.selectOption({ label: 'Mia' });
+  await expect(copySelector.locator('option:checked')).toHaveText('Mia');
+  const individual = page.waitForEvent('download');
+  await docs.getByRole('button', { name: 'Télécharger la fiche élève (PDF)' }).click();
+  expect((await individual).suggestedFilename()).toBe('justificatif-note.pdf');
+  await expect(docs.getByRole('status')).toContainText('Le PDF est prêt');
 });
 
 test('copies can be added directly and removed only after confirming the identified copy', async ({ page }) => {
