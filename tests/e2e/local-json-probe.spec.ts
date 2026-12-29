@@ -45,3 +45,33 @@ test('local JSON probe uses explicit preparation, catches semantic errors, and n
   await expect(probe.getByLabel('Texte dicté ou saisi')).toHaveValue('');
   await expect(probe.locator('pre')).toHaveCount(0);
 });
+
+test('Apple notes bridge copies only the guarded prompt, validates pasted JSON, and does not put grades in a URL',async({page})=>{
+  await page.addInitScript(()=>{
+    const clipboard={value:''};
+    Object.defineProperty(navigator,'clipboard',{configurable:true,value:{
+      writeText:async(value:string)=>{clipboard.value=value;},
+      readText:async()=>clipboard.value,
+    }});
+    Object.assign(window,{fakeAppleClipboard:clipboard});
+  });
+  await page.goto('/');
+  await page.getByRole('button',{name:'Laboratoire'}).click();
+  await openCustomTests(page);
+  const probe=page.locator('details').filter({has:page.getByText('POC : Apple Intelligence (Cloud)',{exact:true})});
+  await probe.locator('summary').first().click();
+  await probe.getByRole('button',{name:'Trois notes décimales'}).click();
+  await probe.getByText('Copie manuelle si nécessaire',{exact:true}).click();
+  await probe.getByRole('button',{name:'Copier le prompt'}).click();
+  const link=probe.getByRole('link',{name:'Ouvrir le raccourci maintenant'});
+  await expect(link).toHaveAttribute('href','shortcuts://run-shortcut?name=Compagnon%20Notes&input=clipboard');
+  expect(await page.evaluate(()=> (window as unknown as {fakeAppleClipboard:{value:string}}).fakeAppleClipboard.value)).toContain('COMPAGNON_POC_V1');
+  expect(await page.evaluate(()=> (window as unknown as {fakeAppleClipboard:{value:string}}).fakeAppleClipboard.value)).toContain('1,75 point pour Q1');
+  await page.evaluate(()=>{(window as unknown as {fakeAppleClipboard:{value:string}}).fakeAppleClipboard.value='{"Q1":1.75,"Q2":0,"Q3":2.5}';});
+  await probe.getByRole('button',{name:'Récupérer le JSON'}).click();
+  await expect(probe.getByText('Cas fictif réussi',{exact:false})).toBeVisible();
+  await probe.getByLabel('JSON retourné par Apple').fill('{"Q1":9}');
+  await expect(probe.getByRole('alert')).toContainText('hors barème');
+  await probe.getByLabel('JSON retourné par Apple').fill('{"Q1":1.5,"Q2":0,"Q3":2.5}');
+  await expect(probe.getByRole('alert')).toContainText('Cas fictif échoué');
+});
