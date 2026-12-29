@@ -46,3 +46,4 @@ Les ADR documentent le pourquoi des décisions durables. La date de formalisatio
 | [ADR-0039](0039-local-whisper-poc.md) | Expérimentation Whisper dans la PWA | Proposé |
 | [ADR-0040](0040-local-json-probe.md) | Interprétation JSON locale du texte dicté | Proposé |
 | [ADR-0041](0041-native-ci-scope.md) | Périmètres indépendants des contrôles natifs et du relais | Accepté |
+| [ADR-0042](0042-apple-intelligence-notes-poc.md) | POC Apple Intelligence et raccourci iPhone pour les notes | Proposé |

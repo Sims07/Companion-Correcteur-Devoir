@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { APPLE_NOTES_PREFIX, APPLE_NOTES_SHORTCUT_URL, buildAppleNotesPrompt, validateAppleNotesJson } from '../src/evaluation/domain/appleNotesProbe.ts';
 import { compareGradeFixture, localJsonExamples, validateGradeJson } from '../src/evaluation/domain/localJsonProbe.ts';
 describe('POC JSON local',()=>{
   it('validates exact pairs, decimal points and zero without interpreting locally',()=>{
@@ -30,5 +31,33 @@ describe('POC JSON local',()=>{
     expect(result.valid).toBe(true);
     if(result.valid) for(const fixture of localJsonExamples.filter(example=>example.expected.status==='clarification')) expect(compareGradeFixture(fixture.text,result.result)).toBe(true);
     expect(validateGradeJson('{"status":"clarification","notes":[{"question":"Q1","points":1}],"message":"Ambigu"}').valid).toBe(false);
+  });
+});
+
+describe('Apple Notes POC',()=>{
+  it('uses the flat JSON returned by Apple for both real fictitious fixtures',()=>{
+    for(const [text,raw] of [[localJsonExamples[0].text,'{"Q1":1,"Q2":2,"Q3":3}'],
+      ['1,75 point pour Q1, zéro point pour Q2 et 2,5 points pour Q3','{"Q1":1.75,"Q2":0,"Q3":2.5}']] as const){
+      const validated=validateAppleNotesJson(raw);
+      expect(validated.valid).toBe(true);
+      if(validated.valid) expect(compareGradeFixture(text,validated.result)).toBe(true);
+    }
+  });
+  it('rejects duplicate keys, strings, unknown questions, bad bounds, Markdown and mixed clarifications',()=>{
+    for(const raw of ['{"Q1":1,"Q1":2}','{"Q2":"1.5"}','{"Q4":2}','{"Q1":4.01}', '{"Q2":-1}', '{"Q1":{"points":1}}', '{"Q1":1,"clarification":"incertain"}','{}','[]','```json\n{"Q1":1}\n```']){
+      expect(validateAppleNotesJson(raw).valid).toBe(false);
+    }
+    const clarification=validateAppleNotesJson('{"clarification":"Note incertaine : Q1"}');
+    expect(clarification.valid).toBe(true);
+    if(clarification.valid)expect(clarification.result.status).toBe('clarification');
+  });
+  it('builds a guarded fictitious prompt and keeps the URL free of all user text',()=>{
+    const prompt=buildAppleNotesPrompt('Q1 : 0,25');
+    expect(prompt.startsWith(APPLE_NOTES_PREFIX+'\n')).toBe(true);
+    expect(prompt).toContain('"Q1 : 0,25"');
+    expect(APPLE_NOTES_SHORTCUT_URL).toBe('shortcuts://run-shortcut?name=Compagnon%20Notes&input=clipboard');
+    expect(APPLE_NOTES_SHORTCUT_URL).not.toContain('Q1');
+    expect(()=>buildAppleNotesPrompt('  ')).toThrow();
+    expect(()=>buildAppleNotesPrompt('x'.repeat(501))).toThrow();
   });
 });

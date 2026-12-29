@@ -1,4 +1,5 @@
 import { useId, useEffect, useState, useSyncExternalStore } from 'react';
+import { AppleNotesProbe } from './AppleNotesProbe.tsx';
 import { Button, Field, StatusNotice } from '../../../shared/ui/design-system/index.ts';
 import { compareGradeFixture, localJsonExamples, validateGradeJson, type JsonRequest, type JsonResponse } from '../../domain/localJsonProbe.ts';
 
@@ -53,7 +54,7 @@ export function LocalJsonProbe(){
   },[busy,current.startedAt]);
   const validation=current.raw!==undefined?validateGradeJson(current.raw):undefined;
   const benchmark=validation?.valid&&current.testedText!==undefined?compareGradeFixture(current.testedText,validation.result):undefined;
-  return <details>
+  return <><details>
     <summary>POC : dictée clavier et JSON sur le téléphone</summary>
     <p>Utilisez le micro du clavier iOS ou saisissez une phrase fictive. Le texte arrivant dans le champ est traité par Qwen 2.5 0,5B Instruct (q8, WASM CPU), sans serveur. Le service de dictée du clavier iOS reste choisi par iOS ; seul le traitement JSON est local ici.</p>
     <p>Modèle expérimental, environ 550 Mo à télécharger au premier chargement. Libérez d’abord le modèle Whisper s’il est actif. Safari peut manquer de mémoire. Le prompt demande du JSON, sans garantie de génération contrainte ; la réponse est validée ensuite.</p>
@@ -76,5 +77,5 @@ export function LocalJsonProbe(){
       {benchmark===undefined&&<p>Pour ce texte libre, comparez les notes proposées avec la dictée d’origine. Un JSON valide ne prouve pas une interprétation correcte.</p>}
     </div>}
     <p>Test hors ligne : préparez le modèle en ligne, fermez la PWA, passez en mode avion (Wi-Fi coupé), rouvrez puis cliquez « Tester depuis le cache ». Les poids peuvent être évincés. Aucun texte ni note n’est enregistré.</p>
-  </details>;
+  </details><AppleNotesProbe onBeforeLaunch={()=>release('Modèle Qwen libéré pour le test Apple.')}/></>;
 }
