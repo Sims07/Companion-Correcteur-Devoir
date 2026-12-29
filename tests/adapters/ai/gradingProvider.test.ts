@@ -224,8 +224,8 @@ describe('Ollama incremental grading with teacher-defined subcriteria', () => {
       rubric: JSON.stringify({ title: 'Biologie', criteria: [{ id: 'malus', title: 'Malus', description: 'Pénalité explicite', maxPoints: -2 }] }),
       transcription: 'Réponse contenant l’élément pénalisé.',
     }));
-    expect(result.criteria[0].points).toBe(-1.23);
-    expect(result.finalScore).toBe(-1.23);
+    expect(result.criteria[0].points).toBe(-1.234);
+    expect(result.finalScore).toBe(-1.234);
     expect(fetchImpl).toHaveBeenCalledOnce();
   });
 

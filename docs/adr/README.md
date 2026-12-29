@@ -49,3 +49,5 @@ Les ADR documentent le pourquoi des décisions durables. La date de formalisatio
 | [ADR-0042](0042-apple-intelligence-notes-poc.md) | POC Apple Intelligence et raccourci iPhone pour les notes | Proposé |
 | [ADR-0043](0043-apple-audio-shortcut-poc.md) | POC audio Apple sans collage entrant | Proposé |
 | [ADR-0044](0044-technical-configuration-transfer.md) | Configuration technique portable | Proposé |
+| [ADR-0045](0045-grade-thousandths.md) | Notes au millième | Proposé |
+| [ADR-0046](0046-voice-letter-alias.md) | Lettres vocales des lignes notées | Proposé |

@@ -9,11 +9,11 @@ import { Button, Dialog, StatusNotice, TextInput } from '../../shared/ui/design-
 import { sumGradeScores } from '../../shared/domain/scorePrecision.ts';
 import type { Notebook } from '../domain/voiceNotebook.ts';
 
-const number = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
+const number = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 3 });
 
 function readMaximum(text: string) {
   const clean = text.trim().replace(',', '.');
-  return /^(?:\d+(?:\.\d{1,2})?|\.\d{1,2})$/.test(clean) ? Number(clean) : NaN;
+  return /^(?:\d+(?:\.\d{1,3})?|\.\d{1,3})$/.test(clean) ? Number(clean) : NaN;
 }
 
 export function VoiceNotebookScaleEditor({ notebook, onApply, renderLauncher, initiallyOpen, title, scalePdf }: {
@@ -53,7 +53,7 @@ export function VoiceNotebookScaleEditor({ notebook, onApply, renderLauncher, in
   function apply(event: FormEvent) {
     event.preventDefault();
     if (!valid) {
-      setMessage({ tone: 'error', text: 'Indiquez un maximum positif par question, avec deux décimales au plus.' });
+      setMessage({ tone: 'error', text: 'Indiquez un maximum positif par question, avec trois décimales au plus.' });
       return;
     }
     if (!change.length) return;
@@ -134,7 +134,7 @@ export function VoiceNotebookScaleEditor({ notebook, onApply, renderLauncher, in
         </div>)}
         {maximums.some((v,i) => v === 0 && questions[i].maxPoints > 0) &&
           <p>Une question à 0 point ne compte plus dans la note. Le total du barème doit rester identique.</p>}
-        {!valid ? <StatusNotice tone="error">{notebook.bonus ? 'Conservez le total hors bonus.' : 'Saisissez un maximum positif jusqu’à 10 000, avec deux décimales au plus.'}</StatusNotice> :
+        {!valid ? <StatusNotice tone="error">{notebook.bonus ? 'Conservez le total hors bonus.' : 'Saisissez un maximum positif jusqu’à 10 000, avec trois décimales au plus.'}</StatusNotice> :
           <strong className="scale-total" aria-live="polite">Barème {notebook.bonus ? "bonus inclus" : "total"} : {number.format(originalTotal)}{change.length > 0 && ` → ${number.format(sumGradeScores(maximums))}`} points.</strong>}
         {message && <StatusNotice tone={message.tone}>{message.text}</StatusNotice>}
       </form>

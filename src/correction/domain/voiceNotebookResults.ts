@@ -30,17 +30,17 @@ export function readNotebookResults(notebook: Notebook) {
 
 /** Equal intervals of the rubric, not quartiles of the class. Upper bounds are exclusive except for the maximum. */
 export function readNotebookDistribution({ max, rows }: Pick<ReturnType<typeof readNotebookResults>, 'max' | 'rows'>) {
-  const maxHundredths = Math.round(max * 100);
-  if (maxHundredths <= 0) return [];
+  const maxThousandths = Math.round(max * 1000);
+  if (maxThousandths <= 0) return [];
   const bands = Array.from({ length: 4 }, (_, index) => ({
-    from: index * maxHundredths / 400,
-    to: (index + 1) * maxHundredths / 400,
+    from: index * maxThousandths / 4000,
+    to: (index + 1) * maxThousandths / 4000,
     includesUpperBound: index === 3,
     count: 0,
   }));
   for (const { total } of rows) {
     if (total === null) continue;
-    const index = Math.min(3, Math.floor(Math.round(total * 100) * 4 / maxHundredths));
+    const index = Math.min(3, Math.floor(Math.round(total * 1000) * 4 / maxThousandths));
     bands[index].count += 1;
   }
   bands[3].to = Math.max(max, ...rows.map(row => row.total ?? 0));

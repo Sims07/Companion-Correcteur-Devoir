@@ -1,3 +1,4 @@
+import { normalizeGradeScore } from '../../shared/domain/scorePrecision.ts';
 import type { CriterionProposal } from './grading.ts';
 import type { Rubric } from './rubric.ts';
 
@@ -37,7 +38,7 @@ export function resolveCloseDiagnosticCriteria(
       disputedCriterionIds.push(rubricCriterion.id);
       continue;
     }
-    const points = Math.round(((firstCriterion.points + secondCriterion.points) / 2) * 100) / 100;
+    const points = normalizeGradeScore((firstCriterion.points + secondCriterion.points) / 2);
     automaticCriteria.push({
       criterionId: rubricCriterion.id,
       points,

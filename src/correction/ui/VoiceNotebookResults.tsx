@@ -14,7 +14,7 @@ import { notebookSummary, type NotebookJob } from '../domain/notebookSummary.ts'
 import { VoiceNotebookWorkbook } from './VoiceNotebookWorkbook.tsx';
 import './voiceNotebookResults.css';
 
-const number = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
+const number = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 3 });
 const boundary = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 4 });
 
 export function VoiceNotebookResults({ pendingJobs = [], gradebook, date, onCopies, onRubric, notebook, title, workbook, scalePdf, connection, onReweight, onSelectCopy, onOpenCorrection, openCorrectionIds, onReturn, excelRequest, initialAdjustment, visible = true }: {

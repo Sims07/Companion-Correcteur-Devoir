@@ -2,12 +2,12 @@ import { DeepSearch, useDeepSearch } from './DeepSearch.tsx';
 import { useState } from 'react';
 import { Button, Checkbox, Dialog, StatusNotice, TextInput } from '../../shared/ui/design-system/index.ts';
 import { sumGradeScores } from '../../shared/domain/scorePrecision.ts';
-import { addBonus, bonusMaximum, eligible, isBonus, setBonusCap, suggestBonus, undoBonus } from '../domain/notebookBonus.ts';
+import { bonusAllocationStep, addBonus, bonusMaximum, eligible, isBonus, setBonusCap, suggestBonus, undoBonus } from '../domain/notebookBonus.ts';
 import { readNotebookResults } from '../domain/voiceNotebookResults.ts';
 import type { Notebook } from '../domain/voiceNotebook.ts';
 import { ScaleImpact } from './ScaleImpact.tsx';
 
-const fmt = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2, useGrouping: false }).format;
+const fmt = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 3, useGrouping: false }).format;
 
 export function BonusEditor({ book, initial, apply, close }: {
   book: Notebook; initial: string; apply: (next: Notebook) => void; close: () => void;
@@ -33,7 +33,7 @@ export function BonusEditor({ book, initial, apply, close }: {
   const recipients = eligible(book,id);
   const shares = new Map(recipients.map(q => {
     const value = values[q.id]?.trim().replace(',', '.');
-    return [q.id, /^\d+(?:\.\d{1,2})?$/.test(value) ? Number(value) : NaN];
+    return [q.id, /^\d+(?:\.\d{1,3})?$/.test(value) ? Number(value) : NaN];
   }));
   let next: Notebook | undefined;
   let warning = '';
@@ -85,7 +85,7 @@ export function BonusEditor({ book, initial, apply, close }: {
         {source && results.completed > 0 && next && <>
           {deep.phase === 'ready' && <small>Proposition rapide ou modifiée · Optimalité non vérifiée</small>}
           <DeepSearch search={deep} variables={recipients.length} copies={results.completed}
-            units={Math.round(source.maxPoints*100)} fixed step={0.01} launch={() => deep.start({ mode:'bonus', book, id, capped, initial:shares }, scenario => {
+            units={Math.round(source.maxPoints/bonusAllocationStep(book,id,shares))} fixed step={bonusAllocationStep(book,id,shares)} launch={() => deep.start({ mode:'bonus', book, id, capped, initial:shares }, scenario => {
             edit(Object.fromEntries(book.questions.map((q,i) => [q.id,fmt(scenario.values[i]-q.maxPoints)])));
           })} />
         </>}

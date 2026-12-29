@@ -31,6 +31,7 @@ test.describe('assisted assignments without the Laboratory sidebar', () => {
     await mockMicrophone(page);
     await page.route(requestOrigin + '/v1/audio/transcriptions', route =>
       route.fulfill({ json: { text: '2 points pour la question 1 et 1 point pour la question 2.' } }));
+    await mockVoiceScores(page, () => [2,1]);
     await page.goto('/');
     await page.getByRole('button', { name: 'Saisir les notes' }).click();
     await addCopy(page, 'Anne');
@@ -47,6 +48,28 @@ test.describe('assisted assignments without the Laboratory sidebar', () => {
     await page.getByRole('button', { name: 'Saisie des notes' }).click();
     await expect(page.getByLabel(firstPoint)).toHaveValue('2');
     await expect(page.getByRole('heading', { name: 'Points · Noah' })).toBeVisible();
+  });
+
+  test('manual grade entry saves three decimal places and survives reopening the notebook', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Saisir les notes' }).click();
+    await addCopy(page, 'Mia');
+    const score = page.getByLabel(firstPoint);
+    await score.fill('1,125');
+    await score.press('Enter');
+    await expect(score).toHaveValue('1,125');
+    await page.getByLabel(secondPoint).fill('0.375');
+    await page.getByLabel(secondPoint).press('Enter');
+    await expect(page.getByLabel(secondPoint)).toHaveValue('0,375');
+    await score.fill('1,1255');
+    await score.press('Enter');
+    await expect(score).toHaveValue('1,125');
+    await expect(page.getByText(/trois décimales/)).toBeVisible();
+    await page.getByRole('navigation', { name: 'Fil d’Ariane' }).getByText('Mon carnet de notes').click();
+    await page.reload();
+    await page.getByRole('button', { name: /Saisir les notes|Reprendre la saisie|Voir les notes/ }).click();
+    await expect(page.getByLabel(firstPoint)).toHaveValue('1,125');
+    await expect(page.getByLabel(secondPoint)).toHaveValue('0,375');
   });
 
   test('assignment filters reflect recorded marks and the assessment date', async ({ page }) => {
@@ -240,7 +263,8 @@ test('a new devoir opens the simple rubric and the same questions feed the noteb
 test('a PDF with a merged question cell reaches dictation as separately scored subquestions', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await mockMicrophone(page);
-  const spoken = 'Un point pour 1a, deux points pour 1b.';
+  let spoken = 'Un point pour 1a, deux points pour 1b.';
+  let letterModelCalls = 0;
   const children = [
     { questionNumber: '1a', title: 'Observation', description: 'Relever le changement.', maxPoints: 2.25 },
     { questionNumber: '1b', title: 'Justification', description: 'Relier au document.', maxPoints: 2.75 },
@@ -267,14 +291,17 @@ test('a PDF with a merged question cell reaches dictation as separately scored s
   });
   await page.route(requestOrigin + '/v1/audio/transcriptions', route => route.fulfill({ json: { text: spoken } }));
   await page.route(requestOrigin + '/v1/chat/completions', async route => {
+    letterModelCalls++;
     const { copieActive, questions } = JSON.parse(route.request().postDataJSON().messages[1].content);
     expect(questions).toHaveLength(2);
-    return route.fulfill({ json: { choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({
-      needsClarification: false,
-      commands: children.map((child, index) => ({
-        type: 'score', copyId: copieActive, questionId: questions.find((q: { numero: string }) => q.numero === child.questionNumber).id, points: index + 1,
-      })),
-    }) } }] } });
+    expect(questions.map((q: { ligneVocale: string }) => q.ligneVocale)).toEqual(['A','B']);
+    const points = spoken.startsWith('Ligne A,1') ? [1.125,.375] : spoken.startsWith('Zéro') ? [0,0] : [1,2];
+    const reply = spoken.includes('Ligne Z') ? {needsClarification:true,clarificationReason:'question_missing',commands:[]} : {
+      needsClarification:false,clarificationReason:null,
+      commands:children.map((child,index)=>({type:'score',copyId:copieActive,
+        questionId:questions.find((q:{numero:string})=>q.numero===child.questionNumber).id,points:points[index]})),
+    };
+    return route.fulfill({ json: { choices: [{ finish_reason:'stop',message:{content:JSON.stringify(reply)} }] } });
   });
 
   await page.goto('/');
@@ -309,6 +336,8 @@ test('a PDF with a merged question cell reaches dictation as separately scored s
   const group = page.locator('.voice-notebook-question-group');
   const title = group.getByText(groupTitle, { exact: false });
   const subtotal = group.getByLabel('Sous-total question 1');
+  await expect(group.locator('.voice-line-reference')).toHaveCount(0);
+  await expect(page.locator('.voice-line-reference')).toHaveText(['Ligne A','Ligne B']);
   await expect(title).toHaveCSS('font-weight', '700');
   const leaf = page.locator('label').filter({ hasText: '1a. Observation' });
   await expect(leaf).toHaveCSS('font-weight', '400');
@@ -330,6 +359,22 @@ test('a PDF with a merged question cell reaches dictation as separately scored s
   await expect(page.getByLabel(`1. ${groupTitle}`)).toHaveCount(0);
   await expect(page.getByLabel('Sous-total question 1')).toContainText('3 / 5');
   await expect(page.locator('.voice-total')).toContainText('3 / 5');
+  const priorCalls = letterModelCalls;
+  spoken = 'Ligne A,1,125 point. Ligne B,0,375 point.';
+  await speak(page);
+  await expect(page.getByLabel(/1a\. Observation/)).toHaveValue('1,125');
+  await expect(page.getByLabel(/1b\. Justification/)).toHaveValue('0,375');
+  await expect(subtotal).toContainText('1,5 / 5');
+  spoken = 'Ligne A, deux points. Ligne Z, un point.';
+  await speak(page);
+  await expect(page.getByRole('alert')).toContainText('Aucun point modifié');
+  await expect(page.getByLabel(/1a\. Observation/)).toHaveValue('1,125');
+  await expect(page.getByLabel(/1b\. Justification/)).toHaveValue('0,375');
+  spoken = 'Zéro pour les deux premières questions.';
+  await speak(page);
+  await expect(page.getByLabel(/1a\. Observation/)).toHaveValue('0');
+  await expect(page.getByLabel(/1b\. Justification/)).toHaveValue('0');
+  expect(letterModelCalls).toBe(priorCalls+3);
   await page.getByRole('button', { name: 'Mes devoirs', exact: true }).last().click();
   await page.locator('.assignment-overview-card').filter({ hasText: 'Exercice avec sous-questions' })
     .getByRole('button', { name: /Reprendre le devoir|Ouvrir le devoir/ }).click();
@@ -355,6 +400,17 @@ async function microphoneAtRight(page: Page, name: string) {
   expect(header).not.toBeNull();
   expect(Math.abs(button!.x + button!.width - header!.x - header!.width)).toBeLessThan(2);
   return button!;
+}
+
+async function mockVoiceScores(page: Page, scores: () => readonly number[], onCall?: () => void) {
+  await page.route(requestOrigin + '/v1/chat/completions', route => {
+    onCall?.();
+    const context = JSON.parse(route.request().postDataJSON().messages[1].content);
+    return route.fulfill({ json: { choices: [{ finish_reason: 'stop', message: { content: JSON.stringify({
+      needsClarification:false,clarificationReason:null,
+      commands:scores().map((points,index)=>({type:'score',copyId:context.copieActive,questionId:context.questions[index].id,points})),
+    }) } }] } });
+  });
 }
 
 async function speak(page: Page) {
@@ -464,12 +520,12 @@ test('Whisper, LM Studio and version checks share the network inspector without 
   await expect(lines).not.toContainText('/test-voice/');
 });
 
-test('a local dictation applies the notes without sending the transcript to LM Studio', async ({ page }) => {
+test('a local LLM dictation applies the notes and logs the interpretation', async ({ page }) => {
   const spoken = '2 points pour la question 1';
   await mockMicrophone(page);
   await page.route(requestOrigin + '/v1/audio/transcriptions', route => route.fulfill({ json: { text: spoken } }));
   let modelCalls = 0;
-  await page.route(requestOrigin + '/v1/chat/completions', route => { modelCalls += 1; return route.abort(); });
+  await mockVoiceScores(page, () => [2], () => modelCalls++);
   await page.goto('/');
   const navigation = page.getByRole('navigation', { name: 'Navigation principale' });
   await openNotebook(page);
@@ -494,8 +550,8 @@ test('a local dictation applies the notes without sending the transcript to LM S
   await navigation.getByRole('button', { name: 'Suivi & diagnostic' }).click();
   const lines = page.getByRole('list', { name: 'Requêtes HTTP' });
   await expect(lines).toContainText('/test-voice/v1/audio/transcriptions');
-  await expect(lines).not.toContainText('Interpréter les notes avec LM Studio');
-  expect(modelCalls).toBe(0);
+  await expect(lines).toContainText('Interpréter les notes avec LM Studio');
+  expect(modelCalls).toBe(1);
   await page.getByRole('button', { name: 'Effacer l’historique' }).click();
   await expect(lines).not.toContainText('/test-voice/');
   await page.reload();
@@ -509,10 +565,7 @@ test('numeric dictation needs no copy name when a copy is selected', async ({ pa
   let spoken = '2 points pour la question 1 et 1 point pour la question 2.';
   await page.route(requestOrigin + '/v1/audio/transcriptions', route => route.fulfill({ json: { text: spoken } }));
   let modelCalls = 0;
-  await page.route(requestOrigin + '/v1/chat/completions', async route => {
-    modelCalls += 1;
-    await route.abort();
-  });
+  await mockVoiceScores(page, () => spoken.startsWith('Pour') ? [1] : [2,1], () => modelCalls++);
   await page.goto('/');
   await openNotebook(page);
   await addCopy(page, 'Copie A');
@@ -532,7 +585,7 @@ test('numeric dictation needs no copy name when a copy is selected', async ({ pa
   await speak(page);
   await expect(page.getByLabel(firstPoint)).toHaveValue('1');
   await expect(page.getByLabel(secondPoint)).toHaveValue('1');
-  expect(modelCalls).toBe(0);
+  expect(modelCalls).toBe(2);
 });
 
 test('a dictated score above the rubric names the question and maximum without saving', async ({ page }) => {
@@ -696,7 +749,7 @@ test('leaving during interpretation ignores late results and an ambiguous order 
   spoken = 'Deux points à la question, enfin peut-être.';
   await speak(page);
   await expect(page.getByRole('alert').filter({ hasText: 'Aucun point modifié' })).toBeVisible();
-  await expect(page.getByRole('alert')).toContainText('La question n’a pas été identifiée. Dictez son numéro ou son intitulé.');
+  await expect(page.getByRole('alert')).toContainText('La question n’a pas été identifiée. Dictez sa lettre de ligne, son numéro ou son intitulé.');
   await expect(page.getByLabel(firstPoint)).toHaveValue('');
   await expect(page.getByRole('button', { name: 'Appliquer la dictée' })).toHaveCount(0);
   await expect(page.getByLabel(firstPoint)).toHaveAccessibleDescription(/À compléter/);
@@ -780,6 +833,7 @@ test('the mobile voice desk saves on the same screen and updates the average aft
   await mockMicrophone(page);
   await page.route(requestOrigin + '/v1/audio/transcriptions',
     route => route.fulfill({ json: { text: '1,75 point pour la question 1' } }));
+  await mockVoiceScores(page, () => [1.75]);
   await page.goto('/');
   await openNotebook(page);
   await addCopy(page, 'Camille');
@@ -1225,6 +1279,7 @@ test('Enter makes each new copy ready for Space dictation', async ({ page }) => 
   await mockMicrophone(page);
   await page.route(requestOrigin + '/v1/audio/transcriptions', route =>
     route.fulfill({ json: { text: '2 points pour la question 1 et 1 point pour la question 2.' } }));
+  await mockVoiceScores(page, () => [2,1]);
   await page.goto('/');
   await openNotebook(page);
   await configureVoice(page);

@@ -16,7 +16,7 @@ export function ReviewSubcriterionPoints({ item, disabled, onChange }: Props) {
   return <div className="review-subcriterion-score">
     <label htmlFor={id}>{item.title}</label>
     <div>
-      <TextInput id={id} type="number" step="0.01" min={0} max={item.maxPoints} disabled={disabled}
+      <TextInput id={id} type="number" step="0.001" min={0} max={item.maxPoints} disabled={disabled}
         aria-describedby={id + '-max'} aria-invalid={invalid || undefined}
         value={draft ?? (pending ? '' : item.points)} placeholder={pending ? 'À noter' : undefined}
         onChange={event => {
@@ -29,6 +29,6 @@ export function ReviewSubcriterionPoints({ item, disabled, onChange }: Props) {
         onBlur={() => { setDraft(undefined); setInvalid(false); }} />
       <small id={id + '-max'}> / {item.maxPoints.toLocaleString('fr-FR')} pt</small>
     </div>
-    {invalid && <small role="status">Saisissez entre 0 et {item.maxPoints.toLocaleString('fr-FR')} pt (deux décimales au plus).</small>}
+    {invalid && <small role="status">Saisissez entre 0 et {item.maxPoints.toLocaleString('fr-FR')} pt (trois décimales au plus).</small>}
   </div>;
 }

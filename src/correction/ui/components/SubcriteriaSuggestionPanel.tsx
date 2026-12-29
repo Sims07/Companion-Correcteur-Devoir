@@ -64,7 +64,7 @@ export function SubcriteriaSuggestionPanel({ criterion, onApply }: Props) {
       <div className="rubric-subcriteria-suggestion-list">
         {drafts.map((draft, index) => <div className="rubric-subcriteria-suggestion-row" key={index}>
           <label><span className="field-label">Attendu {index + 1}</span><input value={draft.title} aria-label={`Intitulé proposé ${index + 1}`} onChange={(event) => setDrafts((items) => items.map((item, i) => i === index ? { ...item, title: event.target.value } : item))} /></label>
-          <label><span className="field-label">Points</span><input type="number" min="0" step="0.01" placeholder="À définir" aria-label={`Points proposés ${index + 1}`} value={draft.maxPoints ?? ''} onChange={(event) => setDrafts((items) => items.map((item, i) => i === index ? { ...item, maxPoints: event.target.value === '' ? null : Number(event.target.value) } : item))} /></label>
+          <label><span className="field-label">Points</span><input type="number" min="0" step="0.001" placeholder="À définir" aria-label={`Points proposés ${index + 1}`} value={draft.maxPoints ?? ''} onChange={(event) => setDrafts((items) => items.map((item, i) => i === index ? { ...item, maxPoints: event.target.value === '' ? null : Number(event.target.value) } : item))} /></label>
           <button type="button" className="icon-button" aria-label={`Écarter l’attendu ${index + 1}`} onClick={() => setDrafts((items) => items.filter((_, i) => i !== index))}>×</button>
         </div>)}
       </div>

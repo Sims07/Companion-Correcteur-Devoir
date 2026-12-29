@@ -7,7 +7,7 @@ export interface SuggestedSubcriterion {
   maxPoints: number | null;
 }
 
-const pointsSuffix = /(?:\(\s*(\d+(?:[,.]\d{1,2})?)\s*(?:pts?|points?)\s*\)|[:—–-]\s*(\d+(?:[,.]\d{1,2})?)\s*(?:pts?|points?))\s*\.?$/iu;
+const pointsSuffix = /(?:\(\s*(\d+(?:[,.]\d{1,3})?)\s*(?:pts?|points?)\s*\)|[:—–-]\s*(\d+(?:[,.]\d{1,3})?)\s*(?:pts?|points?))\s*\.?$/iu;
 const referenceHeading = /^(?:référence|rappel|total(?: général)?|note globale|barème total|consigne|exemple)\s*:/iu;
 
 /** Compare user-written titles without losing their original spelling. */

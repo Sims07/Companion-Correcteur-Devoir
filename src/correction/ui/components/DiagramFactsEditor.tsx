@@ -18,7 +18,7 @@ export function DiagramFactsEditor({ label, facts, onChange }: {
       {facts.map((fact, index) => <div className="criterion-fields" key={fact.id}>
         <label>Attendu {index + 1}<input maxLength={500} value={fact.label}
           onChange={event => edit(fact.id, { label: event.target.value })} /></label>
-        <label>Points de l’attendu {index + 1}<input type="number" min="0.01" step="0.01" value={fact.points}
+        <label>Points de l’attendu {index + 1}<input type="number" min="0.001" step="0.001" value={fact.points}
           onChange={event => edit(fact.id, { points: Number(event.target.value) })} /></label>
         <button type="button" className="icon-button" disabled={facts.length <= 2}
           aria-label={'Supprimer l’attendu ' + (index + 1)}

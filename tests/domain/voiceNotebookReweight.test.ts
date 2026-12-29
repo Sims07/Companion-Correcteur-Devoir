@@ -51,7 +51,7 @@ describe('adjusting the scale of a notebook', () => {
     expect(readNotebookProgress(second)[0].max).toBe(2);
   });
 
-  it.each([0, -1, 0.003, Infinity, NaN, 10001])('rejects invalid new maxima %s atomically', invalid => {
+  it.each([0, -1, 0.0003, Infinity, NaN, 10001])('rejects invalid new maxima %s atomically', invalid => {
     const before = applyNotebookCommands(seed(), score('mia', [['a', 2]]));
     expect(() => reweightNotebook(before, new Map([['a', 8], ['b', invalid]]))).toThrow(/maximum positif/);
     expect(before.copies[0].points.a).toBe(2);

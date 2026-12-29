@@ -102,8 +102,8 @@ describe('teacher decisions for unevaluated criteria', () => {
 });
 
 describe('grade score precision', () => {
-  it('rounds individual scores to at most two decimal places', () => {
-    expect(normalizeGradeScore(1.239)).toBe(1.24);
+  it('rounds individual scores to at most three decimal places', () => {
+    expect(normalizeGradeScore(1.2395)).toBe(1.24);
     expect(normalizeGradeScore(1.2)).toBe(1.2);
     expect(normalizeGradeScore(0.1 + 0.2)).toBe(0.3);
   });
@@ -115,8 +115,8 @@ describe('grade score precision', () => {
       questionsForTeacher: [],
     }), rubric);
 
-    expect(proposal.criteria.map((item) => item.points)).toEqual([0.3, 1.24]);
-    expect(proposal.finalScore).toBe(1.54);
+    expect(proposal.criteria.map((item) => item.points)).toEqual([0.3, 1.239]);
+    expect(proposal.finalScore).toBe(1.539);
   });
 
   it('accepts a declared total with harmless floating-point noise', () => {

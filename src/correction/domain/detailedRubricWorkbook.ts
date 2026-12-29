@@ -8,9 +8,9 @@ export type RubricWorkbookSheet = {
 };
 
 const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
-const numberFormat = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
+const numberFormat = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 3 });
 const readPoints = (value: string) => {
-  const match = /^\s*\/?\s*([+-]?\d+(?:[,.]\d{1,2})?)\s*(?:points?|pts?)?\s*$/i.exec(value);
+  const match = /^\s*\/?\s*([+-]?\d+(?:[,.]\d{1,3})?)\s*(?:points?|pts?)?\s*$/i.exec(value);
   return match ? Number(match[1].replace(',', '.')) : undefined;
 };
 const finalTotal = (value: string) => /^(?:note finale|total general|total du bareme|note totale)(?:\s*\/\s*\d+(?:[,.]\d+)?\s*(?:points?|pts?)?)?$/.test(normalize(value));

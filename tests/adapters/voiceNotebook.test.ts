@@ -45,6 +45,7 @@ describe('local-only pilot', () => {
     expect((body.get('file') as File).name).toBe('dictation.webm');
     expect(body.get('language')).toBe('fr');
     expect(body.get('prompt')).toContain('1 point, 2 points, 0,25 point');
+    expect(body.get('prompt')).toContain('Ligne A');
     expect([...body.keys()]).toEqual(['file', 'language', 'prompt']);
   });
 
@@ -183,7 +184,15 @@ describe('dictation model preparation', () => {
     try {
       let release!: (response: Response) => void;
       const loading = new Promise<Response>(resolve => { release = resolve; });
-      const fetcher = vi.fn<typeof fetch>(async () => reply()).mockReturnValueOnce(loading);
+      const fetcher = vi.fn<typeof fetch>(async (_url, options) => {
+        const messages = JSON.parse(String(options?.body)).messages;
+        if (messages[1] && JSON.parse(messages[1].content).dictee === '2 points pour la question 1') {
+          return Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify({
+            needsClarification:false,commands:[{type:'score',copyId:'m1',questionId:'q1',points:2}],
+          })}}]});
+        }
+        return reply();
+      }).mockReturnValueOnce(loading);
       const port = createVoiceNotebookTransport(fetcher);
       const first = port.prepareModel(connection);
       expect(port.prepareModel({ ...connection })).toBe(first);
@@ -191,16 +200,17 @@ describe('dictation model preparation', () => {
         model: connection.model, stream: false, max_tokens: 1, temperature: 0, messages: [{ role: 'user', content: 'OK' }],
       });
       const pending = port.interpret(notebook, 'Deux points', connection, signal());
-      await expect(port.interpret(notebook, '2 points pour la question 1', connection, signal())).resolves.toMatchObject({ needsClarification: false });
+      const explicit = port.interpret(notebook, '2 points pour la question 1', connection, signal());
       expect(timeout.mock.calls).toEqual([[180_000]]);
       expect(fetcher).toHaveBeenCalledTimes(1);
       release(reply());
       await pending;
+      await expect(explicit).resolves.toMatchObject({needsClarification:false});
       expect(timeout).toHaveBeenLastCalledWith(60_000);
       await port.prepareModel(connection);
-      expect(fetcher).toHaveBeenCalledTimes(2);
-      await port.prepareModel({ ...connection, model: 'autre' });
       expect(fetcher).toHaveBeenCalledTimes(3);
+      await port.prepareModel({ ...connection, model: 'autre' });
+      expect(fetcher).toHaveBeenCalledTimes(4);
     } finally { timeout.mockRestore(); }
   });
 

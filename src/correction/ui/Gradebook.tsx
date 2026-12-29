@@ -11,8 +11,8 @@ import { GradebookForm } from './GradebookForm.tsx';
 import { notebookGroupLabel } from './notebookGroup.ts';
 import './gradebook.css';
 
-const number = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2 });
-const gradeNumber = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const number = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 3 });
+const gradeNumber = new Intl.NumberFormat('fr-FR', { minimumFractionDigits: 2, maximumFractionDigits: 3 });
 
 function GradeCell({ value, max }: { value: number; max: number }) {
   return <span className="gb-grade"><span>{gradeNumber.format(value)}</span>{' '}<span>/ {number.format(max)}</span></span>;

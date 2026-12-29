@@ -1,5 +1,7 @@
+import { unzipSync, strFromU8 } from 'fflate';
+import { createGradebook } from '../../src/correction/adapters/workbook/createGradebook.ts';
 import { expect, it } from 'vitest';
-import { addNotebookCopy, applyNotebookCommands, createNotebook, notebookTotal } from '../../src/correction/domain/voiceNotebook.ts';
+import { addNotebookCopy, applyNotebookCommands, createNotebook, notebookTotal, parseStoredNotebook, reweightNotebook } from '../../src/correction/domain/voiceNotebook.ts';
 import { readExplicitNotebookScores } from '../../src/correction/domain/voiceNotebookDictation.ts';
 
 const notebook = addNotebookCopy(addNotebookCopy(createNotebook('fixture', [
@@ -36,4 +38,20 @@ it.each([
   'Pour Camille, 2 points pour la question 1 et je passe à Alix',
 ])('does not silently infer an ambiguous or incomplete input: %s', text => {
   expect(readExplicitNotebookScores(notebook, text)).toBeNull();
+});
+
+
+it('preserves three places through dictation, entry, totals and reload', () => {
+  const commands = readExplicitNotebookScores(notebook, '1,125 point pour la question 2 ; 0.333 point pour la question 3');
+  const next = applyNotebookCommands(notebook, { needsClarification: false, commands });
+  expect(next.copies[1].points).toEqual({ b: 1.125, c: 0.333 });
+  expect(notebookTotal(next.copies[1])).toBe(1.458);
+  const xml = strFromU8(unzipSync(createGradebook(next))['xl/worksheets/sheet1.xml']);
+  expect(xml).toContain('<v>1.125</v>');
+  expect(xml).toContain('<v>0.333</v>');
+  expect(parseStoredNotebook(JSON.parse(JSON.stringify(next)), 'fixture')).toEqual(next);
+  const scaled = reweightNotebook(next, new Map([['b', 1]]));
+  expect(scaled.copies[1].points.b).toBe(0.563);
+  expect(parseStoredNotebook(JSON.parse(JSON.stringify(scaled)), 'fixture')).toEqual(scaled);
+  expect(reweightNotebook(scaled, new Map([['b', 2]])).copies[1].points.b).toBe(1.125);
 });

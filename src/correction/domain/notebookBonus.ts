@@ -18,15 +18,22 @@ export function eligible(book: Notebook, id: string) {
   return book.questions.filter(q => q.id !== id && q.maxPoints > 0 && !isBonus(book, q.id));
 }
 
+/** Keep the established cent grid unless a thousandth is actually needed. */
+export function bonusAllocationStep(book: Notebook, id: string, shares?: ReadonlyMap<string, number>) {
+  const maximum = book.questions.find(q => q.id === id)?.maxPoints ?? 0;
+  return [maximum, ...shares?.values() ?? []].some(v => Math.round(v * 100) / 100 !== v) ? 0.001 : 0.01;
+}
+
 export function suggestBonus(book: Notebook, id: string) {
   const complete = book.copies.filter(c => book.questions.every(q => Object.hasOwn(c.points, q.id)));
   const ranked = eligible(book, id).map(q => ({
     id: q.id, rate: sumGradeScores(complete.map(c => c.points[q.id])) / q.maxPoints,
   })).sort((a,b) => b.rate - a.rate);
-  const cents = Math.round((book.questions.find(q => q.id === id)?.maxPoints ?? 0) * 100);
+  const scale = Math.round(1 / bonusAllocationStep(book, id));
+  const cents = Math.round((book.questions.find(q => q.id === id)?.maxPoints ?? 0) * scale);
   const count = complete.length ? Math.min(2, ranked.length) : ranked.length;
   return new Map(ranked.map((q,i) => [q.id, i >= count ? 0 :
-    (Math.floor(cents / count) + Number(i < cents % count)) / 100]));
+    (Math.floor(cents / count) + Number(i < cents % count)) / scale]));
 }
 
 export function addBonus(book: Notebook, id: string, shares: ReadonlyMap<string, number>, capped = book.bonus?.capped ?? true): Notebook {
@@ -36,7 +43,7 @@ export function addBonus(book: Notebook, id: string, shares: ReadonlyMap<string,
   for (const [key, value] of shares) {
     const question = recipients.find(q => q.id === key);
     if (!question || !Number.isFinite(value) || value < 0 || normalizeGradeScore(value) !== value)
-      throw new Error('Indiquez des ajouts positifs ou nuls avec deux décimales au plus.');
+      throw new Error('Indiquez des ajouts positifs ou nuls avec trois décimales au plus.');
     if (value) changes.set(key, sumGradeScores([question.maxPoints, value]));
   }
   if (!source || isBonus(book, id) || !source.maxPoints || sumGradeScores([...shares.values()]) !== source.maxPoints)
