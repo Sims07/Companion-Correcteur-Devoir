@@ -16,7 +16,7 @@ export function GradebookForm({ selection, today, onCreate, onClose }: {
   const [year] = selection.year.split(' – ');
   const preferred = Number(year) + (today.slice(5, 7) < '09' ? 1 : 0);
   const date = preferred ? preferred + today.slice(4) : today;
-  return <Dialog title="Nouvelle correction" className="gradebook-dialog" onClose={onClose}>
+  return <Dialog title="Nouvelle correction" size="drawer" onClose={onClose}>
     <form className="gb-form" onSubmit={event => {
       event.preventDefault();
       setAttempted(true);

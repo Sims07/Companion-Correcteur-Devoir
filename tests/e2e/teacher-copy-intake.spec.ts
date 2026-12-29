@@ -125,6 +125,10 @@ test('the overview opens a large page viewer and persists multipage orientation 
   const viewer = page.locator('dialog.ds-dialog--viewer');
   await expect(viewer).toHaveAttribute('aria-label', 'Visualiseur de la page 1');
   await expect(viewer).toContainText('Page 1 / 2');
+  const viewerBounds = await viewer.boundingBox();
+  expect(viewerBounds!.height).toBeGreaterThan(200);
+  await expect(viewer.getByRole('button', { name: 'Fermer le visualiseur' })).toBeInViewport();
+  await expect(viewer.getByRole('button', { name: 'Page suivante' })).toBeInViewport();
   const image = viewer.getByRole('img', { name: 'Page 1 agrandie' });
   await expect.poll(() => image.evaluate((element: HTMLImageElement) => [element.naturalWidth, element.naturalHeight])).toEqual([8, 4]);
   await viewer.getByRole('button', { name: 'Tourner l’image à droite de 90 degrés' }).click();

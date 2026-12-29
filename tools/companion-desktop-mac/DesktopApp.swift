@@ -230,6 +230,10 @@ final class DesktopApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
                 do {
                     // A clean native installation starts in the default teacher notebook,
                     // unlike the advanced-browser fixtures that enable Laboratory.
+                    try await clickWhenReady("Nouvelle correction", exact: false)
+                    try await checkModal("Nouvelle correction", selector: "#gb-title", action: "Créer la correction")
+                    try await clickWhenReady("Supprimer")
+                    try await checkModal("Supprimer ce devoir ?", selector: ".ds-dialog__body p", action: "Annuler")
                     try await checkGeneralSettings()
                     try await clickWhenReady("Devoir de biologie")
                     try await clickWhenReady("Corriger avec l’IA")
@@ -275,6 +279,37 @@ final class DesktopApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
             """, contentWorld: .page)
         fputs("Synthetic UI diagnostic: " + String(describing: diagnostic) + "\n", stderr)
         throw ScanError.message("Missing UI action: " + label)
+    }
+    private func checkModal(_ label: String, selector: String, action: String) async throws {
+        for _ in 0..<100 {
+            let result = try? await web.callAsyncJavaScript("""
+                const dialog = document.querySelector('dialog[open].ds-dialog');
+                const title = dialog?.querySelector('h2');
+                const target = dialog?.querySelector(selector);
+                const button = [...(dialog?.querySelectorAll('button') || [])].find(e => e.textContent.trim() === action);
+                const close = dialog?.querySelector('button[aria-label="Fermer la fenêtre"]');
+                if (!dialog || title?.textContent !== label || !target || !button || !close) return false;
+                const bounds = dialog.getBoundingClientRect();
+                const surface = dialog.querySelector('.ds-dialog__surface').getBoundingClientRect();
+                function contained(element) {
+                    const r = element.getBoundingClientRect();
+                    return r.height > 10 && r.top >= bounds.top - 1 && r.bottom <= bounds.bottom + 1;
+                }
+                if (bounds.height < 120 || surface.height < 115 || bounds.top < -1 || bounds.bottom > innerHeight + 1) return false;
+                target.scrollIntoView({block: 'center'});
+                if (!contained(target) || !contained(title)) return false;
+                button.scrollIntoView({block: 'center'});
+                if (!contained(button) || !contained(title)) return false;
+                close.click();
+                return true;
+                """, arguments: ["label": label, "selector": selector, "action": action], contentWorld: .page)
+            if result as? Bool == true {
+                print("Native WebView modal: " + label + " visible, control and action reachable")
+                return
+            }
+            try await Task.sleep(nanoseconds: 200_000_000)
+        }
+        throw ScanError.message("Native modal collapsed or inaccessible: " + label)
     }
     private func checkGeneralSettings() async throws {
         try await clickWhenReady("Paramètres généraux")
