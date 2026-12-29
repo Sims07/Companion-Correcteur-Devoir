@@ -1,11 +1,11 @@
-import { useId, useSyncExternalStore, useState } from 'react';
+import { useEffect, useId, useSyncExternalStore, useState } from 'react';
 import { Button, Field, StatusNotice } from '../../../shared/ui/design-system/index.ts';
 import { formatWhisperDuration, MAX_AUDIO_BYTES, MAX_DICTATION_SECONDS, REFERENCE_DICTATION, type WhisperBackend, type WhisperModel, type WhisperRequest, type WhisperResponse } from '../../domain/localWhisperProbe.ts';
 
 type ProbeState = {
   phase: 'idle' | 'preparing' | 'ready' | 'permission' | 'recording' | 'transcribing' | 'done' | 'error';
   message: string; model?: WhisperModel; backend?: WhisperBackend; offline?: boolean;
-  preparationMs?: number; inferenceMs?: number; transcript?: string; audioUrl?: string;
+  startedAt?: number; preparationMs?: number; inferenceMs?: number; transcript?: string; audioUrl?: string;
 };
 let current: ProbeState = { phase: 'idle', message: 'Choisissez un modèle et préparez-le en ligne une première fois.' };
 const listeners = new Set<() => void>();
@@ -40,7 +40,7 @@ function post(request: WhisperRequest, transfer: Transferable[] = []) { worker?.
 function prepare(model: WhisperModel, backend: WhisperBackend, offline: boolean) {
   reset();
   const id = generation;
-  set({ phase: 'preparing', model, backend, offline, message: offline ? 'Rechargement du cache local…' : 'Chargement du modèle et du moteur…' });
+  set({ phase: 'preparing', startedAt: Date.now(), model, backend, offline, message: offline ? 'Rechargement du cache local…' : 'Chargement du modèle et du moteur…' });
   try {
     worker = new Worker(new URL('./localWhisper.worker.ts', import.meta.url), { type: 'module' });
     worker.onmessage = (event: MessageEvent<WhisperResponse>) => {
@@ -59,7 +59,7 @@ async function transcribe(blob: Blob, id: number) {
   if (id !== generation) return;
   if (!blob.size || blob.size > MAX_AUDIO_BYTES) { fail('Enregistrement vide ou trop volumineux.'); return; }
   releaseAudio();
-  set({ phase: 'transcribing', message: 'Décodage de l’audio et transcription…', transcript: undefined, inferenceMs: undefined, audioUrl: URL.createObjectURL(blob) });
+  set({ phase: 'transcribing', startedAt: Date.now(), message: 'Décodage de l’audio et transcription…', transcript: undefined, inferenceMs: undefined, audioUrl: URL.createObjectURL(blob) });
   let context: AudioContext | undefined;
   try {
     context = new AudioContext();
@@ -81,7 +81,7 @@ async function transcribe(blob: Blob, id: number) {
 async function record() {
   if (!worker || !['ready', 'done', 'error'].includes(current.phase)) return;
   const id = generation;
-  set({ phase: 'permission', message: 'Autorisez le microphone…' });
+  set({ phase: 'permission', startedAt: Date.now(), message: 'Autorisez le microphone…' });
   try {
     const acquired = await navigator.mediaDevices.getUserMedia({ audio: true });
     if (id !== generation) { acquired.getTracks().forEach(track => track.stop()); return; }
@@ -96,7 +96,7 @@ async function record() {
     capture.onerror = () => { if (id === generation) fail('Le microphone a interrompu l’enregistrement.'); };
     capture.start();
     timer = setTimeout(stopCapture, MAX_DICTATION_SECONDS * 1000);
-    set({ phase: 'recording', message: 'Écoute en cours (30 s maximum)…' });
+    set({ phase: 'recording', startedAt: Date.now(), message: 'Écoute en cours (30 s maximum)…' });
   } catch (error) { if (id === generation) fail(error instanceof Error ? error.message : 'Microphone indisponible.'); }
 }
 
@@ -109,6 +109,13 @@ export function LocalWhisperProbe() {
   const backendId = useId();
   const busy = ['preparing', 'permission', 'recording', 'transcribing'].includes(state.phase);
   const ready = state.phase === 'ready' || state.phase === 'done';
+  const [elapsed, setElapsed] = useState(0);
+  useEffect(() => {
+    if (!busy || !state.startedAt) return;
+    const start = state.startedAt;
+    const interval = setInterval(() => setElapsed(Date.now() - start), 500);
+    return () => clearInterval(interval);
+  }, [busy, state.startedAt]);
   return <details>
     <summary>POC : dictée Whisper sur le téléphone</summary>
     <p>Transcription sur cet appareil, sans Mac ni service d’IA distant. Utilisez uniquement des dictées fictives. Les modèles et le moteur sont téléchargés pour ce test.</p>
@@ -119,10 +126,17 @@ export function LocalWhisperProbe() {
     <Button variant="secondary" disabled={busy} onClick={() => prepare(model, backend, true)}>Tester depuis le cache</Button>{' '}
     {busy && <Button variant="secondary" onClick={() => reset()}>Annuler le test</Button>}
     <StatusNotice tone={state.phase === 'error' ? 'error' : state.phase === 'done' ? 'success' : 'info'}>{state.message}</StatusNotice>
+    {busy && <p>Durée de l’étape : {formatWhisperDuration(elapsed)}</p>}
     {state.preparationMs !== undefined && <p>Modèle {state.model}, moteur demandé {state.backend}, chargement : {formatWhisperDuration(state.preparationMs)}. Le cache reste susceptible d’être supprimé par iOS.</p>}
+    <p>Taille indicative au premier chargement : Tiny environ 70 Mo, Base environ 110 Mo (poids quantifiés et moteur, hors métadonnées). La mémoire d’exécution peut être plus importante.</p>
     <p>Phrase de référence : « {REFERENCE_DICTATION} »</p>
     <Button disabled={!ready} onClick={() => void record()}>Enregistrer une dictée</Button>{' '}
     {state.phase === 'recording' && <Button onClick={stopCapture}>Terminer l’enregistrement</Button>}
+    <Field label="Réutiliser un audio fictif" htmlFor={modelId + '-audio'}><input id={modelId + '-audio'} type="file" accept="audio/*,.wav,.m4a,.webm" disabled={!ready} onChange={event => {
+      const file = event.currentTarget.files?.[0];
+      event.currentTarget.value = '';
+      if (file && ready) void transcribe(file, generation);
+    }} /></Field>
     {state.transcript !== undefined && <p><strong>Transcription :</strong> {state.transcript || '(vide)'} · {formatWhisperDuration(state.inferenceMs ?? 0)}</p>}
     {state.audioUrl && <div><audio controls src={state.audioUrl} /><p><a download="dictee-fictive" href={state.audioUrl}>Exporter cet audio localement</a></p></div>}
     {!busy && <Button variant="secondary" onClick={() => reset()}>Effacer le test et libérer le modèle</Button>}

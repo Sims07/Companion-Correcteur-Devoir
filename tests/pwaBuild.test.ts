@@ -14,6 +14,7 @@ function buildFixture() {
   writeFileSync(join(directory, 'index.html'), '<html><script src="assets/main-a1.js"></script></html>');
   writeFileSync(join(directory, 'assets/main-a1.js'), 'console.log("app")');
   writeFileSync(join(directory, 'assets/theme-b2.css'), 'body {}');
+  writeFileSync(join(directory, 'assets/ort-wasm-simd-threaded-test.wasm'), 'optional runtime');
   writeFileSync(join(directory, 'assets/chat.json'), '{"private":"never cache"}');
   writeFileSync(join(directory, 'manifest.webmanifest'), '{"name":"Compagnon"}');
   writeFileSync(join(directory, 'icons/icon-192.png'), 'icon');
@@ -65,7 +66,11 @@ describe('PWA application shell', () => {
     let networkCalls = 0;
     let offline = false;
     const cachesMock = {
-      open: async () => ({ addAll: async (urls: string[]) => { cachedUrls = urls; } }),
+      open: async () => ({
+        addAll: async (urls: string[]) => { cachedUrls = urls; },
+        match: async (url: string) => cachedUrls.includes(url) ? cachedResponse : undefined,
+        put: async (url: string) => { cachedUrls.push(url); },
+      }),
       match: async (url: string) => cachedUrls.includes(url) ? cachedResponse : undefined,
       keys: async () => [],
       delete: async () => true,
@@ -85,6 +90,7 @@ describe('PWA application shell', () => {
     expect(cachedUrls).toContain(scope + 'index.html');
     expect(cachedUrls).toContain(scope + 'assets/main-a1.js');
     expect(cachedUrls).not.toContain(scope + 'assets/chat.json');
+    expect(cachedUrls).not.toContain(scope + 'assets/ort-wasm-simd-threaded-test.wasm');
 
     async function request(url: string, mode = 'cors', method = 'GET') {
       let result: Promise<Response> | undefined;
@@ -104,6 +110,12 @@ describe('PWA application shell', () => {
     expect(networkCalls).toBe(1);
     offline = true;
     expect(await request(scope, 'navigate')).toBe(cachedResponse);
+    offline = false;
+    const runtimeUrl = scope + 'assets/ort-wasm-simd-threaded-test.wasm';
+    expect(await request(runtimeUrl)).toBe(networkResponse);
+    expect(cachedUrls).toContain(runtimeUrl);
+    offline = true;
+    expect(await request(runtimeUrl)).toBe(cachedResponse);
   });
 
   it('keeps the production notebook, workbook and laboratory chunks available offline', () => {
