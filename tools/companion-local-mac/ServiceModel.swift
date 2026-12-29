@@ -16,6 +16,9 @@ final class LocalServiceModel: ObservableObject {
     @Published private(set) var host = localHost()
     @Published private(set) var voiceHTTPS = false
     @Published private(set) var whisper = false
+    @Published private(set) var whisperAutoUpdate = UserDefaults.standard.object(forKey: "whisperAutoUpdate") as? Bool ?? true
+    @Published private(set) var whisperUpdateMessage = "Vérification au prochain démarrage."
+    @Published private(set) var whisperUpdateBusy = false
     @Published private(set) var llm = false
     @Published private(set) var scanHTTPS = false
     @Published private(set) var rust = false
@@ -30,6 +33,7 @@ final class LocalServiceModel: ObservableObject {
     private var stopping: Set<LocalService> = []
     private var scanToken: String?
     private var started = false
+    private var whisperOutcome = ""
     private var pollTask: Task<Void, Never>?
     private var stdoutRemainder: [LocalService: String] = [:]
     private let bundledBuild = (Bundle.main.object(forInfoDictionaryKey: "ScanBuildNumber") as? String).flatMap(Int.init) ?? 0
@@ -86,6 +90,12 @@ final class LocalServiceModel: ObservableObject {
         }
     }
 
+    func setWhisperAutoUpdate(_ enabled: Bool) {
+        whisperAutoUpdate = enabled
+        UserDefaults.standard.set(enabled, forKey: "whisperAutoUpdate")
+        if !isOn(.voice) { whisperUpdateMessage = enabled ? "Vérification au prochain démarrage." : "Mise à jour automatique désactivée." }
+    }
+
     func start(_ kind: LocalService) {
         guard processes[kind] == nil, !status(kind).externallyRunning else { return }
         var env = ProcessInfo.processInfo.environment
@@ -96,6 +106,7 @@ final class LocalServiceModel: ObservableObject {
             script = LocalPaths.resource("Voice/Demarrer-Companion-LMStudio-HTTPS-Avec-Whisper.command")
             arguments = ["--session"]
             env["COMPANION_MANAGED_LAUNCH"] = "1"
+            env["COMPANION_UPDATE_WHISPER"] = whisperAutoUpdate ? "1" : "0"
         } else {
             guard let token = scanToken else {
                 set(kind, ServiceStatus(phase: .failed, message: "Jeton Scan indisponible."))
@@ -134,17 +145,29 @@ final class LocalServiceModel: ObservableObject {
                 guard let self, self.processes[kind] === p else { return }
                 self.processes[kind] = nil
                 self.stdoutRemainder[kind] = nil
+                if kind == .voice {
+                    self.whisperUpdateBusy = false
+                    if self.whisperUpdateMessage == "Vérification au démarrage…" {
+                        self.whisperUpdateMessage = "Vérification non terminée."
+                    }
+                }
                 let expected = self.stopping.remove(kind) != nil
                 let previous = self.status(kind)
                 let message = expected ? "" : (previous.message.isEmpty ? "Le service s’est arrêté (code \(code)). Consultez les journaux." : previous.message)
                 self.set(kind, ServiceStatus(phase: expected ? .stopped : .failed, message: message))
             }
         }
+        if kind == .voice {
+            whisperOutcome = ""
+            whisperUpdateBusy = true
+            whisperUpdateMessage = "Vérification au démarrage…"
+        }
         set(kind, ServiceStatus(phase: .starting, started: Date(), message: "Vérification des services…"))
         stdoutRemainder[kind] = ""
         processes[kind] = process
         do { try process.run() } catch {
             processes[kind] = nil
+            if kind == .voice { whisperUpdateBusy = false; whisperUpdateMessage = "Vérification non exécutée." }
             pipe.fileHandleForReading.readabilityHandler = nil
             set(kind, ServiceStatus(phase: .failed, message: error.localizedDescription))
         }
@@ -169,6 +192,22 @@ final class LocalServiceModel: ObservableObject {
         var lines = combined.components(separatedBy: .newlines)
         stdoutRemainder[kind] = String((lines.popLast() ?? "").suffix(4096))
         for line in lines {
+            if kind == .voice, line.hasPrefix("WHISPER_UPDATE:") {
+                let fields = line.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false)
+                if fields.count == 3, ["CHECK", "UPGRADE", "INFO", "START", "READY", "ERROR"].contains(String(fields[1])) {
+                    let stage = String(fields[1])
+                    let message = String(fields[2].prefix(250))
+                    if stage == "INFO" { whisperOutcome = message }
+                    if stage == "UPGRADE" { whisperOutcome = "" }
+                    whisperUpdateMessage = stage == "READY" && !whisperOutcome.isEmpty && !message.hasPrefix("Version précédente")
+                        ? message + " · " + whisperOutcome : message
+                    whisperUpdateBusy = !["READY", "ERROR"].contains(stage)
+                    if stage == "ERROR" {
+                        var value = status(.voice); value.message = whisperUpdateMessage; set(.voice, value)
+                    }
+                }
+                continue
+            }
             let lower = line.lowercased()
             guard !lower.contains("jeton"), !lower.contains("token"), !lower.contains("authorization") else { continue }
             let important = ["arrêt","erreur","absent","introuvable","impossible","sigkill","occupé","interrompu","échec","invalid","démarrez","requis"]
@@ -196,6 +235,10 @@ final class LocalServiceModel: ObservableObject {
             if value.phase == .stopping { return }
             if healthy {
                 value.phase = .ready; value.message = ""
+                if kind == .voice { whisperUpdateBusy = false }
+            } else if kind == .voice && whisperUpdateBusy && value.phase == .starting {
+                // A bounded Homebrew update/Whisper model load may exceed the ordinary 90s startup window.
+                value.message = whisperUpdateMessage
             } else if value.phase == .ready || value.phase == .degraded ||
                       Date().timeIntervalSince(value.started ?? Date()) > 90 {
                 value.phase = .degraded; value.message = "Un contrôle de disponibilité ne répond pas."

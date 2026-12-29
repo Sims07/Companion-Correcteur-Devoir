@@ -1,0 +1,146 @@
+import importlib.util
+import os
+import socket
+import sys
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import Mock, patch
+
+SOURCE = Path(os.environ.get("COMPANION_WHISPER_UPDATE_SCRIPT", Path(__file__).resolve().parents[2] / "tools/companion-local-mac/voice/whisper_update.py"))
+spec = importlib.util.spec_from_file_location("whisper_update", SOURCE)
+module = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(module)
+
+
+class UpdateTests(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.cellar = self.root / "Cellar" / "whisper.cpp"
+        self.data = self.root / "data"
+        self.data.mkdir()
+        self.old = self.make_binary("1.8.1")
+        self.new = self.make_binary("1.8.2")
+
+    def make_binary(self, version):
+        binary = self.cellar / version / "bin" / "whisper-server"
+        binary.parent.mkdir(parents=True)
+        binary.write_text("#!/bin/sh\nexit 0\n")
+        binary.chmod(0o700)
+        return binary.resolve()
+
+    def plan(self, outcomes, update=True, current=None, linked=None):
+        calls = []
+        def run(brew, args, timeout, capture=False):
+            calls.append(args)
+            return outcomes[tuple(args)]
+        result = module.choose_binaries(self.data, update, "/trusted/brew", str(current or self.old), run=run,
+                                       locate=lambda _: str(linked or self.new))
+        return result, calls
+
+    def base(self):
+        return {("--cellar", "whisper.cpp"): (0, str(self.cellar))}
+
+    def test_only_named_formula_is_upgraded_and_previous_binary_retained(self):
+        outcomes = {**self.base(), ("update",): (0, ""),
+                    ("outdated","--quiet","--formula","whisper.cpp"): (1,"whisper.cpp"),
+                    ("upgrade","--formula","whisper.cpp"): (0,"")}
+        result, calls = self.plan(outcomes)
+        self.assertEqual(result, (self.new, self.old, self.cellar))
+        self.assertEqual(calls, [list(key) for key in outcomes])
+        self.assertTrue(self.old.exists())
+
+    def test_offline_current_and_disabled_start_without_upgrade(self):
+        for outcomes, update in [
+            ({**self.base(), ("update",): (124, "")}, True),
+            ({**self.base(), ("update",): (0, ""), ("outdated","--quiet","--formula","whisper.cpp"):(0,"")}, True),
+            (self.base(), False),
+        ]:
+            result, calls = self.plan(outcomes, update)
+            self.assertEqual(result[0], self.old)
+            self.assertFalse(any(c[0] == "upgrade" for c in calls))
+
+    def test_external_binary_and_untrusted_state_are_not_used_for_upgrade(self):
+        outside = self.root / "whisper-server"
+        outside.write_text("test")
+        outside.chmod(0o700)
+        result, calls = self.plan(self.base(), current=outside)
+        self.assertEqual(result, (outside, None, None))
+        self.assertEqual(calls, [["--cellar","whisper.cpp"]])
+        (self.data / module.STATE).write_text('{"good": "' + str(outside) + '", "rejected": null}')
+        self.assertEqual(module.load_state(self.data, self.cellar), (None,None))
+
+    def test_failed_upgrade_keeps_previous_binary(self):
+        result, calls = self.plan({**self.base(), ("update",):(0,""),
+                                   ("outdated","--quiet","--formula","whisper.cpp"):(0,"whisper.cpp"),
+                                   ("upgrade","--formula","whisper.cpp"):(1,"")})
+        self.assertEqual(result[0], self.old)
+        self.assertIn(["upgrade","--formula","whisper.cpp"], calls)
+
+    def test_failed_start_uses_verified_previous_binary_and_remembers_rejection(self):
+        working = Mock()
+        start = Mock(side_effect=[None,working])
+        result = module.start_with_fallback(self.data,self.new,self.old,self.cellar,self.data/"model.bin",8081,start=start)
+        self.assertIs(result,working)
+        self.assertEqual([call.args[0] for call in start.call_args_list],[self.new,self.old])
+        self.assertEqual(module.load_state(self.data,self.cellar),(self.old,self.new))
+        result, _ = self.plan(self.base(),False,current=self.new)
+        self.assertEqual(result,(self.old,None,self.cellar))
+        again = module.start_with_fallback(self.data,*result,self.data/"model.bin",8081,start=Mock(return_value=working))
+        self.assertIs(again,working)
+        self.assertEqual(module.load_state(self.data,self.cellar),(self.old,self.new))
+
+    def test_no_success_claim_when_both_servers_fail(self):
+        start = Mock(return_value=None)
+        result = module.start_with_fallback(self.data,self.new,self.old,self.cellar,self.data/"model.bin",8081,start=start)
+        self.assertIsNone(result)
+        self.assertEqual(start.call_count,2)
+        self.assertFalse((self.data/module.STATE).exists())
+
+    def test_real_supervision_checks_health_and_stops_the_owned_process(self):
+        # No model download or Homebrew access: run a tiny synthetic local server
+        # through the same executable/health path and fail the candidate first.
+        self.old.write_text(f"#!{sys.executable}\n" + """from http.server import BaseHTTPRequestHandler, HTTPServer
+import sys
+class Handler(BaseHTTPRequestHandler):
+    def do_GET(self):
+        self.send_response(200 if self.path == "/health" else 404)
+        self.end_headers()
+    def log_message(self, *_):
+        pass
+HTTPServer(("127.0.0.1", int(sys.argv[sys.argv.index("--port")+1])), Handler).serve_forever()
+""")
+        self.new.write_text("#!/bin/sh\nexit 7\n")
+        with socket.socket() as sock:
+            sock.bind(("127.0.0.1",0))
+            port = sock.getsockname()[1]
+        def start(binary, model, passed_port):
+            return module.start_server(binary, model, passed_port, timeout=5)
+        process = module.start_with_fallback(self.data,self.new,self.old,self.cellar,self.data/"synthetic-model",port,start=start)
+        self.assertIsNotNone(process)
+        try:
+            self.assertIsNone(process.poll())
+            self.assertEqual(module.load_state(self.data,self.cellar),(self.old,self.new))
+        finally:
+            module.stop_process(process)
+        self.assertIsNotNone(process.poll())
+
+    def test_brew_options_guard_cleanup_and_do_not_use_sudo(self):
+        self.assertEqual(module.BREW_ENV["HOMEBREW_NO_INSTALL_CLEANUP"],"1")
+        self.assertEqual(module.BREW_ENV["HOMEBREW_NO_AUTOREMOVE"],"1")
+        self.assertEqual(module.BREW_ENV["HOMEBREW_NO_SUDO"],"1")
+        with patch.object(module.subprocess,"Popen") as popen:
+            process = popen.return_value
+            process.communicate.return_value = ("ok","")
+            process.returncode = 0
+            process.poll.return_value = 0
+            self.assertEqual(module.brew_command("/trusted/brew",["upgrade","--formula","whisper.cpp"],1,True),(0,"ok"))
+            self.assertEqual(popen.call_args.args[0],["/trusted/brew","upgrade","--formula","whisper.cpp"])
+            self.assertEqual(popen.call_args.kwargs["env"]["HOMEBREW_NO_INSTALL_CLEANUP"],"1")
+            self.assertTrue(popen.call_args.kwargs["start_new_session"])
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -59,6 +59,7 @@ struct ControlView: View {
                     serviceCard(.scan)
                 }
                 serverModeCard
+                whisperUpdateCard
                 updateCard
                 HStack {
                     DisclosureGroup("Journaux techniques", isExpanded: $showLogs) {
@@ -238,6 +239,25 @@ struct ControlView: View {
                     }
                 }.frame(maxWidth: .infinity, alignment: .leading)
             }
+        }
+        .padding(18)
+        .background(card, in: RoundedRectangle(cornerRadius: 14))
+        .overlay(RoundedRectangle(cornerRadius: 14).stroke(Color.black.opacity(0.11), lineWidth: 1))
+    }
+
+    private var whisperUpdateCard: some View {
+        HStack(alignment: .center, spacing: 16) {
+            VStack(alignment: .leading, spacing: 6) {
+                Text("Mise à jour de Whisper.cpp").font(.system(size: 19, weight: .semibold))
+                Text(model.whisperUpdateMessage)
+                    .font(.subheadline).foregroundStyle(secondary).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer()
+            if model.whisperUpdateBusy { ProgressView().controlSize(.small) }
+            Toggle("Au démarrage", isOn: Binding(get: { model.whisperAutoUpdate }, set: model.setWhisperAutoUpdate))
+                .toggleStyle(.switch).tint(green)
+                .disabled(model.whisperUpdateBusy)
+                .accessibilityLabel("Mettre à jour Whisper au démarrage")
         }
         .padding(18)
         .background(card, in: RoundedRectangle(cornerRadius: 14))

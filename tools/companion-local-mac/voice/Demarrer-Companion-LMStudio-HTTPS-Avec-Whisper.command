@@ -62,9 +62,9 @@ done
 
 lm_status="$(/usr/bin/curl --noproxy '*' -sS -o /dev/null -w '%{http_code}' --max-time 4 http://127.0.0.1:1234/v1/models || true)"
 [[ "$lm_status" == 200 || "$lm_status" == 401 ]] || die 'Démarrez le serveur local dans LM Studio (127.0.0.1:1234), chargez le modèle texte et relancez.'
-# Existing tools and certificates are not replaced. Do not trigger a system upgrade.
-# The control center must not install tools or download models without a
-# separate setup action. The existing installation is reused unchanged.
+# Existing certificates and models are not replaced. Only the dedicated
+# managed Whisper supervisor may explicitly upgrade whisper.cpp.
+# Missing tools/models still require the separate setup action.
 if [[ "${COMPANION_MANAGED_LAUNCH:-0}" == 1 ]]; then
   for tool in caddy whisper-server ffmpeg python3; do
     command -v "$tool" >/dev/null || die "Outil absent : $tool. Réutilisez le programme d’installation HTTPS/Whisper."
@@ -127,14 +127,23 @@ PY
 [[ -n "$COMPANION_VOICE_TOKEN" ]] || die 'Impossible de préparer le jeton du relais.'
 
 printf '\nChargement de Whisper…\n'
-whisper-server --host 127.0.0.1 --port "$COMPANION_WHISPER_PORT" --language fr --no-timestamps --model "$MODEL" &
+WHISPER_WAIT=75
+if [[ "${COMPANION_MANAGED_LAUNCH:-0}" == 1 ]]; then
+  [[ -r "$HERE/whisper_update.py" ]] || die 'Superviseur Whisper absent de l’application.'
+  UPDATE_ARGS=()
+  [[ "${COMPANION_UPDATE_WHISPER:-1}" == 1 ]] && UPDATE_ARGS=(--update)
+  WHISPER_WAIT=460 # Vérification bornée, mise à jour et au plus deux chargements.
+  python3 "$HERE/whisper_update.py" --data "$VOICE_DIR" --model "$MODEL" --port "$COMPANION_WHISPER_PORT" "${UPDATE_ARGS[@]+"${UPDATE_ARGS[@]}"}" &
+else
+  whisper-server --host 127.0.0.1 --port "$COMPANION_WHISPER_PORT" --language fr --no-timestamps --model "$MODEL" &
+fi
 PIDS+=("$!")
-for ((i=0;i<75;i++)); do
+for ((i=0;i<WHISPER_WAIT;i++)); do
   kill -0 "${PIDS[0]}" 2>/dev/null || die 'Whisper s’est arrêté avant de charger le modèle.'
   if /usr/bin/curl --noproxy '*' -fsS --max-time 2 "http://127.0.0.1:$COMPANION_WHISPER_PORT/health" >/dev/null 2>&1; then break; fi
   sleep 1
 done
-[[ "$i" -lt 75 ]] || die 'Whisper n’a pas signalé qu’il était prêt.'
+[[ "$i" -lt "$WHISPER_WAIT" ]] || die 'Whisper n’a pas signalé qu’il était prêt.'
 
 python3 "$HERE/relay.py" &
 PIDS+=("$!")

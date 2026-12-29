@@ -65,7 +65,7 @@ class NativeScope(unittest.TestCase):
                 self.assert_flags([path], scan_transport=True, desktop=True)
 
     def test_control_center_and_bundled_whisper_require_native_build_only(self):
-        for path in ("tools/companion-local-mac/ServiceCore.swift", "tools/voice-relay/relay.py",
+        for path in ("tools/companion-local-mac/ServiceCore.swift", "tools/companion-local-mac/voice/whisper_update.py", "tools/voice-relay/relay.py",
                      "services/scan-server/macos/Demarrer-Companion-Scan.command",
                      "services/scan-server/README.md"):
             with self.subTest(path=path):
