@@ -22,6 +22,7 @@ export function VoiceNotebookScaleEditor({ notebook, onApply, renderLauncher, in
 }) {
   const [bonus, openBonus] = useState<string | null>(null);
   const { questions } = notebook;
+  const [running,setRunning] = useState(false);
   const [assisted, setAssisted] = useState(false);
   const ids = useId();
   const [selection,setSelection] = useState<number[] | null>(null);
@@ -84,7 +85,7 @@ export function VoiceNotebookScaleEditor({ notebook, onApply, renderLauncher, in
       actions={assisted ? <>
         <span className="target-note">Aucune note modifiée.</span>
         <Button variant="quiet" onClick={close}>Annuler</Button>
-        <Button key="preview" disabled={!selection} onClick={event => {
+        <Button key="preview" disabled={!selection || running} onClick={event => {
           event.preventDefault();
           if (!selection) return;
           setValues(selection.map(value => String(value).replace('.', ',')));
@@ -105,12 +106,12 @@ export function VoiceNotebookScaleEditor({ notebook, onApply, renderLauncher, in
       </>}>
       <div className="ds-action-group scale-modes">
         <Button ref={manual} variant="quiet" aria-pressed={!assisted} onClick={() => setAssisted(false)}>Manuel</Button>
-        <Button variant="quiet" aria-pressed={assisted} onClick={() => setAssisted(true)}>Objectif de moyenne</Button>
+        <Button variant="quiet" aria-pressed={assisted} onClick={() => setAssisted(true)}>Objectif de moyenne{running && !assisted && ' · Calcul en cours'}</Button>
         {questions.length > 1 && <Button variant="quiet" onClick={() => { close(); openBonus(''); }}>Questions bonus</Button>}
       </div>
       {notebook.bonus && <p>Les {number.format(bonusMaximum(notebook))} points bonus sont conservés. Le total hors bonus reste fixe.</p>}
       <div hidden={!assisted}>
-        <TargetAverage visible={assisted} key={notebook.revision} notebook={notebook} onSelection={setSelection} />
+        <TargetAverage visible={assisted} key={notebook.revision} notebook={notebook} onSelection={setSelection} onRunning={setRunning} />
       </div>
       {!assisted && <div className="scale-columns">
       <form id={ids + '-form'} className="voice-results-scale-editor" onSubmit={apply}>

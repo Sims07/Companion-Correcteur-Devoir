@@ -1575,3 +1575,30 @@ test('bonus questions preview, reject an incomplete transfer, save and undo', as
   await dialog.getByRole('button',{name:'Confirmer le retrait'}).click();
   await expect(page.getByRole('region',{name:'Détail des notes'})).toContainText('10 / 20');
 });
+
+test('deep searches prove the average and bonus before the teacher applies anything', async ({page}) => {
+  await page.goto('/');
+  await openNotebook(page);
+  await addCopy(page,'Mia');
+  for (const [label,value] of [[firstPoint,'8'],[secondPoint,'0'],[/3\. /,'2']] as const) {
+    await page.getByLabel(label).fill(value);
+    await page.getByLabel(label).press('Enter');
+  }
+  await page.getByRole('button',{name:'Résultats détaillés'}).click();
+  await page.getByRole('button',{name:'Ajuster le barème'}).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button',{name:'Objectif de moyenne'}).click();
+  const run = dialog.getByRole('button',{name:'Rechercher une meilleure solution'});
+  await run.click();
+  await expect(dialog.getByText('Solution optimale démontrée.')).toBeVisible();
+  await expect(dialog.getByText('Objectif atteint au centième.')).toBeVisible();
+  await dialog.getByRole('button',{name:'Questions bonus'}).click();
+  await dialog.getByRole('button',{name:/Raisonnement/}).click();
+  await run.click();
+  await expect(dialog.getByText('Solution optimale démontrée.')).toBeVisible();
+  await expect(dialog.getByLabel(/Ajout pour Connaissances/)).toHaveValue('7');
+  await dialog.getByLabel(/Ajout pour Connaissances/).fill('6');
+  await expect(dialog.getByText('Solution optimale démontrée.')).toHaveCount(0);
+  await dialog.getByRole('button',{name:'Annuler'}).click();
+  await expect(page.getByRole('row',{name:/Mia/})).toContainText('10 / 20');
+});

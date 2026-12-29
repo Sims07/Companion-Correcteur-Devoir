@@ -1,3 +1,4 @@
+import { DeepSearch, useDeepSearch } from './DeepSearch.tsx';
 import { useState } from 'react';
 import { Button, Checkbox, Dialog, StatusNotice, TextInput } from '../../shared/ui/design-system/index.ts';
 import { sumGradeScores } from '../../shared/domain/scorePrecision.ts';
@@ -11,6 +12,7 @@ const fmt = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 2, useGroupi
 export function BonusEditor({ book, initial, apply, close }: {
   book: Notebook; initial: string; apply: (next: Notebook) => void; close: () => void;
 }) {
+  const deep = useDeepSearch();
   const [id, select] = useState(initial);
   const [undo, setUndo] = useState(false);
   const [capped, cap] = useState(book.bonus?.capped ?? true);
@@ -20,6 +22,7 @@ export function BonusEditor({ book, initial, apply, close }: {
   }
   const [values, edit] = useState(() => proposal(id));
   function choose(key: string, remove = false) {
+    deep.clear();
     select(key);
     setUndo(remove);
     edit(proposal(key));
@@ -44,7 +47,7 @@ export function BonusEditor({ book, initial, apply, close }: {
     subtitle="Chaque étudiant garde ses points. Répartissez le maximum de la question sur les autres questions."
     actions={<>
       <Button variant="secondary" onClick={close}>Annuler</Button>
-      <Button disabled={!next || next === book} onClick={() => {
+      <Button disabled={deep.running || !next || next === book} onClick={() => {
         if (!next) return;
         try { apply(next); } catch (e) { fail(e instanceof Error ? e.message : 'Enregistrement impossible. Réessayez.'); }
       }}>{undo ? 'Confirmer le retrait' : 'Appliquer les bonus'}</Button>
@@ -54,12 +57,12 @@ export function BonusEditor({ book, initial, apply, close }: {
         <h3>Choisir la question</h3>
         <div className="ds-action-group">
           {book.questions.map((q,i) => <Button key={q.id} variant={id === q.id ? 'primary' : 'secondary'}
-            disabled={!q.maxPoints || isBonus(book,q.id) || !eligible(book,q.id).length}
+            disabled={deep.running || !q.maxPoints || isBonus(book,q.id) || !eligible(book,q.id).length}
             aria-pressed={id === q.id} onClick={() => choose(q.id === id ? '' : q.id)}>
             {q.numero ?? i+1} · {q.label} · {fmt(q.maxPoints)} pts{isBonus(book,q.id) && ' bonus'}
           </Button>)}
         </div>
-        {last && <Button variant="quiet" onClick={() => choose('',true)}>
+        {last && <Button variant="quiet" disabled={deep.running} onClick={() => choose('',true)}>
           Retirer le dernier bonus · {book.questions.find(q => q.id === last.id)?.label}
         </Button>}
         {undo && <p>Le barème précédant ce bonus sera rétabli, y compris les pondérations modifiées depuis.</p>}
@@ -71,14 +74,20 @@ export function BonusEditor({ book, initial, apply, close }: {
           {recipients.map(q => <div className="scale-line" key={q.id}>
             <span>{q.label} · {fmt(q.maxPoints)} pts</span>
             <span>{Number.isFinite(shares.get(q.id)) ? fmt(q.maxPoints + shares.get(q.id)!) : '—'}</span>
-            <TextInput inputMode="decimal" aria-label={'Ajout pour ' + q.label} value={values[q.id]}
-              onChange={event => edit({ ...values, [q.id]: event.currentTarget.value })} />
+            <TextInput disabled={deep.running} inputMode="decimal" aria-label={'Ajout pour ' + q.label} value={values[q.id]}
+              onChange={event => { deep.clear(); edit({ ...values, [q.id]: event.currentTarget.value }); }} />
           </div>)}
           <span aria-live="polite">Répartis · {fmt(sumGradeScores([...shares.values()]))} / {fmt(source.maxPoints)}</span>
-          <Button variant="quiet" onClick={() => choose(id)}>Rétablir la proposition</Button>
+          <Button variant="quiet" disabled={deep.running} onClick={() => choose(id)}>Rétablir la proposition</Button>
         </>}
-        {!undo && <Checkbox checked={capped} onChange={() => cap(!capped)}>Plafonner la note à {fmt(results.max)} / {fmt(results.max)}</Checkbox>}
+        {!undo && <Checkbox disabled={deep.running} checked={capped} onChange={() => { deep.clear(); cap(!capped); }}>Plafonner la note à {fmt(results.max)} / {fmt(results.max)}</Checkbox>}
         {next && <strong>Barème · {fmt(results.max)} + {fmt(bonusMaximum(next))} pts bonus</strong>}
+        {source && results.completed > 0 && next && <>
+          {deep.phase === 'ready' && <small>Proposition rapide ou modifiée · Optimalité non vérifiée</small>}
+          <DeepSearch search={deep} launch={() => deep.start({ mode:'bonus', book, id, capped, initial:shares }, scenario => {
+            edit(Object.fromEntries(book.questions.map((q,i) => [q.id,fmt(scenario.values[i]-q.maxPoints)])));
+          })} />
+        </>}
         {(warning || error) && <StatusNotice tone="error">{warning || error}</StatusNotice>}
       </section>
       {next && next !== book && <ScaleImpact notebook={book} changes={new Map()} preview={next} />}

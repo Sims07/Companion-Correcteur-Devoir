@@ -1,3 +1,4 @@
+import { DeepSearch, useDeepSearch } from './DeepSearch.tsx';
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { Button, Checkbox, DesignSystemSelect, StatusNotice, TextInput } from '../../shared/ui/design-system/index.ts';
 import { sumGradeScores } from '../../shared/domain/scorePrecision.ts';
@@ -7,7 +8,7 @@ import type { Notebook } from '../domain/voiceNotebook.ts';
 
 const fmt = new Intl.NumberFormat('fr-FR',{minimumFractionDigits:2,maximumFractionDigits:2}).format;
 
-export function TargetAverage({ notebook, onSelection, visible = true }: { visible?:boolean; notebook:Notebook; onSelection:(values:number[] | null) => void }) {
+export function TargetAverage({ notebook, onSelection, onRunning, visible = true }: { onRunning?: (running:boolean) => void; visible?:boolean; notebook:Notebook; onSelection:(values:number[] | null) => void }) {
   const before = normalizedResults(notebook);
   const total = sumGradeScores(notebook.bonus?.steps[0].before ?? notebook.questions.map(q => q.maxPoints));
   const points = (v:number) => v.toLocaleString('fr-FR',{maximumFractionDigits:2});
@@ -21,14 +22,19 @@ export function TargetAverage({ notebook, onSelection, visible = true }: { visib
   const active = useRef<Worker | null>(null);
   const goal = Number(target.replace(',','.'));
   const valid = /^\d{1,2}([.,]\d{1,2})?$/.test(target.trim()) && goal <= 20;
-  const busy = status === 'busy';
+  const deep = useDeepSearch();
+  useEffect(() => {
+    onRunning?.(deep.running);
+    return () => onRunning?.(false);
+  },[deep.running,onRunning]);
+  const busy = status === 'busy' || deep.running;
   useEffect(() => () => { active.current?.terminate(); active.current = null; },[]);
   useEffect(() => {
-    if (!busy) return;
+    if (status !== 'busy') return;
     const start = Date.now();
     const timer = setInterval(() => setSeconds(Math.floor((Date.now()-start)/1000)),1000);
     return () => clearInterval(timer);
-  },[busy]);
+  },[status]);
 
   function stop(next:typeof status) {
     active.current?.terminate();
@@ -36,6 +42,7 @@ export function TargetAverage({ notebook, onSelection, visible = true }: { visib
     setStatus(next);
   }
   function reset() {
+    deep.clear();
     onSelection(null);
     setResults(null);
     setSelected(0);
@@ -110,23 +117,34 @@ export function TargetAverage({ notebook, onSelection, visible = true }: { visib
         </DesignSystemSelect>
       </label>
       <small className="target-help">Exemple · 5 → {points(5+constraints.step)} → {points(5+2*constraints.step)} pts</small>
-      {busy ? <Button variant="secondary" onClick={() => stop('cancelled')}>Arrêter</Button> :
+      {status === 'busy' ? <Button variant="secondary" onClick={() => stop('cancelled')}>Arrêter</Button> :
         (status === 'failed' || status === 'cancelled') && <Button variant="outline" disabled={!ready} onClick={search}>Relancer la recherche</Button>}
     </section>
     <section className="target-controls">
       <h3>{results?.length ? results.length === 1 ? '1 scénario possible' : results.length+' scénarios possibles' : 'Scénarios'}</h3>
       {matched && <StatusNotice tone="info">La moyenne souhaitée est déjà atteinte au centième.</StatusNotice>}
       {conflict && <StatusNotice tone="warning">Pour viser moins de {fmt(before.average)} / 20, décochez « Ne diminuer aucune note » ou augmentez la moyenne souhaitée.</StatusNotice>}
-      {busy && <p role="status">Comparaison des barèmes · {seconds} s</p>}
+      {status === 'busy' && <p role="status">Comparaison des barèmes · {seconds} s</p>}
       {status === 'failed' && <StatusNotice tone="error">Échec du calcul local. Relancez la recherche.</StatusNotice>}
       {status === 'cancelled' && <StatusNotice tone="info">Recherche arrêtée. Aucune note modifiée.</StatusNotice>}
       {!results && status === 'idle' && ready && <p role="status">Recherche automatique des ajustements…</p>}
-      {results && !results.length && <StatusNotice tone="warning">Aucune amélioration trouvée parmi les barèmes testés. Essayez un autre nombre de points ou modifiez les contraintes.</StatusNotice>}
+      {results && ready && <>
+        {deep.phase === 'ready' && <small>Recherche rapide · Optimalité non vérifiée</small>}
+        <DeepSearch search={deep} target={goal} launch={() => {
+          deep.start({ mode:'average', book:notebook, options:{ ...constraints,target:goal } }, scenario => {
+            setResults(scenario.count ? [scenario] : []);
+            setSelected(0);
+            onSelection(scenario.count ? scenario.values : null);
+          });
+        }} />
+        {deep.phase !== 'ready' && <Button variant="quiet" disabled={deep.running} onClick={search}>Revenir à la recherche rapide</Button>}
+      </>}
+      {results && !results.length && deep.phase !== 'done' && !deep.running && <StatusNotice tone="warning">Aucune amélioration trouvée parmi les barèmes testés. Essayez un autre nombre de points ou modifiez les contraintes.</StatusNotice>}
       {results && results.length > 0 && <>
         {fmt(results[0].average) === fmt(goal) ? <p className="visually-hidden" role="status">Objectif atteint au centième.</p> :
           <p role="status">Objectif de {fmt(goal)} / 20 non atteint. Meilleure moyenne trouvée avec ces contraintes · {fmt(results[0].average)} / 20 (écart de {fmt(Math.abs(goal-results[0].average))} pt).</p>}
         {results.map((scenario,i) => <label key={i} className="target-card" data-selected={selected === i}>
-          <input type="radio" name={field+'-scenario'} checked={selected === i}
+          <input type="radio" disabled={deep.running} name={field+'-scenario'} checked={selected === i}
             onChange={() => { setSelected(i); onSelection(scenario.values); }} />
           <span className="target-choice">
             <span className="target-line"><strong>{i+1}. Modifier {scenario.count === 1 ? 'une question' : scenario.count+' questions'}</strong>
