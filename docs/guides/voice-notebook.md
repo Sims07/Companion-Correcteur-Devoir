@@ -319,3 +319,30 @@ précédant le dernier bonus et annule les changements de poids intervenus depui
 La recherche de moyenne conserve les bonus et le total hors bonus.
 Le PDF depuis le carnet distingue la note ajustée et la correction initiale pour
 les copies complètes. Les corrections archivées restent intactes.
+
+## Vérifier si une proposition est optimale
+
+Dans **Ajuster le barème**, choisissez **Objectif de moyenne** ou **Questions bonus**.
+La proposition rapide reste disponible par défaut. Pour vérifier si une meilleure
+solution existe, cliquez sur **Rechercher une meilleure solution**. Le calcul se
+déroule sur votre appareil, sur les copies terminées. Il peut durer plusieurs
+minutes, voire beaucoup plus sur un grand devoir ou avec un total variable.
+
+- **Moyenne**. Companion cherche la moyenne la plus proche de la cible sur 20,
+  avant arrondi de la moyenne affichée. Les notes de chaque question sont arrondies
+  au centième comme dans le carnet. Les poids positifs évoluent par multiples du
+  pas choisi en restant strictement positifs, jusqu’à 10 000 points par question.
+  Les questions à zéro et les bonus sont fixes. À écart égal, Companion minimise
+  successivement le nombre de baisses, le nombre de questions modifiées, la somme
+  des changements de poids en valeur absolue et le plus grand gain individuel.
+- **Bonus**. Companion répartit le maximum de la question au centième entre les
+  autres questions actives, de manière à maximiser la moyenne après application
+  du plafond choisi. Tous les points peuvent aller à une seule question.
+  La répartition saisie sert de point de départ. Le professeur peut la modifier
+  après le calcul, ce qui retire la mention d’optimalité.
+
+**Arrêter et conserver la proposition** garde le dernier résultat reçu, sans
+garantie d’optimalité. **Solution optimale démontrée** signifie que le calcul
+a exclu toute meilleure solution selon les règles ci-dessus. Une cible exacte
+peut être inaccessible, même si la moyenne affichée paraît identique au centième.
+La pertinence pédagogique du barème reste à vérifier avant de l’appliquer.

@@ -44,3 +44,54 @@ it('blocks duplicate searches, ignores late responses and allows retry after fai
     vi.unstubAllGlobals();
   }
 });
+
+it('retains the best intermediate result across tabs, ignores late proofs and resets on input change', async () => {
+  const notebook = createNotebook('ds',['a','b'].map(id => ({id,label:id,maxPoints:10})));
+  notebook.copies = [{id:'m',label:'Mia',points:{a:8,b:2}}];
+  const workers: FakeWorker[] = [];
+  class FakeWorker {
+    constructor() { workers.push(this); }
+    postMessage = vi.fn();
+    terminate = vi.fn();
+    onerror!: () => void;
+    onmessage!: (event:{data:unknown}) => void;
+  }
+  vi.useFakeTimers();
+  vi.stubGlobal('Worker',FakeWorker);
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  const select = vi.fn();
+  const button = (name:string) => Array.from(host.querySelectorAll('button')).find(b => b.textContent === name)!;
+  const render = (visible:boolean) => root.render(<TargetAverage visible={visible} notebook={notebook} onSelection={select} />);
+  const best = { values:[11.5,8.5], average:10.9, count:2, gain:0.9, losses:0, movement:300 };
+  try {
+    await act(async () => render(true));
+    await act(async () => vi.advanceTimersByTimeAsync(400));
+    await act(async () => workers[0].onmessage({data:[]}));
+    await act(async () => { const run = button('Rechercher une meilleure solution'); run.click(); run.click(); });
+    expect(workers).toHaveLength(2);
+    await act(async () => render(false));
+    await act(async () => workers[1].onmessage({data:{best, done:false}}));
+    await act(async () => render(true));
+    expect(host.textContent).toContain('Vérification de l’optimalité');
+    await act(async () => button('Arrêter et conserver la proposition').click());
+    expect(workers[1].terminate).toHaveBeenCalledOnce();
+    await act(async () => workers[1].onmessage({data:{best,done:true}}));
+    expect(select).toHaveBeenLastCalledWith(best.values);
+    expect(host.textContent).toContain('Optimalité non démontrée');
+    await act(async () => button('Relancer la recherche approfondie').click());
+    await act(async () => workers[2].onerror());
+    expect(host.textContent).toContain('Calcul interrompu');
+    await act(async () => button('Relancer la recherche approfondie').click());
+    await act(async () => workers[3].onmessage({data:{best,done:true}}));
+    expect(host.textContent).toContain('Cible exacte inaccessible');
+    expect(host.textContent).toContain('Solution optimale démontrée');
+    await act(async () => button('+').click());
+    expect(host.textContent).not.toContain('Solution optimale démontrée');
+  } finally {
+    await act(async () => root.unmount());
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});

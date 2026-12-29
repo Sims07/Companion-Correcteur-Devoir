@@ -42,3 +42,4 @@ Les ADR documentent le pourquoi des décisions durables. La date de formalisatio
 | [ADR-0034](0034-continuity-native-shell-poc.md) | Prototype Continuité et enveloppe macOS | Proposé |
 | [ADR-0035](0035-macos-desktop-wrapper.md) | Enveloppe macOS du Compagnon | Proposé |
 | [ADR-0036](0036-notebook-bonus.md) | Questions bonus du carnet | Proposé |
+| [ADR-0037](0037-scale-search.md) | Vérification locale des propositions de barème | Proposé |

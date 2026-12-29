@@ -157,6 +157,7 @@
     "tests/domain/questionSuccessRates.test.ts",
     "tests/domain/rubricDictation.test.ts",
     "tests/domain/scaleImpact.test.ts",
+    "tests/domain/scaleSearch.test.ts",
     "tests/domain/subcriterionVerification.test.ts",
     "tests/domain/systemOneCoverage.test.ts",
     "tests/domain/systemOneReviewTriage.test.ts",
