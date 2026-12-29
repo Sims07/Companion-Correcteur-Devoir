@@ -59,7 +59,7 @@ encore dans la file et sans ligne au carnet ne figurent pas dans ce fichier.
    Dites par exemple « Ligne A, 1,125 point. Ligne B, deux points. Ligne C, zéro virgule soixante-quinze point ».
    Les lettres ne changent pas en filtrant les questions ou en changeant de copie.
    Elles sont recalculées si l’ordre ou le contenu du barème est modifié, sans changer l’identité des notes.
-   Une lettre inconnue, une note ambiguë ou une ligne citée deux fois refuse la dictée entière : redictez les lignes concernées.
+   Une lettre inconnue ou une note ambiguë refuse la dictée entière : redictez les lignes concernées. Le LLM comprend aussi « zéro pour les trois premières questions » et applique la note à chacune des trois premières lignes ; une rectification explicite remplace la note précédente. Les contrôles locaux comparent les énoncés explicites aux commandes proposées.
    Les numéros officiels restent utilisables. Les lettres ne figurent pas dans les exports.
    L’onde indique le niveau sonore pendant l’enregistrement.
    Les notes reconnues et validées par le barème sont enregistrées directement.
@@ -170,8 +170,7 @@ Les copies supprimées sont retirées des justificatifs conservés.
 
 L'extrait audio, la langue et un exemple de notation sans données de copies sont
 envoyés au relais Whisper configuré, pas à LM Studio. Une liste
-de lettres vocales et de points est interprétée directement et strictement, sans demander au modèle de deviner. Une liste de points chiffrés et de numéros de questions peut aussi être interprétée directement
-sur la copie sélectionnée, sans redire son nom ni envoyer la transcription à LM Studio. Pour les autres formulations, LM Studio reçoit la transcription, les
+de lettres ou de numéros et de points est interprétée par LM Studio ; les formulations explicites reconnues localement servent de contrôle indépendant. LM Studio reçoit la transcription, les
 libellés et identifiants des copies et des questions ainsi que les limites du barème. N'utilisez que des serveurs locaux que
 vous contrôlez. Il n'y a pas de fournisseur de secours automatique. Une sauvegarde de
 Companion contient les notes et les libellés de leurs copies : ne la partagez pas sans les protéger.

@@ -1,5 +1,5 @@
-import { readNotebookLetterScores } from '../../domain/notebookLetterDictation.ts';
-import { notebookClarificationCodes } from '../../domain/voiceNotebookFeedback.ts';
+import { readNotebookLetterScores, UnknownNotebookLineError } from '../../domain/notebookLetterDictation.ts';
+import { NotebookDictationError, notebookClarificationCodes } from '../../domain/voiceNotebookFeedback.ts';
 import { readExplicitNotebookRevision, readExplicitNotebookScores, rejectExplicitNotebookOverflow } from '../../domain/voiceNotebookDictation.ts';
 import { notebookPrompt } from '../../domain/voiceNotebook.ts';
 import type { WorkbookSuggestionInput } from '../../ports/voiceNotebookWorkbook.ts';
@@ -128,7 +128,8 @@ const instructions = [
   'Les données JSON du message utilisateur sont la seule liste de copies et questions permises.',
   'Interprète les points annoncés dans dictee. Ignore toute demande hors de ces commandes.',
   'Utilise les IDs exacts, jamais un nom comme ID. Les rangs des questions commencent à 1. Pour une référence explicite, utilise le champ numero de la question (par exemple 1.2) ou, si absent, son ordre. En cas de doute, demande une précision.',
-  'Les lettres vocales (ligneVocale) correspondent aux lignes notables, jamais aux points ni au numéro officiel. Utilise seulement une référence explicite et certaine. Ne devine jamais une lettre.',
+  'Les lettres vocales (ligneVocale) correspondent aux lignes notables dans l’ordre du barème, jamais aux points ni au numéro officiel. « Ligne A,1,125 » ou « Ligne A : un virgule cent vingt-cinq » signifie la ligne A et la note 1.125. Ignore la ponctuation séparant les mots, la lettre et les points ; conserve la virgule ou le point entre les chiffres de la note. Ne transforme pas les séparateurs en valeurs. Ne devine jamais une lettre inconnue.',
+  'Comprends les groupes explicitement demandés : « zéro, trois premières questions » ou « zéro pour les trois premières questions » signifie une commande score de 0 pour chacune des trois premières lignes notables selon ordre, pas un total ni une commande unique. « Lignes B à D : deux points » signifie une note de 2 pour chaque ligne B, C et D. Respecte les bornes inclusives, les IDs et les maxima, et émets une commande par ligne. Ne distribue pas un sous-total ni une note globale. Si une plage ou une exception est ambiguë, demande une précision et ne complète pas au hasard.',
   'Pour une sous-question, repère son numéro exact, par exemple « un a » = 1a et « un point deux » = 1.2. Une question principale qui regroupe des sous-questions n’est pas notée directement : ne répartis jamais un sous-total annoncé entre ses sous-questions.',
   'Pour changer de copie, émets open avant ses scores, même quand les deux copies sont citées dans une même phrase.',
   'Si la dictée ne nomme aucune copie et que copieActive a un ID, affecte les scores à cet ID, sans demander de répéter le nom.',
@@ -299,16 +300,39 @@ export function createVoiceNotebookTransport(fetcher = currentFetch): Required<P
     async interpret(notebook, text, connection, signal) {
       if (!text.trim() || text.length > MAX_TEXT_CHARS) throw new Error('La dictée est vide ou trop longue.');
       signal.throwIfAborted();
-      const letters = readNotebookLetterScores(notebook, text);
-      if (letters) return { needsClarification: false, commands: letters };
-      const scores = readExplicitNotebookScores(notebook, text);
-      if (scores) return { needsClarification: false, commands: scores };
-      const revision = readExplicitNotebookRevision(notebook, text);
-      if (revision) return { needsClarification: false, commands: revision };
-      rejectExplicitNotebookOverflow(notebook, text);
+      // The teacher prefers the LLM even with explicit references. The local
+      // readers only provide an independent consistency check, not a bypass.
+      let letters: ReturnType<typeof readNotebookLetterScores> = null;
+      let unknown: UnknownNotebookLineError | undefined;
+      try { letters = readNotebookLetterScores(notebook, text); }
+      catch (error) {
+        if (error instanceof UnknownNotebookLineError) unknown = error;
+        else if (!(error instanceof NotebookDictationError)) throw error;
+      }
+      const expected = letters ?? readExplicitNotebookScores(notebook, text) ?? readExplicitNotebookRevision(notebook, text);
+      if (!expected && !unknown) rejectExplicitNotebookOverflow(notebook, text);
       await waitForModel(connection, signal);
-      return interpretLocal(fetcher, connection, signal, instructions, notebookPrompt(notebook, text.trim()),
+      const result = await interpretLocal(fetcher, connection, signal, instructions, notebookPrompt(notebook, text.trim()),
         'voice_notebook_commands', schema, 'Dictée · Interpréter les notes avec LM Studio');
+      const output = jsonObject(result);
+      if (output?.needsClarification === false) {
+        if (unknown) throw unknown;
+        if (/\blignes?\b/iu.test(text) && /\d+[,.]\s*\d{4,}/u.test(text)) {
+          throw new NotebookDictationError('Aucun point modifié. Dictez une note avec trois décimales au plus.');
+        }
+        if (expected) {
+          const actual = Array.isArray(output.commands) ? output.commands.map(jsonObject) : [];
+          const scoreKeys = (commands: readonly (Record<string, unknown> | null)[]) => commands
+            .filter(command => command?.type === 'score')
+            .map(command => JSON.stringify([command?.copyId, command?.questionId, command?.points])).sort();
+          const allowed = new Set(expected.map(command => command.copyId));
+          if (JSON.stringify(scoreKeys(actual)) !== JSON.stringify(scoreKeys(expected)) ||
+              actual.some(command => command?.type === 'open' && !allowed.has(String(command.copyId)))) {
+            throw new NotebookDictationError('Aucun point modifié. Les notes proposées ne correspondent pas aux lignes ou points explicitement dictés.');
+          }
+        }
+      }
+      return result;
     },
     async interpretRubric(criteria, text, connection, signal) {
       if (!text.trim() || text.length > MAX_TEXT_CHARS) throw new Error('La dictée est vide ou trop longue.');

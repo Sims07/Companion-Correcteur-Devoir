@@ -29,6 +29,7 @@ describe('letter aliases for gradeable rows', () => {
     expect(next('Pour Camille, ligne bé deux ligne C zéro virgule zéro cinq ligne A A trois et demi').copies[0].points)
       .toEqual({'rubric-1':2,'rubric-2':0.05,'rubric-26':3.5});
     expect(next('Ligne A un virgule un deux cinq').copies[1].points).toEqual({'rubric-0':1.125});
+    expect(next('Ligne A,1,125 ; ligne B, virgule 1, virgule 375').copies[1].points).toEqual({'rubric-0':1.125,'rubric-1':1.375});
   });
   it('accepts explicit score-first references as well', () => {
     expect(next('1,125 point pour la ligne A ; et deux points pour la ligne B.').copies[1].points)
@@ -40,7 +41,7 @@ describe('letter aliases for gradeable rows', () => {
   });
   it.each([
     'Ligne A, 1,1255 point', 'Ligne XZ, 2 points', 'Ligne A : -1', 'Ligne A : −1', 'Ligne A 2 points, ligne A 3 points',
-    'Ligne A, 2 points, ligne E', 'Ligne A ou B, 2 points', 'ligne A,125', 'Ligne B, 2 ?',
+    'Ligne A, 2 points, ligne E', 'Ligne A ou B, 2 points', 'Ligne B, 2 ?',
     'Ligne A 2 points pour la question 2', 'Pour Inconnu, ligne A trois',
     'Ligne A 2 points et je passe à Camille', 'ligne FOO 2 points', 'Ligne A 1, ligne B 2 ou 3',
   ])('does not silently write a malformed or ambiguous turn: %s', text => {

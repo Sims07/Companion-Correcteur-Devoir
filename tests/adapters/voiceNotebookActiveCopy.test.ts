@@ -10,10 +10,14 @@ const notebook = addNotebookCopy(addNotebookCopy(createNotebook('synthetic', [
 ]), 'id-a', 'Copie A'), 'id-b', 'Copie B');
 const connection = { endpoint: 'https://test.example.invalid', model: 'test', token: '' };
 const signal = new AbortController().signal;
+const modelReply = (commands: object[]) => Response.json({
+  choices: [{ finish_reason:'stop', message:{ content:JSON.stringify({needsClarification:false,clarificationReason:null,commands}) } }],
+});
+const award = (copyId:string, questionId:string, points:number) => ({type:'score',copyId,questionId,points});
 
 describe('dictation on the selected copy', () => {
-  it('proposes four explicit scores locally without changing another copy or saving the notes', async () => {
-    const fetcher = vi.fn<typeof fetch>();
+  it('gets four explicit scores from the model without changing another copy or saving the notes', async () => {
+    const fetcher = vi.fn<typeof fetch>(async () => modelReply([award('id-b','rubric-a',2),award('id-b','rubric-b',1.5),award('id-b','rubric-c',0),award('id-b','rubric-d',3)]));
     const result = await createVoiceNotebookTransport(fetcher).interpret(notebook,
       '2 points pour la question 1, 1,5 point pour la question 2, 0 point pour la question 3 et 3 points pour la question 4.',
       connection, signal);
@@ -21,7 +25,7 @@ describe('dictation on the selected copy', () => {
     expect(proposal.copies[1].points).toEqual({ 'rubric-a': 2, 'rubric-b': 1.5, 'rubric-c': 0, 'rubric-d': 3 });
     expect(proposal.copies[0].points).toEqual({});
     expect(notebook.copies[1].points).toEqual({});
-    expect(fetcher).not.toHaveBeenCalled();
+    expect(fetcher).toHaveBeenCalledOnce();
   });
 
   it.each(['Mila', 'Milah'])('replaces the requested score on %s and preserves both copies before confirmation', async name => {
@@ -29,7 +33,7 @@ describe('dictation on the selected copy', () => {
       { id: 'mila', label: 'Mila', points: { 'rubric-a': 3, 'rubric-b': 1 } },
       notebook.copies[1],
     ] };
-    const fetcher = vi.fn<typeof fetch>();
+    const fetcher = vi.fn<typeof fetch>(async () => modelReply([{type:'open',copyId:'mila'},award('mila','rubric-a',2)]));
     const result = await createVoiceNotebookTransport(fetcher).interpret(start,
       `Pour la copie de ${name}, finalement je vais mettre deux points pour la question 1.`, connection, signal);
     const proposal = applyNotebookCommands(start, result);
@@ -37,7 +41,7 @@ describe('dictation on the selected copy', () => {
     expect(proposal.copies[0].points).toEqual({ 'rubric-a': 2, 'rubric-b': 1 });
     expect(proposal.copies[1].points).toEqual({});
     expect(start.copies[0].points['rubric-a']).toBe(3);
-    expect(fetcher).not.toHaveBeenCalled();
+    expect(fetcher).toHaveBeenCalledOnce();
   });
 
   it('asks the teacher to choose instead of guessing between matching spoken names', async () => {
@@ -58,11 +62,11 @@ describe('dictation on the selected copy', () => {
   });
 
   it('keeps rubric validation for local proposals', async () => {
-    const fetcher = vi.fn<typeof fetch>();
+    const fetcher = vi.fn<typeof fetch>(async () => modelReply([award('id-b','rubric-a',6)]));
     const result = await createVoiceNotebookTransport(fetcher).interpret(notebook,
       '6 points pour la question 1', connection, signal);
     expect(() => applyNotebookCommands(notebook, result)).toThrow(/6 points hors barème \(maximum : 4 points\)/);
-    expect(fetcher).not.toHaveBeenCalled();
+    expect(fetcher).toHaveBeenCalledOnce();
   });
 
   it.each([
@@ -84,11 +88,27 @@ describe('dictation on the selected copy', () => {
   });
 });
 
-it('reads line letters locally and refuses an ambiguous letter without invoking LM Studio', async () => {
-  const fetcher = vi.fn<typeof fetch>();
+it('uses the LLM for letters and checks the explicit answer before saving', async () => {
+  const fetcher = vi.fn<typeof fetch>(async () => modelReply([award('id-b','rubric-a',1.125),award('id-b','rubric-c',.25)]));
   const port = createVoiceNotebookTransport(fetcher);
-  const result = await port.interpret(notebook,'Ligne A, 1,125 point, ligne C, zéro virgule vingt-cinq point.',connection,signal);
+  const result = await port.interpret(notebook,'Ligne A,1,125 point, ligne C, zéro virgule vingt-cinq point.',connection,signal);
   expect(applyNotebookCommands(notebook,result).copies[1].points).toEqual({'rubric-a':1.125,'rubric-c':0.25});
+  const payload = JSON.parse(String(fetcher.mock.calls[0][1]?.body));
+  expect(JSON.parse(payload.messages[1].content).questions.map((q:{ligneVocale:string})=>q.ligneVocale)).toEqual(['A','B','C','D']);
+  fetcher.mockResolvedValueOnce(modelReply([award('id-b','rubric-a',1),award('id-b','rubric-d',2)]));
   await expect(port.interpret(notebook,'Ligne A, 1 point, ligne Z, 2 points',connection,signal)).rejects.toThrow(/Aucun point modifié/);
-  expect(fetcher).not.toHaveBeenCalled();
+  fetcher.mockResolvedValueOnce(modelReply([award('id-b','rubric-b',1.125)]));
+  await expect(port.interpret(notebook,'Ligne A,1,125',connection,signal)).rejects.toThrow(/ne correspondent pas/);
+  expect(fetcher).toHaveBeenCalledTimes(3);
+  expect(notebook.copies[1].points).toEqual({});
+});
+
+it('lets the model interpret groups and a mixture of natural phrases and letters', async () => {
+  const fetcher = vi.fn<typeof fetch>(async () => modelReply([award('id-b','rubric-a',0),award('id-b','rubric-b',0),award('id-b','rubric-c',0),award('id-b','rubric-d',1.125)]));
+  const result = await createVoiceNotebookTransport(fetcher).interpret(notebook,
+    'Zéro pour les trois premières questions, 1,125 pour la ligne D.',connection,signal);
+  expect(applyNotebookCommands(notebook,result).copies[1].points).toEqual({'rubric-a':0,'rubric-b':0,'rubric-c':0,'rubric-d':1.125});
+  const payload = JSON.parse(String(fetcher.mock.calls[0][1]?.body));
+  expect(payload.messages[0].content).toContain('trois premières questions');
+  expect(fetcher).toHaveBeenCalledOnce();
 });

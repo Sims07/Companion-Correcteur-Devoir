@@ -37,6 +37,7 @@ function integerText(text: string) {
 function fractionalText(text: string): string | undefined {
   if (/^\d{1,3}$/.test(text)) return text;
   const tokens = text.split(' ');
+  if (tokens.length > 8) return undefined;
   const digits = tokens.map(token => simpleNumbers.indexOf(token));
   if (digits.length <= 3 && digits.every(digit => digit >= 0 && digit <= 9)) return digits.join('');
   // A leading zero in the fractional part is meaningful.
@@ -49,7 +50,11 @@ function fractionalText(text: string): string | undefined {
 
 function pointsFromText(text: string): number | undefined {
   if (/^\s*[-−+]/u.test(text)) return undefined;
-  const clean = cleanNumbers(text.replace(/\s+points?\s*$/iu, ''));
+  const clean = cleanNumbers(text
+    .replace(/\s*[,;:]\s*(?=\b(?:virgule|points?)\b)/giu, ' ')
+    .replace(/\b(virgule|point)\b\s*[,;:]\s*/giu, '$1 ')
+    .replace(/(?<=\d)\s*([.,])\s*(?=\d)/gu, '$1')
+    .replace(/\s+points?\s*$/iu, ''));
   if (/^\d{1,5}(?:[.,]\d{1,3})?$/.test(clean)) return Number(clean.replace(',', '.'));
   const half = /^(.+) et demi[e]?$/.exec(clean);
   if (half) {
@@ -68,16 +73,18 @@ function pointsFromText(text: string): number | undefined {
 
 const nameKey = (text: string) => text.trim().replace(/\s+/g, ' ').toLocaleLowerCase('fr');
 const trimFinalSeparator = (text: string) => text.trim().replace(/\s+et$/iu, '').trim().replace(/[.;,]+$/, '').trim();
-const trimLeadingSeparator = (text: string) => text.trim().replace(/^[.;,]+\s+/u, '').replace(/^et\s+/iu, '').trim();
+const trimLeadingSeparator = (text: string) => text.trim().replace(/^[.;,]+\s*/u, '').replace(/^et\s+/iu, '').trim();
+
+export class UnknownNotebookLineError extends NotebookDictationError {}
 
 function fail(hint: string): never {
   throw new NotebookDictationError('Aucun point modifié. ' + hint + ' Dites par exemple « ligne A, 1,125 point ».');
 }
 
 /**
- * Explicit line aliases are read locally against the displayed leaf list. If the
- * teacher uses the word "ligne", do not delegate an incomplete/ambiguous list
- * to a generative model that could guess a different question or score.
+ * An independent check of a fully explicit list against the displayed leaf order.
+ * Free formulations are interpreted by the local LLM; this parser never writes
+ * a score. A directly recognized unknown line is a separate error.
  */
 export function readNotebookLetterScores(notebook: Notebook, text: string): Command[] | null {
   if (!/\blignes?\b/iu.test(text)) return null;
@@ -104,15 +111,15 @@ export function readNotebookLetterScores(notebook: Notebook, text: string): Comm
     const spelling = match[1].toLocaleLowerCase('fr');
     const alias = phoneticLetters[spelling] ?? spelling.replace(/[ -]/g,'').toUpperCase();
     const question = byAlias.get(alias);
-    if (!question) fail('La ligne citée ne figure pas dans le barème.');
+    if (!question) throw new UnknownNotebookLineError('Aucun point modifié. La ligne citée ne figure pas dans le barème.');
     if (used.has(question.id)) fail('Une ligne a été citée plusieurs fois.');
     used.add(question.id);
     let value: string;
     if (lineFirst) {
       const after = input.slice(match.index+match[0].length, matches[i+1]?.index);
-      // A comma introducing a score is distinct from a decimal comma.
-      if (/^\s*,\d/u.test(after)) fail('La séparation entre la lettre et la note est ambiguë.');
-      value = trimFinalSeparator(after.replace(/^\s*[:,]\s*/u, ''));
+      // Punctuation next to a letter is a separator, even without whitespace.
+      // Punctuation between two digits remains part of the numeric value.
+      value = trimFinalSeparator(after.replace(/^(?:\s*[,;:.]\s*|\s*virgule\b\s*)+/iu, ''));
     } else {
       const previous = i ? matches[i-1].index + matches[i-1][0].length : 0;
       const before = trimLeadingSeparator(input.slice(previous, match.index));
