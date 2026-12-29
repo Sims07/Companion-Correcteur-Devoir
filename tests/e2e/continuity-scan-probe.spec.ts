@@ -179,3 +179,57 @@ test('native shell import creates a multipage copy and persists it without AI', 
   await expect(cards).toHaveCount(1);
   await expect(cards.first()).toContainText('2 pages');
 });
+
+test('local Whisper probe prepares a chosen backend, cancels and retries in the Laboratory', async ({ page }) => {
+  await page.addInitScript(() => {
+    const OriginalWorker = window.Worker;
+    class FakeWhisperWorker {
+      onmessage?: (event: { data: unknown }) => void;
+      onerror?: (event: ErrorEvent) => void;
+      private stopped = false;
+      postMessage(request: {kind: string; offline: boolean}) {
+        if (request.kind === 'transcribe') {
+          setTimeout(() => { if (!this.stopped) this.onmessage?.({data:{kind:'transcript',text:'Deux points à la première.',elapsed:123}}); }, 100);
+          return;
+        }
+        setTimeout(() => {
+          if (!this.stopped) this.onmessage?.({data: request.offline
+            ? {kind: 'error', message: 'Fichier absent du cache local'}
+            : {kind: 'prepared', elapsed: 420}});
+        }, 1000);
+      }
+      terminate() { this.stopped = true; }
+    }
+    window.Worker = new Proxy(OriginalWorker, {
+      construct(target, args) {
+        return String(args[0]).includes('localWhisper.worker') ? new FakeWhisperWorker() : Reflect.construct(target, args);
+      },
+    });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Laboratoire' }).click();
+  await openCustomTests(page);
+  const probe = page.locator('details').filter({ has: page.getByText('POC : dictée Whisper sur le téléphone', { exact: true }) });
+  await probe.locator('summary').click();
+  await probe.getByLabel('Moteur').selectOption('wasm');
+  await probe.getByRole('button', {name:'Préparer en ligne'}).click();
+  await expect(probe.getByRole('button', {name:'Préparer en ligne'})).toBeDisabled();
+  await probe.getByRole('button', {name:'Annuler le test'}).click();
+  await expect(probe.getByRole('status')).toContainText('Test arrêté');
+  await probe.getByRole('button', {name:'Tester depuis le cache'}).click();
+  await expect(probe.getByRole('alert')).toContainText('Fichier absent du cache local');
+  await probe.getByRole('button', {name:'Préparer en ligne'}).click();
+  await expect(probe.getByRole('button', {name:'Enregistrer une dictée'})).toBeEnabled();
+  await expect(probe.getByText('moteur demandé wasm', {exact:false})).toBeVisible();
+  // Valid short silent PCM WAV, no personal voice and no remote inference.
+  const pcm = Buffer.alloc(44 + 16000);
+  pcm.write('RIFF', 0); pcm.writeUInt32LE(pcm.length - 8, 4); pcm.write('WAVEfmt ', 8);
+  pcm.writeUInt32LE(16, 16); pcm.writeUInt16LE(1, 20); pcm.writeUInt16LE(1, 22);
+  pcm.writeUInt32LE(16000, 24); pcm.writeUInt32LE(32000, 28); pcm.writeUInt16LE(2, 32);
+  pcm.writeUInt16LE(16, 34); pcm.write('data', 36); pcm.writeUInt32LE(16000, 40);
+  await probe.getByLabel('Réutiliser un audio fictif').setInputFiles({name:'fixture.wav', mimeType:'audio/wav', buffer:pcm});
+  await expect(probe.getByRole('status')).toContainText('Transcription locale terminée');
+  await expect(probe.locator('p').filter({ hasText: 'Transcription : Deux points à la première.' })).toBeVisible();
+  await probe.getByRole('button', {name:'Effacer le test et libérer le modèle'}).click();
+  await expect(probe.getByRole('button', {name:'Enregistrer une dictée'})).toBeDisabled();
+});
