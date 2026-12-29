@@ -291,6 +291,7 @@
     "tests/visionTruncationRegression.test.ts"
   ],
   "evaluation": [
+    "tests/localWhisperProbe.test.ts",
     "tests/adapters/ai/blindDiagramGraphClient.test.ts",
     "tests/adapters/ai/decisionQuestionAlignment.integration.test.ts",
     "tests/adapters/ai/decisionStressProtocol.integration.test.ts",
