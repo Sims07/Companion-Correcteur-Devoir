@@ -92,7 +92,7 @@ import { Button, Checkbox, Field, TextArea, TextInput } from './design-system/in
 
 ## Fenêtres modales
 
-Les dialogues standard et larges conservent une hauteur intrinsèque : ne pas appliquer une hauteur en pourcentage à leur surface intérieure lorsque le parent n’a pas de hauteur définie. Les visions plein écran et tiroirs à hauteur explicite gardent leur remplissage. Le corps défile indépendamment des en-têtes et actions ; le plafond utilise `vh` comme repli et `dvh` lorsque disponible. La recette native vérifie également que les Paramètres généraux et la sauvegarde restent accessibles.
+Le composant partagé dimensionne en pixels les quatre variantes (compact, large, visualiseur et tiroir) à partir de la hauteur réelle du viewport et du contenu. Cela évite les fenêtres réduites à un trait dans certains WKWebView ; aucune feuille métier ne doit imposer une hauteur en pourcentage ou utiliser `dvh` sur ces surfaces. Les en-têtes et actions restent visibles, le corps défile. Les parcours navigateur contrôlent la géométrie, le redimensionnement et les actions, et la recette macOS ouvre notamment Nouvelle correction, une confirmation et les Paramètres généraux.
 
 ## Visibilité des actions
 

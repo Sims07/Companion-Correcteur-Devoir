@@ -73,6 +73,15 @@ test('native shell import creates a multipage copy and persists it without AI, i
   const cards = page.locator('.copy-overview-grid .correction-series-card');
   await expect(cards).toHaveCount(1, {timeout:30000});
   await expect(cards.first()).toContainText('2 pages');
+  const previews = page.locator('.teacher-copy-pages-details');
+  await previews.evaluate((details: HTMLDetailsElement) => { details.open = true; });
+  await previews.getByRole('button', { name: /Agrandir la page 1 de/ }).click();
+  const viewer = page.getByRole('dialog', { name: 'Visualiseur de la page 1' });
+  await expect(viewer.getByRole('button', { name: 'Fermer le visualiseur' })).toBeInViewport();
+  await expect(viewer.getByRole('button', { name: 'Page suivante' })).toBeInViewport();
+  expect((await viewer.boundingBox())!.height).toBeGreaterThan(200);
+  await viewer.getByRole('button', { name: 'Fermer le visualiseur' }).click();
+  await expect(viewer).toHaveCount(0);
   await page.reload();
   await expect(cards).toHaveCount(1);
   await expect(cards.first()).toContainText('2 pages');

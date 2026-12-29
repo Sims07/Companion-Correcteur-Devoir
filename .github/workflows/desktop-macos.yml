@@ -16,6 +16,7 @@ jobs:
       scan_native: ${{ steps.plan.outputs.scan_native }}
       scan_transport: ${{ steps.plan.outputs.scan_transport }}
       desktop: ${{ steps.plan.outputs.desktop }}
+      modal_compatibility: ${{ steps.plan.outputs.modal_compatibility }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,8 +29,16 @@ jobs:
         run: |
           if [ "$EVENT_NAME" = "workflow_dispatch" ]; then
             python3 scripts/native_ci_scope.py --full
+            echo "modal_compatibility=true" >> "$GITHUB_OUTPUT"
           else
             python3 scripts/native_ci_scope.py --base "$BASE_SHA"
+            # Run the older Intel WebKit smoke only on shared dialog/layout changes.
+            files="$(git diff --name-only "$BASE_SHA" HEAD 2>/dev/null || echo .github/workflows/desktop-macos.yml)"
+            if grep -Eq '^src/shared/ui/design-system/(components/Dialog\.tsx|controls\.css)$|^src/correction/ui/(GradebookForm\.tsx|gradebook\.css)$|^tools/companion-desktop-mac/DesktopApp\.swift$|^\.github/workflows/desktop-macos\.yml$' <<< "$files"; then
+              echo "modal_compatibility=true" >> "$GITHUB_OUTPUT"
+            else
+              echo "modal_compatibility=false" >> "$GITHUB_OUTPUT"
+            fi
           fi
   macos:
     needs: scope
@@ -48,3 +57,15 @@ jobs:
           name: compagnon-desktop-macos
           path: ${{ runner.temp }}/desktop/Compagnon-macOS.zip
           retention-days: 90
+
+  modal-compatibility-intel:
+    needs: scope
+    if: needs.scope.outputs.modal_compatibility == 'true'
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: bash tools/companion-desktop-mac/build-macos.sh "$RUNNER_TEMP/desktop-intel"

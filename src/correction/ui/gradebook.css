@@ -84,8 +84,6 @@
 .gradebook .gb-marks th:first-child { position:sticky; left:0; text-align:left; background:var(--ds-color-surface-subtle); }
 .gb-marks tfoot { background:var(--ds-book-mint); color:var(--ds-book-teal); font-weight:bold; }
 .gb-form { display:grid; gap:16px; }
-dialog.gradebook-dialog { margin:0 0 0 auto; height:100dvh; max-height:100dvh; }
-.gradebook-dialog .ds-dialog__surface { height:100%; }
 @media(max-width:1100px) {
   .gb-sheet { padding:18px 14px 24px 32px; }
   .gb-list .gb-actions { min-width:136px; }

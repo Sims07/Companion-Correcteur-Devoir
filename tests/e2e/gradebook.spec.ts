@@ -922,3 +922,49 @@ test('carnet mobile · exemple identifiable et quatre rubriques réparties sur d
   await expect(page.locator('.voice-shortcut')).toBeHidden();
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
 });
+
+
+test('all notebook modal variants have definite usable heights in a short desktop window and after resize', async ({ page }) => {
+  await page.setViewportSize({ width: 1152, height: 560 });
+  await page.goto('/');
+  // Reproduce the collapsed intrinsic-size behavior: only a dialog with the
+  // shared explicit pixel sizing can escape this rule.
+  await page.addStyleTag({ content: 'dialog.ds-dialog[open]:not([style*="--ds-dialog-height"]) { height: 0 !important; min-height: 0 !important; }' });
+  const create = page.getByRole('button', { name: /Nouvelle correction/ });
+  await create.focus();
+  await create.click();
+  const drawer = page.getByRole('dialog', { name: 'Nouvelle correction' });
+  await expect(drawer).toHaveClass(/ds-dialog--drawer/);
+  const field = drawer.getByLabel('Intitulé du devoir');
+  await expect(field).toBeInViewport();
+  await field.fill('Recette modale fictive');
+  const submit = drawer.getByRole('button', { name: 'Créer la correction' });
+  await submit.scrollIntoViewIfNeeded();
+  await expect(submit).toBeInViewport();
+  await expect(drawer.getByRole('heading', { name: 'Nouvelle correction' })).toBeInViewport();
+  let bounds = await drawer.boundingBox();
+  expect(bounds!.height).toBeGreaterThan(300);
+  expect(bounds!.y + bounds!.height).toBeLessThanOrEqual(561);
+  expect(Math.abs(bounds!.x + bounds!.width - 1152)).toBeLessThan(3);
+  await page.setViewportSize({ width: 1152, height: 700 });
+  await expect.poll(async () => (await drawer.boundingBox())!.height).toBeGreaterThan(650);
+  await submit.click();
+  await expect(drawer).toHaveCount(0);
+  await expect(page.getByLabel('Intitulé de la question 1')).toBeVisible();
+  await page.getByRole('navigation', { name: 'Fil d’Ariane' }).getByRole('button', { name: 'Mon carnet de notes' }).click();
+  await page.getByRole('group', { name: 'Actions pour Recette modale fictive' }).getByRole('button', { name: 'Supprimer', exact: true }).click();
+  const compact = page.getByRole('dialog', { name: 'Supprimer ce devoir ?' });
+  bounds = await compact.boundingBox();
+  expect(bounds!.height).toBeGreaterThan(150);
+  await expect(compact.getByRole('button', { name: 'Annuler' })).toBeInViewport();
+  await compact.getByRole('button', { name: 'Annuler' }).click();
+  await page.getByRole('button', { name: 'Paramètres généraux' }).click();
+  const wide = page.getByRole('dialog', { name: 'Paramètres généraux' });
+  await expect(wide.getByRole('heading', { name: 'Paramètres généraux' })).toBeInViewport();
+  const configuration = wide.getByRole('button', { name: 'Exporter la configuration' });
+  await configuration.scrollIntoViewIfNeeded();
+  await expect(configuration).toBeInViewport();
+  await expect(wide.getByRole('button', { name: 'Fermer la fenêtre' })).toBeInViewport();
+  await wide.getByRole('button', { name: 'Fermer la fenêtre' }).click();
+  await expect(wide).toHaveCount(0);
+});
