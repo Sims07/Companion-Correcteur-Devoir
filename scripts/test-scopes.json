@@ -526,6 +526,7 @@
     "tests/python/test_benchmark_prompt_cache.py"
   ],
   "shared": [
+    "tests/adapters/configurationTransfer.test.ts",
     "tests/e2e/continuity-scan-probe.spec.ts",
     "tests/e2e/scan-relay.spec.ts",
     "tests/python/test_native_ci_scope.py",

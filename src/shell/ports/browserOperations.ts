@@ -1,6 +1,8 @@
 import type { NetworkInspection } from '../../shared/ports/networkInspection.ts';
 import type { LocalBackup, BackupSummary, RestoreMode, RestoreSummary, LargeBackupInspection, LargeBackupProgress } from '../../shared/domain/backupContracts.ts';
 
+import type { ConfigurationTransfer } from './configurationTransfer.ts';
+
 export interface BackupOperations {
   createLocalBackup(): Promise<LocalBackup>;
   parseLocalBackup(text: string): LocalBackup;
@@ -16,5 +18,6 @@ export interface BackupOperations {
 export interface BrowserOperations {
   network: NetworkInspection;
   backup: BackupOperations;
+  configuration: ConfigurationTransfer;
   requestPersistentStorage(): Promise<'granted' | 'denied' | 'unsupported'>;
 }

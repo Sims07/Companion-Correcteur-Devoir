@@ -4,6 +4,8 @@ import { AiConfigurationFields } from '../../../shared/ui/components/AiConfigura
 import { observedConfiguration } from '../../../shared/ui/components/aiConfigurationPresentation.ts';
 import { AiProfileManager } from '../../../shared/ui/components/AiProfileManager.tsx';
 import { EvaluationProfilesDialog } from '../../../evaluation/ui/components/EvaluationProfilesDialog.tsx';
+import { useScanBatchState } from '../scan/PhoneCopyImport.tsx';
+import { isScanBusy } from '../scan/scanBatchTask.ts';
 import { WorkspaceSettings } from '../WorkspaceSettings.tsx';
 import { Button, Dialog, StatusNotice } from '../../../shared/ui/design-system/index.ts';
 import type { WorkspaceBindings } from '../workspaceBindings.ts';
@@ -11,11 +13,11 @@ import type { WorkspaceBindings } from '../workspaceBindings.ts';
 export function WorkspaceDialogs({
   workspaceRoute, browserNavigation, notebookControls, teacherWorkspace, modelSettings, services,
   teacherModels, evaluationWorkspace, correctionProgress, modelProfiles, connectionForm, profileEditor,
-  assignmentLifecycle, queueViewer,
+  assignmentLifecycle, queueViewer, operationStop,
 }: Pick<WorkspaceBindings,
   'workspaceRoute' | 'browserNavigation' | 'notebookControls' | 'teacherWorkspace' | 'modelSettings' | 'services' |
   'teacherModels' | 'evaluationWorkspace' | 'correctionProgress' | 'modelProfiles' | 'connectionForm' |
-  'profileEditor' | 'assignmentLifecycle' | 'queueViewer'
+  'profileEditor' | 'assignmentLifecycle' | 'queueViewer' | 'operationStop'
 >) {
   const {
     showWorkspaceSettings, workspacePreferences, setShowWorkspaceSettings, interfaceMode,
@@ -38,6 +40,7 @@ export function WorkspaceDialogs({
     modelEvaluationResults,
   } = evaluationWorkspace;
   const { busy } = correctionProgress;
+  const scanBusy = isScanBusy(useScanBatchState());
   const {
     createNewAiModelProfile, applyAiModelProfile, copyTeacherConnectionToLaboratory, saveAiModelProfile,
     deleteAiModelProfiles, deleteAiModelProfile,
@@ -48,7 +51,7 @@ export function WorkspaceDialogs({
   const { removeSeriesCopy } = queueViewer;
 
   return <>
-      {showWorkspaceSettings && <WorkspaceSettings preferences={workspacePreferences}
+      {showWorkspaceSettings && <WorkspaceSettings preferences={workspacePreferences} importDisabled={busy || pilotBusy || radarAutoBusy || connectingAi || operationStop.hasRunningCorrections || scanBusy}
         onChange={updateWorkspacePreferences} onClose={() => setShowWorkspaceSettings(false)}
         onOpenAiSettings={compactNotebook ? () => { setShowWorkspaceSettings(false); setShowAiSettings(true); } : undefined} />}
       {interfaceMode === 'diagnostic' && managingEvaluationProfiles && <EvaluationProfilesDialog

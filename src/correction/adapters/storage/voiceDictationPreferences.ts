@@ -3,8 +3,8 @@ import type { VoiceDictationPreferences, VoiceDictationSettings } from '../../po
 type LocalStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 // Keys are project-scoped on a shared GitHub Pages origin, but intentionally
 // outside the Compagnon backup namespace (these settings belong to this device).
-const PREFERENCES = 'sims07/companion-correcteur-devoir/voice-preferences/v1';
-const RELAY_SECRET = 'sims07/companion-correcteur-devoir/voice-relay-secret/v1';
+export const VOICE_PREFERENCES_KEY = 'sims07/companion-correcteur-devoir/voice-preferences/v1';
+export const VOICE_RELAY_SECRET_KEY = 'sims07/companion-correcteur-devoir/voice-relay-secret/v1';
 
 function object(raw: string | null): Record<string, unknown> | null {
   if (!raw) return null;
@@ -34,11 +34,11 @@ export function createVoiceDictationPreferences(storage: LocalStorage): VoiceDic
   return {
     load() {
       try {
-        const saved = object(storage.getItem(PREFERENCES));
+        const saved = object(storage.getItem(VOICE_PREFERENCES_KEY));
         if (!saved) return null;
         const relay = endpoint(saved.relay);
         const lmEndpoint = endpoint(saved.lmEndpoint);
-        const secret = object(storage.getItem(RELAY_SECRET));
+        const secret = object(storage.getItem(VOICE_RELAY_SECRET_KEY));
         const relayToken = relay && relay === secret?.endpoint ? bounded(secret?.token, 4096) : '';
         return {
           relay,
@@ -51,7 +51,7 @@ export function createVoiceDictationPreferences(storage: LocalStorage): VoiceDic
     save(settings: VoiceDictationSettings) {
       try {
         const lmEndpoint = endpoint(settings.connection.endpoint);
-        storage.setItem(PREFERENCES, JSON.stringify({
+        storage.setItem(VOICE_PREFERENCES_KEY, JSON.stringify({
           relay: endpoint(settings.relay),
           lmEndpoint,
           model: lmEndpoint ? bounded(settings.connection.model, 512) : '',
@@ -64,13 +64,13 @@ export function createVoiceDictationPreferences(storage: LocalStorage): VoiceDic
       const token = bounded(value, 4096);
       if (!relay || !token) return false;
       try {
-        if (endpoint(object(storage.getItem(PREFERENCES))?.relay) !== relay) return false;
-        storage.setItem(RELAY_SECRET, JSON.stringify({ endpoint: relay, token }));
+        if (endpoint(object(storage.getItem(VOICE_PREFERENCES_KEY))?.relay) !== relay) return false;
+        storage.setItem(VOICE_RELAY_SECRET_KEY, JSON.stringify({ endpoint: relay, token }));
         return true;
       } catch { return false; }
     },
     forgetRelayToken() {
-      try { storage.removeItem(RELAY_SECRET); return true; }
+      try { storage.removeItem(VOICE_RELAY_SECRET_KEY); return true; }
       catch { return false; }
     },
   };
