@@ -84,7 +84,8 @@ export function BonusEditor({ book, initial, apply, close }: {
         {next && <strong>Barème · {fmt(results.max)} + {fmt(bonusMaximum(next))} pts bonus</strong>}
         {source && results.completed > 0 && next && <>
           {deep.phase === 'ready' && <small>Proposition rapide ou modifiée · Optimalité non vérifiée</small>}
-          <DeepSearch search={deep} launch={() => deep.start({ mode:'bonus', book, id, capped, initial:shares }, scenario => {
+          <DeepSearch search={deep} variables={recipients.length} copies={results.completed}
+            units={Math.round(source.maxPoints*100)} fixed step={0.01} launch={() => deep.start({ mode:'bonus', book, id, capped, initial:shares }, scenario => {
             edit(Object.fromEntries(book.questions.map((q,i) => [q.id,fmt(scenario.values[i]-q.maxPoints)])));
           })} />
         </>}

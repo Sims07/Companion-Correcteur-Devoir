@@ -27,7 +27,7 @@ La proposition rapide peut être améliorée progressivement. L’interruption t
 
 ## Compromis et limites
 
-Le coût maximal est combinatoire. Aucun délai de preuve garanti. L’enseignant peut interrompre le calcul à tout moment. Une modification manuelle invalide la preuve.
+Le coût maximal est combinatoire. Aucun délai de preuve garanti. Avant le lancement, la charge est indiquée à partir du nombre de variables, de copies terminées et du pas : l’estimation combinatoire ne mesure pas les branches réellement élaguées ni la vitesse de l’ordinateur. La recherche rapide reste recommandée. La durée maximale configurable (10, 30, 120 secondes ou sans limite, 30 secondes par défaut) termine le Worker au terme choisi sans certifier le résultat intermédiaire. L’enseignant peut interrompre le calcul à tout moment. Une modification manuelle invalide la preuve.
 
 ## Garde-fous et tests
 
