@@ -224,7 +224,7 @@ export function matchesNotebookSource(notebook: Notebook, questions: readonly No
     question.maxPoints === source[index]?.maxPoints);
 }
 
-function rescale(anchor: ScoreAnchor, newMax: number): number {
+export function rescale(anchor: ScoreAnchor, newMax: number): number {
   return Math.min(newMax, normalizeGradeScore(anchor.points * newMax / anchor.maxPoints));
 }
 
