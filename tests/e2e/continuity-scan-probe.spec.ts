@@ -27,8 +27,13 @@ test('the laboratory accepts a simulated scan without keeping a file or exposing
   await expect(probe).toHaveCount(0);
 });
 
-test('native shell import creates a multipage copy and persists it without AI', async ({ page }) => {
+test('native shell import creates a multipage copy and persists it without AI, including WebKit without recent Map methods', async ({ page }) => {
   await page.addInitScript(() => {
+    // The MacBook Pro WKWebView has not implemented these recent built-ins.
+    for (const method of ['getOrInsert', 'getOrInsertComputed']) {
+      Reflect.deleteProperty(Map.prototype, method);
+      Reflect.deleteProperty(WeakMap.prototype, method);
+    }
     const native = window as unknown as { webkit: unknown; scanRequests: Array<{ action: string; requestId: string }> };
     native.scanRequests = [];
     Object.defineProperty(native, 'webkit', {configurable: true, value: {
