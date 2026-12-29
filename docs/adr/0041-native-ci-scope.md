@@ -13,6 +13,13 @@ toucher au serveur Rust ni au pont Swift. Le filtrage des workflows par
 `src/**` ou par le composant commun du laboratoire a pourtant déclenché des
 compilations macOS et des tests de transport non pertinents.
 
+## Alternatives envisagées
+
+Conserver le filtrage large et supporter des compilations non pertinentes, ou
+supprimer entièrement les tests natifs sur les PR web. Les deux approches
+sont écartées : la première gaspille du temps, la seconde exclut des contrats
+de pont ou de transport réellement concernés.
+
 ## Décision
 
 Conserver la sélection des contextes métier et du socle commun de l'ADR-0022.
@@ -41,7 +48,19 @@ qu'un runner macOS ou une compilation Rust puisse être réservé.
   exécution complète prudente. Les vérifications globales non fonctionnelles
   et la découverte des tests du frontend restent inchangées.
 
-## Garde-fous et limites
+## Conséquences positives
+
+Une modification fonctionnelle indépendante ne monopolise plus de runner
+macOS et ne régénère pas le paquet des services. Les contrats et les
+vérifications pertinentes restent visibles dans les journaux CI.
+
+## Compromis et limites
+
+Deux jobs de sélection Linux très légers peuvent apparaître sur une PR web,
+mais ne lancent aucun test natif si le périmètre est absent. Les dépendances
+communes du pont et du relais restent volontairement déclarées.
+
+## Garde-fous et tests
 
 Des tests du planificateur rejouent les chemins de la PR Qwen et les familles
 Rust, transport, Swift, dépendances communes, changements mixtes et repli.
