@@ -1589,11 +1589,17 @@ test('deep searches prove the average and bonus before the teacher applies anyth
   const dialog = page.getByRole('dialog');
   await dialog.getByRole('button',{name:'Objectif de moyenne'}).click();
   const run = dialog.getByRole('button',{name:'Rechercher une meilleure solution'});
+  await expect(dialog.getByText('Recherche rapide recommandée.',{exact:false})).toBeVisible();
+  const limit = dialog.getByLabel('Temps maximal de recherche');
+  await expect(limit).toHaveValue('30');
+  await limit.selectOption('10');
   await run.click();
   await expect(dialog.getByText('Solution optimale démontrée.')).toBeVisible();
   await expect(dialog.getByText('Objectif atteint au centième.')).toBeVisible();
   await dialog.getByRole('button',{name:'Questions bonus'}).click();
   await dialog.getByRole('button',{name:/Raisonnement/}).click();
+  await expect(limit).toHaveValue('30');
+  await limit.selectOption('120');
   await run.click();
   await expect(dialog.getByText('Solution optimale démontrée.')).toBeVisible();
   await expect(dialog.getByLabel(/Ajout pour Connaissances/)).toHaveValue('7');

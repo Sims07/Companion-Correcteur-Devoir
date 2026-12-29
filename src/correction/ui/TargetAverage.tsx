@@ -2,6 +2,7 @@ import { DeepSearch, useDeepSearch } from './DeepSearch.tsx';
 import { useEffect, useEffectEvent, useId, useRef, useState } from 'react';
 import { Button, Checkbox, DesignSystemSelect, StatusNotice, TextInput } from '../../shared/ui/design-system/index.ts';
 import { sumGradeScores } from '../../shared/domain/scorePrecision.ts';
+import { isBonus } from '../domain/notebookBonus.ts';
 import { normalizedResults } from '../domain/scaleImpact.ts';
 import type { Scenario } from '../domain/targetAverage.ts';
 import type { Notebook } from '../domain/voiceNotebook.ts';
@@ -23,6 +24,7 @@ export function TargetAverage({ notebook, onSelection, onRunning, visible = true
   const goal = Number(target.replace(',','.'));
   const valid = /^\d{1,2}([.,]\d{1,2})?$/.test(target.trim()) && goal <= 20;
   const deep = useDeepSearch();
+  const activeQuestions = notebook.questions.filter(q => q.maxPoints > 0 && !isBonus(notebook,q.id));
   useEffect(() => {
     onRunning?.(deep.running);
     return () => onRunning?.(false);
@@ -130,7 +132,9 @@ export function TargetAverage({ notebook, onSelection, onRunning, visible = true
       {!results && status === 'idle' && ready && <p role="status">Recherche automatique des ajustements…</p>}
       {results && ready && <>
         {deep.phase === 'ready' && <small>Recherche rapide · Optimalité non vérifiée</small>}
-        <DeepSearch search={deep} target={goal} launch={() => {
+        <DeepSearch search={deep} target={goal} variables={activeQuestions.length} copies={before.scores.length}
+          units={activeQuestions.reduce((sum,q) => sum + Math.floor((Math.round(q.maxPoints*100)-1)/Math.round(constraints.step*100)),0)}
+          fixed={constraints.keepTotal || !!notebook.bonus} step={constraints.step} launch={() => {
           deep.start({ mode:'average', book:notebook, options:{ ...constraints,target:goal } }, scenario => {
             setResults(scenario.count ? [scenario] : []);
             setSelected(0);

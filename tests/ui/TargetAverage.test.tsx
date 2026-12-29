@@ -2,6 +2,7 @@
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { expect, it, vi } from 'vitest';
+import { searchDifficulty } from '../../src/correction/ui/DeepSearch.tsx';
 import { TargetAverage } from '../../src/correction/ui/TargetAverage.tsx';
 import { createNotebook } from '../../src/correction/domain/voiceNotebook.ts';
 
@@ -88,6 +89,54 @@ it('retains the best intermediate result across tabs, ignores late proofs and re
     expect(host.textContent).toContain('Cible exacte inaccessible');
     expect(host.textContent).toContain('Solution optimale démontrée');
     await act(async () => button('+').click());
+    expect(host.textContent).not.toContain('Solution optimale démontrée');
+  } finally {
+    await act(async () => root.unmount());
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  }
+});
+
+it('warns about the work implied by large searches and non-fixed totals', () => {
+  expect(searchDifficulty(2,30,78,true)).toBe('low');
+  expect(searchDifficulty(20,100,60,true)).toBe('high');
+  expect(searchDifficulty(2,30,78,false)).toBe('high');
+});
+
+it('bounds deep search by default, keeps an intermediate result and rejects a late proof', async () => {
+  const notebook = createNotebook('ds',['a','b'].map(id => ({id,label:id,maxPoints:10})));
+  notebook.copies = [{id:'m',label:'Mia',points:{a:8,b:2}}];
+  const workers: FakeWorker[] = [];
+  class FakeWorker {
+    constructor() { workers.push(this); }
+    postMessage = vi.fn();
+    terminate = vi.fn();
+    onmessage!: (event:{data:unknown}) => void;
+  }
+  vi.useFakeTimers();
+  vi.stubGlobal('Worker',FakeWorker);
+  vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT',true);
+  const host = document.createElement('div');
+  const root = createRoot(host);
+  const select = vi.fn();
+  const button = (name:string) => Array.from(host.querySelectorAll('button')).find(b => b.textContent === name)!;
+  const best = { values:[11.5,8.5], average:10.9, count:2, gain:0.9, losses:0, movement:300 };
+  try {
+    await act(async () => root.render(<TargetAverage notebook={notebook} onSelection={select} />));
+    await act(async () => vi.advanceTimersByTimeAsync(400));
+    await act(async () => workers[0].onmessage({data:[]}));
+    expect(host.textContent).toContain('Recherche rapide recommandée');
+    expect(host.querySelectorAll('select')[1].value).toBe('30');
+    await act(async () => button('Rechercher une meilleure solution').click());
+    await act(async () => workers[1].onmessage({data:{best, done:false}}));
+    await act(async () => vi.advanceTimersByTimeAsync(29999));
+    expect(workers[1].terminate).not.toHaveBeenCalled();
+    await act(async () => vi.advanceTimersByTimeAsync(1));
+    expect(workers[1].terminate).toHaveBeenCalledOnce();
+    expect(host.textContent).toContain('Temps maximal atteint');
+    expect(host.textContent).toContain('Optimalité non démontrée');
+    await act(async () => workers[1].onmessage({data:{best,done:true}}));
+    expect(select).toHaveBeenLastCalledWith(best.values);
     expect(host.textContent).not.toContain('Solution optimale démontrée');
   } finally {
     await act(async () => root.unmount());
