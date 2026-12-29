@@ -1,5 +1,7 @@
-import { getDocument, GlobalWorkerOptions } from 'pdfjs-dist';
-import pdfWorkerUrl from 'pdfjs-dist/build/pdf.worker.min.mjs?url';
+// Use PDF.js's paired compatibility builds in both the page and the worker.
+// Older Safari/WKWebView lacks recent built-ins such as Map.getOrInsertComputed.
+import { getDocument, GlobalWorkerOptions } from 'pdfjs-dist/legacy/build/pdf.mjs';
+import pdfWorkerUrl from 'pdfjs-dist/legacy/build/pdf.worker.min.mjs?url';
 import type { ImageInput } from '../../ports/aiProvider.ts';
 import { eraseTeacherInkPixels, sampleTeacherPaperColor, type TeacherAnnotationInkColor } from '../../domain/teacherAnnotationColor.ts';
 

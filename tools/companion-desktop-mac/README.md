@@ -11,4 +11,6 @@ Pour vérifier sur Mac avec un iPhone, ouvrez un devoir, faites défiler la page
 3. Sélectionner la sauvegarde, vérifier le résumé, restaurer et recharger. Les notes et copies doivent correspondre. Ne jamais écraser une installation native découverte non vide sans sauvegarde préalable. Tester d'abord avec des données fictives.
 4. Vérifier les réglages de connexion (les secrets non sauvegardés peuvent être à ressaisir), lancer un test IA et une dictée. Exporter une sauvegarde native.
 
+Le même import PDF est utilisé dans la PWA et dans WKWebView ; le couple bibliothèque/worker PDF.js de compatibilité prend en charge les moteurs JavaScript plus anciens. La recette native vérifie les paramètres généraux avant le parcours de scan.
+
 Le premier chargement du front exige l'accès au site HTTPS. Aucun transfert de fichiers vers GitHub n'est ajouté par le wrapper. Les réglages de relais existants restent utilisables. Le stockage de l'application et de Safari n'est pas synchronisé.

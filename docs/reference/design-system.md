@@ -90,6 +90,10 @@ import { Button, Checkbox, Field, TextArea, TextInput } from './design-system/in
 7. **Responsive by default.** Controls fill their available width and must not force a fixed-width form layout.
 8. **Stories are part of the component contract.** New shared components and meaningful variants must have Storybook stories. Keep stories representative of real teacher workflows, not arbitrary showcase content.
 
+## Fenêtres modales
+
+Les dialogues standard et larges conservent une hauteur intrinsèque : ne pas appliquer une hauteur en pourcentage à leur surface intérieure lorsque le parent n’a pas de hauteur définie. Les visions plein écran et tiroirs à hauteur explicite gardent leur remplissage. Le corps défile indépendamment des en-têtes et actions ; le plafond utilise `vh` comme repli et `dvh` lorsque disponible. La recette native vérifie également que les Paramètres généraux et la sauvegarde restent accessibles.
+
 ## Visibilité des actions
 
 Un bouton doit se distinguer d'un champ et d'un texte **sur chaque fond papier** (ivoire, fond de page, ocre). Les actions principales (`primary-button` et `Button` primaire) restent pleines en terre cuite ; les actions secondaires (`secondary-button` et `Button` secondaire) utilisent une surface terre cuite claire, une **bordure continue de 2 px** et une ombre visible. Ne pas retirer ces signes pour alléger une carte ou une barre d'outils. Les commandes destructrices utilisent le rouge sémantique, et les liens de navigation restent des liens.

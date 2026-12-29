@@ -144,3 +144,27 @@ for (const viewport of viewports) {
     });
   }
 }
+
+// A white horizontal border is not a usable modal, even if the dialog has an open attribute.
+test('general settings fit a short desktop window and the backup controls remain accessible', async ({ page }) => {
+  await page.setViewportSize({ width: 1152, height: 560 });
+  await page.goto('/');
+  const trigger = page.getByRole('button', { name: 'Paramètres généraux' });
+  // Safari need not focus buttons on a mouse click; explicitly start with keyboard focus.
+  await trigger.focus();
+  await trigger.click();
+  const dialog = page.getByRole('dialog', { name: 'Paramètres généraux' });
+  await expect(dialog.getByRole('heading', { name: 'Paramètres généraux' })).toBeInViewport();
+  const box = await dialog.boundingBox();
+  expect(box!.height).toBeGreaterThan(200);
+  expect(box!.y).toBeGreaterThanOrEqual(0);
+  expect(box!.y + box!.height).toBeLessThanOrEqual(560);
+  const backup = dialog.getByRole('button', { name: 'Télécharger ma sauvegarde' });
+  await backup.scrollIntoViewIfNeeded();
+  await expect(backup).toBeInViewport();
+  await expect(backup).toBeEnabled();
+  await expect(dialog.getByRole('button', { name: 'Fermer la fenêtre' })).toBeInViewport();
+  await dialog.getByRole('button', { name: 'Fermer la fenêtre' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+});

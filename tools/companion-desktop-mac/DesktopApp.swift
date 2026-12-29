@@ -230,6 +230,7 @@ final class DesktopApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
                 do {
                     // A clean native installation starts in the default teacher notebook,
                     // unlike the advanced-browser fixtures that enable Laboratory.
+                    try await checkGeneralSettings()
                     try await clickWhenReady("Devoir de biologie")
                     try await clickWhenReady("Corriger avec l’IA")
                     try await clickWhenReady("Ajouter des copies", exact: false)
@@ -274,6 +275,33 @@ final class DesktopApp: NSObject, NSApplicationDelegate, WKScriptMessageHandler,
             """, contentWorld: .page)
         fputs("Synthetic UI diagnostic: " + String(describing: diagnostic) + "\n", stderr)
         throw ScanError.message("Missing UI action: " + label)
+    }
+    private func checkGeneralSettings() async throws {
+        try await clickWhenReady("Paramètres généraux")
+        for _ in 0..<100 {
+            let result = try? await web.callAsyncJavaScript("""
+                const dialog = document.querySelector('dialog[open].ds-dialog');
+                const title = dialog?.querySelector('h2');
+                const close = dialog?.querySelector('button[aria-label="Fermer la fenêtre"]');
+                const backup = dialog?.querySelector('#general-backup-restore-file');
+                if (!dialog || !title || !close || !backup) return false;
+                const bounds = dialog.getBoundingClientRect();
+                if (bounds.height < 200 || bounds.top < 0 || bounds.bottom > innerHeight + 1) return false;
+                backup.scrollIntoView({block: 'center'});
+                const control = backup.getBoundingClientRect();
+                const header = title.getBoundingClientRect();
+                if (control.height < 10 || control.top < bounds.top || control.bottom > bounds.bottom ||
+                    header.height < 10 || header.top < bounds.top || header.bottom > bounds.bottom) return false;
+                close.click();
+                return true;
+                """, contentWorld: .page)
+            if result as? Bool == true {
+                print("Native WebView settings: visible header and reachable backup field")
+                return
+            }
+            try await Task.sleep(nanoseconds: 200_000_000)
+        }
+        throw ScanError.message("General settings collapsed or inaccessible in native WebView")
     }
     private func waitForCopy() async throws {
         for _ in 0..<150 {
