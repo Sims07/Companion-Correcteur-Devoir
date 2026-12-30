@@ -14,6 +14,8 @@ export function buildTranscriptionPrompt(model: string, mode: 'auto' | 'ocr' | '
     : [
         'Transcris fidèlement tout le contenu visible de cette page, dans son ordre de lecture.',
         'Conserve les numéros, titres, paragraphes, listes, tableaux, unités, symboles et retours à la ligne utiles.',
+        'QCM ET RÉPONSES GRAPHIQUES : examine les marques manuscrites sur les propositions imprimées, y compris les petites lettres entourées, cases cochées, croix et soulignements utilisés comme sélection. Conserve les propositions et leur numéro de question. Après chaque QCM, indique « Réponse sélectionnée : » suivi de toutes les lettres ou propositions effectivement sélectionnées, y compris plusieurs choix.',
+        'Ne déduis jamais la sélection de la justesse scientifique d’une proposition imprimée. Ne compte pas une sélection clairement annulée par l’étudiant. Si aucune marque n’est visible sur une question lisible et complète, indique « [aucune sélection visible] ». Si la marque, son rattachement ou l’état de la réponse est incertain, indique « [sélection incertaine] » et décris uniquement ce qui est visible.',
         'Ne résous pas les questions, ne corrige pas les réponses et ne reformule pas le texte.',
         'Si un passage est réellement illisible, écris [illisible]. Ne devine, ne complète et n’invente aucun mot.',
         'Ne répète aucun passage. N’ajoute aucun préambule, commentaire ni conclusion.',
@@ -43,6 +45,7 @@ export function buildTeacherAnnotationPrompt(originalPageText: string): string {
     'Distingue comment, correction, score (note/points déjà inscrits), mark (coche, croix, cercle) et unknown. Ne confonds jamais une réponse de l’étudiant, une rature ou une autocorrection de l’étudiant avec une annotation professorale.',
     'RÈGLE DE CONSERVATION : studentTranscription doit reprendre fidèlement le texte étudiant initial, sans reformulation, correction orthographique, résumé ni ajout. Retire uniquement les annotations de confiance high. Les annotations medium ou low doivent être signalées et nécessitent une confirmation explicite de l’enseignant avant toute correction.',
     'Ne supprime jamais une réponse, un mot barré, une rature, un schéma ou une tentative de l’étudiant au seul motif qu’il est corrigé, entouré, souligné ou écrit dans une autre couleur.',
+    'QCM : les lettres entourées, cases cochées et autres marques de sélection peuvent constituer les réponses de l’étudiant. Conserve les lignes « Réponse sélectionnée : » et les marqueurs de sélection de la transcription initiale ; ne les attribue pas au professeur sans preuve visuelle claire. En cas de doute sur leur auteur, demande la validation de l’enseignant.',
     'N’invente rien.',
     'Analyse l’image entière, y compris les marges, les corrections superposées et les notes manuscrites. Utilise la transcription initiale comme aide pour préserver exactement les réponses de l’étudiant.',
     'TRANSCRIPTION INITIALE DE LA PAGE :\n<transcription_initiale>\n' + originalPageText + '\n</transcription_initiale>',
@@ -69,7 +72,7 @@ export function buildStudentIdentityFallbackPrompt(): string {
 
 export function buildTeacherAnnotationRepairPrompt(originalPageText: string, annotationResponse: string): string {
   return [
-              'Répare la réponse de détection des annotations à partir de la transcription initiale. Préserve exactement le texte étudiant et retourne une transcription non vide.',
+              'Répare la réponse de détection des annotations à partir de la transcription initiale. Préserve exactement le texte étudiant, y compris les réponses sélectionnées dans un QCM et les marqueurs d’incertitude, et retourne une transcription non vide.',
               'TRANSCRIPTION INITIALE :\n<transcription_initiale>\n' + originalPageText + '\n</transcription_initiale>',
               'Réponse précédente à réparer : ' + annotationResponse.slice(0, 2500) + '.',
               'FORMAT DE SORTIE : réponds UNIQUEMENT par un objet JSON sans texte ni Markdown. Champs : studentTranscription et annotations. Exemple neutre : {"studentTranscription":"Texte étudiant.","annotations":[]}.',

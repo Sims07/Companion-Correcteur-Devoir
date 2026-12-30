@@ -577,6 +577,32 @@ describe('Ollama adapter', () => {
   });
 
 
+  it.each([false, true])('conserve les choix QCM effectivement sélectionnés jusque dans la notation (par critère : %s)', async (criterionByCriterion) => {
+    const read = 'Q1 : Choix A, B, C, D.\nRéponse sélectionnée : B, D.\nQ2 : Choix A, B.\n[sélection incertaine]\nQ3 : Choix A, B.\n[aucune sélection visible]';
+    const criterion = { id: 'selection', title: 'QCM', description: 'Choix sélectionnés', maxPoints: 2 };
+    const scored = { criterionId: criterion.id, points: 1, rationale: 'Choix B et D sélectionnés ; Q2 à vérifier.', evidence: 'Réponse sélectionnée : B, D.', confidence: 'low', annotationSuggestion: '', pageNumber: 1, questionForTeacher: 'Quelle option est sélectionnée pour Q2 ?' };
+    const output = criterionByCriterion ? scored : { summary: 'QCM à vérifier.', criteria: [scored], questionsForTeacher: [], finalScore: 1 };
+    const fetchMock = vi.fn<typeof fetch>()
+      .mockResolvedValueOnce(streamingResponse(read))
+      .mockResolvedValueOnce(streamingResponse(JSON.stringify(output)));
+    const provider = createGradingProvider({
+      endpoint: 'http://localhost:11434', visionModel: 'qwen4', analysisModel: 'qwen4', criterionByCriterion, diagnosticStrategy: 'single',
+    }, completionServer(fetchMock));
+    const received = JSON.parse(await provider.generate({ ...request, rubric: JSON.stringify({ criteria: [criterion] }) }));
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    const vision = readCompletionRequest(String(fetchMock.mock.calls[0][1]?.body)).messages[0];
+    const grading = readCompletionRequest(String(fetchMock.mock.calls[1][1]?.body)).messages[0];
+    expect(vision.images).toEqual(['aGVsbG8=']);
+    expect(vision.content).toContain('lettres entourées');
+    expect(vision.content).toContain('Réponse sélectionnée :');
+    expect(grading.content).toContain(read);
+    expect(grading.content).toContain('uniquement les réponses explicitement sélectionnées');
+    expect(grading.content).toContain('plutôt que de conclure à une absence');
+    expect(grading.images).toBeUndefined();
+    expect(received.criteria[0].points).toBe(1);
+    expect(received.criteria[0].confidence).toBe('low');
+  });
+
   it('cancels a transcription stream as soon as four trailing newlines arrive and marks the page doubtful', async () => {
     let cancelled = false;
     const encoder = new TextEncoder();

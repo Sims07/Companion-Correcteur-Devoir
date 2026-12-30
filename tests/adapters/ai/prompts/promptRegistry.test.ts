@@ -11,11 +11,11 @@ describe('stable prompt metadata', () => {
     expect(promptTrace('diagram.direct-repair').promptVersion).toBe(7);
     expect(promptTrace('diagram.scientific-analysis')).toEqual({ promptId: 'diagram.scientific-analysis', promptVersion: 8 });
     expect(promptTrace('vision.copy-transcription').promptId).not.toBe(promptTrace('grading.incremental').promptId);
-    expect(promptTrace('vision.copy-transcription').promptVersion).toBe(3);
+    expect(promptTrace('vision.copy-transcription').promptVersion).toBe(4);
   });
 
-  it('identifies runs after restoring the earlier incremental instructions', () => {
-    expect(promptTrace('grading.incremental')).toEqual({ promptId: 'grading.incremental', promptVersion: 6 });
+  it('identifies runs with explicit QCM selections', () => {
+    expect(promptTrace('grading.incremental')).toEqual({ promptId: 'grading.incremental', promptVersion: 7 });
   });
 
   it('always publishes a positive integer revision, without copies or user data in its registry', () => {
