@@ -157,11 +157,13 @@ des corrections assistées.
 Après validation, **Justificatifs du barème** apparaît à côté d’**Ajuster le barème**.
 Téléchargez le barème commun (aucune donnée nominative) ou les fiches par copie,
 individuellement ou dans un PDF groupé réservé à l’enseignant. Chaque fiche
-indique les points et maximums avant/après, les questions bonus, le plafond et
-la note au moment de la validation. Une copie incomplète n’a pas de note finale.
-Les cinq derniers ajustements validés restent disponibles localement après
-redémarrage ; imprimez ou archivez les éditions anciennes avant qu’elles ne soient
-remplacées. Une simulation annulée ne crée aucun justificatif. Les notes saisies
+compare par défaut les points et maximums initiaux au dernier barème validé,
+même après plus de cinq changements, en incluant les questions bonus, le plafond
+et la note aux deux états. Une copie incomplète n’a pas de note finale ; une copie
+notée après le premier ajustement n’a pas de note initiale inventée.
+Les cinq derniers ajustements restent consultables individuellement. Lorsque
+l’ancien historique était déjà tronqué, ou que la structure des questions a
+changé, le PDF indique que seul le premier état comparable conservé est disponible. Une simulation annulée ne crée aucun justificatif. Les notes saisies
 après une validation ne sont pas incluses dans son justificatif historique ;
 aucun ancien relevé n’est reconstitué si les données n’existaient pas.
 Les copies supprimées sont retirées des justificatifs conservés.

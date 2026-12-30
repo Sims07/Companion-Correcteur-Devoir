@@ -20,7 +20,8 @@ it('exports only the requested student, handles double clicks, failure, retry an
   const root=createRoot(container);
   const before=createNotebook('x',[{id:'a',label:'Mitose',maxPoints:4}]);
   before.copies=[{id:'1',label:'Mia',points:{a:2}},{id:'2',label:'Noah',points:{a:3}}];
-  const notebook=recordScaleJustification(before,reweightNotebook(before,new Map([['a',8]])),'2026-12-29T10:00:00Z');
+  const intermediate=recordScaleJustification(before,reweightNotebook(before,new Map([['a',8]])),'2026-12-29T10:00:00Z');
+  const notebook=recordScaleJustification(intermediate,reweightNotebook(intermediate,new Map([['a',12]])),'2026-12-29T11:00:00Z');
   const port=vi.fn<ScalePdfPort>().mockRejectedValueOnce(new Error('Échec export')).mockResolvedValue(new Blob());
   const button=(label:string)=>[...container.querySelectorAll('button')].find(x=>x.textContent===label)!;
   try {
@@ -32,6 +33,9 @@ it('exports only the requested student, handles double clicks, failure, retry an
     await act(async()=>{exportButton.click();exportButton.click();});
     expect(port).toHaveBeenCalledTimes(1);
     expect(port.mock.calls[0][0].copies.map(c=>c.id)).toEqual(['1']);
+    expect(port.mock.calls[0][0].comparison).toBe('initial-final');
+    expect(port.mock.calls[0][0].snapshot.questions[0]).toMatchObject({before:4,after:12});
+    expect(port.mock.calls[0][0].snapshot.copies[0]).toEqual({id:'1',before:[2],after:[6]});
     expect(container.querySelector('[role=alert]')?.textContent).toContain('Échec export');
     await act(async()=>exportButton.click());
     expect(click).toHaveBeenCalledTimes(1);
@@ -44,6 +48,11 @@ it('exports only the requested student, handles double clicks, failure, retry an
     await act(async()=>resolve(new Blob()));
     expect(click).toHaveBeenCalledTimes(1);
     expect(exportButton.disabled).toBe(false);
+    const comparison=container.querySelectorAll('select')[0];
+    await act(async()=>{comparison.value='1';comparison.dispatchEvent(new Event('change',{bubbles:true}));});
+    await act(async()=>button('Télécharger le barème (PDF)').click());
+    expect(port.mock.calls[3][0].comparison).toBeUndefined();
+    expect(port.mock.calls[3][0].snapshot.questions[0]).toMatchObject({before:8,after:12});
   } finally {
     await act(async()=>root.unmount());
     container.remove();

@@ -1,7 +1,7 @@
 import { notebookVoiceReference } from './notebookVoiceReference.ts';
 import { normalizeGradeScore, sumGradeScores } from '../../shared/domain/scorePrecision.ts';
 import { NotebookDictationError, notebookClarificationError } from './voiceNotebookFeedback.ts';
-import { parseScaleJustifications, type ScaleJustification } from './scaleJustification.ts';
+import { parseScaleJustificationSummary, parseScaleJustifications, type ScaleJustification, type ScaleJustificationSummary } from './scaleJustification.ts';
 import { parseNotebookProgress, type NotebookAverageObservation } from './voiceNotebookResults.ts';
 
 export interface NotebookQuestion {
@@ -32,6 +32,7 @@ export interface Notebook {
   sourceQuestions?: NotebookQuestion[];
   scaleRevision?: number;
   scaleJustifications?: ScaleJustification[];
+  scaleJustificationSummary?: ScaleJustificationSummary;
   hiddenCorrectionRoots?: string[];
 }
 
@@ -147,6 +148,10 @@ export function removeNotebookCopy(notebook: Notebook, id: string): Notebook {
   const rootId = notebook.copies[index].archivedCorrection?.rootId;
   return { ...notebook, copies, activeCopyId, revision: notebook.revision + 1,
     ...(notebook.scaleJustifications ? { scaleJustifications: notebook.scaleJustifications.map(snapshot => ({ ...snapshot, copies: snapshot.copies.filter(copy => copy.id !== id) })) } : {}),
+    ...(notebook.scaleJustificationSummary ? { scaleJustificationSummary: {
+      ...notebook.scaleJustificationSummary, snapshot: { ...notebook.scaleJustificationSummary.snapshot,
+        copies: notebook.scaleJustificationSummary.snapshot.copies.filter(copy => copy.id !== id) },
+    } } : {}),
     ...(rootId ? { hiddenCorrectionRoots: [...new Set([...(notebook.hiddenCorrectionRoots ?? []), rootId])] } : {}) };
 }
 
@@ -391,6 +396,7 @@ export function parseStoredNotebook(raw: unknown, assignmentId: string): Noteboo
     throw new Error('La liste des corrections retirées est illisible.');
   }
   const scaleJustifications = parseScaleJustifications(raw.scaleJustifications, ids);
-  return { ...notebook, copies, activeCopyId: active, ...(scaleJustifications ? { scaleJustifications } : {}), ...(hidden ? { hiddenCorrectionRoots: [...new Set(hidden)] } : {}), revision: raw.revision, ...(averageHistory ? { averageHistory } : {}),
+  const scaleJustificationSummary = parseScaleJustificationSummary(raw.scaleJustificationSummary, ids);
+  return { ...notebook, copies, activeCopyId: active, ...(scaleJustificationSummary ? { scaleJustificationSummary } : {}), ...(scaleJustifications ? { scaleJustifications } : {}), ...(hidden ? { hiddenCorrectionRoots: [...new Set(hidden)] } : {}), revision: raw.revision, ...(averageHistory ? { averageHistory } : {}),
     ...(sourceQuestions ? { sourceQuestions, scaleRevision } : {}) };
 }
