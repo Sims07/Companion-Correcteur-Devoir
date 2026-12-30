@@ -34,6 +34,17 @@ export function buildIncrementalCriterionPrompt(
   const mainTitleRule = criterion.id === 'title' && criterion.subcriteria?.some(sub => sub.id === 'title-below')
     ? SCIENTIFIC_DIAGRAM_MAIN_TITLE_RULE
     : '';
+  // The full prompt contains generic QCM instructions regardless of the copy.
+  // Inspect only the actual rubric and document sections, not that boilerplate.
+  const selectionSource = [
+    JSON.stringify(criterion),
+    extractTaggedSection(sharedContext, 'consigne_enseignant', ''),
+    extractTaggedSection(sharedContext, 'sujet_reference', ''),
+    extractTaggedSection(sharedContext, 'transcription_etudiant', ''),
+  ].filter(Boolean).join('\n');
+  const hasSelectionContext = /\bQCM\b|choix multiples?|choix à cocher|réponses? sélectionnées?|sélection incertaine|aucune sélection visible|entour[éea]|cases? coch/i.test(selectionSource)
+    || (selectionSource.match(/(?:^|\n)\s*\(?[A-H]\s*[.)–—:-]\s+/gm)?.length ?? 0) >= 2;
+
   return [
     contextAlreadyShared ? 'Utilise les données de référence du contexte mère pour ce seul critère.' : compactCriterionContext(sharedContext),
     contractContext(criterion.correctionContract),
@@ -47,7 +58,7 @@ export function buildIncrementalCriterionPrompt(
       ? 'PREUVE : evidence cite un extrait fidèle (12 mots maximum) ; sinon « preuve non disponible » et confidence low. Dans rationale, relie le constat au barème en deux phrases (45 mots maximum). Pour un crédit partiel, précise ce qui est démontré et ce qui manque.'
       : 'PREUVE : evidence cite un extrait fidèle, jamais inventé (12 mots maximum) ; sinon « preuve non disponible » et confidence low. rationale indique le fait décisif (18 mots maximum) ; si note maximale et confidence vaut high, rationale peut être vide.',
     'COMMENTAIRE : annotationSuggestion est une remarque utile sur la copie (12 mots maximum) ; vide si note maximale et confidence vaut high. Ne répète pas evidence.',
-    'QCM : évalue uniquement les réponses explicitement sélectionnées par l’étudiant, jamais toutes les propositions imprimées ni les bonnes réponses supposées. Si la sélection est incertaine ou si la transcription liste des choix sans indiquer lesquels sont sélectionnés (ni une absence explicitement constatée), signale l’incertitude et demande une vérification au professeur plutôt que de conclure à une absence. Respecte le barème, y compris lorsque plusieurs choix sont sélectionnés.',
+    ...(hasSelectionContext ? ['QCM : évalue uniquement les réponses explicitement sélectionnées par l’étudiant, jamais toutes les propositions imprimées ni les bonnes réponses supposées. Si la sélection est incertaine ou si la transcription liste des choix sans indiquer lesquels sont sélectionnés (ni une absence explicitement constatée), signale l’incertitude et demande une vérification au professeur plutôt que de conclure à une absence. Respecte le barème, y compris lorsque plusieurs choix sont sélectionnés.'] : []),
     'INCERTITUDE : confidence (low, medium, high) mesure la fiabilité de l’interprétation, pas la note. N’assimile jamais une transcription illisible à une erreur scientifique. questionForTeacher : vide sauf si une ambiguïté concrète change la note ; précise les interprétations.',
     'PAGE DE LA PREUVE : pageNumber si page identifiable, sinon null. Ne propose jamais de coordonnées.',
     subcriteriaRule,

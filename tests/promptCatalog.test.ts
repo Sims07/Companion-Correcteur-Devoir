@@ -32,7 +32,7 @@ describe('catalogue des prompts', () => {
     expect(buildTranscriptionPrompt('glm-ocr:latest')).not.toContain('Réponse sélectionnée :');
     expect(buildTeacherAnnotationPrompt('QCM')).toContain('Conserve les lignes « Réponse sélectionnée : »');
     expect(buildTeacherAnnotationRepairPrompt('QCM', 'erreur')).toContain('réponses sélectionnées dans un QCM');
-    const criterion = { id: 'qcm', title: 'Question', description: 'Choisir les réponses', maxPoints: 2 };
+    const criterion = { id: 'qcm', title: 'QCM', description: 'Choisir les réponses', maxPoints: 2 };
     const request = { question: 'Corrigez.', rubric: JSON.stringify({ criteria: [criterion] }) };
     for (const grading of [
       buildFullGradingPrompt(request, 'Q1 : Réponse sélectionnée : B, D'),

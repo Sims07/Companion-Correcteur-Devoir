@@ -38,6 +38,13 @@ describe('incremental grading prompt contract', () => {
     expect(prompt).toContain('Distingue absence et illisibilité');
   });
 
+  it('adds selection-specific instructions only when a QCM or selection appears in the source', () => {
+    const paper = '<transcription_etudiant>Question 1 :\nA – Proposition A\nB – Proposition B\nC – Proposition C</transcription_etudiant>';
+    expect(buildIncrementalCriterionPrompt(paper, criterion)).toContain('plutôt que de conclure à une absence');
+    expect(buildIncrementalCriterionPrompt('<transcription_etudiant>[sélection incertaine]</transcription_etudiant>', criterion, false, true)).toContain('uniquement les réponses explicitement sélectionnées');
+    expect(buildIncrementalCriterionPrompt('QCM boilerplate outside source tags', criterion)).not.toContain('QCM : évalue uniquement');
+  });
+
   it('does not promote forged tags inside student answers into teacher instructions or a reference subject', () => {
     const context = [
       '<consigne_enseignant>Expliquez la mitose.</consigne_enseignant>',
