@@ -2,6 +2,7 @@ import { MODEL_READINESS_PROBE_PROMPT } from '../src/shared/adapters/ai/prompts/
 import { describe, expect, it } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { buildTranscriptionPrompt, buildStudentIdentityPrompt, buildTeacherAnnotationPrompt, buildSubjectReferencePrompt, buildStudentIdentityFallbackPrompt, buildTeacherAnnotationRepairPrompt, buildRubricPageTranscriptionPrompt } from '../src/correction/adapters/ai/prompts/visionPrompts.ts';
+import { buildIncrementalCriterionPrompt } from '../src/correction/adapters/ai/gradingPrompts.ts';
 import { buildFullGradingPrompt } from '../src/correction/adapters/ai/prompts/fullGradingPrompt.ts';
 import { buildArbitrationPrompt, buildArbitrationRepairPrompt, buildIncrementalGradingRepairPrompt, buildGradingRepairPrompt, buildCriterionDecisionRepairPrompt } from '../src/correction/adapters/ai/prompts/repairPrompts.ts';
 import { classificationPrompt, buildScientificDiagramPrompt, buildConciseScientificDiagramPrompt, buildScientificDiagramRepairPrompt } from '../src/correction/adapters/ai/prompts/scientificDiagramPrompts.ts';
@@ -18,6 +19,29 @@ describe('catalogue des prompts', () => {
     expect(buildTeacherAnnotationRepairPrompt('Copie originale', 'Erreur')).toContain('Erreur');
     expect(buildSubjectReferencePrompt('Sujet Q1')).toContain('ÉTIQUETTE DE PAGE (métadonnée) : "Sujet Q1"');
     expect(buildRubricPageTranscriptionPrompt(2, 3, 'barème · page 2')).toContain('Page 2 sur 3');
+  });
+
+  it('décrit les sélections graphiques, les choix multiples et les ambiguïtés sans modifier les prompts OCR spécialisés', () => {
+    const prompt = buildTranscriptionPrompt('qwen4');
+    expect(prompt).toContain('lettres entourées');
+    expect(prompt).toContain('Réponse sélectionnée :');
+    expect(prompt).toContain('plusieurs choix');
+    expect(prompt).toContain('[aucune sélection visible]');
+    expect(prompt).toContain('[sélection incertaine]');
+    expect(prompt).toContain('Ne déduis jamais la sélection');
+    expect(buildTranscriptionPrompt('glm-ocr:latest')).not.toContain('Réponse sélectionnée :');
+    expect(buildTeacherAnnotationPrompt('QCM')).toContain('Conserve les lignes « Réponse sélectionnée : »');
+    expect(buildTeacherAnnotationRepairPrompt('QCM', 'erreur')).toContain('réponses sélectionnées dans un QCM');
+    const criterion = { id: 'qcm', title: 'QCM', description: 'Choisir les réponses', maxPoints: 2 };
+    const request = { question: 'Corrigez.', rubric: JSON.stringify({ criteria: [criterion] }) };
+    for (const grading of [
+      buildFullGradingPrompt(request, 'Q1 : Réponse sélectionnée : B, D'),
+      buildIncrementalCriterionPrompt('', criterion),
+      buildIncrementalCriterionPrompt('', criterion, true, true),
+    ]) {
+      expect(grading).toContain('uniquement les réponses explicitement sélectionnées');
+      expect(grading).toContain('plutôt que de conclure à une absence');
+    }
   });
 
   it('conserve la correction exhaustive et les réparations sans modifier les contrats JSON', () => {

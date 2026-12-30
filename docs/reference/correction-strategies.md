@@ -40,3 +40,7 @@ Chaque lot passe par une PR indépendante, les tests unitaires du domaine puis l
 - Les photos restent lues par le modèle Vision via `/api/chat`; les appels auxiliaires de lecture ne doivent pas être confondus avec la notation.
 - Le fournisseur OpenAI compatible ne propose pas l’API native Ollama System One : le mode décisionnel y est refusé avec un message explicite plutôt que redirigé silencieusement.
 - La correction en série regroupe tous les critères restants en un appel natif décisionnel pour une copie, tout en conservant le traitement séquentiel des copies.
+
+## QCM sur copie annotée par l’étudiant
+
+La lecture Vision généraliste transcrit les choix imprimés et conserve séparément les marques de sélection (lettres entourées, coches, croix ou soulignements) avec le numéro de question. Elle indique les choix multiples sous « Réponse sélectionnée : », distingue une absence de sélection réellement observable d’une sélection incertaine et ne déduit jamais la réponse de sa justesse scientifique. La séparation des annotations professorales préserve ces marques lorsqu’elles appartiennent à l’étudiant. La notation générative complète et par critère utilise les sélections transcrites ; une lecture ambiguë demande une vérification. Les prompts des OCR spécialisés restent inchangés. Pour une copie déjà corrigée, l’action Recorriger repart des images locales et n’utilise pas l’ancienne transcription. La précision de détection reste dépendante de la qualité de lecture du modèle.

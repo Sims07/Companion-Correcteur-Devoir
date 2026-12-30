@@ -122,7 +122,7 @@ describe('Ollama diagnostic multi-model strategy', () => {
       stage: 'analysis',
       model: 'model-one',
       promptId: 'grading.full',
-      promptVersion: 1,
+      promptVersion: 2,
       promptTokens: 123,
       generatedTokens: 45,
       totalTokens: 168,
