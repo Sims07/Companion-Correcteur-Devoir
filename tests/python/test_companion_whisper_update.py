@@ -17,7 +17,7 @@ class UpdateTests(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name)
+        self.root = Path(self.temp.name).resolve()
         self.cellar = self.root / "Cellar" / "whisper.cpp"
         self.data = self.root / "data"
         self.data.mkdir()
@@ -71,6 +71,21 @@ class UpdateTests(unittest.TestCase):
         self.assertEqual(calls, [["--cellar","whisper.cpp"]])
         (self.data / module.STATE).write_text('{"good": "' + str(outside) + '", "rejected": null}')
         self.assertEqual(module.load_state(self.data, self.cellar), (None,None))
+
+    def test_cellar_alias_resolves_like_macos_var_private_var(self):
+        # macOS temporary paths often use /var while resolve() yields /private/var.
+        alias = self.root / "cellar-alias"
+        alias.symlink_to(self.cellar, target_is_directory=True)
+        module.save_state(self.data, self.old, self.new)
+        self.assertEqual(module.load_state(self.data, alias), (self.old, self.new))
+        self.assertEqual(module.cellar_binary(alias / "1.8.1/bin/whisper-server", alias), self.old)
+        outside = self.root / "outside"
+        outside.write_text("test")
+        outside.chmod(0o700)
+        impostor = self.cellar / "untrusted/bin/whisper-server"
+        impostor.parent.mkdir(parents=True)
+        impostor.symlink_to(outside)
+        self.assertIsNone(module.cellar_binary(impostor, alias))
 
     def test_failed_upgrade_keeps_previous_binary(self):
         result, calls = self.plan({**self.base(), ("update",):(0,""),

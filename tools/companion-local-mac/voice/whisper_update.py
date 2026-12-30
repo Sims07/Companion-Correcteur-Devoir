@@ -81,8 +81,8 @@ def cellar_binary(path, cellar):
     if value is None:
         return None
     try:
-        parts = value.relative_to(cellar).parts
-    except ValueError:
+        parts = value.relative_to(Path(cellar).resolve(strict=True)).parts
+    except (OSError, RuntimeError, ValueError):
         return None
     if len(parts) != 3 or parts[1:] != ("bin", "whisper-server") or not re.fullmatch(r"[A-Za-z0-9._-]{1,80}", parts[0]):
         return None
