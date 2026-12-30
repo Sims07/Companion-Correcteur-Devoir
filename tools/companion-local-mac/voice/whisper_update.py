@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -19,6 +20,14 @@ CHECK_TIMEOUT = 45
 UPGRADE_TIMEOUT = 180
 READY_TIMEOUT = 75
 ACTIVE_PROCESS = None
+# Official whisper.cpp model pointers: immutable revision, byte count and SHA-256.
+MODELS = {
+    "small": ("fb5ed9369c26eaf08392504d8446da431e0fffb9", 487601967, "1be3a9b2063867b937e64e2ec7483364a79917e157fa98c5d94b5c1fffea987b"),
+    "medium": ("80da2d8bfee42b0e836fc3a9890373e5defc00a6", 1533763059, "6c14d5adee5f86394037b4e4e8b59f1673b6cee10e3cf0b11bbdbee79c156208"),
+    "large-v3-turbo": ("98aa99a0a9db05ae2342309f5096248665f7cba3", 1624555275, "1fc70f774d38eb169993ac391eea357ef47c88757ef72ee5943879b7e8e2bc69"),
+    "large-v3": ("362722b3fdcd2300b58a8286933ead1c48619667", 3095033483, "64d182b440b98d5203c4f9bd541544d84c605196c4f7b845dfa11fb23594d1e2"),
+}
+DOWNLOAD_TIMEOUT = 1200
 BREW_ENV = {
     "HOMEBREW_NO_AUTO_UPDATE": "1",
     "HOMEBREW_NO_INSTALL_CLEANUP": "1",
@@ -47,6 +56,72 @@ def stop_process(process):
         process.wait()
     except ProcessLookupError:
         pass
+
+
+def verified_model(path, size, digest):
+    try:
+        if path.is_symlink() or not path.is_file() or path.stat().st_size != size:
+            return False
+        hasher = hashlib.sha256()
+        with path.open("rb") as model:
+            for chunk in iter(lambda: model.read(1024 * 1024), b""):
+                hasher.update(chunk)
+        return hasher.hexdigest() == digest
+    except OSError:
+        return False
+
+
+def download_model(url, target, size):
+    global ACTIVE_PROCESS
+    process = subprocess.Popen(
+        ["/usr/bin/curl", "--proto", "=https", "--proto-redir", "=https",
+         "--fail", "--location", "--silent", "--show-error", "--retry", "2",
+         "--connect-timeout", "10", "--max-time", str(DOWNLOAD_TIMEOUT),
+         "--max-filesize", str(size), "--output", str(target), url],
+        stdin=subprocess.DEVNULL, start_new_session=True,
+    )
+    ACTIVE_PROCESS = process
+    try:
+        return process.wait(timeout=DOWNLOAD_TIMEOUT + 10) == 0
+    except subprocess.TimeoutExpired:
+        return False
+    finally:
+        stop_process(process)
+        ACTIVE_PROCESS = None
+
+
+def prepare_model(directory, model_id, download=download_model, disk_usage=shutil.disk_usage):
+    """Select a trusted local model; only explicitly selected alternatives download."""
+    if model_id not in MODELS:
+        raise RuntimeError("Modèle Whisper inconnu.")
+    revision, size, digest = MODELS[model_id]
+    filename = f"ggml-{model_id}.bin"
+    target = directory / filename
+    if target.exists() or target.is_symlink():
+        announce("MODEL", f"Vérification du modèle {model_id}…")
+        if not verified_model(target, size, digest):
+            raise RuntimeError(f"Modèle {model_id} local invalide ; fichier conservé, choisissez un autre modèle.")
+        return target
+    if model_id == "small":
+        raise RuntimeError("Modèle Small absent. Réutilisez le programme d’installation HTTPS/Whisper.")
+    if disk_usage(directory).free < size + 256 * 1024 * 1024:
+        raise RuntimeError("Espace disque insuffisant pour le modèle choisi. Sélectionnez un modèle plus léger.")
+    announce("MODEL", f"Téléchargement de {model_id} ({size / 1e9:.2f} Go) ; vous pouvez arrêter le service.")
+    url = f"https://huggingface.co/ggerganov/whisper.cpp/resolve/{revision}/{filename}"
+    with tempfile.TemporaryDirectory(prefix=".whisper-model-", dir=directory) as tmp:
+        partial = Path(tmp) / filename
+        if not download(url, partial, size):
+            raise RuntimeError("Téléchargement interrompu. Le modèle précédent est conservé.")
+        announce("MODEL", f"Contrôle d’intégrité de {model_id}…")
+        if not verified_model(partial, size, digest):
+            raise RuntimeError("Contrôle d’intégrité du modèle échoué. Le modèle précédent est conservé.")
+        # Publish only a complete verified model, never replace any existing file.
+        try:
+            os.link(partial, target)
+        except FileExistsError:
+            if not verified_model(target, size, digest):
+                raise RuntimeError("Le fichier modèle existant est invalide ; il n’a pas été écrasé.")
+    return target
 
 
 def brew_command(brew, args, timeout, capture=False):
@@ -221,14 +296,16 @@ def start_with_fallback(directory, candidate, fallback, cellar, model, port, sta
             save_state(directory, fallback, candidate)
             announce("READY", f"Version précédente rétablie · {fallback.parent.parent.name}")
             return process
-    announce("ERROR", "Whisper ne répond pas ; vérifiez l’installation Homebrew.")
+    announce("ERROR", "Whisper ne répond pas ; vérifiez Homebrew ou choisissez un modèle plus léger.")
     return None
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--data", required=True, type=Path)
-    parser.add_argument("--model", required=True, type=Path)
+    model_group = parser.add_mutually_exclusive_group(required=True)
+    model_group.add_argument("--model", type=Path)
+    model_group.add_argument("--model-id", choices=MODELS)
     parser.add_argument("--port", required=True, type=int)
     parser.add_argument("--update", action="store_true")
     args = parser.parse_args()
@@ -245,9 +322,10 @@ def main():
     signal.signal(signal.SIGTERM, interrupted)
     signal.signal(signal.SIGINT, interrupted)
     try:
+        model = prepare_model(args.data, args.model_id) if args.model_id else args.model
         candidate, fallback, cellar = choose_binaries(args.data, args.update, shutil.which("brew"),
                                                      shutil.which("whisper-server"))
-        process = start_with_fallback(args.data, candidate, fallback, cellar, args.model, args.port)
+        process = start_with_fallback(args.data, candidate, fallback, cellar, model, args.port)
         return process.wait() if process is not None else 1
     except (OSError, RuntimeError) as error:
         announce("ERROR", "Impossible de démarrer Whisper." if isinstance(error, OSError) else str(error))
