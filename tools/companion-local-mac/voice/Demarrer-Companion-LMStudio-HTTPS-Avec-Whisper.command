@@ -69,7 +69,6 @@ if [[ "${COMPANION_MANAGED_LAUNCH:-0}" == 1 ]]; then
   for tool in caddy whisper-server ffmpeg python3; do
     command -v "$tool" >/dev/null || die "Outil absent : $tool. Réutilisez le programme d’installation HTTPS/Whisper."
   done
-  [[ -f "$MODEL" ]] || die 'Modèle Whisper absent. Réutilisez le programme d’installation HTTPS/Whisper.'
   python3 -c 'import sys; sys.exit(sys.version_info < (3, 10))' || die 'Python 3.10+ requis.'
 fi
 export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_INSTALL_UPGRADE=1
@@ -95,14 +94,16 @@ verify_model() {
   [[ "$(wc -c < "$1" | tr -d '[:space:]')" == "$BYTES" &&
      "$(shasum -a 256 "$1" | cut -d ' ' -f 1)" == "$HASH" ]]
 }
-if [[ ! -e "$MODEL" ]]; then
-  printf '\nPremier lancement : téléchargement de Whisper small multilingue (~488 Mo).\n'
-  /usr/bin/curl --proto '=https' --proto-redir '=https' --fail --location --retry 2 --connect-timeout 10 --max-time 1200 \
-    --output "$RUN/ggml-small.bin" "$MODEL_URL"
-  verify_model "$RUN/ggml-small.bin" || die 'Le modèle téléchargé ne correspond pas au modèle de référence.'
-  mv -n -- "$RUN/ggml-small.bin" "$MODEL"
+if [[ "${COMPANION_MANAGED_LAUNCH:-0}" != 1 ]]; then
+  if [[ ! -e "$MODEL" ]]; then
+    printf '\nPremier lancement : téléchargement de Whisper small multilingue (~488 Mo).\n'
+    /usr/bin/curl --proto '=https' --proto-redir '=https' --fail --location --retry 2 --connect-timeout 10 --max-time 1200 \
+      --output "$RUN/ggml-small.bin" "$MODEL_URL"
+    verify_model "$RUN/ggml-small.bin" || die 'Le modèle téléchargé ne correspond pas au modèle de référence.'
+    mv -n -- "$RUN/ggml-small.bin" "$MODEL"
+  fi
+  verify_model "$MODEL" || die 'Le fichier ggml-small.bin existant ne correspond pas au modèle attendu ; il n’a pas été écrasé.'
 fi
-verify_model "$MODEL" || die 'Le fichier ggml-small.bin existant ne correspond pas au modèle attendu ; il n’a pas été écrasé.'
 export COMPANION_VOICE_TOKEN="$(python3 - "$VOICE_DIR/relay-token" <<'PY'
 import os, re, secrets, stat, sys
 name=sys.argv[1]
@@ -132,8 +133,8 @@ if [[ "${COMPANION_MANAGED_LAUNCH:-0}" == 1 ]]; then
   [[ -r "$HERE/whisper_update.py" ]] || die 'Superviseur Whisper absent de l’application.'
   UPDATE_ARGS=()
   [[ "${COMPANION_UPDATE_WHISPER:-1}" == 1 ]] && UPDATE_ARGS=(--update)
-  WHISPER_WAIT=460 # Vérification bornée, mise à jour et au plus deux chargements.
-  python3 "$HERE/whisper_update.py" --data "$VOICE_DIR" --model "$MODEL" --port "$COMPANION_WHISPER_PORT" "${UPDATE_ARGS[@]+"${UPDATE_ARGS[@]}"}" &
+  WHISPER_WAIT=1700 # Téléchargement explicite (20 min), vérification, mise à jour et chargements.
+  python3 "$HERE/whisper_update.py" --data "$VOICE_DIR" --model-id "${COMPANION_WHISPER_MODEL:-small}" --port "$COMPANION_WHISPER_PORT" "${UPDATE_ARGS[@]+"${UPDATE_ARGS[@]}"}" &
 else
   whisper-server --host 127.0.0.1 --port "$COMPANION_WHISPER_PORT" --language fr --no-timestamps --model "$MODEL" &
 fi

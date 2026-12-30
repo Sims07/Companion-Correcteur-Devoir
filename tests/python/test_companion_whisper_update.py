@@ -1,3 +1,4 @@
+import hashlib
 import importlib.util
 import os
 import socket
@@ -42,6 +43,80 @@ class UpdateTests(unittest.TestCase):
 
     def base(self):
         return {("--cellar", "whisper.cpp"): (0, str(self.cellar))}
+
+    def test_model_catalogue_pinned_and_invalid_selection_rejected(self):
+        self.assertEqual(set(module.MODELS), {"small", "medium", "large-v3-turbo", "large-v3"})
+        self.assertEqual(module.MODELS["medium"][1], 1533763059)
+        for revision, size, digest in module.MODELS.values():
+            self.assertRegex(revision, r"^[0-9a-f]{40}$")
+            self.assertRegex(digest, r"^[0-9a-f]{64}$")
+            self.assertGreater(size, 400_000_000)
+        with self.assertRaises(RuntimeError):
+            module.prepare_model(self.data, "../unknown")
+        with self.assertRaises(RuntimeError):
+            module.prepare_model(self.data, "small", download=Mock(side_effect=AssertionError))
+
+    def test_verified_model_download_cache_and_small_preserved(self):
+        content = b"synthetic medium"
+        original = self.data / "ggml-small.bin"
+        original.write_bytes(b"small existing")
+        digest = hashlib.sha256(content).hexdigest()
+        def download(url, path, size):
+            self.assertTrue(url.endswith("/" + "a"*40 + "/ggml-medium.bin"))
+            self.assertEqual(size, len(content))
+            path.write_bytes(content)
+            return True
+        with patch.dict(module.MODELS, {"medium": ("a"*40, len(content), digest)}):
+            model = module.prepare_model(self.data, "medium", download=download)
+            self.assertEqual(model.read_bytes(), content)
+            cached = module.prepare_model(self.data, "medium", download=Mock(side_effect=AssertionError))
+            self.assertEqual(model, cached)
+        self.assertEqual(original.read_bytes(), b"small existing")
+        self.assertEqual(list(self.data.glob(".whisper-model-*")), [])
+
+    def test_disk_corrupt_download_and_interruption_preserve_other_models(self):
+        content = b"synthetic model"
+        original = self.data / "ggml-small.bin"
+        original.write_bytes(b"small")
+        digest = hashlib.sha256(content).hexdigest()
+        target = self.data / "ggml-medium.bin"
+        def corrupt(url, path, size):
+            path.write_bytes(b"x" * size)
+            return True
+        def interrupted(url, path, size):
+            path.write_bytes(b"partial")
+            raise SystemExit(143)
+        with patch.dict(module.MODELS, {"medium": ("a"*40, len(content), digest)}):
+            with self.assertRaisesRegex(RuntimeError, "Espace disque"):
+                module.prepare_model(self.data, "medium", download=Mock(side_effect=AssertionError),
+                                     disk_usage=lambda _: Mock(free=0))
+            with self.assertRaisesRegex(RuntimeError, "intégrité"):
+                module.prepare_model(self.data, "medium", download=corrupt)
+            with self.assertRaisesRegex(RuntimeError, "interrompu"):
+                module.prepare_model(self.data, "medium", download=Mock(return_value=False))
+            with self.assertRaises(SystemExit):
+                module.prepare_model(self.data, "medium", download=interrupted)
+            self.assertFalse(target.exists())
+            self.assertEqual(list(self.data.glob(".whisper-model-*")), [])
+            target.write_bytes(b"corrupt")
+            with self.assertRaisesRegex(RuntimeError, "invalide"):
+                module.prepare_model(self.data, "medium", download=Mock(side_effect=AssertionError))
+            self.assertEqual(target.read_bytes(), b"corrupt")
+        self.assertEqual(original.read_bytes(), b"small")
+
+    def test_main_starts_selected_model_with_existing_engine_supervisor(self):
+        path = self.data / "ggml-medium.bin"
+        process = Mock()
+        process.wait.return_value = 0
+        with patch.object(sys, "argv", ["whisper_update.py", "--data", str(self.data),
+                                       "--model-id", "medium", "--port", "8081"]), \
+                patch.object(module, "prepare_model", return_value=path) as prepare, \
+                patch.object(module, "choose_binaries", return_value=(self.old, None, self.cellar)), \
+                patch.object(module, "start_with_fallback", return_value=process) as start, \
+                patch.object(module, "stop_process"), patch.object(module.signal, "signal"):
+            self.assertEqual(module.main(), 0)
+            prepare.assert_called_once_with(self.data, "medium")
+            start.assert_called_once_with(self.data, self.old, None, self.cellar, path, 8081)
 
     def test_only_named_formula_is_upgraded_and_previous_binary_retained(self):
         outcomes = {**self.base(), ("update",): (0, ""),

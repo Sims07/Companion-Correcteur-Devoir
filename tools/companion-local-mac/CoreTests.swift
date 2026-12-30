@@ -33,6 +33,10 @@ struct CoreTests {
         precondition(!intel.supported && !intel.canApplyPreset)
         let unsupported = GpuLimitSnapshot(appleSilicon: true, physicalMiB: 32_768, currentMiB: nil)
         precondition(!unsupported.canApplyPreset)
+        precondition(WhisperModel.preference(nil) == .small)
+        precondition(WhisperModel.preference("medium") == .medium)
+        precondition(WhisperModel.preference("../model") == .small)
+        precondition(WhisperModel.allCases.map(\.rawValue) == ["small", "medium", "large-v3-turbo", "large-v3"])
         print("Core tests passed")
     }
 }

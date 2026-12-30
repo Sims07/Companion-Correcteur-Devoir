@@ -246,18 +246,49 @@ struct ControlView: View {
     }
 
     private var whisperUpdateCard: some View {
-        HStack(alignment: .center, spacing: 16) {
-            VStack(alignment: .leading, spacing: 6) {
-                Text("Mise à jour de Whisper.cpp").font(.system(size: 19, weight: .semibold))
-                Text(model.whisperUpdateMessage)
-                    .font(.subheadline).foregroundStyle(secondary).fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .center, spacing: 16) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Whisper · transcription").font(.system(size: 19, weight: .semibold))
+                    Text(model.whisperUpdateMessage)
+                        .font(.subheadline).foregroundStyle(secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer()
+                if model.whisperUpdateBusy { ProgressView().controlSize(.small) }
+                Toggle("Mise à jour au démarrage", isOn: Binding(get: { model.whisperAutoUpdate }, set: model.setWhisperAutoUpdate))
+                    .toggleStyle(.switch).tint(green)
+                    .disabled(model.whisperUpdateBusy)
+                    .accessibilityLabel("Mettre à jour Whisper au démarrage")
             }
-            Spacer()
-            if model.whisperUpdateBusy { ProgressView().controlSize(.small) }
-            Toggle("Au démarrage", isOn: Binding(get: { model.whisperAutoUpdate }, set: model.setWhisperAutoUpdate))
-                .toggleStyle(.switch).tint(green)
-                .disabled(model.whisperUpdateBusy)
-                .accessibilityLabel("Mettre à jour Whisper au démarrage")
+            Divider()
+            HStack(alignment: .top, spacing: 16) {
+                VStack(alignment: .leading, spacing: 5) {
+                    Picker("Modèle de transcription", selection: Binding(get: { model.whisperModel }, set: model.setWhisperModel)) {
+                        ForEach(WhisperModel.allCases, id: \.self) { item in
+                            Text(item.title).tag(item)
+                        }
+                    }
+                    .disabled(model.isOn(.voice))
+                    .accessibilityLabel("Modèle de transcription Whisper")
+                    Text(model.whisperModel.detail)
+                        .font(.caption).foregroundStyle(secondary)
+                }
+                Spacer()
+                VStack(alignment: .trailing, spacing: 5) {
+                    if model.voice.externallyRunning {
+                        Text("Modèle externe non vérifié")
+                    } else if model.voice.phase == .ready {
+                        Label("\(model.whisperModel.title) en service", systemImage: "checkmark.circle.fill")
+                            .foregroundStyle(green)
+                    } else {
+                        Text("Au prochain démarrage : \(model.whisperModel.title)")
+                    }
+                    Text(model.isOn(.voice) ? "Arrêtez IA locale et dictée pour changer de modèle." :
+                         "Téléchargement si nécessaire au démarrage. Small est conservé.")
+                        .font(.caption).foregroundStyle(secondary).fixedSize(horizontal: false, vertical: true)
+                }
+                .font(.subheadline)
+            }
         }
         .padding(18)
         .background(card, in: RoundedRectangle(cornerRadius: 14))

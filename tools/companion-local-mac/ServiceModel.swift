@@ -16,6 +16,7 @@ final class LocalServiceModel: ObservableObject {
     @Published private(set) var host = localHost()
     @Published private(set) var voiceHTTPS = false
     @Published private(set) var whisper = false
+    @Published private(set) var whisperModel = WhisperModel.preference(UserDefaults.standard.string(forKey: "whisperModel"))
     @Published private(set) var whisperAutoUpdate = UserDefaults.standard.object(forKey: "whisperAutoUpdate") as? Bool ?? true
     @Published private(set) var whisperUpdateMessage = "Vérification au prochain démarrage."
     @Published private(set) var whisperUpdateBusy = false
@@ -90,6 +91,13 @@ final class LocalServiceModel: ObservableObject {
         }
     }
 
+    func setWhisperModel(_ value: WhisperModel) {
+        guard !isOn(.voice) else { return }
+        whisperModel = value
+        UserDefaults.standard.set(value.rawValue, forKey: "whisperModel")
+        whisperUpdateMessage = "\(value.title) sélectionné pour le prochain démarrage."
+    }
+
     func setWhisperAutoUpdate(_ enabled: Bool) {
         whisperAutoUpdate = enabled
         UserDefaults.standard.set(enabled, forKey: "whisperAutoUpdate")
@@ -107,6 +115,7 @@ final class LocalServiceModel: ObservableObject {
             arguments = ["--session"]
             env["COMPANION_MANAGED_LAUNCH"] = "1"
             env["COMPANION_UPDATE_WHISPER"] = whisperAutoUpdate ? "1" : "0"
+            env["COMPANION_WHISPER_MODEL"] = whisperModel.rawValue
         } else {
             guard let token = scanToken else {
                 set(kind, ServiceStatus(phase: .failed, message: "Jeton Scan indisponible."))
@@ -145,13 +154,14 @@ final class LocalServiceModel: ObservableObject {
                 guard let self, self.processes[kind] === p else { return }
                 self.processes[kind] = nil
                 self.stdoutRemainder[kind] = nil
-                if kind == .voice {
-                    self.whisperUpdateBusy = false
-                    if self.whisperUpdateMessage == "Vérification au démarrage…" {
-                        self.whisperUpdateMessage = "Vérification non terminée."
-                    }
-                }
                 let expected = self.stopping.remove(kind) != nil
+                if kind == .voice {
+                    if self.whisperUpdateBusy {
+                        self.whisperUpdateMessage = expected ? "Démarrage interrompu. Modèles locaux conservés." :
+                            "Démarrage non terminé. Consultez les journaux ou choisissez Small."
+                    }
+                    self.whisperUpdateBusy = false
+                }
                 let previous = self.status(kind)
                 let message = expected ? "" : (previous.message.isEmpty ? "Le service s’est arrêté (code \(code)). Consultez les journaux." : previous.message)
                 self.set(kind, ServiceStatus(phase: expected ? .stopped : .failed, message: message))
@@ -194,7 +204,7 @@ final class LocalServiceModel: ObservableObject {
         for line in lines {
             if kind == .voice, line.hasPrefix("WHISPER_UPDATE:") {
                 let fields = line.split(separator: ":", maxSplits: 2, omittingEmptySubsequences: false)
-                if fields.count == 3, ["CHECK", "UPGRADE", "INFO", "START", "READY", "ERROR"].contains(String(fields[1])) {
+                if fields.count == 3, ["MODEL", "CHECK", "UPGRADE", "INFO", "START", "READY", "ERROR"].contains(String(fields[1])) {
                     let stage = String(fields[1])
                     let message = String(fields[2].prefix(250))
                     if stage == "INFO" { whisperOutcome = message }

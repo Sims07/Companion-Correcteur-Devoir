@@ -6,6 +6,34 @@ enum LocalService: String, CaseIterable {
     case voice, scan
 }
 
+enum WhisperModel: String, CaseIterable {
+    case small, medium
+    case turbo = "large-v3-turbo"
+    case large = "large-v3"
+
+    var title: String {
+        switch self {
+        case .small: return "Small"
+        case .medium: return "Medium"
+        case .turbo: return "Large-v3 Turbo"
+        case .large: return "Large-v3"
+        }
+    }
+
+    var detail: String {
+        switch self {
+        case .small: return "0,49 Go sur disque · environ 0,85 Go de RAM"
+        case .medium: return "1,53 Go sur disque · environ 2,1 Go de RAM"
+        case .turbo: return "1,62 Go sur disque · mémoire à mesurer"
+        case .large: return "3,10 Go sur disque · environ 3,9 Go de RAM"
+        }
+    }
+
+    static func preference(_ value: String?) -> Self {
+        value.flatMap { Self(rawValue: $0) } ?? .small
+    }
+}
+
 enum RelayPhase: String {
     case stopped = "Arrêté"
     case starting = "Démarrage…"
