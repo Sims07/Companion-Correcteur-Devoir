@@ -1,8 +1,9 @@
 import { expect, it } from 'vitest';
 import { applyNotebookCommands, createNotebook, parseStoredNotebook, removeNotebookCopy, reweightNotebook } from '../../src/correction/domain/voiceNotebook.ts';
 import { addBonus, setBonusCap, undoBonus } from '../../src/correction/domain/notebookBonus.ts';
-import { justificationTotal, recordScaleJustification, scaleJustificationLimit } from '../../src/correction/domain/scaleJustification.ts';
+import { justificationTotal, readScaleJustificationSummary, recordScaleJustification, scaleJustificationLimit } from '../../src/correction/domain/scaleJustification.ts';
 import { createVoiceNotebookStorage } from '../../src/correction/adapters/storage/voiceNotebook.ts';
+import { alignNotebookQuestions } from '../../src/correction/domain/notebookRoster.ts';
 import { readNotebookResults } from '../../src/correction/domain/voiceNotebookResults.ts';
 
 const date = '2026-12-29T10:00:00.000Z';
@@ -56,4 +57,77 @@ it('keeps bounded validated history, never invents historical records, and rejec
   expect(book.scaleJustifications).toHaveLength(scaleJustificationLimit);
   expect(book.scaleJustifications![0].questions[0].before).toBe(5);
   expect(() => parseStoredNotebook({...book,scaleJustifications:[{...book.scaleJustifications![0],copies:[{id:'mia',before:[999,0],after:[0,0]}]}]},'exam')).toThrow(/Justificatif/);
+});
+
+it('retains the initial notes and maxima across more adjustments than the retained step history', () => {
+  let book = seed();
+  for (let i=0;i<scaleJustificationLimit+3;i++) {
+    book=recordScaleJustification(book,reweightNotebook(book,new Map([['a',i+5]])),date);
+  }
+  expect(book.scaleJustifications).toHaveLength(scaleJustificationLimit);
+  const loaded = parseStoredNotebook(book,'exam');
+  const summary = readScaleJustificationSummary(loaded)!;
+  expect(summary.initialKnown).toBe(true);
+  expect(summary.snapshot.questions.map(q=>[q.before,q.after])).toEqual([[4,12],[6,6]]);
+  expect(summary.snapshot.copies).toEqual([{id:'mia',before:[4,6],after:[12,6]},{id:'noah',before:[0,null],after:[0,null]}]);
+  expect(justificationTotal(summary.snapshot.copies[0].before,summary.snapshot.before)?.final).toBe(10);
+  expect(justificationTotal(summary.snapshot.copies[0].after,summary.snapshot.after)?.final).toBe(18);
+  expect(readScaleJustificationSummary(removeNotebookCopy(loaded,'mia'))!.snapshot.copies.map(c=>c.id)).toEqual(['noah']);
+});
+
+it('upgrades already recorded history without recomputing notes, and labels potentially truncated histories honestly', () => {
+  let book = seed();
+  book=recordScaleJustification(book,reweightNotebook(book,new Map([['a',8]])),date);
+  book=recordScaleJustification(book,reweightNotebook(book,new Map([['a',10]])),date);
+  delete book.scaleJustificationSummary;
+  const legacy = parseStoredNotebook(book,'exam');
+  const summary=readScaleJustificationSummary(legacy)!;
+  expect(summary.initialKnown).toBe(true);
+  expect(summary.snapshot.copies[0]).toEqual({id:'mia',before:[4,6],after:[10,6]});
+  const next=recordScaleJustification(legacy,reweightNotebook(legacy,new Map([['a',12]])),date);
+  expect(readScaleJustificationSummary(next)!.snapshot.copies[0]).toEqual({id:'mia',before:[4,6],after:[12,6]});
+  for (let i=0;i<scaleJustificationLimit+1;i++) {
+    book=recordScaleJustification(book,reweightNotebook(book,new Map([['a',i+13]])),date);
+  }
+  delete book.scaleJustificationSummary;
+  expect(readScaleJustificationSummary(book)?.initialKnown).toBe(false);
+  expect(readScaleJustificationSummary(book)?.snapshot.questions[0].before).toBe(13);
+});
+
+it('does not fabricate initial marks for new or previously blank copies, and preserves deleted marks as blank', () => {
+  let book=seed();
+  book=recordScaleJustification(book,reweightNotebook(book,new Map([['a',8]])),date);
+  book={...book,copies:[...book.copies.map(c=>c.id==='mia'?{...c,points:{}}:c.id==='empty'?{...c,points:{a:2}}:c),
+    {id:'new',label:'New',points:{a:1,b:2}}]};
+  delete book.copies[0].scoreAnchors;
+  book=recordScaleJustification(book,reweightNotebook(book,new Map([['a',12]])),date);
+  const summary=readScaleJustificationSummary(book)!.snapshot;
+  expect(summary.copies.find(c=>c.id==='mia')).toEqual({id:'mia',before:[4,6],after:[null,null]});
+  expect(summary.copies.find(c=>c.id==='empty')).toEqual({id:'empty',before:[null,null],after:[3,null]});
+  expect(summary.copies.find(c=>c.id==='new')).toEqual({id:'new',before:[null,null],after:[1.5,2]});
+  expect(parseStoredNotebook(book,'exam')).toEqual(book);
+});
+
+it('captures cumulative bonus and uncapped totals and rejects a malformed persisted summary', () => {
+  const before=seed();
+  const first=recordScaleJustification(before,addBonus(before,'a',new Map([['b',4]])),date);
+  const book=recordScaleJustification(first,setBonusCap(first,false),date);
+  const snapshot=readScaleJustificationSummary(book)!.snapshot;
+  expect(snapshot.before).toEqual({maximum:10,capped:false});
+  expect(snapshot.after).toEqual({maximum:10,capped:false});
+  expect(snapshot.questions[0]).toMatchObject({bonusBefore:false,bonusAfter:true});
+  expect(justificationTotal(snapshot.copies[0].before,snapshot.before)).toEqual({raw:10,final:10});
+  expect(justificationTotal(snapshot.copies[0].after,snapshot.after)).toEqual({raw:14,final:14});
+  expect(()=>parseStoredNotebook({...book,scaleJustificationSummary:{...book.scaleJustificationSummary,initialKnown:'true'}},'exam')).toThrow(/Synthèse/);
+});
+
+it('does not present a structurally different historical rubric as an exact initial comparison', () => {
+  const before=seed();
+  const first=recordScaleJustification(before,reweightNotebook(before,new Map([['a',8]])),date);
+  const extended=alignNotebookQuestions(first,[...before.questions,{id:'c',label:'Nouvelle question',maxPoints:2}]);
+  const final=recordScaleJustification(extended,reweightNotebook(extended,new Map([['a',12]])),date);
+  const summary=readScaleJustificationSummary(final)!;
+  expect(summary.initialKnown).toBe(false);
+  expect(summary.snapshot.questions.map(q=>[q.id,q.before,q.after])).toEqual([['a',8,12],['b',6,6],['c',2,2]]);
+  expect(parseStoredNotebook(final,'exam')).toEqual(final);
 });

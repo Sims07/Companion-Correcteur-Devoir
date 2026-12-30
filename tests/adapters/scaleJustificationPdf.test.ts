@@ -1,9 +1,9 @@
 import { expect, it } from 'vitest';
 import { getDocument } from 'pdfjs-dist/legacy/build/pdf.mjs';
 import { createScaleJustificationPdf } from '../../src/correction/adapters/files/scaleJustificationPdf.ts';
-import { createNotebook } from '../../src/correction/domain/voiceNotebook.ts';
+import { createNotebook, reweightNotebook } from '../../src/correction/domain/voiceNotebook.ts';
 import { addBonus } from '../../src/correction/domain/notebookBonus.ts';
-import { recordScaleJustification } from '../../src/correction/domain/scaleJustification.ts';
+import { readScaleJustificationSummary, recordScaleJustification } from '../../src/correction/domain/scaleJustification.ts';
 
 const before = createNotebook('exam', [{id:'a',label:'Mitose',maxPoints:4},{id:'b',label:'Analyse',maxPoints:6}]);
 before.copies = [{id:'mia',label:'Mia',points:{a:4,b:6}}, {id:'noah',label:'Noah',points:{a:0}}];
@@ -48,4 +48,26 @@ it('repeats the identity and header on continuation pages without dropping the t
   expect(text.every(page=>page.includes('Mia')&&page.includes('Avant')&&page.includes('Après'))).toBe(true);
   expect(text.join(' ')).toContain('Question 100');
   expect(text.at(-1)).toContain('Note à la validation');
+});
+
+it('prints the first and final validated marks, not the intermediate adjustment',async()=>{
+  const first=recordScaleJustification(before,reweightNotebook(before,new Map([['a',8]])),'2026-12-29T10:00:00Z');
+  const final=recordScaleJustification(first,reweightNotebook(first,new Map([['a',12]])),'2026-12-29T11:00:00Z');
+  const cumulative=readScaleJustificationSummary(final)!.snapshot;
+  const input={title:'Biologie',snapshot:cumulative,copies:[before.copies[0]],comparison:'initial-final' as const};
+  const common=(await pages(createScaleJustificationPdf({...input,mode:'rubric'}))).join(' ');
+  expect(common).toContain('Initial');
+  expect(common).toContain('Final');
+  expect(common).toContain('Barème initial : 10 pts');
+  expect(common).toContain('final : 18 pts');
+  expect(common).not.toContain('Mia');
+  const [student]=await pages(createScaleJustificationPdf({...input,mode:'copies'}));
+  expect(student).toContain('4 / 4');
+  expect(student).toContain('12 / 12');
+  expect(student).not.toContain('8 / 8');
+  expect(student).toContain('10 / 10');
+  expect(student).toContain('18 / 18');
+  const degraded=(await pages(createScaleJustificationPdf({...input,comparison:'earliest-final',mode:'rubric'}))).join(' ');
+  expect(degraded).toContain('Historique initial indisponible');
+  expect(degraded).toContain('Premier état');
 });

@@ -5,5 +5,6 @@ export type ScalePdfInput = {
   snapshot: ScaleJustification;
   copies: { id: string; label: string }[];
   mode: 'rubric' | 'copies';
+  comparison?: 'initial-final' | 'earliest-final';
 };
 export type ScalePdfPort = (input: ScalePdfInput, signal: AbortSignal) => Promise<Blob>;

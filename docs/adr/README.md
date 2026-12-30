@@ -52,3 +52,4 @@ Les ADR documentent le pourquoi des décisions durables. La date de formalisatio
 | [ADR-0045](0045-grade-thousandths.md) | Notes au millième | Proposé |
 | [ADR-0046](0046-voice-letter-alias.md) | Lettres vocales des lignes notées | Proposé |
 | [ADR-0047](0047-whisper-auto-update.md) | Mise à jour ciblée de Whisper.cpp | Proposé |
+| [ADR-0048](0048-cumulative-scale-justification.md) | Justificatif cumulatif du barème | Proposé |

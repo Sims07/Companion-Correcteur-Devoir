@@ -4,11 +4,13 @@ import type { ScalePdfInput } from '../../ports/scaleJustification.ts';
 
 const fmt = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 4, useGrouping: false }).format;
 
-export function createScaleJustificationPdf({ title, snapshot, copies, mode }: ScalePdfInput): Blob {
+export function createScaleJustificationPdf({ title, snapshot, copies, mode, comparison }: ScalePdfInput): Blob {
   const pdf = new jsPDF({ unit: 'mm', format: 'a4', compress: true });
   const margin = 15, width = 180, bottom = 278, line = 5;
   const navy = [24, 50, 77] as const;
   const teal = [10, 106, 103] as const;
+  const beforeLabel = comparison === 'initial-final' ? 'Initial' : comparison === 'earliest-final' ? 'Premier état' : 'Avant';
+  const afterLabel = comparison ? 'Final' : 'Après';
   const date = new Date(snapshot.date).toLocaleString('fr-FR');
   let y = margin, started = false, student = '';
   const column = [margin, 119, 157];
@@ -27,7 +29,7 @@ export function createScaleJustificationPdf({ title, snapshot, copies, mode }: S
     pdf.setTextColor(255);
     pdf.setFont('helvetica', 'bold');
     pdf.setFontSize(10);
-    ['Question / sous-question', 'Avant', 'Après'].forEach((value,i) => text(value, column[i] + 3, y + 6));
+    ['Question / sous-question', beforeLabel, afterLabel].forEach((value,i) => text(value, column[i] + 3, y + 6));
     y += 9;
     pdf.setTextColor(...navy);
   }
@@ -43,14 +45,16 @@ export function createScaleJustificationPdf({ title, snapshot, copies, mode }: S
     pdf.setTextColor(...navy);
     paragraph(title);
     if (student) paragraph('Copie : ' + student);
-    paragraph('Ajustement validé le ' + date + (continuation ? ' · suite' : ''));
+    paragraph((comparison ? 'Dernier ajustement validé le ' : 'Ajustement validé le ') + date + (continuation ? ' · suite' : ''));
     if (!continuation) {
-      paragraph('Barème avant : ' + fmt(snapshot.before.maximum) + ' pts · après : ' + fmt(snapshot.after.maximum) + ' pts.');
+      paragraph('Barème ' + beforeLabel.toLowerCase() + ' : ' + fmt(snapshot.before.maximum) + ' pts · ' + afterLabel.toLowerCase() + ' : ' + fmt(snapshot.after.maximum) + ' pts.');
+      if (comparison === 'earliest-final') paragraph('Historique initial indisponible : comparaison du premier état comparable conservé au dernier barème validé.');
+      if (comparison === 'initial-final') paragraph('Comparaison cumulative du barème initial au dernier barème validé, tous ajustements compris.');
       const bonus = (side: 'before' | 'after') => snapshot.questions.some(q => side === 'before' ? q.bonusBefore : q.bonusAfter)
         ? (snapshot[side].capped ? 'bonus, note plafonnée au barème' : 'bonus, dépassement du barème autorisé') : 'sans bonus';
-      paragraph('Avant : ' + bonus('before') + ' ; après : ' + bonus('after') + '.');
+      paragraph(beforeLabel + ' : ' + bonus('before') + ' ; ' + afterLabel.toLowerCase() + ' : ' + bonus('after') + '.');
       paragraph(mode === 'rubric' ? 'Le tableau compare les maximums et les éventuels bonus.'
-        : 'Les points ci-dessous sont ceux enregistrés au moment de la validation. Les notes non saisies sont indiquées par un tiret.');
+        : 'Les points sont ceux enregistrés aux deux états comparés. Les notes non saisies sont indiquées par un tiret.');
     }
     y += 3;
     tableHeader();

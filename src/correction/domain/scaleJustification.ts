@@ -15,6 +15,48 @@ export type ScaleJustification = {
   copies: Copy[];
 };
 
+export type ScaleJustificationSummary = { snapshot: ScaleJustification; initialKnown: boolean };
+
+function combineScaleJustifications(initial: ScaleJustification, latest: ScaleJustification, initialKnown: boolean, copyIds: ReadonlySet<string>): ScaleJustificationSummary {
+  const priorQuestions = new Map(initial.questions.map((q, index) => [q.id, { q, index }]));
+  // A changed rubric structure cannot be represented as two comparable sets of marks.
+  // Keep the new comparable interval, but do not claim that it starts at the original rubric.
+  if (initial.questions.length !== latest.questions.length || latest.questions.some(q => !priorQuestions.has(q.id))) {
+    return { snapshot: latest, initialKnown: false };
+  }
+  const before = new Map(initial.copies.map(c => [c.id, c.before]));
+  const after = new Map(latest.copies.map(c => [c.id, c.after]));
+  const ids = [...new Set([...before.keys(), ...after.keys()])].filter(id => copyIds.has(id));
+  return {
+    initialKnown,
+    snapshot: {
+      date: latest.date, before: initial.before, after: latest.after,
+      questions: latest.questions.map(q => {
+        const original = priorQuestions.get(q.id)!.q;
+        return { ...q, before: original.before, bonusBefore: original.bonusBefore };
+      }),
+      copies: ids.map(id => ({
+        id,
+        before: latest.questions.map(q => before.get(id)?.[priorQuestions.get(q.id)!.index] ?? null),
+        after: latest.questions.map((_, i) => after.get(id)?.[i] ?? null),
+      })),
+    },
+  };
+}
+
+/** Older notebooks have only the last five steps. Use available evidence, never reconstruct lost marks. */
+export function readScaleJustificationSummary(book: Notebook): ScaleJustificationSummary | undefined {
+  if (book.scaleJustificationSummary) return book.scaleJustificationSummary;
+  const history = book.scaleJustifications ?? [];
+  if (!history.length) return undefined;
+  const first = history[0], last = history[history.length - 1];
+  const source = book.sourceQuestions ?? book.questions;
+  const initialKnown = history.length < scaleJustificationLimit && !first.before.capped &&
+    first.questions.length === source.length && first.questions.every(q =>
+      !q.bonusBefore && source.some(original => original.id === q.id && original.maxPoints === q.before));
+  return combineScaleJustifications(first, last, initialKnown, new Set(book.copies.map(c => c.id)));
+}
+
 const isBonus = (book: Notebook, id: string) => book.bonus?.steps.some(step => step.id === id) ?? false;
 const scale = (book: Notebook): Scale => ({ maximum: readNotebookResults(book).max, capped: book.bonus?.capped ?? false });
 
@@ -36,7 +78,11 @@ export function recordScaleJustification(before: Notebook, after: Notebook, date
       return [{ id: copy.id, before: points(old.points), after: points(copy.points) }];
     }),
   };
-  return { ...after, scaleJustifications: [...(before.scaleJustifications ?? []), snapshot].slice(-scaleJustificationLimit) };
+  const previousSummary = readScaleJustificationSummary(before);
+  const summary = previousSummary
+    ? combineScaleJustifications(previousSummary.snapshot, snapshot, previousSummary.initialKnown, new Set(after.copies.map(c => c.id)))
+    : { snapshot, initialKnown: before.scaleRevision === undefined };
+  return { ...after, scaleJustificationSummary: summary, scaleJustifications: [...(before.scaleJustifications ?? []), snapshot].slice(-scaleJustificationLimit) };
 }
 
 export function justificationTotal(points: readonly (number | null)[], scale: Scale) {
@@ -86,4 +132,12 @@ export function parseScaleJustifications(raw: unknown, copyIds: ReadonlySet<stri
     return { date: item.date, before: parseScale(item.before, 'before'), after: parseScale(item.after, 'after'), questions,
       copies: copies.filter(c => copyIds.has(c.id)) };
   });
+}
+
+/** Keep the permanent original-to-final comparison within the same validated snapshot format. */
+export function parseScaleJustificationSummary(raw: unknown, copyIds: ReadonlySet<string>): ScaleJustificationSummary | undefined {
+  if (raw === undefined) return undefined;
+  if (!object(raw) || typeof raw.initialKnown !== 'boolean') throw new Error('Synthèse du barème illisible.');
+  const snapshot = parseScaleJustifications([raw.snapshot], copyIds)![0];
+  return { snapshot, initialKnown: raw.initialKnown };
 }
