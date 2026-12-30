@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { notebookVoiceReference } from '../../src/correction/domain/notebookVoiceReference.ts';
-import { readNotebookLetterScores } from '../../src/correction/domain/notebookLetterDictation.ts';
+import { readCompactNotebookScores, readNotebookLetterScores } from '../../src/correction/domain/notebookLetterDictation.ts';
 import { addNotebookCopy, applyNotebookCommands, createNotebook, notebookPrompt, parseStoredNotebook } from '../../src/correction/domain/voiceNotebook.ts';
 import { resolveNotebookDictation } from '../../src/correction/domain/voiceNotebookAutoApply.ts';
 
@@ -53,4 +53,16 @@ describe('letter aliases for gradeable rows', () => {
     expect(result.next.copies[1].points).toEqual({'rubric-1':1.125});
     expect(result.rejected[0].questionId).toBe('rubric-0');
   });
+});
+
+it.each(['A 0, B 2, C 1,165','A 0 B 2 C 1,165','a zéro bé deux cé un virgule cent soixante-cinq','A : 0 ; B 2 et C 1,165'])('recognizes short explicit grades without units: %s',text=>{
+  expect(next(text).copies[1].points).toEqual({'rubric-0':0,'rubric-1':2,'rubric-2':1.165});
+});
+it('supports explicit ordinal lines, named copies and double letters',()=>{
+  expect(next('ligne A 0, ligne 2 3').copies[1].points).toEqual({'rubric-0':0,'rubric-1':3});
+  expect(next('Pour Camille, A 0 AA deux').copies[0].points).toEqual({'rubric-0':0,'rubric-26':2});
+  expect(next('A un virgule un deux cinq B 0').copies[1].points).toEqual({'rubric-0':1.125,'rubric-1':0});
+});
+it.each(['Zéro pour les trois premières questions','2 points pour la question 1.2','A à C deux points','Je mets deux points pour la ligne A et zéro ailleurs'])('does not treat a free formulation as a verified short list: %s',text=>{
+  expect(readCompactNotebookScores(book,text)).toBeNull();
 });
