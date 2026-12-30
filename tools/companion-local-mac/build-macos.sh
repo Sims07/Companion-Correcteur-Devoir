@@ -75,6 +75,10 @@ codesign --verify --deep --strict --all-architectures "$temp/roundtrip/Compagnon
 # Validate the contained launcher's syntax and bundled bits.
 bash -n "$temp/roundtrip/Compagnon Services.app/Contents/Resources/Scan/Demarrer-Companion-Scan.command"
 bash -n "$temp/roundtrip/Compagnon Services.app/Contents/Resources/Voice/Demarrer-Companion-LMStudio-HTTPS-Avec-Whisper.command"
+# Test the exact bundled updater and its localhost readiness/rollback, without
+# installing/upgrading Homebrew packages or changing the signed app.
+COMPANION_WHISPER_UPDATE_SCRIPT="$temp/roundtrip/Compagnon Services.app/Contents/Resources/Voice/whisper_update.py" \
+  python3 -B "$root/tests/python/test_companion_whisper_update.py"
 
 # Exercise the exact executable and launcher embedded in the signed .app,
 # with isolated data and the SCAN_BINARY override used by SwiftUI.
