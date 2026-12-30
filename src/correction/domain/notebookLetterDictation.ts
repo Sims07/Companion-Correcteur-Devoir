@@ -76,9 +76,71 @@ const trimFinalSeparator = (text: string) => text.trim().replace(/\s+et$/iu, '')
 const trimLeadingSeparator = (text: string) => text.trim().replace(/^[.;,]+\s*/u, '').replace(/^et\s+/iu, '').trim();
 
 export class UnknownNotebookLineError extends NotebookDictationError {}
+export class InvalidCompactNotebookDictationError extends NotebookDictationError {}
 
 function fail(hint: string): never {
-  throw new NotebookDictationError('Aucun point modifié. ' + hint + ' Dites par exemple « ligne A, 1,125 point ».');
+  throw new NotebookDictationError('Aucun point modifié. ' + hint + ' Dites par exemple « A 0, B 2, C 1,165 ».');
+}
+
+
+// Bare references must be independent words. Common lowercase French words are
+// not aliases (e.g. "un" in a decimal, "et" between scores, "ou" in a choice).
+const frenchShortWords = new Set("un et ou la le de du en au je tu il on ne ni si ce me te se sa ma ta va vu ai as es eu or".split(' '));
+const bareReferencePattern = Object.keys(phoneticLetters).sort((a,b)=>b.length-a.length).join('|') + '|[a-z]{1,2}';
+const compactReference = new RegExp(String.raw`(?<![\p{L}\p{N}])(?:(ligne)\s+(\d{1,3}(?![\d.,]\d)|${referencePattern})|(${bareReferencePattern}))(?=$|[\s:,. ;])`, 'giu');
+
+function compactFail(hint: string): never {
+  throw new InvalidCompactNotebookDictationError('Aucun point modifié. '+hint+' Exemple : « A 0, B 2, C 1,165 ».');
+}
+
+/** A complete short sequence is checkable independently of the LLM.
+ * Bare letters, optional units, or "ligne 2" (ordinal, not official Q2).
+ * No partial interpretation, no fuzzy letter correction and no inferred scores.
+ */
+export function readCompactNotebookScores(notebook: Notebook, text: string): Command[] | null {
+  let input=text.trim(), copyId=notebook.activeCopyId;
+  const named = /^pour (?:la copie de )?([^,;]{1,120}),\s*/iu.exec(input);
+  if (named) input=input.slice(named[0].length);
+  input=input.replace(/^finalement,?\s+/iu,'').replace(/^je (?:vais mettre|mets)\s+/iu,'');
+  const matches=[...input.matchAll(compactReference)].filter(match=>match[1] ||
+    !frenchShortWords.has(match[3].toLocaleLowerCase('fr')) || match[3]===match[3].toUpperCase());
+  if (!matches.length || matches[0].index!==0) return null;
+  const segments=matches.map((match,i)=> {
+    const raw=input.slice(match.index+match[0].length,matches[i+1]?.index);
+    const value=trimFinalSeparator(raw.replace(/^(?:\s*[,;:.]\s*|\s*virgule\b\s*)+/iu,''));
+    return {match,value,points:pointsFromText(value)};
+  });
+  // Long forms with explicitly spoken units remain under the previous checker.
+  if (segments.every(({match,value})=>match[1] && !/^\d+$/.test(match[2]) && /\bpoints?$/iu.test(value))) return null;
+  // Reject invalid precision or explicit conflicting alternatives, but leave
+  // general French sentences, ranges and grouped instructions to the LLM.
+  if (segments.some(({points})=>points===undefined)) {
+    if (segments.some(({value})=>/^[-−+]?\s*\d+[.,]\s*\d{4,}(?:\s+points?)?$/iu.test(value)))
+      compactFail('La note doit avoir trois décimales au plus.');
+    if (segments.every(({value,points})=>points!==undefined || !value || /^[+-−]?\s*\d+(?:[.,]\d+)?\s*(?:ou\s+\d+(?:[.,]\d+)?)?(?:\s+points?)?$/iu.test(value)))
+      compactFail('Une note est absente, négative ou ambiguë.');
+    return null;
+  }
+  if (named) {
+    const copies=notebook.copies.filter(copy=>nameKey(copy.label)===nameKey(named[1]));
+    if (copies.length!==1) compactFail('La copie citée est inconnue ou ambiguë.');
+    copyId=copies[0].id;
+  }
+  if (!copyId || !notebook.copies.some(copy=>copy.id===copyId)) compactFail('Sélectionnez une copie.');
+  if (segments.length>(copyId===notebook.activeCopyId?60:59)) compactFail('La dictée est trop longue.');
+  const byAlias=new Map(notebook.questions.map((q,i)=>[notebookVoiceReference(i),q]));
+  const commands: Command[]=copyId===notebook.activeCopyId?[]:[{type:'open',copyId}];
+  const used=new Set<string>();
+  for (const {match,points} of segments) {
+    const spelling=(match[2]??match[3]).toLocaleLowerCase('fr');
+    const question=/^\d+$/.test(spelling) && match[1] ? notebook.questions[Number(spelling)-1] :
+      byAlias.get(phoneticLetters[spelling]??spelling.replace(/[ -]/g,'').toUpperCase());
+    if (!question) throw new UnknownNotebookLineError('Aucun point modifié. La ligne citée ne figure pas dans le barème.');
+    if (used.has(question.id)) compactFail('Une ligne a été citée plusieurs fois.');
+    used.add(question.id);
+    commands.push({type:'score',copyId,questionId:question.id,points:points!});
+  }
+  return commands;
 }
 
 /**
@@ -87,6 +149,8 @@ function fail(hint: string): never {
  * a score. A directly recognized unknown line is a separate error.
  */
 export function readNotebookLetterScores(notebook: Notebook, text: string): Command[] | null {
+  const compact = readCompactNotebookScores(notebook, text);
+  if (compact) return compact;
   if (!/\blignes?\b/iu.test(text)) return null;
   let input = text.trim();
   let copyId = notebook.activeCopyId;

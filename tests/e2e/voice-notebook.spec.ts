@@ -296,7 +296,7 @@ test('a PDF with a merged question cell reaches dictation as separately scored s
     expect(questions).toHaveLength(2);
     expect(questions.map((q: { ligneVocale: string }) => q.ligneVocale)).toEqual(['A','B']);
     const points = spoken.startsWith('Ligne A,1') ? [1.125,.375] : spoken.startsWith('Zéro') ? [0,0] : [1,2];
-    const reply = spoken.includes('Ligne Z') ? {needsClarification:true,clarificationReason:'question_missing',commands:[]} : {
+    const reply = spoken.startsWith('A 0') ? {needsClarification:true,clarificationReason:'points_missing',commands:[]} : spoken.includes('Ligne Z') ? {needsClarification:true,clarificationReason:'question_missing',commands:[]} : {
       needsClarification:false,clarificationReason:null,
       commands:children.map((child,index)=>({type:'score',copyId:copieActive,
         questionId:questions.find((q:{numero:string})=>q.numero===child.questionNumber).id,points:points[index]})),
@@ -337,7 +337,7 @@ test('a PDF with a merged question cell reaches dictation as separately scored s
   const title = group.getByText(groupTitle, { exact: false });
   const subtotal = group.getByLabel('Sous-total question 1');
   await expect(group.locator('.voice-line-reference')).toHaveCount(0);
-  await expect(page.locator('.voice-line-reference')).toHaveText(['Ligne A','Ligne B']);
+  await expect(page.locator('.voice-line-reference')).toHaveText(['A','B']);
   await expect(title).toHaveCSS('font-weight', '700');
   const leaf = page.locator('label').filter({ hasText: '1a. Observation' });
   await expect(leaf).toHaveCSS('font-weight', '400');
@@ -365,16 +365,22 @@ test('a PDF with a merged question cell reaches dictation as separately scored s
   await expect(page.getByLabel(/1a\. Observation/)).toHaveValue('1,125');
   await expect(page.getByLabel(/1b\. Justification/)).toHaveValue('0,375');
   await expect(subtotal).toContainText('1,5 / 5');
+  spoken = 'A 0 B 2,165';
+  await speak(page);
+  await expect(page.getByLabel(/1a\. Observation/)).toHaveValue('0');
+  await expect(page.getByLabel(/1b\. Justification/)).toHaveValue('2,165');
+  await expect(subtotal).toContainText('2,165 / 5');
+  await expect(page.getByRole('alert')).toHaveCount(0);
   spoken = 'Ligne A, deux points. Ligne Z, un point.';
   await speak(page);
   await expect(page.getByRole('alert')).toContainText('Aucun point modifié');
-  await expect(page.getByLabel(/1a\. Observation/)).toHaveValue('1,125');
-  await expect(page.getByLabel(/1b\. Justification/)).toHaveValue('0,375');
+  await expect(page.getByLabel(/1a\. Observation/)).toHaveValue('0');
+  await expect(page.getByLabel(/1b\. Justification/)).toHaveValue('2,165');
   spoken = 'Zéro pour les deux premières questions.';
   await speak(page);
   await expect(page.getByLabel(/1a\. Observation/)).toHaveValue('0');
   await expect(page.getByLabel(/1b\. Justification/)).toHaveValue('0');
-  expect(letterModelCalls).toBe(priorCalls+3);
+  expect(letterModelCalls).toBe(priorCalls+4);
   await page.getByRole('button', { name: 'Mes devoirs', exact: true }).last().click();
   await page.locator('.assignment-overview-card').filter({ hasText: 'Exercice avec sous-questions' })
     .getByRole('button', { name: /Reprendre le devoir|Ouvrir le devoir/ }).click();

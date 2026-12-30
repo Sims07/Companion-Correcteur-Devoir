@@ -98,7 +98,7 @@ it('uses the LLM for letters and checks the explicit answer before saving', asyn
   fetcher.mockResolvedValueOnce(modelReply([award('id-b','rubric-a',1),award('id-b','rubric-d',2)]));
   await expect(port.interpret(notebook,'Ligne A, 1 point, ligne Z, 2 points',connection,signal)).rejects.toThrow(/Aucun point modifié/);
   fetcher.mockResolvedValueOnce(modelReply([award('id-b','rubric-b',1.125)]));
-  await expect(port.interpret(notebook,'Ligne A,1,125',connection,signal)).rejects.toThrow(/ne correspondent pas/);
+  await expect(port.interpret(notebook,'Ligne A,1,125 point',connection,signal)).rejects.toThrow(/ne correspondent pas/);
   expect(fetcher).toHaveBeenCalledTimes(3);
   expect(notebook.copies[1].points).toEqual({});
 });
@@ -111,4 +111,35 @@ it('lets the model interpret groups and a mixture of natural phrases and letters
   const payload = JSON.parse(String(fetcher.mock.calls[0][1]?.body));
   expect(payload.messages[0].content).toContain('trois premières questions');
   expect(fetcher).toHaveBeenCalledOnce();
+});
+
+it.each(['A 0, B 2, C 1,165','A zéro B deux C un virgule cent soixante-cinq'])('accepts short teacher dictation even if Qwen asks for units: %s', async text=>{
+  const fetcher=vi.fn<typeof fetch>(async()=>Response.json({choices:[{finish_reason:'stop',message:{content:JSON.stringify({needsClarification:true,clarificationReason:'points_missing',commands:[]})}}]}));
+  const result=await createVoiceNotebookTransport(fetcher).interpret(notebook,text,connection,signal);
+  expect(applyNotebookCommands(notebook,result).copies[1].points).toEqual({'rubric-a':0,'rubric-b':2,'rubric-c':1.165});
+  expect(fetcher).toHaveBeenCalledOnce();
+  const payload=JSON.parse(String(fetcher.mock.calls[0][1]?.body));
+  expect(payload.messages[0].content).toContain('Aucun mot obligatoire');
+  const input=JSON.parse(payload.messages[1].content);
+  expect(input).toMatchObject({dictee:text,copieActive:'id-b'});
+  expect(input).not.toHaveProperty('commandesExplicitesVerifiees');
+});
+
+it('preserves the literal short sequence even if the LLM misassigns a line or drops zero', async()=>{
+  const fetcher=vi.fn<typeof fetch>(async()=>modelReply([award('id-b','rubric-c',3)]));
+  const result=await createVoiceNotebookTransport(fetcher).interpret(notebook,'ligne A 0, ligne 2 3',connection,signal);
+  expect(applyNotebookCommands(notebook,result).copies[1].points).toEqual({'rubric-a':0,'rubric-b':3});
+  expect(fetcher).toHaveBeenCalledOnce();
+  expect(notebook.copies[1].points).toEqual({});
+});
+
+it.each(['Z 2','A 1,1655','A 0 A 2','A 2 ou 3','ligne 99 2','A 2 B'])('blocks ambiguity and invalid short references despite a misleading successful model reply: %s', async text=>{
+  const fetcher=vi.fn<typeof fetch>(async()=>modelReply([award('id-b','rubric-a',2)]));
+  await expect(createVoiceNotebookTransport(fetcher).interpret(notebook,text,connection,signal)).rejects.toThrow(/Aucun point modifié/);
+  expect(notebook.copies[1].points).toEqual({});
+});
+
+it('does not silently use the compact result on a connection failure',async()=>{
+  const fetcher=vi.fn<typeof fetch>(async()=>{throw new TypeError('offline');});
+  await expect(createVoiceNotebookTransport(fetcher).interpret(notebook,'A 0 B 2',connection,signal)).rejects.toThrow(/inaccessible/);
 });

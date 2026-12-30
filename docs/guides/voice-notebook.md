@@ -56,10 +56,10 @@ encore dans la file et sans ligne au carnet ne figurent pas dans ce fichier.
 5. Cliquez sur le micro, annoncez les points, puis cliquez sur le carré pour terminer.
    Chaque ligne notée possède automatiquement une lettre vocale dans l’ordre du barème
    (A, B, C… Z, AA, AB…). Les titres de parties et les sous-totaux n’en ont pas.
-   Dites par exemple « Ligne A, 1,125 point. Ligne B, deux points. Ligne C, zéro virgule soixante-quinze point ».
+   Dites simplement « A 0, B 2, C 1,165 ». Ni « ligne » ni « point » ne sont nécessaires. « Ligne 2 3 » signifie 3 points pour la deuxième ligne notée (B), pas la question officielle 2.
    Les lettres ne changent pas en filtrant les questions ou en changeant de copie.
    Elles sont recalculées si l’ordre ou le contenu du barème est modifié, sans changer l’identité des notes.
-   Une lettre inconnue ou une note ambiguë refuse la dictée entière : redictez les lignes concernées. Le LLM comprend aussi « zéro pour les trois premières questions » et applique la note à chacune des trois premières lignes ; une rectification explicite remplace la note précédente. Les contrôles locaux comparent les énoncés explicites aux commandes proposées.
+   Une lettre inconnue ou une note ambiguë refuse la dictée entière : redictez les lignes concernées. Le LLM comprend aussi « zéro pour les trois premières questions » et applique la note à chacune des trois premières lignes ; une rectification explicite remplace la note précédente. Le LLM est toujours appelé pour une dictée valide. Si une liste courte est entièrement explicite et que le modèle demande inutilement une précision ou se trompe, les paires vérifiées localement sont utilisées. Les formulations libres continuent à dépendre du modèle, sans inventer de notes.
    Les numéros officiels restent utilisables. Les lettres ne figurent pas dans les exports.
    L’onde indique le niveau sonore pendant l’enregistrement.
    Les notes reconnues et validées par le barème sont enregistrées directement.
