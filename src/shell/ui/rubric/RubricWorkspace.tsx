@@ -46,6 +46,10 @@ export function RubricWorkspace({
   const { setScientificDiagramAnalysis } = copyPages;
   const { setTeacherAnnotations } = correctionProgress;
 
+  const individualBonus = voiceNotebook && interfaceMode === 'teacher' && teacherStep === 'rubric' &&
+    <IndividualBonusEditor key={activeAssignmentId} voice={voiceNotebook} assignmentId={activeAssignmentId}
+      questions={questionsForNotebook(activeAssignmentId, rubric.criteria)} disabled={rubricActionsBusy || !notebookRubricReady} />;
+
   return <>
       {interfaceMode === 'teacher' && teacherStep === 'rubric' && <>
         {!assistedRubric && rubricCopiesNotice}
@@ -92,8 +96,7 @@ export function RubricWorkspace({
         } : undefined}
         dictation={voiceNotebook && { voice: voiceNotebook, settings: voiceDictationSettings, onSettings: () => setShowAiSettings(true) }}
         importer={renderRubricDocumentImport()} disabled={rubricActionsBusy} locked={simpleRubricLocked}
-        individualBonus={voiceNotebook && assistedRubric && <IndividualBonusEditor voice={voiceNotebook} assignmentId={activeAssignmentId}
-          questions={questionsForNotebook(activeAssignmentId, rubric.criteria)} disabled={rubricActionsBusy || !notebookRubricReady} />}
+        individualBonus={individualBonus}
         roster={voiceNotebook && <RosterEditor voice={voiceNotebook} assignmentId={activeAssignmentId} questions={questionsForNotebook(activeAssignmentId, rubric.criteria)}
           count={rosterCount} disabled={rubricActionsBusy || !notebookRubricReady} />}
         details={assistedRubric && rubricHasCopies
@@ -154,6 +157,7 @@ export function RubricWorkspace({
               setStartWithResults('scale');
             }}>Ajuster le barème</Button>}
           </div>}
+          {individualBonus}
           {renderAdvancedRubricEditor()}
         </>}
 

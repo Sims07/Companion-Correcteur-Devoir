@@ -87,6 +87,9 @@ test.describe('assisted assignments without the Laboratory sidebar', () => {
     await dialog.getByLabel('Points maximum du bonus').fill('1');
     await dialog.getByRole('button', { name: 'Enregistrer le bonus' }).click();
     await expect(page.getByText('Bonus professeur', { exact: true })).toBeVisible();
+    // The sample devoir is an older assignment using the advanced rubric by default.
+    await page.getByRole('button', { name: 'Afficher le barème simple' }).click();
+    await expect(page.getByRole('button', { name: 'Modifier le bonus individuel' })).toBeVisible();
     await page.getByRole('button', { name: 'Saisir les notes', exact: true }).click();
     await expect(page.getByLabel('Bonus professeur')).toHaveValue('0');
     await page.getByRole('button', { name: /^Mia\s/ }).click();
