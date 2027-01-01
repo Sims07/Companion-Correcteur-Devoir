@@ -370,8 +370,8 @@ La pertinence pédagogique du barème reste à vérifier avant de l’appliquer.
 
 ### Bonus individuel du professeur
 
-Dans **Barème → Ajouter un bonus individuel**, indiquez le nombre maximal de points
-(ex. 1), même si les copies sont déjà notées. Le champ facultatif **Bonus professeur**
+Dans **Barème → Ajouter un bonus individuel**, activez le bonus, même si les copies
+sont déjà notées. Aucun maximum de saisie n’est à définir. Le champ facultatif **Bonus professeur**
 apparaît dans la saisie des notes, à zéro par défaut pour chaque copie, existante ou
 nouvelle. Seuls les élèves concernés nécessitent une saisie. Les notes des questions,
 le total de référence, les lettres de dictée et le barème de correction IA ne changent pas.
@@ -385,5 +385,4 @@ les notes finales et statistiques incluent les bonus attribués. Une copie incom
 reste incomplète. Le PDF de la copie corrigée indique le bonus et la note du carnet ;
 les justificatifs de modification du barème conservent les bonus tels qu'enregistrés
 lors de chaque validation, sans réécrire les anciennes preuves.
-Pour réduire le maximum, ramenez d'abord les bonus concernés sous ce maximum.
 Le retrait de l'option demande confirmation et efface les seuls bonus individuels.

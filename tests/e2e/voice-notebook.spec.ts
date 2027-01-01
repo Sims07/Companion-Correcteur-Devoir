@@ -84,23 +84,23 @@ test.describe('assisted assignments without the Laboratory sidebar', () => {
     await page.getByRole('navigation', { name: 'Rubriques du devoir' }).getByRole('button', { name: 'Barème' }).click();
     await page.getByRole('button', { name: 'Ajouter un bonus individuel' }).click();
     const dialog = page.getByRole('dialog', { name: 'Bonus individuel' });
-    await dialog.getByLabel('Points maximum du bonus').fill('1');
+    await expect(dialog.getByLabel('Points maximum du bonus')).toHaveCount(0);
     await dialog.getByRole('button', { name: 'Enregistrer le bonus' }).click();
     await expect(page.getByText('Bonus professeur', { exact: true })).toBeVisible();
     // The sample devoir is an older assignment using the advanced rubric by default.
     await page.getByRole('button', { name: 'Afficher le barème simple' }).click();
-    await expect(page.getByRole('button', { name: 'Modifier le bonus individuel' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Retirer le bonus individuel' })).toBeVisible();
     await page.getByRole('button', { name: 'Saisir les notes', exact: true }).click();
     await expect(page.getByLabel('Bonus professeur')).toHaveValue('0');
     await page.getByRole('button', { name: /^Mia\s/ }).click();
     await expect(page.getByLabel(firstPoint)).toHaveValue('5');
-    await page.getByLabel('Bonus professeur').fill('0,625');
+    await page.getByLabel('Bonus professeur').fill('2,625');
     await page.getByLabel('Bonus professeur').press('Enter');
-    await expect(page.getByRole('button', { name: /^Mia\s/ })).toContainText('10,625 / 20');
+    await expect(page.getByRole('button', { name: /^Mia\s/ })).toContainText('12,625 / 20');
     await page.getByRole('navigation', { name: 'Fil d’Ariane' }).getByText('Mon carnet de notes').click();
     await page.reload();
     await page.getByRole('button', { name: /Saisir les notes|Reprendre la saisie|Voir les notes/ }).click();
-    await expect(page.getByLabel('Bonus professeur')).toHaveValue('0,625');
+    await expect(page.getByLabel('Bonus professeur')).toHaveValue('2,625');
     await page.getByRole('button', { name: /^Noah\s/ }).click();
     await expect(page.getByLabel('Bonus professeur')).toHaveValue('0');
   });

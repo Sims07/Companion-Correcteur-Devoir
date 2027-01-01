@@ -86,7 +86,7 @@ it('preserves thousandth maxima, grades and the exact bonus budget', () => {
 });
 
 it('includes the individual bonus in exhaustive proposals, without changing the reference maximum', () => {
-  const personal = { ...book, individualBonusMax: 1, copies: book.copies.map((copy,i) =>
+  const personal = { ...book, individualBonusEnabled: true as const, copies: book.copies.map((copy,i) =>
     i === 0 ? { ...copy, individualBonusPoints: 0.875 } : copy) };
   const expected = Array.from({length:201},(_,k) => readNotebookResults(addBonus(personal,'b',
     new Map([['a',k/100],['c',(200-k)/100]]),true)).average!);

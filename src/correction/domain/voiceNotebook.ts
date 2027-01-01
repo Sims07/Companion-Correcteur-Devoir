@@ -24,7 +24,7 @@ export interface NotebookCopy {
   archivedCorrection?: { rootId: string; id: string; manualQuestions: string[] };
 }
 export interface Notebook {
-  individualBonusMax?: number;
+  individualBonusEnabled?: true;
   bonus?: import('./notebookBonus.ts').Bonus;
   assignmentId: string;
   questions: NotebookQuestion[];
@@ -323,11 +323,12 @@ export function parseStoredNotebook(raw: unknown, assignmentId: string): Noteboo
   } else if (scaleRevision !== undefined) {
     throw new Error('Le barème initial manque dans le Carnet.');
   }
-  const individualBonusMax = raw.individualBonusMax;
-  if (individualBonusMax !== undefined) {
-    if (!validIndividualBonus(individualBonusMax, 10000) || individualBonusMax === 0) throw new Error('Le maximum du bonus individuel est invalide.');
-    notebook.individualBonusMax = individualBonusMax;
-  }
+  // Version 0.5.3985 stored a configurable maximum. Keep the feature and every score,
+  // but no longer apply that maximum to future input.
+  const legacyBonusMax = raw.individualBonusMax;
+  if (raw.individualBonusEnabled !== undefined && raw.individualBonusEnabled !== true) throw new Error('Le bonus individuel est invalide.');
+  if (legacyBonusMax !== undefined && (!validIndividualBonus(legacyBonusMax, 10000) || legacyBonusMax === 0)) throw new Error('Le maximum historique du bonus individuel est invalide.');
+  if (raw.individualBonusEnabled === true || legacyBonusMax !== undefined) notebook.individualBonusEnabled = true;
   const ids = new Set<string>();
   const questions = new Map(notebook.questions.map(q => [q.id, q]));
   const copies: NotebookCopy[] = raw.copies.map(copy => {
@@ -369,7 +370,7 @@ export function parseStoredNotebook(raw: unknown, assignmentId: string): Noteboo
       archivedCorrection = { id: origin.id, rootId: origin.rootId, manualQuestions: [...new Set<string>(origin.manualQuestions)] };
     }
     const individualBonusPoints = copy.individualBonusPoints;
-    if (individualBonusPoints !== undefined && (notebook.individualBonusMax === undefined || !validIndividualBonus(individualBonusPoints, notebook.individualBonusMax))) {
+    if (individualBonusPoints !== undefined && (!notebook.individualBonusEnabled || !validIndividualBonus(individualBonusPoints))) {
       throw new Error('Un bonus individuel enregistré est invalide.');
     }
     return { id: copy.id, label: copy.label, points: scores,

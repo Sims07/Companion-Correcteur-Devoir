@@ -84,7 +84,7 @@ export function VoiceNotebookWorkbook({ pendingCopies = 0, onCopies, notebook, c
           matches: planWorkbookWrites(book.sheets[sheet], header, notebook, {}).matched.length,
         })),
         targets: workbookTargets(candidates[0].header, notebook).map(({ label, max }, target) => ({
-          target, label: `${label.slice(0, 200)} (sur ${max})`,
+          target, label: max === null ? label.slice(0, 200) : `${label.slice(0, 200)} (sur ${max})`,
         })),
       }, job.signal);
       job.signal.throwIfAborted();

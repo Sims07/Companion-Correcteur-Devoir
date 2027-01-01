@@ -1,5 +1,5 @@
 import { jsPDF } from 'jspdf';
-import { justificationTotal } from '../../domain/scaleJustification.ts';
+import { justificationTotal, scaleHasIndividualBonus } from '../../domain/scaleJustification.ts';
 import type { ScalePdfInput } from '../../ports/scaleJustification.ts';
 
 const fmt = new Intl.NumberFormat('fr-FR', { maximumFractionDigits: 4, useGrouping: false }).format;
@@ -55,7 +55,7 @@ export function createScaleJustificationPdf({ title, snapshot, copies, mode, com
         if (snapshot.questions.some(q => side === 'before' ? q.bonusBefore : q.bonusAfter)) {
           parts.push(snapshot[side].capped ? 'bonus, note plafonnée au barème' : 'bonus, dépassement du barème autorisé');
         }
-        if (snapshot[side].individualBonusMax !== undefined) parts.push('bonus individuel plafonné');
+        if (scaleHasIndividualBonus(snapshot[side])) parts.push('bonus individuel (note plafonnée au barème)');
         return parts.length ? parts.join(', ') : 'sans bonus';
       };
       paragraph(beforeLabel + ' : ' + bonus('before') + ' ; ' + afterLabel.toLowerCase() + ' : ' + bonus('after') + '.');
@@ -80,13 +80,17 @@ export function createScaleJustificationPdf({ title, snapshot, copies, mode, com
     pdf.line(margin, y, margin + width, y);
   }
   const max = (value: number, bonus: boolean) => fmt(value) + (bonus ? ' bonus' : '');
+  const personalMaximum = (side: 'before' | 'after') => {
+    const scale = snapshot[side];
+    if (!scaleHasIndividualBonus(scale)) return '—';
+    return scale.individualBonusMax === undefined ? 'Sans maximum' : fmt(scale.individualBonusMax);
+  };
   if (mode === 'rubric') {
     page();
     snapshot.questions.forEach(q => row(q.label, max(q.before, q.bonusBefore), max(q.after, q.bonusAfter),
       q.before !== q.after || q.bonusBefore !== q.bonusAfter));
-    if (snapshot.before.individualBonusMax !== undefined || snapshot.after.individualBonusMax !== undefined) {
-      row('Bonus professeur (hors barème)', snapshot.before.individualBonusMax === undefined ? '—' : fmt(snapshot.before.individualBonusMax),
-        snapshot.after.individualBonusMax === undefined ? '—' : fmt(snapshot.after.individualBonusMax));
+    if (scaleHasIndividualBonus(snapshot.before) || scaleHasIndividualBonus(snapshot.after)) {
+      row('Bonus professeur (hors barème)', personalMaximum('before'), personalMaximum('after'));
     }
     row('Barème hors bonus', fmt(snapshot.before.maximum), fmt(snapshot.after.maximum), true);
   } else {
@@ -99,9 +103,14 @@ export function createScaleJustificationPdf({ title, snapshot, copies, mode, com
       const mark = (value: number | null, maximum: number, bonus: boolean) =>
         (value === null ? '—' : fmt(value)) + ' / ' + max(maximum, bonus);
       snapshot.questions.forEach((q,i) => row(q.label, mark(record.before[i],q.before,q.bonusBefore), mark(record.after[i],q.after,q.bonusAfter)));
-      if (snapshot.before.individualBonusMax !== undefined || snapshot.after.individualBonusMax !== undefined) {
-        row('Bonus professeur', snapshot.before.individualBonusMax === undefined ? '—' : mark(record.individualBonusBefore ?? null, snapshot.before.individualBonusMax, true),
-          snapshot.after.individualBonusMax === undefined ? '—' : mark(record.individualBonusAfter ?? null, snapshot.after.individualBonusMax, true));
+      if (scaleHasIndividualBonus(snapshot.before) || scaleHasIndividualBonus(snapshot.after)) {
+        const personalMark = (side: 'before' | 'after', value: number | undefined) => {
+          const scale = snapshot[side];
+          if (!scaleHasIndividualBonus(scale)) return '—';
+          return scale.individualBonusMax === undefined ? value === undefined ? '—' : fmt(value)
+            : mark(value ?? null, scale.individualBonusMax, true);
+        };
+        row('Bonus professeur', personalMark('before', record.individualBonusBefore), personalMark('after', record.individualBonusAfter));
       }
       const before = justificationTotal(record.before, snapshot.before, record.individualBonusBefore);
       const after = justificationTotal(record.after, snapshot.after, record.individualBonusAfter);

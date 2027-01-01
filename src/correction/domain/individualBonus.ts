@@ -3,9 +3,9 @@ import type { Notebook, NotebookCopy } from './voiceNotebook.ts';
 
 export const individualBonusLabel = 'Bonus professeur';
 
-export function validIndividualBonus(value: unknown, maximum: number): value is number {
+export function validIndividualBonus(value: unknown, maximum = Number.MAX_SAFE_INTEGER / 1000): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 &&
-    value <= maximum && normalizeGradeScore(value) === value;
+    value <= maximum && Number.isSafeInteger(Math.round(value * 1000)) && normalizeGradeScore(value) === value;
 }
 
 export function individualBonusPoints(copy: NotebookCopy): number {
@@ -13,24 +13,18 @@ export function individualBonusPoints(copy: NotebookCopy): number {
 }
 
 /** Separate from the rubric: no question identity, AI criterion or redistribution. */
-export function configureIndividualBonus(book: Notebook, maxPoints: number | null): Notebook {
-  if (maxPoints !== null && (!validIndividualBonus(maxPoints, 10000) || maxPoints === 0)) {
-    throw new Error('Choisissez un maximum positif, avec trois décimales au plus.');
-  }
-  if (maxPoints === book.individualBonusMax || (maxPoints === null && book.individualBonusMax === undefined)) return book;
-  if (maxPoints !== null && book.copies.some(copy => individualBonusPoints(copy) > maxPoints)) {
-    throw new Error('Des bonus attribués dépassent ce maximum. Modifiez ces bonus avant de réduire le maximum.');
-  }
+export function configureIndividualBonus(book: Notebook, enabled: boolean): Notebook {
+  if (enabled === Boolean(book.individualBonusEnabled)) return book;
   return {
-    ...book, individualBonusMax: maxPoints ?? undefined,
-    copies: maxPoints === null ? book.copies.map(({ individualBonusPoints: _removed, ...copy }) => copy) : book.copies,
+    ...book, individualBonusEnabled: enabled ? true : undefined,
+    copies: enabled ? book.copies : book.copies.map(({ individualBonusPoints: _removed, ...copy }) => copy),
     revision: book.revision + 1,
   };
 }
 
 export function enterIndividualBonus(book: Notebook, copyId: string, value: number): Notebook {
-  if (book.individualBonusMax === undefined || !validIndividualBonus(value, book.individualBonusMax)) {
-    throw new Error('Bonus invalide : respectez le maximum et les trois décimales.');
+  if (!book.individualBonusEnabled || !validIndividualBonus(value)) {
+    throw new Error('Bonus invalide : saisissez un nombre positif ou nul avec trois décimales au plus.');
   }
   const copy = book.copies.find(item => item.id === copyId);
   if (!copy) throw new Error('Cette copie ne figure pas dans le carnet.');

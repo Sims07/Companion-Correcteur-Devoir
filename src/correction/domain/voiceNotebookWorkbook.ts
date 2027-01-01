@@ -4,13 +4,13 @@ import { readNotebookResults } from './voiceNotebookResults.ts';
 
 export type WorkbookTable = { rows: Map<number, Map<number, string>>; lastContentRow?: number; canAppendRows?: boolean };
 export type WorkbookHeader = { row: number; columns: Map<number, string>; names: number[] };
-export type WorkbookTarget = { key: string; label: string; suggested: number | null; max: number };
+export type WorkbookTarget = { key: string; label: string; suggested: number | null; max: number | null };
 export type WorkbookWrite = { row: number; column: number; points: number; replace?: boolean } | { row: number; column: number; text: string };
 export const finalGradeKey = 'final';
 const individualBonusKey = 'individual-bonus';
 
 const clean = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim().replace(/\s+/gu, ' ');
-export function fitsWorkbookScale(label: string, maximum: number) {
+export function fitsWorkbookScale(label: string, maximum: number | null) {
   const match = /(?:\/|\bsur\s+)(\s*\d+(?:[,.]\d+)?)\s*\)?$/i.exec(label);
   return !match || Number(match[1].replace(',', '.')) === maximum;
 }
@@ -38,7 +38,7 @@ export function workbookTargets(header: WorkbookHeader, notebook: Notebook): Wor
     const m = /^(total(?: des points)?|note(?: finale)?)\s*(?:\(?\/?\s*(\d+(?:[,.]\d+)?)\s*\)?)?$/.exec(clean(label));
     return m && (!m[2] || Number(m[2].replace(',', '.')) === max);
   });
-  const targets = [{ key: finalGradeKey, label: `Note finale sur ${max}`, max, suggested: unique(total.map(([column]) => column)) }];
+  const targets: WorkbookTarget[] = [{ key: finalGradeKey, label: `Note finale sur ${max}`, max, suggested: unique(total.map(([column]) => column)) }];
   notebook.questions.forEach((question, index) => {
     const candidates = columns.filter(([, label]) => {
       const expected = question.numero ?? String(index + 1);
@@ -49,10 +49,9 @@ export function workbookTargets(header: WorkbookHeader, notebook: Notebook): Wor
     }).map(([column]) => column);
     targets.push({ key: 'q:' + question.id, label: `Q${question.numero ?? index + 1} · ${question.label}`, max: question.maxPoints, suggested: unique(candidates) });
   });
-  if (notebook.individualBonusMax !== undefined) {
-    const maximum = notebook.individualBonusMax;
-    const matches = columns.filter(([, label]) => /^bonus professeur(?:\s*\/\s*\d+(?:[,.]\d+)?)?$/.test(clean(label)) && fitsWorkbookScale(label, maximum));
-    targets.push({ key: individualBonusKey, label: individualBonusLabel, max: maximum, suggested: unique(matches.map(([column]) => column)) });
+  if (notebook.individualBonusEnabled) {
+    const matches = columns.filter(([, label]) => clean(label) === clean(individualBonusLabel));
+    targets.push({ key: individualBonusKey, label: individualBonusLabel, max: null, suggested: unique(matches.map(([column]) => column)) });
   }
   return targets.map(target => target.suggested !== null && targets.filter(t => t.suggested === target.suggested).length > 1
     ? { ...target, suggested: null } : target);
@@ -62,7 +61,7 @@ export function planWorkbookWrites(table: WorkbookTable, header: WorkbookHeader,
   const validTargets = new Set(workbookTargets(header, notebook).map(target => target.key));
   const selected = Object.entries(mapping);
   if (new Set(selected.map(([, column]) => column)).size !== selected.length ||
-    selected.some(([key, column]) => !validTargets.has(key) || !header.columns.has(column) || header.names.includes(column))) {
+    selected.some(([key, column]) => !validTargets.has(key) || !header.columns.has(column) || header.names.includes(column) || (key === individualBonusKey && !fitsWorkbookScale(header.columns.get(column)!, null)))) {
     throw new Error('Choisissez une colonne différente pour chaque résultat, sans utiliser les colonnes des élèves.');
   }
   const byName = new Map<string, Set<number>>();
@@ -138,8 +137,8 @@ export function workbookCandidates(sheets: readonly WorkbookTable[], notebook: N
     if (last === 0 && !headers.length) {
       const columns = new Map<number, string>([[1, 'Élève']]);
       notebook.questions.forEach((question, i) => columns.set(i + 2, `Question ${question.numero ?? i + 1}`));
-      if (notebook.individualBonusMax !== undefined) columns.set(notebook.questions.length + 2, individualBonusLabel + " / " + notebook.individualBonusMax);
-      columns.set(notebook.questions.length + 2 + Number(notebook.individualBonusMax !== undefined), `Note finale sur ${readNotebookResults(notebook).max}`);
+      if (notebook.individualBonusEnabled) columns.set(notebook.questions.length + 2, individualBonusLabel);
+      columns.set(notebook.questions.length + 2 + Number(Boolean(notebook.individualBonusEnabled)), `Note finale sur ${readNotebookResults(notebook).max}`);
       return [{ sheet: index, header: { row: 1, names: [1], columns }, initialize: true, blankRoster: true }];
     }
     return headers.map(header => ({

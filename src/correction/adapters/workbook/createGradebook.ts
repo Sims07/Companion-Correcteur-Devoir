@@ -25,9 +25,9 @@ function row(index: number, values: (number | string | null)[]) {
 
 export function createGradebook(notebook: Notebook): Uint8Array {
   const { rows, max } = readNotebookResults(notebook);
-  const headers = ['Étudiant', ...notebook.questions.map(q => (isBonus(notebook, q.id) ? 'Bonus · ' : '') + q.label + ' / ' + q.maxPoints), ...(notebook.individualBonusMax === undefined ? [] : [individualBonusLabel + ' / ' + notebook.individualBonusMax]), 'Total / ' + max];
+  const headers = ['Étudiant', ...notebook.questions.map(q => (isBonus(notebook, q.id) ? 'Bonus · ' : '') + q.label + ' / ' + q.maxPoints), ...(!notebook.individualBonusEnabled ? [] : [individualBonusLabel]), 'Total / ' + max];
   const data = notebook.copies.map((copy, i) => row(i + 2, [copy.label, ...notebook.questions.map(q =>
-    Object.hasOwn(copy.points, q.id) ? copy.points[q.id] : null), ...(notebook.individualBonusMax === undefined ? [] : [individualBonusPoints(copy)]), rows[i].total]));
+    Object.hasOwn(copy.points, q.id) ? copy.points[q.id] : null), ...(!notebook.individualBonusEnabled ? [] : [individualBonusPoints(copy)]), rows[i].total]));
   return zipSync({
     '[Content_Types].xml': strToU8(`<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
       <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>

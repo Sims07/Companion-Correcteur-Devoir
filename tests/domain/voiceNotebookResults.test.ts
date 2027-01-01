@@ -67,7 +67,7 @@ describe('résultats du Carnet', () => {
 describe('bonus individuel du professeur', () => {
   it('preserves completed and incomplete marks, adds only the chosen bonus and reloads in thousandths', () => {
     const initial = scores(scores(create(), 'a', 5, 4.875), 'b', 5);
-    const enabled = configureIndividualBonus(initial, 1.125);
+    const enabled = configureIndividualBonus(initial, true);
     expect(enabled.questions).toEqual(initial.questions);
     expect(enabled.copies).toEqual(initial.copies);
     expect(readNotebookResults(enabled)).toEqual(readNotebookResults(initial));
@@ -77,11 +77,10 @@ describe('bonus individuel du professeur', () => {
     const partial = enterIndividualBonus(withBonus, 'b', 1);
     expect(readNotebookResults(partial).rows[1].total).toBeNull();
     expect(parseStoredNotebook(JSON.parse(JSON.stringify(partial)), 'test')).toEqual(partial);
-    expect(() => enterIndividualBonus(partial, 'a', 1.126)).toThrow();
+    expect(enterIndividualBonus(partial, 'a', 5.125).copies[0].individualBonusPoints).toBe(5.125);
     expect(() => enterIndividualBonus(partial, 'a', 0.1234)).toThrow();
-    expect(() => configureIndividualBonus(partial, 0.5)).toThrow();
-    expect(configureIndividualBonus(partial, null).copies).toEqual(initial.copies);
-    expect(readNotebookResults(configureIndividualBonus(partial, null))).toEqual(readNotebookResults(initial));
+    expect(configureIndividualBonus(partial, false).copies).toEqual(initial.copies);
+    expect(readNotebookResults(configureIndividualBonus(partial, false))).toEqual(readNotebookResults(initial));
     expect(individualBonusPoints(addNotebookCopy(partial, 'n', 'Nora').copies.at(-1)!)).toBe(0);
     expect(notebookPrompt(partial, 'dictée fictive')).not.toContain('individualBonus');
   });
@@ -89,9 +88,24 @@ describe('bonus individuel du professeur', () => {
   it('does not remove an existing uncapped question bonus when the personal bonus hits the cap', () => {
     const initial = scores(create(), 'a', 5, 5);
     const uncapped = addBonus(initial, 'a', new Map([['b', 5]]), false);
-    const bonus = enterIndividualBonus(configureIndividualBonus(uncapped, 1), 'a', 1);
+    const bonus = enterIndividualBonus(configureIndividualBonus(uncapped, true), 'a', 1);
     expect(readNotebookResults(bonus).rows[0].total).toBe(15);
     expect(readNotebookResults(bonus).max).toBe(10);
     expect(bonusPdfSummary(bonus, bonus.copies[0])).toMatchObject({ score: 15, maximum: 10 });
   });
+});
+
+it('migrates an existing configured individual bonus without losing awarded marks or changing totals, then permits higher values', () => {
+  const initial = scores(create(), 'a', 3, 3);
+  const old = { ...initial, individualBonusMax: 1, copies: initial.copies.map((copy,i) =>
+    i === 0 ? { ...copy, individualBonusPoints: 0.625 } : copy) };
+  const migrated = parseStoredNotebook(JSON.parse(JSON.stringify(old)), 'test');
+  expect(migrated.individualBonusEnabled).toBe(true);
+  expect(migrated).not.toHaveProperty('individualBonusMax');
+  expect(readNotebookResults(migrated).rows[0].total).toBe(6.625);
+  const higher = enterIndividualBonus(migrated, 'a', 2.125);
+  expect(readNotebookResults(higher).rows[0].total).toBe(8.125);
+  const capped = enterIndividualBonus(higher, 'a', 15);
+  expect(parseStoredNotebook(capped, 'test').copies[0].individualBonusPoints).toBe(15);
+  expect(readNotebookResults(capped).rows[0].total).toBe(10);
 });

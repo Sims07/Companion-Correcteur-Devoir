@@ -259,18 +259,21 @@ describe('import local d’un barème détaillé', () => {
 });
 
 it('exports the individual bonus separately and includes it in the final grade without extending the maximum', () => {
-  const personal = { ...notebook, individualBonusMax: 1, copies: notebook.copies.map((copy, i) =>
-    i === 0 ? { ...copy, individualBonusPoints: 0.625 } : copy) };
+  const personal = { ...notebook, individualBonusEnabled: true as const, copies: notebook.copies.map((copy, i) =>
+    i === 0 ? { ...copy, individualBonusPoints: 2.625 } : copy) };
   const sheet = openVoiceWorkbook(createGradebook(personal)).sheets[0];
   const header = workbookHeaders(sheet)[0];
-  expect(header.columns.get(4)).toBe('Bonus professeur / 1');
+  expect(header.columns.get(4)).toBe('Bonus professeur');
   expect(header.columns.get(5)).toBe('Total / 10');
-  expect(sheet.rows.get(2)?.get(4)).toBe('0.625');
-  expect(sheet.rows.get(2)?.get(5)).toBe('4.375');
+  expect(sheet.rows.get(2)?.get(4)).toBe('2.625');
+  expect(sheet.rows.get(2)?.get(5)).toBe('6.375');
   expect(sheet.rows.get(3)?.get(4)).toBe('0');
   expect(sheet.rows.get(3)?.has(5)).toBeFalsy();
   const targets = workbookTargets(header, personal);
-  expect(targets.find(t => t.label === 'Bonus professeur')?.suggested).toBe(4);
+  expect(targets.find(t => t.label === 'Bonus professeur')).toMatchObject({ suggested: 4, max: null });
+  const oldHeader = { ...header, columns: new Map(header.columns).set(4, 'Bonus professeur / 1') };
+  expect(workbookTargets(oldHeader, personal).find(t => t.label === 'Bonus professeur')?.suggested).toBeNull();
+  expect(() => planWorkbookWrites(sheet, oldHeader, personal, { 'individual-bonus': 4 })).toThrow();
   expect(planWorkbookWrites(sheet, header, personal, { 'individual-bonus': 4, final: 5 }).writes)
-    .toContainEqual({ row: 2, column: 5, points: 4.375 });
+    .toContainEqual({ row: 2, column: 5, points: 6.375 });
 });

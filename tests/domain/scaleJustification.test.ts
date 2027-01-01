@@ -137,16 +137,38 @@ it('retains the original snapshot when a personal bonus is added between success
   const initial = seed();
   initial.copies[0].points = { a: 2, b: 3 };
   const first = recordScaleJustification(initial, reweightNotebook(initial, new Map([['a', 5], ['b', 5]])), date);
-  const added = enterIndividualBonus(configureIndividualBonus(first, 1), 'mia', 0.625);
+  const added = enterIndividualBonus(configureIndividualBonus(first, true), 'mia', 2.625);
   const final = recordScaleJustification(added, reweightNotebook(added, new Map([['a', 6], ['b', 4]])), date);
   const loaded = parseStoredNotebook(JSON.parse(JSON.stringify(final)), 'exam');
   const summary = readScaleJustificationSummary(loaded)!;
   expect(summary.initialKnown).toBe(true);
   expect(summary.snapshot.before.individualBonusMax).toBeUndefined();
-  expect(summary.snapshot.after.individualBonusMax).toBe(1);
+  expect(summary.snapshot.after.individualBonusEnabled).toBe(true);
   const row = summary.snapshot.copies[0];
   expect(row.individualBonusBefore).toBeUndefined();
-  expect(row.individualBonusAfter).toBe(0.625);
+  expect(row.individualBonusAfter).toBe(2.625);
   expect(justificationTotal(row.before, summary.snapshot.before, row.individualBonusBefore)?.final).toBe(5);
   expect(justificationTotal(row.after, summary.snapshot.after, row.individualBonusAfter)?.final).toBe(readNotebookResults(loaded).rows[0].total);
+});
+
+it('keeps the historic maximum in past PDF evidence when migrating a formerly limited bonus', () => {
+  const initial = seed();
+  const added = enterIndividualBonus(configureIndividualBonus(initial, true), 'mia', 0.625);
+  const adjusted = recordScaleJustification(added, reweightNotebook(added, new Map([['a', 5], ['b', 5]])), date);
+  const oldSnapshot = structuredClone(adjusted.scaleJustifications![0]);
+  for (const side of [oldSnapshot.before, oldSnapshot.after]) {
+    delete side.individualBonusEnabled;
+    side.individualBonusMax = 1;
+  }
+  const old = { ...adjusted, individualBonusEnabled: undefined, individualBonusMax: 1,
+    scaleJustifications: [oldSnapshot], scaleJustificationSummary: { snapshot: oldSnapshot, initialKnown: true } };
+  const migrated = parseStoredNotebook(JSON.parse(JSON.stringify(old)), 'exam');
+  expect(migrated.individualBonusEnabled).toBe(true);
+  expect(migrated.scaleJustifications![0]).toEqual(oldSnapshot);
+  const changed = enterIndividualBonus(migrated, 'mia', 3.125);
+  const next = recordScaleJustification(changed, reweightNotebook(changed, new Map([['a', 6], ['b', 4]])), date);
+  const summary = readScaleJustificationSummary(parseStoredNotebook(next, 'exam'))!;
+  expect(summary.snapshot.before.individualBonusMax).toBe(1);
+  expect(summary.snapshot.after.individualBonusEnabled).toBe(true);
+  expect(summary.snapshot.copies[0].individualBonusAfter).toBe(3.125);
 });
