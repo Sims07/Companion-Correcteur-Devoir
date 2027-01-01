@@ -365,7 +365,7 @@ function OpenNotebook({ loadCorrection, exportPdf, onCorrectCopies, pendingJobs 
       const audio = await recording.finish();
       if (!isCurrent(pending)) return;
       changeStage('transcribing');
-      const text = await voice.transcribe(audio, relay, relayToken, pending.controller.signal);
+      const text = await voice.transcribe(audio, relay, relayToken, pending.controller.signal, book?.questions.length);
       if (!isCurrent(pending)) return;
       await interpret(pending, text);
     } catch (error) {

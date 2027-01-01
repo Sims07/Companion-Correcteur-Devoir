@@ -143,3 +143,20 @@ it('does not silently use the compact result on a connection failure',async()=>{
   const fetcher=vi.fn<typeof fetch>(async()=>{throw new TypeError('offline');});
   await expect(createVoiceNotebookTransport(fetcher).interpret(notebook,'A 0 B 2',connection,signal)).rejects.toThrow(/inaccessible/);
 });
+
+it('does not silently assign a score to G from the homophone, even if the model guesses it', async () => {
+  const book = addNotebookCopy(createNotebook('homophone', Array.from({length:7}, (_, index) => ({
+    id: 'item-'+index, label:'Question '+(index+1), maxPoints:4,
+  }))), 'copy','Copie fictive');
+  const fetcher = vi.fn<typeof fetch>(async () => modelReply([award('copy','item-6',0.5)]));
+  const port = createVoiceNotebookTransport(fetcher);
+  await expect(port.interpret(book, "J'ai 0,5 point.", connection, signal)).rejects.toThrow(/Aucun point modifié.*ligne G/);
+  expect(JSON.parse(JSON.parse(String(fetcher.mock.calls[0][1]?.body)).messages[1].content).dictee).toBe("J'ai 0,5 point.");
+  expect(book.copies[0].points).toEqual({});
+  const result = await port.interpret(book, 'G 0,5 point.', connection, signal);
+  expect(applyNotebookCommands(book,result).copies[0].points).toEqual({'item-6':0.5});
+  expect(fetcher).toHaveBeenCalledTimes(2);
+  fetcher.mockResolvedValueOnce(modelReply([award('copy','item-0',0.5)]));
+  const explicit = await port.interpret(book, 'J’ai 0,5 point pour la question 1.', connection, signal);
+  expect(applyNotebookCommands(book,explicit).copies[0].points).toEqual({'item-0':0.5});
+});

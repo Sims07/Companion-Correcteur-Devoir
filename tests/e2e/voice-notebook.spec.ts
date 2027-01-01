@@ -526,6 +526,54 @@ test('Whisper, LM Studio and version checks share the network inspector without 
   await expect(lines).not.toContainText('/test-voice/');
 });
 
+test('the current rubric guides Whisper, and an ambiguous G cannot alter an existing mark', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await mockMicrophone(page);
+  let spoken = "J'ai 0,5 point.";
+  await page.route(requestOrigin + '/v1/audio/transcriptions', route => {
+    const form = route.request().postData() ?? '';
+    expect(form).toContain('Lettres du carnet : A,B,C,D,E,F,G.');
+    expect(form).toContain('G 0,5 point');
+    expect(form).not.toContain('Copie fictive');
+    return route.fulfill({ json:{text:spoken} });
+  });
+  await page.route(requestOrigin + '/v1/chat/completions', route => {
+    const context = JSON.parse(route.request().postDataJSON().messages[1].content);
+    expect(context.dictee).toBe(spoken);
+    expect(context.questions[6].ligneVocale).toBe('G');
+    return route.fulfill({ json:{choices:[{finish_reason:'stop',message:{content:JSON.stringify({
+      needsClarification:false, clarificationReason:null,
+      commands:[{type:'score', copyId:context.copieActive, questionId:context.questions[6].id, points:0.5}],
+    })}}]} });
+  });
+  await page.goto('/');
+  await page.getByRole('button', { name: /Créer un devoir/ }).click();
+  await page.getByLabel('Nom du devoir').fill('Dictée G');
+  await page.getByRole('button', { name: /Préparer le barème/ }).click();
+  const panel = page.getByRole('region', { name: 'Questions et points' });
+  await panel.getByText('Importer un barème depuis un document', { exact:true }).click();
+  await page.locator('#rubric-file').setInputFiles({
+    name:'sept-questions.csv', mimeType:'text/csv',
+    buffer:Buffer.from('Critère;Points max\n' + Array.from({length:7}, (_, i) => 'Critère '+(i+1)+';2').join('\n')),
+  });
+  await expect(panel.getByLabel('Intitulé de la question 7')).toHaveValue('Critère 7');
+  await panel.getByRole('button', { name:'Saisir les notes', exact:true }).click();
+  await addCopy(page,'Copie fictive');
+  await expect(page.locator('.voice-line-reference')).toHaveText(['A','B','C','D','E','F','G']);
+  const field = page.getByLabel(/7\. Critère 7/);
+  await field.fill('1');
+  await field.press('Enter');
+  await configureVoice(page);
+  await speak(page);
+  await expect(page.getByRole('alert')).toContainText('Aucun point modifié');
+  await expect(page.getByRole('alert')).toContainText('ligne G');
+  await expect(field).toHaveValue('1');
+  spoken = 'G 0,5 point.';
+  await speak(page);
+  await expect(field).toHaveValue('0,5');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+});
+
 test('a local LLM dictation applies the notes and logs the interpretation', async ({ page }) => {
   const spoken = '2 points pour la question 1';
   await mockMicrophone(page);
