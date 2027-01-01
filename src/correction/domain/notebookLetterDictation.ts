@@ -71,6 +71,15 @@ function pointsFromText(text: string): number | undefined {
   return whole === undefined ? undefined : Number(whole);
 }
 
+/** "J'ai" and the letter G are homophones in French. Only flag the bare,
+ * score-only form when G exists; a sentence with an explicit reference
+ * remains available to the model. Never choose G on that basis alone. */
+export function couldBeBareGDictation(notebook: Notebook, text: string): boolean {
+  if (notebook.questions.length < 7) return false;
+  const match = /^j['’]ai\s+(.+?)\s*[.!?]?$/iu.exec(text.trim());
+  return match !== null && pointsFromText(match[1]) !== undefined;
+}
+
 const nameKey = (text: string) => text.trim().replace(/\s+/g, ' ').toLocaleLowerCase('fr');
 const trimFinalSeparator = (text: string) => text.trim().replace(/\s+et$/iu, '').trim().replace(/[.;,]+$/, '').trim();
 const trimLeadingSeparator = (text: string) => text.trim().replace(/^[.;,]+\s*/u, '').replace(/^et\s+/iu, '').trim();

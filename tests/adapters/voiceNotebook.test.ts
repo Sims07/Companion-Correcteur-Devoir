@@ -49,6 +49,24 @@ describe('local-only pilot', () => {
     expect([...body.keys()]).toEqual(['file', 'language', 'prompt']);
   });
 
+  it.each([1, 7, 27, 100])('sends bounded anonymous rubric aliases for %i scored questions', async count => {
+    const fetcher = stub({ text: "J'ai 0,5 point." });
+    await expect(createVoiceNotebookTransport(fetcher).transcribe(audio, 'https://mac-mini.example', 'relay-test', signal(), count))
+      .resolves.toBe("J'ai 0,5 point.");
+    const [, options] = fetcher.mock.calls[0];
+    const form = options?.body as FormData;
+    const prompt = String(form.get('prompt'));
+    expect(new TextEncoder().encode(prompt).byteLength).toBeLessThanOrEqual(512);
+    const aliases = prompt.match(/^Lettres du carnet : ([A-Z,]+)\./)?.[1].split(',');
+    expect(aliases).toHaveLength(count);
+    expect(aliases?.at(-1)).toBe(({1:'A',7:'G',27:'AA',100:'CV'} as Record<number, string>)[count]);
+    if (count >= 7) expect(prompt).toContain('G 0,5 point');
+    else expect(prompt).not.toContain('G 0,5 point');
+    expect(prompt).not.toContain('Mia');
+    expect(prompt).not.toContain('Question 1');
+    expect(fetcher).toHaveBeenCalledOnce();
+  });
+
   it('retries once without the optional context only when the legacy relay rejected the form', async () => {
     const fetcher = stub({ text: 'Mia, Q1 deux.' });
     fetcher.mockResolvedValueOnce(Response.json({ error: 'Formulaire audio invalide.' }, { status: 400 }));

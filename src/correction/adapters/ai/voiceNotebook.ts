@@ -1,7 +1,8 @@
-import { readCompactNotebookScores, readNotebookLetterScores, InvalidCompactNotebookDictationError, UnknownNotebookLineError } from '../../domain/notebookLetterDictation.ts';
+import { couldBeBareGDictation, readCompactNotebookScores, readNotebookLetterScores, InvalidCompactNotebookDictationError, UnknownNotebookLineError } from '../../domain/notebookLetterDictation.ts';
 import { NotebookDictationError, notebookClarificationCodes } from '../../domain/voiceNotebookFeedback.ts';
 import { readExplicitNotebookRevision, readExplicitNotebookScores, rejectExplicitNotebookOverflow } from '../../domain/voiceNotebookDictation.ts';
 import { notebookPrompt } from '../../domain/voiceNotebook.ts';
+import { notebookVoiceReference } from '../../domain/notebookVoiceReference.ts';
 import type { WorkbookSuggestionInput } from '../../ports/voiceNotebookWorkbook.ts';
 import type { VoiceNotebookConnection, VoiceNotebookPort } from '../../ports/voiceNotebook.ts';
 import { currentFetch } from '../../../shared/adapters/ai/currentFetch.ts';
@@ -12,6 +13,19 @@ const MAX_AUDIO_BYTES = 4 * 1024 * 1024;
 const MAX_TEXT_CHARS = 6000;
 const MAX_RESPONSE_BYTES = 100_000;
 const WHISPER_GRADING_PROMPT = "Dictée de notes : A 0, B 2, C 1,165 ; Ligne A 0, ligne B 3. Notes : 1 point, 2 points, 0,25 point, 1,125 point.";
+
+/** Only anonymous, ordinal aliases from the current rubric. The relay accepts
+ * at most 512 UTF-8 bytes; the notebook has at most 100 scored leaves. */
+function whisperNotebookPrompt(questionCount: number | undefined): string {
+  if (questionCount === undefined || !Number.isInteger(questionCount) || questionCount < 1 || questionCount > 100) {
+    return WHISPER_GRADING_PROMPT;
+  }
+  const aliases = Array.from({ length: questionCount }, (_, index) => notebookVoiceReference(index));
+  const examples = ['A 0', 'B 2', 'C 1,165', 'D 1', 'E 2', 'F 1', 'G 0,5 point', 'H 3']
+    .filter((_, index) => index < questionCount);
+  if (questionCount >= 7) examples.push('Ligne G, 1,5 point');
+  return `Lettres du carnet : ${aliases.join(',')}. Dictée de notes par lettres : ${examples.join(' ; ')}. Notes : 1 point, 2 points, 0,25 point, 1,125 point.`;
+}
 
 function localEndpoint(address: string, route: string): URL {
   const hint = 'Indiquez l’adresse HTTPS de votre serveur local.';
@@ -248,22 +262,23 @@ export function createVoiceNotebookTransport(fetcher = currentFetch): Required<P
         .filter((id): id is string => typeof id === 'string' && id.trim().length > 0 && id.length <= 512);
       return [...new Set(ids)];
     },
-    async transcribe(audio, endpoint, token, signal) {
+    async transcribe(audio, endpoint, token, signal, questionCount) {
       if (!audio.size || audio.size > MAX_AUDIO_BYTES) throw new Error('Enregistrement vide ou trop long. Dictez un extrait plus court.');
       if (!token.trim()) throw new Error('Le jeton du relais Whisper est nécessaire.');
       const fileName = audioFilename(audio);
+      const prompt = whisperNotebookPrompt(questionCount);
       const form = (withPrompt: boolean) => {
         const body = new FormData();
         body.append('file', audio, fileName);
         body.append('language', 'fr');
-        if (withPrompt) body.append('prompt', WHISPER_GRADING_PROMPT);
+        if (withPrompt) body.append('prompt', prompt);
         return body;
       };
       const url = localEndpoint(endpoint, '/v1/audio/transcriptions');
       signal.throwIfAborted();
       const headers = { Authorization: 'Bearer ' + token.trim() };
       const preview = (withPrompt: boolean) => JSON.stringify({
-        language: 'fr', ...(withPrompt ? { prompt: WHISPER_GRADING_PROMPT } : {}),
+        language: 'fr', ...(withPrompt ? { prompt } : {}),
         file: { type: audio.type, size: audio.size, content: '[audio masqué]' },
       });
       let oldRelay = false;
@@ -306,6 +321,9 @@ export function createVoiceNotebookTransport(fetcher = currentFetch): Required<P
         'voice_notebook_commands', schema, 'Dictée · Interpréter les notes avec LM Studio');
       const output = jsonObject(result);
       if (blocked) throw blocked;
+      if (couldBeBareGDictation(notebook, text)) {
+        throw new NotebookDictationError('Aucun point modifié. Whisper a transcrit « J’ai » au lieu d’une lettre possible. Si vous vouliez la ligne G, dites « ligne G » suivie de la note.');
+      }
       const verified = compact ? { needsClarification: false, clarificationReason: null, commands: compact } : null;
       // Use the independently parsed list only when every pair is explicit and
       // the model actually responded. A network failure, cancellation or free

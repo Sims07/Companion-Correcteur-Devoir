@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { notebookVoiceReference } from '../../src/correction/domain/notebookVoiceReference.ts';
-import { readCompactNotebookScores, readNotebookLetterScores } from '../../src/correction/domain/notebookLetterDictation.ts';
+import { couldBeBareGDictation, readCompactNotebookScores, readNotebookLetterScores } from '../../src/correction/domain/notebookLetterDictation.ts';
 import { addNotebookCopy, applyNotebookCommands, createNotebook, notebookPrompt, parseStoredNotebook } from '../../src/correction/domain/voiceNotebook.ts';
 import { resolveNotebookDictation } from '../../src/correction/domain/voiceNotebookAutoApply.ts';
 
@@ -65,4 +65,19 @@ it('supports explicit ordinal lines, named copies and double letters',()=>{
 });
 it.each(['Zéro pour les trois premières questions','2 points pour la question 1.2','A à C deux points','Je mets deux points pour la ligne A et zéro ailleurs'])('does not treat a free formulation as a verified short list: %s',text=>{
   expect(readCompactNotebookScores(book,text)).toBeNull();
+});
+
+it.each(["J'ai 0,5 point.", 'J’ai 0,5', "j'ai zéro virgule cinq point", "J'ai deux points"])
+  ('flags a bare possible G homophone as uncertain: %s', text => {
+    expect(couldBeBareGDictation(book, text)).toBe(true);
+    expect(couldBeBareGDictation(createNotebook('short', questions.slice(0,6)), text)).toBe(false);
+  });
+
+it.each(['G 0,5 point.', 'gé zéro virgule cinq', 'ligne G 0,5 point', "J’ai 0,5 point pour la question 1.2", "J'ai mis deux points à la ligne A"])
+  ('does not flag an explicitly identified question: %s', text => {
+    expect(couldBeBareGDictation(book, text)).toBe(false);
+  });
+
+it.each(['G 0,5 point.', 'gé zéro virgule cinq', 'ligne G 0,5 point'])('keeps the explicit G grade: %s', text => {
+  expect(next(text).copies[1].points).toEqual({'rubric-6':0.5});
 });
