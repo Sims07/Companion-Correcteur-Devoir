@@ -80,7 +80,7 @@ export function editRoster(book: Notebook, text: string, newId: () => string): N
     const added = addNotebookCopy({ ...book, copies }, saved?.id ?? newId(), label);
     copies.push(saved ?? added.copies[copies.length]);
   }
-  if (book.copies.some(copy => Object.keys(copy.points).length && !copies.includes(copy))) {
+  if (book.copies.some(copy => (Object.keys(copy.points).length || copy.individualBonusPoints) && !copies.includes(copy))) {
     throw new Error('Une copie déjà notée ne peut pas être retirée ou renommée ici. Passez par le carnet.');
   }
   const activeCopyId = copies.some(copy => copy.id === book.activeCopyId) ? book.activeCopyId : copies[0]?.id ?? null;

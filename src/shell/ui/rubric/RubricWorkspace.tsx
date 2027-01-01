@@ -1,3 +1,4 @@
+import { IndividualBonusEditor } from '../../../correction/ui/components/IndividualBonusEditor.tsx';
 import { defaultQuestion } from '../useAssignmentWorkspace.ts';
 import { levels, locationOf } from '../../../correction/domain/gradebook.ts';
 import { DesignSystemSelect } from '../../../shared/ui/components/DesignSystemSelect.tsx';
@@ -91,6 +92,8 @@ export function RubricWorkspace({
         } : undefined}
         dictation={voiceNotebook && { voice: voiceNotebook, settings: voiceDictationSettings, onSettings: () => setShowAiSettings(true) }}
         importer={renderRubricDocumentImport()} disabled={rubricActionsBusy} locked={simpleRubricLocked}
+        individualBonus={voiceNotebook && assistedRubric && <IndividualBonusEditor voice={voiceNotebook} assignmentId={activeAssignmentId}
+          questions={questionsForNotebook(activeAssignmentId, rubric.criteria)} disabled={rubricActionsBusy || !notebookRubricReady} />}
         roster={voiceNotebook && <RosterEditor voice={voiceNotebook} assignmentId={activeAssignmentId} questions={questionsForNotebook(activeAssignmentId, rubric.criteria)}
           count={rosterCount} disabled={rubricActionsBusy || !notebookRubricReady} />}
         details={assistedRubric && rubricHasCopies

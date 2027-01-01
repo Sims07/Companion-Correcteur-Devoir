@@ -1,3 +1,4 @@
+import { configureIndividualBonus, enterIndividualBonus } from "../../../src/correction/domain/individualBonus.ts";
 import { describe, expect, it } from 'vitest';
 import type { LocalCorrection } from '../../../src/correction/domain/localCorrection.ts';
 import { notebookQuestions } from '../../../src/correction/domain/notebookRoster.ts';
@@ -136,4 +137,13 @@ it('retains the old marks as partial when a question is added, then projects the
   const result = projectNotebookCorrections(book, extended, [old, later]).notebook;
   expect(result.copies).toMatchObject([{ id: book.copies[0].id, points: { q1: 3, q2: 1 } }]);
   expect(readNotebookResults(result).average).toBe(4);
+});
+
+it('preserves the manually granted individual bonus when the AI correction is validated again', () => {
+  const first = archive('original', 2);
+  const book = projectNotebookCorrections(configureIndividualBonus(fresh(), 1), questions, [first]).notebook;
+  const personal = enterIndividualBonus(book, book.copies[0].id, 0.5);
+  const projected = projectNotebookCorrections(parseStoredNotebook(personal, 'devoir'), questions, [first, archive('next', 3, first.id)]).notebook;
+  expect(projected.copies[0]).toMatchObject({ points: { q1: 3 }, individualBonusPoints: 0.5 });
+  expect(readNotebookResults(projected).rows[0].total).toBe(3.5);
 });

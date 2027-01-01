@@ -72,6 +72,36 @@ test.describe('assisted assignments without the Laboratory sidebar', () => {
     await expect(page.getByLabel(secondPoint)).toHaveValue('0,375');
   });
 
+  test('bonus individuel ajouté après la notation : zéro par défaut, exceptions et rechargement', async ({ page }) => {
+    await page.goto('/');
+    await page.getByRole('button', { name: 'Saisir les notes' }).click();
+    await addCopy(page, 'Mia');
+    for (const [label, value] of [[firstPoint, '5'], [secondPoint, '3'], [/3\. /, '2']] as const) {
+      await page.getByLabel(label).fill(value);
+      await page.getByLabel(label).press('Enter');
+    }
+    await addCopy(page, 'Noah');
+    await page.getByRole('navigation', { name: 'Rubriques du devoir' }).getByRole('button', { name: 'Barème' }).click();
+    await page.getByRole('button', { name: 'Ajouter un bonus individuel' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Bonus individuel' });
+    await dialog.getByLabel('Points maximum du bonus').fill('1');
+    await dialog.getByRole('button', { name: 'Enregistrer le bonus' }).click();
+    await expect(page.getByText('Bonus professeur', { exact: true })).toBeVisible();
+    await page.getByRole('button', { name: 'Saisir les notes', exact: true }).click();
+    await expect(page.getByLabel('Bonus professeur')).toHaveValue('0');
+    await page.getByRole('button', { name: /^Mia\s/ }).click();
+    await expect(page.getByLabel(firstPoint)).toHaveValue('5');
+    await page.getByLabel('Bonus professeur').fill('0,625');
+    await page.getByLabel('Bonus professeur').press('Enter');
+    await expect(page.getByRole('button', { name: /^Mia\s/ })).toContainText('10,625 / 20');
+    await page.getByRole('navigation', { name: 'Fil d’Ariane' }).getByText('Mon carnet de notes').click();
+    await page.reload();
+    await page.getByRole('button', { name: /Saisir les notes|Reprendre la saisie|Voir les notes/ }).click();
+    await expect(page.getByLabel('Bonus professeur')).toHaveValue('0,625');
+    await page.getByRole('button', { name: /^Noah\s/ }).click();
+    await expect(page.getByLabel('Bonus professeur')).toHaveValue('0');
+  });
+
   test('assignment filters reflect recorded marks and the assessment date', async ({ page }) => {
     await page.goto('/');
     await page.getByRole('button', { name: /Nouvelle correction/ }).click();

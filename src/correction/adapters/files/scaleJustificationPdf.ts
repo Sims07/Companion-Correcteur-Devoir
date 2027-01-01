@@ -50,8 +50,14 @@ export function createScaleJustificationPdf({ title, snapshot, copies, mode, com
       paragraph('Barème ' + beforeLabel.toLowerCase() + ' : ' + fmt(snapshot.before.maximum) + ' pts · ' + afterLabel.toLowerCase() + ' : ' + fmt(snapshot.after.maximum) + ' pts.');
       if (comparison === 'earliest-final') paragraph('Historique initial indisponible : comparaison du premier état comparable conservé au dernier barème validé.');
       if (comparison === 'initial-final') paragraph('Comparaison cumulative du barème initial au dernier barème validé, tous ajustements compris.');
-      const bonus = (side: 'before' | 'after') => snapshot.questions.some(q => side === 'before' ? q.bonusBefore : q.bonusAfter)
-        ? (snapshot[side].capped ? 'bonus, note plafonnée au barème' : 'bonus, dépassement du barème autorisé') : 'sans bonus';
+      const bonus = (side: 'before' | 'after') => {
+        const parts = [];
+        if (snapshot.questions.some(q => side === 'before' ? q.bonusBefore : q.bonusAfter)) {
+          parts.push(snapshot[side].capped ? 'bonus, note plafonnée au barème' : 'bonus, dépassement du barème autorisé');
+        }
+        if (snapshot[side].individualBonusMax !== undefined) parts.push('bonus individuel plafonné');
+        return parts.length ? parts.join(', ') : 'sans bonus';
+      };
       paragraph(beforeLabel + ' : ' + bonus('before') + ' ; ' + afterLabel.toLowerCase() + ' : ' + bonus('after') + '.');
       paragraph(mode === 'rubric' ? 'Le tableau compare les maximums et les éventuels bonus.'
         : 'Les points sont ceux enregistrés aux deux états comparés. Les notes non saisies sont indiquées par un tiret.');
@@ -78,6 +84,10 @@ export function createScaleJustificationPdf({ title, snapshot, copies, mode, com
     page();
     snapshot.questions.forEach(q => row(q.label, max(q.before, q.bonusBefore), max(q.after, q.bonusAfter),
       q.before !== q.after || q.bonusBefore !== q.bonusAfter));
+    if (snapshot.before.individualBonusMax !== undefined || snapshot.after.individualBonusMax !== undefined) {
+      row('Bonus professeur (hors barème)', snapshot.before.individualBonusMax === undefined ? '—' : fmt(snapshot.before.individualBonusMax),
+        snapshot.after.individualBonusMax === undefined ? '—' : fmt(snapshot.after.individualBonusMax));
+    }
     row('Barème hors bonus', fmt(snapshot.before.maximum), fmt(snapshot.after.maximum), true);
   } else {
     const byId = new Map(snapshot.copies.map(copy => [copy.id, copy]));
@@ -89,8 +99,12 @@ export function createScaleJustificationPdf({ title, snapshot, copies, mode, com
       const mark = (value: number | null, maximum: number, bonus: boolean) =>
         (value === null ? '—' : fmt(value)) + ' / ' + max(maximum, bonus);
       snapshot.questions.forEach((q,i) => row(q.label, mark(record.before[i],q.before,q.bonusBefore), mark(record.after[i],q.after,q.bonusAfter)));
-      const before = justificationTotal(record.before, snapshot.before);
-      const after = justificationTotal(record.after, snapshot.after);
+      if (snapshot.before.individualBonusMax !== undefined || snapshot.after.individualBonusMax !== undefined) {
+        row('Bonus professeur', snapshot.before.individualBonusMax === undefined ? '—' : mark(record.individualBonusBefore ?? null, snapshot.before.individualBonusMax, true),
+          snapshot.after.individualBonusMax === undefined ? '—' : mark(record.individualBonusAfter ?? null, snapshot.after.individualBonusMax, true));
+      }
+      const before = justificationTotal(record.before, snapshot.before, record.individualBonusBefore);
+      const after = justificationTotal(record.after, snapshot.after, record.individualBonusAfter);
       row('Note à la validation', before ? fmt(before.final) + ' / ' + fmt(snapshot.before.maximum) : 'Incomplète',
         after ? fmt(after.final) + ' / ' + fmt(snapshot.after.maximum) : 'Incomplète', true);
       if ((before && before.raw !== before.final) || (after && after.raw !== after.final)) {

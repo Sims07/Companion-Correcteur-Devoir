@@ -1,3 +1,4 @@
+import { validIndividualBonus } from './individualBonus.ts';
 import { notebookVoiceReference } from './notebookVoiceReference.ts';
 import { normalizeGradeScore, sumGradeScores } from '../../shared/domain/scorePrecision.ts';
 import { NotebookDictationError, notebookClarificationError } from './voiceNotebookFeedback.ts';
@@ -18,10 +19,12 @@ export interface NotebookCopy {
   id: string;
   label: string;
   points: Record<string, number>;
+  individualBonusPoints?: number;
   scoreAnchors?: Record<string, ScoreAnchor>;
   archivedCorrection?: { rootId: string; id: string; manualQuestions: string[] };
 }
 export interface Notebook {
+  individualBonusMax?: number;
   bonus?: import('./notebookBonus.ts').Bonus;
   assignmentId: string;
   questions: NotebookQuestion[];
@@ -320,6 +323,11 @@ export function parseStoredNotebook(raw: unknown, assignmentId: string): Noteboo
   } else if (scaleRevision !== undefined) {
     throw new Error('Le barème initial manque dans le Carnet.');
   }
+  const individualBonusMax = raw.individualBonusMax;
+  if (individualBonusMax !== undefined) {
+    if (!validIndividualBonus(individualBonusMax, 10000) || individualBonusMax === 0) throw new Error('Le maximum du bonus individuel est invalide.');
+    notebook.individualBonusMax = individualBonusMax;
+  }
   const ids = new Set<string>();
   const questions = new Map(notebook.questions.map(q => [q.id, q]));
   const copies: NotebookCopy[] = raw.copies.map(copy => {
@@ -360,7 +368,12 @@ export function parseStoredNotebook(raw: unknown, assignmentId: string): Noteboo
       }
       archivedCorrection = { id: origin.id, rootId: origin.rootId, manualQuestions: [...new Set<string>(origin.manualQuestions)] };
     }
+    const individualBonusPoints = copy.individualBonusPoints;
+    if (individualBonusPoints !== undefined && (notebook.individualBonusMax === undefined || !validIndividualBonus(individualBonusPoints, notebook.individualBonusMax))) {
+      throw new Error('Un bonus individuel enregistré est invalide.');
+    }
     return { id: copy.id, label: copy.label, points: scores,
+      ...(individualBonusPoints !== undefined ? { individualBonusPoints } : {}),
       ...(archivedCorrection ? { archivedCorrection } : {}),
       ...(scoreAnchors && Object.keys(scoreAnchors).length ? { scoreAnchors } : {}) };
   });

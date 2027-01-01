@@ -55,3 +55,4 @@ Les ADR documentent le pourquoi des décisions durables. La date de formalisatio
 | [ADR-0048](0048-cumulative-scale-justification.md) | Justificatif cumulatif du barème | Proposé |
 | [ADR-0049](0049-short-free-voice-grading.md) | Dictée libre et références courtes | Proposé |
 | [ADR-0050](0050-whisper-model-selection.md) | Choix explicite du modèle de transcription local | Proposé |
+| [ADR-0051](0051-individual-teacher-bonus.md) | Bonus individuel du professeur | Proposé |

@@ -84,3 +84,15 @@ it('preserves thousandth maxima, grades and the exact bonus budget', () => {
   expect(best!.average).toBeCloseTo(Math.max(...expected)*20/2.007);
   expect(best!.values[1]+best!.values[2]).toBeCloseTo(2.007);
 });
+
+it('includes the individual bonus in exhaustive proposals, without changing the reference maximum', () => {
+  const personal = { ...book, individualBonusMax: 1, copies: book.copies.map((copy,i) =>
+    i === 0 ? { ...copy, individualBonusPoints: 0.875 } : copy) };
+  const expected = Array.from({length:201},(_,k) => readNotebookResults(addBonus(personal,'b',
+    new Map([['a',k/100],['c',(200-k)/100]]),true)).average!);
+  const { best } = searchScale({ mode:'bonus', book:personal, id:'b', capped:true });
+  expect(best!.average).toBeCloseTo(Math.max(...expected)*20/6);
+  const average = searchScale({ mode:'average', book:personal, options }).best!;
+  const impact = scaleImpact(personal, new Map(personal.questions.map((q,i) => [q.id,average.values[i]])));
+  expect(average.average).toBeCloseTo(impact.after.average);
+});
