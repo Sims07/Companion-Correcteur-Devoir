@@ -776,9 +776,9 @@ function OpenNotebook({ loadCorrection, exportPdf, onCorrectCopies, pendingJobs 
                   </div></Fragment>;
                 })}
               </div>
-              {book.individualBonusMax !== undefined && <div className="voice-notebook-input-grid">
+              {book.individualBonusEnabled && <div className="voice-notebook-input-grid">
                 <div className="voice-notebook-score" key={active.id + '/bonus/' + individualBonusPoints(active)}>
-                  <Field label={individualBonusLabel} htmlFor="voice-individual-bonus" hint={`Facultatif · jusqu’à ${number.format(book.individualBonusMax)} pt · hors barème`}>
+                  <Field label={individualBonusLabel} htmlFor="voice-individual-bonus" hint="Facultatif · hors barème">
                     <TextInput id="voice-individual-bonus" inputMode="decimal" defaultValue={String(individualBonusPoints(active)).replace('.', ',')} disabled={locked} maxLength={14}
                       onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); } }}
                       onBlur={event => {

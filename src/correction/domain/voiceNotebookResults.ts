@@ -19,7 +19,7 @@ export function readNotebookResults(notebook: Notebook) {
     const scores = notebook.questions.flatMap(question =>
       Object.hasOwn(copy.points, question.id) ? [copy.points[question.id]] : []);
     const complete = scores.length === notebook.questions.length;
-    return { id: copy.id, label: copy.label, answered: scores.length, total: complete ? totalWithIndividualBonus(sumGradeScores(scores), notebook.individualBonusMax === undefined ? 0 : individualBonusPoints(copy), max, notebook.bonus?.capped ?? false) : null };
+    return { id: copy.id, label: copy.label, answered: scores.length, total: complete ? totalWithIndividualBonus(sumGradeScores(scores), !notebook.individualBonusEnabled ? 0 : individualBonusPoints(copy), max, notebook.bonus?.capped ?? false) : null };
   });
   const scores = rows.flatMap(row => row.total === null ? [] : [row.total]);
   const total = sumGradeScores(scores);

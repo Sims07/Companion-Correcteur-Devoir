@@ -173,7 +173,7 @@ export function VoiceNotebookResults({ pendingJobs = [], gradebook, date, onCopi
           <thead><tr><th scope="col">Copie</th>
             {notebook.questions.map((question, index) => <th key={question.id} scope="col" title={question.label}
               aria-label={`${question.label} sur ${question.maxPoints}${isBonus(notebook,question.id) ? " bonus" : ""}`}>{isBonus(notebook,question.id) && "Bonus "}{question.numero ?? `Q${index + 1}`} / {boundary.format(question.maxPoints)}</th>)}
-            {notebook.individualBonusMax !== undefined && <th scope="col">{individualBonusLabel} / {boundary.format(notebook.individualBonusMax)}</th>}
+            {notebook.individualBonusEnabled && <th scope="col">{individualBonusLabel}</th>}
             <th scope="col">Questions notées</th><th scope="col">Note finale</th></tr></thead>
           <tbody>{matching.map(row => {
             const copy = notebook.copies.find(item => item.id === row.id)!;
@@ -184,7 +184,7 @@ export function VoiceNotebookResults({ pendingJobs = [], gradebook, date, onCopi
                     onClick={() => onOpenCorrection(copy.archivedCorrection!.id)}>Copie corrigée</Button>}
               </th>
               {notebook.questions.map(({ id }) => <td key={id}>{Object.hasOwn(copy.points, id) ? boundary.format(copy.points[id]) : '—'}</td>)}
-              {notebook.individualBonusMax !== undefined && <td>{boundary.format(individualBonusPoints(copy))}</td>}
+              {notebook.individualBonusEnabled && <td>{boundary.format(individualBonusPoints(copy))}</td>}
               <td>{row.answered} / {notebook.questions.length}</td>
               <td>{row.total === null ? (row.answered ? 'En cours' : 'À corriger') : formatScore(row.total)}</td>
             </tr>;

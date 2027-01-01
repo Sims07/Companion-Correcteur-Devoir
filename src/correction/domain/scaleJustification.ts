@@ -5,7 +5,7 @@ import type { Notebook } from './voiceNotebook.ts';
 
 export const scaleJustificationLimit = 5;
 
-type Scale = { maximum: number; capped: boolean; individualBonusMax?: number };
+type Scale = { maximum: number; capped: boolean; individualBonusEnabled?: true; individualBonusMax?: number };
 type Question = { id: string; label: string; before: number; after: number; bonusBefore: boolean; bonusAfter: boolean };
 type Copy = { id: string; before: (number | null)[]; after: (number | null)[]; individualBonusBefore?: number; individualBonusAfter?: number };
 export type ScaleJustification = {
@@ -61,7 +61,10 @@ export function readScaleJustificationSummary(book: Notebook): ScaleJustificatio
 }
 
 const isBonus = (book: Notebook, id: string) => book.bonus?.steps.some(step => step.id === id) ?? false;
-const scale = (book: Notebook): Scale => ({ maximum: readNotebookResults(book).max, capped: book.bonus?.capped ?? false, ...(book.individualBonusMax !== undefined ? { individualBonusMax: book.individualBonusMax } : {}) });
+const scale = (book: Notebook): Scale => ({ maximum: readNotebookResults(book).max, capped: book.bonus?.capped ?? false, ...(book.individualBonusEnabled ? { individualBonusEnabled: true as const } : {}) });
+export function scaleHasIndividualBonus(scale: Scale): boolean {
+  return Boolean(scale.individualBonusEnabled || scale.individualBonusMax !== undefined);
+}
 
 /** Called only at the validated adjustment boundary, never by a simulation. */
 export function recordScaleJustification(before: Notebook, after: Notebook, date: string): Notebook {
@@ -79,8 +82,8 @@ export function recordScaleJustification(before: Notebook, after: Notebook, date
       if (!old || !before.questions.some(q => Object.hasOwn(old.points, q.id))) return [];
       const points = (values: Record<string, number>) => before.questions.map(q => Object.hasOwn(values, q.id) ? values[q.id] : null);
       return [{ id: copy.id, before: points(old.points), after: points(copy.points),
-        ...(before.individualBonusMax !== undefined ? { individualBonusBefore: individualBonusPoints(old) } : {}),
-        ...(after.individualBonusMax !== undefined ? { individualBonusAfter: individualBonusPoints(copy) } : {}) }];
+        ...(before.individualBonusEnabled ? { individualBonusBefore: individualBonusPoints(old) } : {}),
+        ...(after.individualBonusEnabled ? { individualBonusAfter: individualBonusPoints(copy) } : {}) }];
     }),
   };
   const previousSummary = readScaleJustificationSummary(before);
@@ -124,7 +127,9 @@ export function parseScaleJustifications(raw: unknown, copyIds: ReadonlySet<stri
       if (!object(value) || value.maximum !== maximum || typeof value.capped !== 'boolean') throw invalid;
       const individualBonusMax = value.individualBonusMax;
       if (individualBonusMax !== undefined && (!validIndividualBonus(individualBonusMax, 10000) || !individualBonusMax)) throw invalid;
-      return { maximum, capped: value.capped, ...(individualBonusMax !== undefined ? { individualBonusMax } : {}) };
+      if (value.individualBonusEnabled !== undefined && value.individualBonusEnabled !== true) throw invalid;
+      return { maximum, capped: value.capped, ...(individualBonusMax !== undefined ? { individualBonusMax } : {}),
+        ...(value.individualBonusEnabled === true ? { individualBonusEnabled: true as const } : {}) };
     }
     const before = parseScale(item.before, 'before'), after = parseScale(item.after, 'after');
     const seen = new Set<string>();
@@ -136,8 +141,8 @@ export function parseScaleJustifications(raw: unknown, copyIds: ReadonlySet<stri
         return [...values];
       }
       const individualBonusBefore = c.individualBonusBefore, individualBonusAfter = c.individualBonusAfter;
-      if (individualBonusBefore !== undefined && (before.individualBonusMax === undefined || !validIndividualBonus(individualBonusBefore, before.individualBonusMax))) throw invalid;
-      if (individualBonusAfter !== undefined && (after.individualBonusMax === undefined || !validIndividualBonus(individualBonusAfter, after.individualBonusMax))) throw invalid;
+      if (individualBonusBefore !== undefined && (!scaleHasIndividualBonus(before) || !validIndividualBonus(individualBonusBefore, before.individualBonusMax))) throw invalid;
+      if (individualBonusAfter !== undefined && (!scaleHasIndividualBonus(after) || !validIndividualBonus(individualBonusAfter, after.individualBonusMax))) throw invalid;
       return { id: c.id, before: parsePoints(c.before, 'before'), after: parsePoints(c.after, 'after'),
         ...(individualBonusBefore !== undefined ? { individualBonusBefore } : {}),
         ...(individualBonusAfter !== undefined ? { individualBonusAfter } : {}) };

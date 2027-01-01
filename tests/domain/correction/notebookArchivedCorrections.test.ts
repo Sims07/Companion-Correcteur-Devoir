@@ -141,7 +141,7 @@ it('retains the old marks as partial when a question is added, then projects the
 
 it('preserves the manually granted individual bonus when the AI correction is validated again', () => {
   const first = archive('original', 2);
-  const book = projectNotebookCorrections(configureIndividualBonus(fresh(), 1), questions, [first]).notebook;
+  const book = projectNotebookCorrections(configureIndividualBonus(fresh(), true), questions, [first]).notebook;
   const personal = enterIndividualBonus(book, book.copies[0].id, 0.5);
   const projected = projectNotebookCorrections(parseStoredNotebook(personal, 'devoir'), questions, [first, archive('next', 3, first.id)]).notebook;
   expect(projected.copies[0]).toMatchObject({ points: { q1: 3 }, individualBonusPoints: 0.5 });

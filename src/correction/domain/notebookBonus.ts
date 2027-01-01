@@ -70,7 +70,7 @@ export function setBonusCap(book: Notebook, capped: boolean): Notebook {
 }
 
 export function bonusPdfSummary(book: Notebook, copy: Notebook['copies'][number]) {
-  if ((!book.bonus && book.individualBonusMax === undefined) || !book.questions.every(q => Object.hasOwn(copy.points,q.id))) return;
+  if ((!book.bonus && !book.individualBonusEnabled) || !book.questions.every(q => Object.hasOwn(copy.points,q.id))) return;
   const maximum = sumGradeScores(book.bonus?.steps[0].before ?? book.questions.map(q => q.maxPoints));
   const raw = sumGradeScores(Object.values(copy.points));
   const bonus = individualBonusPoints(copy);
@@ -79,7 +79,7 @@ export function bonusPdfSummary(book: Notebook, copy: Notebook['copies'][number]
   const detail = book.questions.map((q,i) =>
     (isBonus(book,q.id) ? 'Bonus · ' : '') + (q.numero ?? i+1) + '. ' + q.label +
     ' : ' + fmt(copy.points[q.id]) + ' / ' + fmt(q.maxPoints));
-  if (book.individualBonusMax !== undefined) detail.push(individualBonusLabel + ' : ' + fmt(bonus) + ' / ' + fmt(book.individualBonusMax));
+  if (book.individualBonusEnabled) detail.push(individualBonusLabel + ' : ' + fmt(bonus) + ' pts');
   if (score < sumGradeScores([raw, bonus])) detail.push(score === maximum
     ? 'Total de ' + fmt(sumGradeScores([raw, bonus])) + ' points plafonné à ' + fmt(maximum) + '.'
     : 'Total avant plafonnement : ' + fmt(sumGradeScores([raw, bonus])) + ' points ; note retenue : ' + fmt(score) + '.');
