@@ -1,3 +1,4 @@
+import { configureIndividualBonus, enterIndividualBonus } from "../../src/correction/domain/individualBonus.ts";
 import { expect, it } from 'vitest';
 import { applyNotebookCommands, createNotebook, parseStoredNotebook, removeNotebookCopy, reweightNotebook } from '../../src/correction/domain/voiceNotebook.ts';
 import { addBonus, setBonusCap, undoBonus } from '../../src/correction/domain/notebookBonus.ts';
@@ -130,4 +131,22 @@ it('does not present a structurally different historical rubric as an exact init
   expect(summary.initialKnown).toBe(false);
   expect(summary.snapshot.questions.map(q=>[q.id,q.before,q.after])).toEqual([['a',8,12],['b',6,6],['c',2,2]]);
   expect(parseStoredNotebook(final,'exam')).toEqual(final);
+});
+
+it('retains the original snapshot when a personal bonus is added between successive adjustments', () => {
+  const initial = seed();
+  initial.copies[0].points = { a: 2, b: 3 };
+  const first = recordScaleJustification(initial, reweightNotebook(initial, new Map([['a', 5], ['b', 5]])), date);
+  const added = enterIndividualBonus(configureIndividualBonus(first, 1), 'mia', 0.625);
+  const final = recordScaleJustification(added, reweightNotebook(added, new Map([['a', 6], ['b', 4]])), date);
+  const loaded = parseStoredNotebook(JSON.parse(JSON.stringify(final)), 'exam');
+  const summary = readScaleJustificationSummary(loaded)!;
+  expect(summary.initialKnown).toBe(true);
+  expect(summary.snapshot.before.individualBonusMax).toBeUndefined();
+  expect(summary.snapshot.after.individualBonusMax).toBe(1);
+  const row = summary.snapshot.copies[0];
+  expect(row.individualBonusBefore).toBeUndefined();
+  expect(row.individualBonusAfter).toBe(0.625);
+  expect(justificationTotal(row.before, summary.snapshot.before, row.individualBonusBefore)?.final).toBe(5);
+  expect(justificationTotal(row.after, summary.snapshot.after, row.individualBonusAfter)?.final).toBe(readNotebookResults(loaded).rows[0].total);
 });

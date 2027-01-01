@@ -257,3 +257,20 @@ describe('import local d’un barème détaillé', () => {
     await expect(importFixture({ namedModel: false, different: true })).rejects.toThrow('Plusieurs feuilles contiennent des barèmes différents');
   });
 });
+
+it('exports the individual bonus separately and includes it in the final grade without extending the maximum', () => {
+  const personal = { ...notebook, individualBonusMax: 1, copies: notebook.copies.map((copy, i) =>
+    i === 0 ? { ...copy, individualBonusPoints: 0.625 } : copy) };
+  const sheet = openVoiceWorkbook(createGradebook(personal)).sheets[0];
+  const header = workbookHeaders(sheet)[0];
+  expect(header.columns.get(4)).toBe('Bonus professeur / 1');
+  expect(header.columns.get(5)).toBe('Total / 10');
+  expect(sheet.rows.get(2)?.get(4)).toBe('0.625');
+  expect(sheet.rows.get(2)?.get(5)).toBe('4.375');
+  expect(sheet.rows.get(3)?.get(4)).toBe('0');
+  expect(sheet.rows.get(3)?.has(5)).toBeFalsy();
+  const targets = workbookTargets(header, personal);
+  expect(targets.find(t => t.label === 'Bonus professeur')?.suggested).toBe(4);
+  expect(planWorkbookWrites(sheet, header, personal, { 'individual-bonus': 4, final: 5 }).writes)
+    .toContainEqual({ row: 2, column: 5, points: 4.375 });
+});

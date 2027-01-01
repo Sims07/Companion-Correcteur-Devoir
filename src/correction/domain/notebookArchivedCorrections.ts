@@ -123,6 +123,7 @@ export function projectNotebookCorrections(notebook: Notebook, questions: readon
       }
     }
     const projected: NotebookCopy = { id, label: previous?.label ?? label, points,
+      ...(previous?.individualBonusPoints !== undefined ? { individualBonusPoints: previous.individualBonusPoints } : {}),
       ...(Object.keys(anchors).length ? { scoreAnchors: anchors } : {}),
       archivedCorrection: { rootId, id: correction.id, manualQuestions: [...manual] } };
     if (index < 0) copies.push(projected);

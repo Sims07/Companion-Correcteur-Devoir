@@ -1,3 +1,4 @@
+import { individualBonusPoints } from './individualBonus.ts';
 import { bonusAllocationStep, isBonus, suggestBonus } from './notebookBonus.ts';
 import { findScenarios, type Scenario, type TargetOptions } from './targetAverage.ts';
 import { rescale, type Notebook } from './voiceNotebook.ts';
@@ -36,6 +37,8 @@ export function searchScale(request: SearchRequest, report: (update: SearchUpdat
   const bonus = request.mode === 'bonus' ? request : undefined;
   const result = readNotebookResults(book);
   const copies = book.copies.filter((_,i) => result.rows[i].total !== null);
+  const personal = copies.map(copy => millis(individualBonusPoints(copy)));
+  const hasPersonal = personal.some(value => value > 0);
   const original = result.rows.flatMap(r => r.total === null ? [] : [millis(r.total)]);
   const order = original.map((_,i) => i).sort((a,b) => original[a]-original[b]);
   const base = millis(result.max);
@@ -90,7 +93,7 @@ export function searchScale(request: SearchRequest, report: (update: SearchUpdat
 
   function consider(raw: number[], denominator: number, count: number, movement: number) {
     checked++;
-    const scores = raw.map(s => Math.min(s,cap));
+    const scores = raw.map((s, i) => Math.min(s + Math.min(personal[i], Math.max(0, denominator-s)), cap));
     const total = sum(scores);
     const error = bonus ? -total : Math.abs(total*2000-goal*copies.length*denominator);
     if (best && (bonus ? error >= best.error : BigInt(error)*BigInt(best.denominator) > BigInt(best.error)*BigInt(denominator))) return;
@@ -112,7 +115,7 @@ export function searchScale(request: SearchRequest, report: (update: SearchUpdat
   }
 
   // Seed with the unchanged scale and the rapid proposal, verifying both against the same rules.
-  if (!bonus) consider(original,base,0,0);
+  if (!bonus) consider(baseline,base,0,0);
   const seed = bonus ? bonus.initial ?? suggestBonus(book,bonus.id) : undefined;
   const initial = options ? findScenarios(book,options)[0]?.values.map(millis) :
     weights.map((w,i) => w+millis(seed?.get(book.questions[i].id) ?? 0));
@@ -176,7 +179,7 @@ export function searchScale(request: SearchRequest, report: (update: SearchUpdat
     if (++nodes % 1024 === 0) publish();
     if (left > capacity[i]) return;
     if (best && !bonus && best.error === minimumError && !best.scenario.losses && count > best.scenario.count) return;
-    if (cache && best) {
+    if (cache && best && !hasPersonal) {
       const current = sum(raw);
       const upper = Math.min(current+high[i][left],cap*copies.length);
       if (bonus && upper <= -best.error) return;

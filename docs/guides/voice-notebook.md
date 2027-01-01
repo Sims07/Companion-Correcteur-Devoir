@@ -367,3 +367,23 @@ garantie d’optimalité. **Solution optimale démontrée** signifie que le calc
 a exclu toute meilleure solution selon les règles ci-dessus. Une cible exacte
 peut être inaccessible, même si la moyenne affichée paraît identique au centième.
 La pertinence pédagogique du barème reste à vérifier avant de l’appliquer.
+
+### Bonus individuel du professeur
+
+Dans **Barème → Ajouter un bonus individuel**, indiquez le nombre maximal de points
+(ex. 1), même si les copies sont déjà notées. Le champ facultatif **Bonus professeur**
+apparaît dans la saisie des notes, à zéro par défaut pour chaque copie, existante ou
+nouvelle. Seuls les élèves concernés nécessitent une saisie. Les notes des questions,
+le total de référence, les lettres de dictée et le barème de correction IA ne changent pas.
+Le bonus individuel est plafonné au nombre de points restant avant le maximum du devoir :
+une copie à 19,5/20 avec 1 point de bonus devient 20/20. Les éventuels points de question
+bonus déjà autorisés au-delà du maximum restent acquis, sans cumul supplémentaire du
+bonus individuel au-delà de celui-ci.
+
+Dans les résultats et le fichier Excel, une colonne distincte rend les bonus visibles ;
+les notes finales et statistiques incluent les bonus attribués. Une copie incomplète
+reste incomplète. Le PDF de la copie corrigée indique le bonus et la note du carnet ;
+les justificatifs de modification du barème conservent les bonus tels qu'enregistrés
+lors de chaque validation, sans réécrire les anciennes preuves.
+Pour réduire le maximum, ramenez d'abord les bonus concernés sous ce maximum.
+Le retrait de l'option demande confirmation et efface les seuls bonus individuels.

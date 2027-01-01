@@ -32,6 +32,7 @@ type Props = {
   onEdit: (id: string, patch: Pick<Partial<RubricCriterion>, 'title' | 'maxPoints' | 'questionNumber'>) => void;
   onRemove: (id: string) => void;
   roster?: ReactNode;
+  individualBonus?: ReactNode;
   onResults?: () => void;
   onAdjustScale?: () => void;
   onAppendQuestion?: (question: Pick<RubricCriterion, 'title' | 'description' | 'maxPoints'>) => void;
@@ -40,7 +41,7 @@ type Props = {
   onOpenNotebook?: () => void;
 };
 
-export function SimpleRubricPanel({ notebook, dictation, roster, onResults, onAdjustScale, onAppendQuestion, details, criteria, importer, disabled: externalBusy, locked, canOpenNotebook, onReplace, onEdit: editExisting, onRemove, onCorrectCopies, onOpenNotebook }: Props) {
+export function SimpleRubricPanel({ notebook, dictation, roster, individualBonus, onResults, onAdjustScale, onAppendQuestion, details, criteria, importer, disabled: externalBusy, locked, canOpenNotebook, onReplace, onEdit: editExisting, onRemove, onCorrectCopies, onOpenNotebook }: Props) {
   const title = useId();
   const numberFeedback = useId();
   const appendId = useId();
@@ -233,6 +234,7 @@ export function SimpleRubricPanel({ notebook, dictation, roster, onResults, onAd
           : `le numéro « ${issue.number} » n’est pas accepté. Utilisez un format comme 2, 2.1 ou 2a.`}
       </li>)}</ul>
     </div> : <p role="status">Vérifiez les intitulés et les points de chaque question.</p>)}
+    {individualBonus && <div inert={dictating}>{individualBonus}</div>}
     {roster && <div inert={dictating}>{roster}</div>}
     {onOpenNotebook && <div className="ds-action-group simple-rubric-notebook">
       <p>Saisie au clavier ou à la voix</p>

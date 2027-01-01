@@ -1,3 +1,4 @@
+import { enterIndividualBonus, individualBonusLabel, individualBonusPoints, totalWithIndividualBonus } from '../domain/individualBonus.ts';
 import { notebookVoiceReference } from '../domain/notebookVoiceReference.ts';
 import { notebookSections } from '../domain/notebookSections.ts';
 import { isBonus } from '../domain/notebookBonus.ts';
@@ -632,7 +633,7 @@ function OpenNotebook({ loadCorrection, exportPdf, onCorrectCopies, pendingJobs 
               </div>
               {active && <div className="voice-notebook-copy-actions">
                 <div className="voice-total">
-                  <strong>{Object.keys(active.points).length ? number.format(Math.min(book.bonus?.capped ? results.max : Infinity, notebookTotal(active))) : '—'} / {number.format(results.max)}</strong>
+                  <strong>{Object.keys(active.points).length ? number.format(totalWithIndividualBonus(notebookTotal(active), individualBonusPoints(active), results.max, book.bonus?.capped ?? false)) : '—'} / {number.format(results.max)}</strong>
                   <small>{Object.keys(active.points).length < book.questions.length ? 'Total provisoire' : 'Note finale'}</small>
                 </div>
                 {active.archivedCorrection && onOpenCorrection && openCorrectionIds.has(active.archivedCorrection.id) &&
@@ -775,6 +776,21 @@ function OpenNotebook({ loadCorrection, exportPdf, onCorrectCopies, pendingJobs 
                   </div></Fragment>;
                 })}
               </div>
+              {book.individualBonusMax !== undefined && <div className="voice-notebook-input-grid">
+                <div className="voice-notebook-score" key={active.id + '/bonus/' + individualBonusPoints(active)}>
+                  <Field label={individualBonusLabel} htmlFor="voice-individual-bonus" hint={`Facultatif · jusqu’à ${number.format(book.individualBonusMax)} pt · hors barème`}>
+                    <TextInput id="voice-individual-bonus" inputMode="decimal" defaultValue={String(individualBonusPoints(active)).replace('.', ',')} disabled={locked} maxLength={14}
+                      onKeyDown={event => { if (event.key === 'Enter') { event.preventDefault(); event.currentTarget.blur(); } }}
+                      onBlur={event => {
+                        const raw = event.currentTarget.value.trim().replace(',', '.');
+                        const value = raw === '' ? 0 : /^\d+(?:\.\d{1,3})?$/.test(raw) ? Number(raw) : NaN;
+                        if (!update(current => enterIndividualBonus(current, active.id, value), 'Bonus individuel enregistré.')) {
+                          event.currentTarget.value = String(individualBonusPoints(active)).replace('.', ',');
+                        }
+                      }} />
+                  </Field>
+                </div>
+              </div>}
               {gradebook && nextCopy && <Button className="gb-next" disabled={locked} onClick={() => {
                 if (update(current => selectNotebookCopy(current, nextCopy.id), undefined, true)) {
                   setSearch('');

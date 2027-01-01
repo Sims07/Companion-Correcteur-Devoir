@@ -1,12 +1,13 @@
+import { individualBonusPoints, totalWithIndividualBonus, validIndividualBonus } from './individualBonus.ts';
 import { sumGradeScores, normalizeGradeScore } from '../../shared/domain/scorePrecision.ts';
 import { readNotebookResults } from './voiceNotebookResults.ts';
 import type { Notebook } from './voiceNotebook.ts';
 
 export const scaleJustificationLimit = 5;
 
-type Scale = { maximum: number; capped: boolean };
+type Scale = { maximum: number; capped: boolean; individualBonusMax?: number };
 type Question = { id: string; label: string; before: number; after: number; bonusBefore: boolean; bonusAfter: boolean };
-type Copy = { id: string; before: (number | null)[]; after: (number | null)[] };
+type Copy = { id: string; before: (number | null)[]; after: (number | null)[]; individualBonusBefore?: number; individualBonusAfter?: number };
 export type ScaleJustification = {
   date: string;
   before: Scale;
@@ -24,8 +25,8 @@ function combineScaleJustifications(initial: ScaleJustification, latest: ScaleJu
   if (initial.questions.length !== latest.questions.length || latest.questions.some(q => !priorQuestions.has(q.id))) {
     return { snapshot: latest, initialKnown: false };
   }
-  const before = new Map(initial.copies.map(c => [c.id, c.before]));
-  const after = new Map(latest.copies.map(c => [c.id, c.after]));
+  const before = new Map(initial.copies.map(c => [c.id, c]));
+  const after = new Map(latest.copies.map(c => [c.id, c]));
   const ids = [...new Set([...before.keys(), ...after.keys()])].filter(id => copyIds.has(id));
   return {
     initialKnown,
@@ -37,8 +38,10 @@ function combineScaleJustifications(initial: ScaleJustification, latest: ScaleJu
       }),
       copies: ids.map(id => ({
         id,
-        before: latest.questions.map(q => before.get(id)?.[priorQuestions.get(q.id)!.index] ?? null),
-        after: latest.questions.map((_, i) => after.get(id)?.[i] ?? null),
+        before: latest.questions.map(q => before.get(id)?.before[priorQuestions.get(q.id)!.index] ?? null),
+        after: latest.questions.map((_, i) => after.get(id)?.after[i] ?? null),
+        ...(before.get(id)?.individualBonusBefore !== undefined ? { individualBonusBefore: before.get(id)!.individualBonusBefore } : {}),
+        ...(after.get(id)?.individualBonusAfter !== undefined ? { individualBonusAfter: after.get(id)!.individualBonusAfter } : {}),
       })),
     },
   };
@@ -58,7 +61,7 @@ export function readScaleJustificationSummary(book: Notebook): ScaleJustificatio
 }
 
 const isBonus = (book: Notebook, id: string) => book.bonus?.steps.some(step => step.id === id) ?? false;
-const scale = (book: Notebook): Scale => ({ maximum: readNotebookResults(book).max, capped: book.bonus?.capped ?? false });
+const scale = (book: Notebook): Scale => ({ maximum: readNotebookResults(book).max, capped: book.bonus?.capped ?? false, ...(book.individualBonusMax !== undefined ? { individualBonusMax: book.individualBonusMax } : {}) });
 
 /** Called only at the validated adjustment boundary, never by a simulation. */
 export function recordScaleJustification(before: Notebook, after: Notebook, date: string): Notebook {
@@ -75,7 +78,9 @@ export function recordScaleJustification(before: Notebook, after: Notebook, date
       const old = previous.get(copy.id);
       if (!old || !before.questions.some(q => Object.hasOwn(old.points, q.id))) return [];
       const points = (values: Record<string, number>) => before.questions.map(q => Object.hasOwn(values, q.id) ? values[q.id] : null);
-      return [{ id: copy.id, before: points(old.points), after: points(copy.points) }];
+      return [{ id: copy.id, before: points(old.points), after: points(copy.points),
+        ...(before.individualBonusMax !== undefined ? { individualBonusBefore: individualBonusPoints(old) } : {}),
+        ...(after.individualBonusMax !== undefined ? { individualBonusAfter: individualBonusPoints(copy) } : {}) }];
     }),
   };
   const previousSummary = readScaleJustificationSummary(before);
@@ -85,10 +90,10 @@ export function recordScaleJustification(before: Notebook, after: Notebook, date
   return { ...after, scaleJustificationSummary: summary, scaleJustifications: [...(before.scaleJustifications ?? []), snapshot].slice(-scaleJustificationLimit) };
 }
 
-export function justificationTotal(points: readonly (number | null)[], scale: Scale) {
+export function justificationTotal(points: readonly (number | null)[], scale: Scale, bonus = 0) {
   if (points.some(point => point === null)) return null;
   const raw = sumGradeScores(points as number[]);
-  return { raw, final: scale.capped ? Math.min(raw, scale.maximum) : raw };
+  return { raw: sumGradeScores([raw, bonus]), final: totalWithIndividualBonus(raw, bonus, scale.maximum, scale.capped) };
 }
 
 const object = (value: unknown): value is Record<string, unknown> => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -117,8 +122,11 @@ export function parseScaleJustifications(raw: unknown, copyIds: ReadonlySet<stri
     function parseScale(value: unknown, side: 'before' | 'after'): Scale {
       const maximum = sumGradeScores(questions.filter(q => !(side === 'before' ? q.bonusBefore : q.bonusAfter)).map(q => q[side]));
       if (!object(value) || value.maximum !== maximum || typeof value.capped !== 'boolean') throw invalid;
-      return { maximum, capped: value.capped };
+      const individualBonusMax = value.individualBonusMax;
+      if (individualBonusMax !== undefined && (!validIndividualBonus(individualBonusMax, 10000) || !individualBonusMax)) throw invalid;
+      return { maximum, capped: value.capped, ...(individualBonusMax !== undefined ? { individualBonusMax } : {}) };
     }
+    const before = parseScale(item.before, 'before'), after = parseScale(item.after, 'after');
     const seen = new Set<string>();
     const copies: Copy[] = item.copies.map(c => {
       if (!object(c) || !text(c.id, 240) || seen.has(c.id)) throw invalid;
@@ -127,9 +135,14 @@ export function parseScaleJustifications(raw: unknown, copyIds: ReadonlySet<stri
         if (!Array.isArray(values) || values.length !== questions.length || !values.every((v, i) => v === null || (amount(v) && v <= questions[i][side]))) throw invalid;
         return [...values];
       }
-      return { id: c.id, before: parsePoints(c.before, 'before'), after: parsePoints(c.after, 'after') };
+      const individualBonusBefore = c.individualBonusBefore, individualBonusAfter = c.individualBonusAfter;
+      if (individualBonusBefore !== undefined && (before.individualBonusMax === undefined || !validIndividualBonus(individualBonusBefore, before.individualBonusMax))) throw invalid;
+      if (individualBonusAfter !== undefined && (after.individualBonusMax === undefined || !validIndividualBonus(individualBonusAfter, after.individualBonusMax))) throw invalid;
+      return { id: c.id, before: parsePoints(c.before, 'before'), after: parsePoints(c.after, 'after'),
+        ...(individualBonusBefore !== undefined ? { individualBonusBefore } : {}),
+        ...(individualBonusAfter !== undefined ? { individualBonusAfter } : {}) };
     });
-    return { date: item.date, before: parseScale(item.before, 'before'), after: parseScale(item.after, 'after'), questions,
+    return { date: item.date, before, after, questions,
       copies: copies.filter(c => copyIds.has(c.id)) };
   });
 }

@@ -1,3 +1,4 @@
+import { individualBonusLabel, individualBonusPoints } from './individualBonus.ts';
 import type { Notebook } from './voiceNotebook.ts';
 import { readNotebookResults } from './voiceNotebookResults.ts';
 
@@ -6,6 +7,7 @@ export type WorkbookHeader = { row: number; columns: Map<number, string>; names:
 export type WorkbookTarget = { key: string; label: string; suggested: number | null; max: number };
 export type WorkbookWrite = { row: number; column: number; points: number; replace?: boolean } | { row: number; column: number; text: string };
 export const finalGradeKey = 'final';
+const individualBonusKey = 'individual-bonus';
 
 const clean = (value: string) => value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim().replace(/\s+/gu, ' ');
 export function fitsWorkbookScale(label: string, maximum: number) {
@@ -47,6 +49,11 @@ export function workbookTargets(header: WorkbookHeader, notebook: Notebook): Wor
     }).map(([column]) => column);
     targets.push({ key: 'q:' + question.id, label: `Q${question.numero ?? index + 1} · ${question.label}`, max: question.maxPoints, suggested: unique(candidates) });
   });
+  if (notebook.individualBonusMax !== undefined) {
+    const maximum = notebook.individualBonusMax;
+    const matches = columns.filter(([, label]) => /^bonus professeur(?:\s*\/\s*\d+(?:[,.]\d+)?)?$/.test(clean(label)) && fitsWorkbookScale(label, maximum));
+    targets.push({ key: individualBonusKey, label: individualBonusLabel, max: maximum, suggested: unique(matches.map(([column]) => column)) });
+  }
   return targets.map(target => target.suggested !== null && targets.filter(t => t.suggested === target.suggested).length > 1
     ? { ...target, suggested: null } : target);
 }
@@ -86,7 +93,7 @@ export function planWorkbookWrites(table: WorkbookTable, header: WorkbookHeader,
     }
     matched.push({ label: copy.label, row });
     for (const [key, column] of selected) {
-      const value = key === finalGradeKey ? picked.get(copy.id) : copy.points[key.slice(2)];
+      const value = key === finalGradeKey ? picked.get(copy.id) : key === individualBonusKey ? individualBonusPoints(copy) : copy.points[key.slice(2)];
       if (typeof value === 'number' && Number.isFinite(value)) writes.push({ row, column, points: value });
     }
   });
@@ -131,7 +138,8 @@ export function workbookCandidates(sheets: readonly WorkbookTable[], notebook: N
     if (last === 0 && !headers.length) {
       const columns = new Map<number, string>([[1, 'Élève']]);
       notebook.questions.forEach((question, i) => columns.set(i + 2, `Question ${question.numero ?? i + 1}`));
-      columns.set(notebook.questions.length + 2, `Note finale sur ${readNotebookResults(notebook).max}`);
+      if (notebook.individualBonusMax !== undefined) columns.set(notebook.questions.length + 2, individualBonusLabel + " / " + notebook.individualBonusMax);
+      columns.set(notebook.questions.length + 2 + Number(notebook.individualBonusMax !== undefined), `Note finale sur ${readNotebookResults(notebook).max}`);
       return [{ sheet: index, header: { row: 1, names: [1], columns }, initialize: true, blankRoster: true }];
     }
     return headers.map(header => ({
@@ -158,7 +166,7 @@ export function automaticWorkbookPlan(
   const { sheet, header, initialize, blankRoster } = selection;
   const targets = workbookTargets(header, notebook);
   const available = new Map([...header.columns].filter(([column]) => !header.names.includes(column)).slice(0, 100));
-  if (abstained && targets.some(({ key, suggested, max }) => key !== finalGradeKey &&
+  if (abstained && targets.some(({ key, suggested, max }) => key !== finalGradeKey && key !== individualBonusKey &&
     (suggested === null || !available.has(suggested) || !fitsWorkbookScale(available.get(suggested)!, max)))) {
     throw new Error('LM Studio n’a pas trouvé de tableau de notes dans ce classeur.');
   }
@@ -170,7 +178,7 @@ export function automaticWorkbookPlan(
   if (targets.some(({ key, suggested }) => suggested !== null && mapping[key] !== suggested)) {
     throw new Error('LM Studio a proposé une correspondance contraire aux en-têtes explicites.');
   }
-  const mapped = Object.keys(mapping).filter(key => key !== finalGradeKey).length;
+  const mapped = Object.keys(mapping).filter(key => key.startsWith('q:')).length;
   const table = sheets[sheet];
   const result = blankRoster ? null : planWorkbookWrites(table, header, notebook, mapping);
   const existing: WorkbookWrite[] = result?.writes.map(write =>
